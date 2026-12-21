@@ -2,6 +2,8 @@
 
 一款在浏览器中运行的单人自动化工厂游戏。玩家在 48 × 48 的种子地图上铺设产线，向枢纽交付物资，完成六个阶段的工程目标。游戏使用原生 JavaScript 和 Canvas 2D，构建后只需一个 HTML 文件，无需后端或数据库。
 
+工程规划见 [Vite + TypeScript 重构方案](docs/vite-typescript-refactor.md)。
+
 ## 构建与运行
 
 在仓库根目录执行以下命令。已验证 Python 3.12 和 Node.js 24，无需安装第三方包。
