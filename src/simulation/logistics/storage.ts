@@ -1,7 +1,7 @@
 import { isIncomingBeltAt } from '@/buildings/connections'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { getPortFilterList } from '@/buildings/ports'
-import { getEffectiveStorageOutMask } from '@/buildings/routing'
+import { getEffectiveStorageOutMask } from '@/buildings/storage'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building, Direction, PortFilters } from '@/core/types/building'

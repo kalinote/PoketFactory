@@ -8,7 +8,8 @@ import { getFluidMapKind, getGasCapSL, getPressureTier } from '@/simulation/flui
 import { getTankHost } from '@/buildings/tanks'
 import { inBounds, isHub } from '@/world/grid'
 import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
-import { isHxFluidOpen, isPortClosed } from '@/buildings/ports'
+import { isHxFluidOpen } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
 import { ui } from '@/ui/state'
 
 export function drawPipes(visX0, visY0, visX1, visY1) {

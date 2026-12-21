@@ -1,5 +1,5 @@
 import { isChamber } from '@/buildings/guards'
-import { isPortClosed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Chamber, ChamberTile, Located } from '@/core/types/building'

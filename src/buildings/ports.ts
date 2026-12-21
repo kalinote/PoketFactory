@@ -5,9 +5,10 @@ import {
   syncLegacyChamberDirs,
 } from '@/buildings/chambers'
 import { isTankBuilding } from '@/buildings/guards'
+import { isPortClosed } from '@/buildings/masks'
 import { getTankStats } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
-import type { Building, ChamberTile, PortFilters } from '@/core/types/building'
+import type { Building, ChamberTile } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { FLUIDS } from '@/data/fluids'
@@ -60,17 +61,6 @@ export function countBuildingPortFilters(b: Building) {
     if (getPortFilterList(b, d).length > 0) cnt++
   }
   return cnt
-}
-
-export function rotatePortFiltersCW(pf: PortFilters | undefined) {
-  if (!pf || typeof pf !== 'object') return {}
-  const out: PortFilters = {}
-  for (const d of DIRECTIONS) {
-    if (Array.isArray(pf[d]) && pf[d].length > 0) {
-      out[(d + 1) % 4] = [...pf[d]]
-    }
-  }
-  return out
 }
 
 export function setChamberPortRole(b: ChamberTile, d: number, role: string) {
@@ -173,8 +163,4 @@ export function isHxFluidOpen(b: Building, dir: number) {
   if (!b || b.type !== 'heat_exchanger' || dir < 0 || dir > 3) return false
   if (isPortClosed(b, dir)) return false
   return ((b.fluidClosedMask || 0) & (1 << dir)) === 0
-}
-
-export function isPortClosed(b: Building, dir: number) {
-  return !!(b && typeof b.closedMask === 'number' && dir >= 0 && (b.closedMask & (1 << dir)) !== 0)
 }

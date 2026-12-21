@@ -1,6 +1,7 @@
 import { isIncomingBeltAt } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
-import { getPortFilterList, isPortClosed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
+import { getPortFilterList } from '@/buildings/ports'
 import { getTankStats } from '@/buildings/tanks'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'

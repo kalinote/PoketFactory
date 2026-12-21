@@ -37,8 +37,9 @@ import {
   isChamberDirGasOut,
   isChamberDirSolidOut,
 } from '@/buildings/chambers'
-import { getEffectiveStorageOutMask } from '@/buildings/routing'
-import { getGasSepOutMask, getPortFilterList, isPortClosed } from '@/buildings/ports'
+import { getEffectiveStorageOutMask } from '@/buildings/storage'
+import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
 import { getSubstanceInfo } from '@/ui/ports/drawer'
 import { getTankHost, isTank } from '@/buildings/tanks'
 import { inBounds } from '@/world/grid'

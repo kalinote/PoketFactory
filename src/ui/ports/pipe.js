@@ -8,7 +8,7 @@ import { getHeatPortLockedMask, resolveThroughBridge } from '@/buildings/connect
 import { getPressureTier } from '@/simulation/fluid/properties'
 import { hidePortConfigDrawer } from '@/ui/ports/drawer'
 import { inBounds, isHub } from '@/world/grid'
-import { isPortClosed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
 import { renderPortCrossDiagram } from '@/ui/ports/diagram'
 import { render } from '@/rendering/renderer'
 import { saveGame } from '@/persistence/local'

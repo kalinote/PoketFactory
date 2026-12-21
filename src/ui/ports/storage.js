@@ -1,7 +1,7 @@
 import { buildPortFilterBadgeHTML, ensureSelectedPortDir, renderPortConfigDrawer } from '@/ui/ports/drawer'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
-import { getEffectiveStorageOutMask, getStorageForcedInputMask } from '@/buildings/routing'
+import { getEffectiveStorageOutMask, getStorageForcedInputMask } from '@/buildings/storage'
 import { getHeatPortLockedMask } from '@/buildings/connections'
 import { getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { renderPortCrossDiagram } from '@/ui/ports/diagram'

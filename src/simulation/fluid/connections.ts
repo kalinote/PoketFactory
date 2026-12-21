@@ -1,4 +1,4 @@
-import { isPortClosed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
 import type { Building } from '@/core/types/building'
 import { getPressureTier } from '@/simulation/fluid/properties'
 

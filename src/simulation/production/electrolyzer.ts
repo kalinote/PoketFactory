@@ -1,6 +1,7 @@
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { isChamber, isContainer } from '@/buildings/guards'
-import { isPortClosed, isTankPortFluidAllowed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
+import { isTankPortFluidAllowed } from '@/buildings/ports'
 import { DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
