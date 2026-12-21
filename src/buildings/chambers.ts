@@ -1,17 +1,19 @@
 import { isChamber } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/ports'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Chamber, ChamberTile, Located } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { CHAMBER_BASE_VOL_L, CHAMBER_EXT_VOL_L, DX, DY } from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
-import { inBounds, keyOf } from '@/world/grid'
+import { getBuildingAt, inBounds, keyOf } from '@/world/grid'
 
 export function hasAdjacentChamber(game: GameState, x: number, y: number) {
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (nb && (isChamber(nb) || nb.type === 'chamber_ext')) return true
   }
   return false
@@ -19,11 +21,11 @@ export function hasAdjacentChamber(game: GameState, x: number, y: number) {
 
 export function getAdjacentChamberHosts(game: GameState, x: number, y: number, onlyViaExt = false) {
   const hosts = new Set<string>()
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) continue
     if (onlyViaExt && nb.type !== 'chamber_ext') continue
     if (isChamber(nb)) {
@@ -42,14 +44,14 @@ function getChamberExtensions(game: GameState, sx: number, sy: number) {
   const q = [{ x: sx, y: sy }]
   let head = 0
   while (head < q.length) {
-    const cur = q[head++]
-    for (let d = 0; d < 4; d++) {
+    const cur = requiredAt(q, head++)
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
       if (!inBounds(nx, ny)) continue
       const k = keyOf(nx, ny)
       if (visited.has(k)) continue
-      const nb = game.world.grid[ny][nx]
+      const nb = getBuildingAt(game, nx, ny)
       if (nb && nb.type === 'chamber_ext') {
         visited.add(k)
         exts.push({ x: nx, y: ny, b: nb })
@@ -62,7 +64,7 @@ function getChamberExtensions(game: GameState, sx: number, sy: number) {
 
 export function getChamberHost(game: GameState, startX: number, startY: number): Located<Chamber> | null {
   if (!inBounds(startX, startY)) return null
-  const startB = game.world.grid[startY][startX]
+  const startB = getBuildingAt(game, startX, startY)
   if (!startB) return null
   if (isChamber(startB)) return { x: startX, y: startY, b: startB }
   if (startB.type !== 'chamber_ext') return null
@@ -70,14 +72,14 @@ export function getChamberHost(game: GameState, startX: number, startY: number):
   const q = [{ x: startX, y: startY }]
   let head = 0
   while (head < q.length) {
-    const cur = q[head++]
-    for (let d = 0; d < 4; d++) {
+    const cur = requiredAt(q, head++)
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
       if (!inBounds(nx, ny)) continue
       const k = keyOf(nx, ny)
       if (visited.has(k)) continue
-      const nb = game.world.grid[ny][nx]
+      const nb = getBuildingAt(game, nx, ny)
       if (!nb) continue
       if (isChamber(nb)) return { x: nx, y: ny, b: nb }
       if (nb.type === 'chamber_ext') {
@@ -160,7 +162,7 @@ export function syncLegacyChamberDirs(b: ChamberTile) {
   let sd = -1,
     gd = -1,
     fd = -1
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (sd < 0 && sm & (1 << d)) sd = d
     if (gd < 0 && gm & (1 << d)) gd = d
     if (fd < 0 && fm & (1 << d)) fd = d

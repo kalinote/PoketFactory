@@ -1,10 +1,10 @@
-import type { Grid } from '@/core/types/building'
+import type { Building, Grid } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 
 // ===== Grid Helpers =====
 export function inBounds(x: number, y: number) {
-  return x >= 0 && x < COLS && y >= 0 && y < ROWS
+  return x >= 0 && x < COLS && y >= 0 && y < ROWS && Number.isInteger(x) && Number.isInteger(y)
 }
 
 export function keyOf(x: number, y: number) {
@@ -29,4 +29,24 @@ export function makeEmptyGrid(): Grid {
     g.push(row)
   }
   return g
+}
+
+export function getBuildingAt(game: GameState, x: number, y: number): Building | null {
+  return game.world.grid[y]?.[x] ?? null
+}
+
+export function setBuildingAt(game: GameState, x: number, y: number, b: Building | null) {
+  const row = game.world.grid[y]
+  if (!row || !inBounds(x, y)) throw new RangeError('建筑超出地图边界')
+  row[x] = b
+}
+
+export function getObstacle(game: GameState, x: number, y: number) {
+  return game.world.obstacles[keyOf(x, y)] || null
+}
+
+export function parseKey(key: string): [number, number] {
+  const [x, y] = key.split(',').map(Number)
+  if (x === undefined || y === undefined || !inBounds(x, y)) throw new RangeError('地图坐标无效')
+  return [x, y]
 }

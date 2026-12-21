@@ -36,4 +36,4 @@ export const BIOMES = [
     rock: '#3d4f66',
     rockHi: '#7b93b0',
   },
-]
+] as const

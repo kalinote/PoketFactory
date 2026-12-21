@@ -225,4 +225,5 @@ const itemsDefinitions = {
   },
 } satisfies Record<string, ItemDefinition>
 export type ItemId = keyof typeof itemsDefinitions
-export const ITEMS: Readonly<Record<string, ItemDefinition>> = itemsDefinitions
+export const ITEMS: Readonly<Record<string, ItemDefinition> & Record<ItemId, ItemDefinition>> =
+  itemsDefinitions

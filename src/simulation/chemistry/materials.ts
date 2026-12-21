@@ -43,7 +43,7 @@ function inferEntityFormAndComp(itemObj: EntityInput | string): { form: string; 
   return { form: 'chunk', comp: { fe: 1 } }
 }
 
-function hexToRgbTuple(hex: string) {
+function hexToRgbTuple(hex: string): [number, number, number] {
   const h = (hex || '#94a3b8').replace('#', '')
   const n = parseInt(
     h.length === 3
@@ -130,7 +130,7 @@ export function evalSolidEntity(itemObj: EntityInput | string, pAbsBar = P_ATM_A
       .filter(([k, v]) => v > 1e-4 && FLUIDS[k])
       .sort((a, b) => b[1] - a[1])
     const total = entries.reduce((s, [, v]) => s + v, 0)
-    const pKey = entries.length > 0 ? entries[0][0] : null
+    const pKey = entries[0]?.[0] ?? null
     const pDef = pKey ? FLUIDS[pKey] : null
     const amtStr = fKind === 'gas' ? `${Math.round(total)}SL` : `${total.toFixed(1)}L`
     const fullName = !pDef
@@ -168,7 +168,7 @@ export function evalSolidEntity(itemObj: EntityInput | string, pAbsBar = P_ATM_A
   const { form, comp } = inferEntityFormAndComp(itemObj)
   const fDef = FORMS[form] || FORMS.gear
   const entries = Object.entries(comp).sort((a, b) => b[1] - a[1])
-  const primarySub = entries[0][0]
+  const primarySub = entries[0]?.[0] ?? 'fe'
   const pDef = SUBSTANCES[primarySub] || SUBSTANCES.fe
 
   let r = 0,
@@ -195,7 +195,7 @@ export function evalSolidEntity(itemObj: EntityInput | string, pAbsBar = P_ATM_A
     valSum += (s.baseValue || 12) * w
   }
 
-  const isAlloy = entries.length >= 2 && entries[1][1] >= 0.12
+  const isAlloy = (entries[1]?.[1] ?? 0) >= 0.12
   const color =
     '#' +
     [r, g, b]

@@ -78,8 +78,7 @@ export function normalizeComp(rawComp: Amounts) {
   const out: Amounts = {}
   const sorted = Object.entries(acc).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   let sum = 0
-  for (let i = 0; i < sorted.length; i++) {
-    const [sid, val] = sorted[i]
+  for (const [i, [sid, val]] of sorted.entries()) {
     const w = i === sorted.length - 1 ? +Math.max(0.01, 1 - sum).toFixed(2) : +(val / tot).toFixed(2)
     if (w > 0) {
       out[sid] = w

@@ -1,12 +1,13 @@
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 import { recordBuildingWork } from '@/simulation/telemetry'
+import { getBuildingAt } from '@/world/grid'
 
 export function resetMovement(game: GameState, dt: number) {
   // Reset moved flags & decay bridge pulses
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b) continue
       if (b.type === 'bridge') {
         const passing = b.nsPulse > 0 || b.ewPulse > 0

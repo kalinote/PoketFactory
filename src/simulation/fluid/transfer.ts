@@ -25,7 +25,7 @@ import {
   getPrimaryFluidKey,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
-import { inBounds, isHub } from '@/world/grid'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
 export function pushFluidToTarget(
   game: GameState,
@@ -46,7 +46,7 @@ export function pushFluidToTarget(
   if (isHub(game, tx, ty)) {
     return deliverFluidToHub(game, srcMap, totalSend, tx, ty)
   }
-  const dst = game.world.grid[ty][tx]
+  const dst = getBuildingAt(game, tx, ty)
   if (!dst) return 0
   if (dst.type === 'bridge') {
     const dest = resolveThroughBridge(game, tx, ty, outDir)
@@ -240,7 +240,7 @@ export function pushFluidToTarget(
 
   // 4. Direct push into Electrolyzer (liquid water only)
   if (dst.type === 'electrolyzer') {
-    if (srcKind !== 'liquid' || !(srcMap.water > 0)) return 0
+    if (srcKind !== 'liquid' || (srcMap.water ?? 0) <= 0) return 0
     const hDir = typeof dst.h2OutDir === 'number' ? dst.h2OutDir : dst.dir
     const oDir = typeof dst.o2OutDir === 'number' ? dst.o2OutDir : (dst.dir + 1) % 4
     if (fromDir === hDir || fromDir === oDir) return 0

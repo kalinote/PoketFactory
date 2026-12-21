@@ -8,8 +8,7 @@ import { hasPerk } from '@/progression/contracts'
 import { getFluidMapKind, getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
-import { getObstacle } from '@/world/map'
+import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 export function stepHydro(game: GameState, x: number, y: number, b: Building<'hydro_turbine'>, dt: number) {
   let regulatorPowerChanged = false
@@ -25,7 +24,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
     const _srcRes = resolveFluidSourceAcrossBridge(game, x, y, inDir)
     const rawSrc = _srcRes ? _srcRes.b : null
     const src = rawSrc && isContainer(rawSrc) ? rawSrc : getDirectIntakeProxy(b)
-    const dst = inBounds(ox, oy) ? game.world.grid[oy][ox] : null
+    const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
     if (src) {
       if (!src.isDirect) syncLegacyFluidFields(src)
       const pullMap =
@@ -47,7 +46,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
       const dP = Math.max(0, inPress - outPress)
       b.lastInPress = inPress
       if (sTot > 0.1 && sKind === 'liquid' && (pullMap.water || 0) > 0.1 && dP >= 0.25) {
-        const takeL = Math.min(pullMap.water * 0.65, 38 * dt)
+        const takeL = Math.min((pullMap.water ?? 0) * 0.65, 38 * dt)
         let movedL: number
         if (!dst || dst.type === 'vent' || (inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water')) {
           movedL = takeL
@@ -65,7 +64,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
           )
         }
         if (movedL > 1e-4) {
-          src.fluids.water = Math.max(0, src.fluids.water - movedL)
+          src.fluids.water = Math.max(0, (src.fluids.water ?? 0) - movedL)
           if (src.fluids.water < 0.005) delete src.fluids.water
           if (!src.isDirect) syncLegacyFluidFields(src)
           working = true
@@ -83,7 +82,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
       } else if (sKind && sKind !== 'liquid') {
         tag = '仅支持液态水驱动'
       } else if (sTot > 0.1 && sKind === 'liquid' && (pullMap.water || 0) > 0.1) {
-        const passL = Math.min(pullMap.water * 0.65, 38 * dt)
+        const passL = Math.min((pullMap.water ?? 0) * 0.65, 38 * dt)
         let passedL: number
         if (!dst || dst.type === 'vent' || (inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water')) {
           passedL = passL
@@ -101,7 +100,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
           )
         }
         if (passedL > 1e-4) {
-          src.fluids.water = Math.max(0, src.fluids.water - passedL)
+          src.fluids.water = Math.max(0, (src.fluids.water ?? 0) - passedL)
           if (src.fluids.water < 0.005) delete src.fluids.water
           if (!src.isDirect) syncLegacyFluidFields(src)
         }

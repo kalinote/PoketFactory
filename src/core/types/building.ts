@@ -27,7 +27,7 @@ export interface Snapshot {
 }
 
 interface BuildingBase {
-  dir: number
+  dir: Direction
   activeSec: number
   totalSec: number
   stateTag: string

@@ -16,7 +16,7 @@ import {
 } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepTurbine(game: GameState, x: number, y: number, b: Building<'turbine'>, dt: number) {
   let regulatorPowerChanged = false
@@ -31,7 +31,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
     const _srcRes = resolveFluidSourceAcrossBridge(game, x, y, inDir)
     const rawSrc = _srcRes ? _srcRes.b : null
     const src = rawSrc && isContainer(rawSrc) ? rawSrc : getDirectIntakeProxy(b)
-    const dst = inBounds(ox, oy) ? game.world.grid[oy][ox] : null
+    const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
     if (src) {
       if (!src.isDirect) syncLegacyFluidFields(src)
       const pullMap =
@@ -104,8 +104,8 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
           }
           if (volCp <= 0.05) volCp = 1.2
           const frac = Math.min(1, moved / sTot)
-          for (const k of Object.keys(pullMap)) {
-            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - pullMap[k] * frac)
+          for (const [k, amount] of Object.entries(pullMap)) {
+            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - amount * frac)
             if (src.fluids[k] < 0.005) delete src.fluids[k]
           }
           if (!src.isDirect) syncLegacyFluidFields(src)
@@ -154,9 +154,10 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
         }
         if (passed > 1e-4) {
           const frac = Math.min(1, passed / sTot)
-          for (const k of Object.keys(src.fluids)) {
-            src.fluids[k] -= src.fluids[k] * frac
-            if (src.fluids[k] < 0.005) delete src.fluids[k]
+          for (const [k, amount] of Object.entries(src.fluids)) {
+            const left = amount - amount * frac
+            if (left < 0.005) delete src.fluids[k]
+            else src.fluids[k] = left
           }
           if (!src.isDirect) syncLegacyFluidFields(src)
         }

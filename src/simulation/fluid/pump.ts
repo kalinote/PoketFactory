@@ -5,15 +5,14 @@ import { FLUIDS } from '@/data/fluids'
 import { getFluidCap, getFluidMapKind, getPressureTier } from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
-import { getObstacle } from '@/world/map'
+import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 export function pumpWater(game: GameState, dt: number) {
   // Pass 2: Pumps extract water & seed discharge head pressure (low-pressure tier)
   const pressureSeeds = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b || b.type !== 'pump') continue
       const pFactor = b.powered ? b.powerRatio : 0
       let working = false
@@ -21,7 +20,7 @@ export function pumpWater(game: GameState, dt: number) {
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
         if (inBounds(nx, ny)) {
-          const target = game.world.grid[ny][nx]
+          const target = getBuildingAt(game, nx, ny)
           if (target) {
             const pumpOutTemp = FLUIDS.water.defaultTemp + 0.25 * pFactor
             const pumpHead = +(0.8 + 2.0 * pFactor).toFixed(2)

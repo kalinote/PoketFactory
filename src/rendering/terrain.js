@@ -1,7 +1,7 @@
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
 import { ctx, drawRoundedRect } from '@/rendering/surface'
 import { game } from '@/app/session'
-import { getObstacle } from '@/world/map'
+import { getObstacle } from '@/world/grid'
 import { getOre } from '@/world/grid'
 import { ui } from '@/ui/state'
 

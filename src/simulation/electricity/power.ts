@@ -1,4 +1,5 @@
 import { getBuildingPowerDemand, isConsumerMachine, isPowerFacility } from '@/buildings/kinds'
+import { requiredAt } from '@/core/collections'
 import type { GameState, PowerNetwork, PowerNode } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 import {
@@ -8,6 +9,7 @@ import {
   TERMINAL_LINK_RANGE,
   TERMINAL_SUPPLY_RADIUS,
 } from '@/data/buildings'
+import { getBuildingAt } from '@/world/grid'
 
 export function circleIntersectsTile(cx: number, cy: number, r: number, tx: number, ty: number) {
   const closestX = Math.max(tx, Math.min(cx, tx + 1))
@@ -22,7 +24,7 @@ export function recomputePowerGrid(game: GameState) {
   const consumers = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b) continue
       if (isPowerFacility(b.type)) {
         b.netId = -1
@@ -39,8 +41,8 @@ export function recomputePowerGrid(game: GameState) {
   const links = []
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i]
-      const c = nodes[j]
+      const a = requiredAt(nodes, i)
+      const c = requiredAt(nodes, j)
       const aRelay = a.b.type === 'relay'
       const cRelay = c.b.type === 'relay'
       const aTerm = a.b.type === 'terminal'
@@ -70,8 +72,9 @@ export function recomputePowerGrid(game: GameState) {
     while (q.length) {
       const cur = q.shift()
       if (cur === undefined) break
-      comp.push(nodes[cur])
-      for (const nb of nodes[cur].links) {
+      const node = requiredAt(nodes, cur)
+      comp.push(node)
+      for (const nb of node.links) {
         if (!visited[nb]) {
           visited[nb] = 1
           q.push(nb)
@@ -159,7 +162,7 @@ export function recomputePowerGrid(game: GameState) {
   // Unpowered consumers also count toward global demand display
   for (const c of consumers) {
     if (c.b.powered && c.b.netId >= 0) {
-      c.b.powerRatio = networks[c.b.netId].ratio
+      c.b.powerRatio = requiredAt(networks, c.b.netId).ratio
     } else {
       c.b.powerRatio = 0
       totalDemand += getBuildingPowerDemand(c.b)

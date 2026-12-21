@@ -355,7 +355,9 @@ const substancesDefinitions = {
   },
 } satisfies Record<string, SubstanceDefinition>
 export type SubstanceId = keyof typeof substancesDefinitions
-export const SUBSTANCES: Readonly<Record<string, SubstanceDefinition>> = substancesDefinitions
+export const SUBSTANCES: Readonly<
+  Record<string, SubstanceDefinition> & Record<SubstanceId, SubstanceDefinition>
+> = substancesDefinitions
 
 export const SUBSTANCE_LIST = Object.keys(SUBSTANCES)
 
@@ -397,10 +399,15 @@ export const SUBSTANCE_ALIASES: Record<string, SubstanceId> = {
 }
 
 // Base item forms (shape & craft geometry orthogonal to material composition)
-export const FORMS: Record<
-  string,
-  { id: string; name: string; shape: string; stdVolL: number; craftMult?: number; isAssembly?: boolean }
-> = {
+interface Form {
+  id: string
+  name: string
+  shape: string
+  stdVolL: number
+  craftMult?: number
+  isAssembly?: boolean
+}
+export const FORMS: Readonly<Record<string, Form> & Record<'gear', Form>> = {
   chunk: { id: 'chunk', name: '矿块', shape: 'ore', stdVolL: 0.2, craftMult: 1.0 },
   ingot: { id: 'ingot', name: '锭', shape: 'ingot', stdVolL: 0.08, craftMult: 1.1 },
   gear: { id: 'gear', name: '齿轮', shape: 'gear', stdVolL: 0.16, craftMult: 1.35 },

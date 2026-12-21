@@ -1,6 +1,7 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -26,7 +27,7 @@ export function stepCaster(game: GameState, x: number, y: number, b: Building<'c
   b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, 0.032, 0.35)
 
   // 2. Pull liquids from adjacent pipes / insulated_pipes / tanks on the 3 non-output sides
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (d === b.dir) continue
     const _caSrc = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!_caSrc) continue
@@ -49,7 +50,7 @@ export function stepCaster(game: GameState, x: number, y: number, b: Building<'c
     let availL = 0
     const liqEquiv: Record<string, { eqL: number; isGasStored: boolean }> = {}
     for (const [k, v] of Object.entries(filtMap)) {
-      const isGasStored = FLUIDS[k] && FLUIDS[k].kind === 'gas'
+      const isGasStored = FLUIDS[k]?.kind === 'gas'
       const eqL = isGasStored ? v / 120 : v
       if (eqL > 0.002) {
         liqEquiv[k] = { eqL, isGasStored }

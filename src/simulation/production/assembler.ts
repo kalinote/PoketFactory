@@ -9,7 +9,7 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 
 export function stepAssembler(game: GameState, x: number, y: number, b: Building<'assembler'>, dt: number) {
   const pFactor = b.powered ? b.powerRatio : 0
-  const rec = ASSEMBLER_RECIPES[b.recipe]
+  const rec = ASSEMBLER_RECIPES[b.recipe] ?? ASSEMBLER_RECIPES.circuit
   if (!b.crafting && !b.outputItem && pFactor > 0) {
     let ready = true
     for (const [k, need] of Object.entries(rec.inputs)) {
@@ -22,7 +22,7 @@ export function stepAssembler(game: GameState, x: number, y: number, b: Building
       let massTempSum = 0
       let massSum = 0
       for (const [k, need] of Object.entries(rec.inputs)) {
-        b.buffer[k] -= need
+        b.buffer[k] = (b.buffer[k] ?? 0) - need
         const itemMass = (ITEMS[k] && ITEMS[k].massG) || 1000
         const tArr = b.bufferTemps && Array.isArray(b.bufferTemps[k]) ? b.bufferTemps[k] : []
         for (let n = 0; n < need; n++) {

@@ -45,8 +45,9 @@ export function formatVolume(cm3: number) {
 }
 
 export function getBeltItemMetrics(itemObj: Item | null) {
-  if (!itemObj || !ITEMS[itemObj.type]) return null
+  if (!itemObj) return null
   const def = ITEMS[itemObj.type]
+  if (!def) return null
   const amount = typeof itemObj.amount === 'number' && itemObj.amount > 0 ? itemObj.amount : 1
   const massG = typeof itemObj.massG === 'number' && itemObj.massG > 0 ? itemObj.massG : def.massG * amount
   const volCm3 = def.density ? massG / def.density : 0

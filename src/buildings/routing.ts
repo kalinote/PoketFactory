@@ -1,13 +1,14 @@
 import { canBuildingOutputSolidToDir, resolveThroughBridge } from '@/buildings/connections'
 import { isBelt } from '@/buildings/guards'
+import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function rotateMaskCW(mask: number) {
   let out = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (mask & (1 << d)) out |= 1 << ((d + 1) % 4)
   }
   return out
@@ -15,11 +16,11 @@ export function rotateMaskCW(mask: number) {
 
 export function getStorageForcedInputMask(game: GameState, x: number, y: number) {
   let forced = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (nb && isBelt(nb) && nb.dir === (d + 2) % 4) {
       forced |= 1 << d
     }
@@ -33,17 +34,17 @@ export function getEffectiveStorageOutMask(game: GameState, x: number, y: number
 }
 
 export function getMergerSide(mergerDir: number, fromDir: number) {
-  if (fromDir === (mergerDir + 3) % 4) return 'L'
-  if (fromDir === (mergerDir + 2) % 4) return 'C'
-  if (fromDir === (mergerDir + 1) % 4) return 'R'
+  if (fromDir === rotate(mergerDir, 3)) return 'L'
+  if (fromDir === rotate(mergerDir, 2)) return 'C'
+  if (fromDir === rotate(mergerDir, 1)) return 'R'
   return null
 }
 
 export function getConnectedMergerSides(game: GameState, x: number, y: number, mergerDir: number) {
   const sides = [
-    { side: 'L', d: (mergerDir + 3) % 4 },
-    { side: 'C', d: (mergerDir + 2) % 4 },
-    { side: 'R', d: (mergerDir + 1) % 4 },
+    { side: 'L', d: rotate(mergerDir, 3) },
+    { side: 'C', d: rotate(mergerDir, 2) },
+    { side: 'R', d: rotate(mergerDir, 1) },
   ]
   const feedsInto = (sx: number, sy: number, src: Building | null, intoMe: number) =>
     canBuildingOutputSolidToDir(game, sx, sy, src, intoMe)
@@ -52,7 +53,7 @@ export function getConnectedMergerSides(game: GameState, x: number, y: number, m
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) continue
     const intoMe = (d + 2) % 4
     if (nb.type === 'bridge') {
@@ -69,11 +70,11 @@ export function getConnectedMergerSides(game: GameState, x: number, y: number, m
 
 export function getBeltInputs(game: GameState, x: number, y: number) {
   const inputs = []
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) continue
     const intoMe = (d + 2) % 4
     if (nb.type === 'bridge') {

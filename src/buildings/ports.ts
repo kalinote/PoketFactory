@@ -6,6 +6,7 @@ import {
 } from '@/buildings/chambers'
 import { isTankBuilding } from '@/buildings/guards'
 import { getTankStats } from '@/buildings/tanks'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building, ChamberTile, PortFilters } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -29,10 +30,10 @@ export function setPortFilterList(b: Building, d: number, arr: string[]) {
     const m = getGasSepOutMask(b)
     let pD = -1,
       wD = -1
-    for (let dd = 0; dd < 4; dd++) {
+    for (const dd of DIRECTIONS) {
       if ((m & (1 << dd)) === 0 || isPortClosed(b, dd)) continue
       const fl = getPortFilterList(b, dd).filter((k) => FLUIDS[k]?.kind === 'gas')
-      if (fl.length > 0 && pD < 0) {
+      if (fl[0] && pD < 0) {
         pD = dd
         b.targetGas = fl[0]
       } else if (fl.length === 0 && wD < 0) {
@@ -55,7 +56,7 @@ export function togglePortFilterKey(b: Building, d: number, key: string) {
 export function countBuildingPortFilters(b: Building) {
   if (!b || !b.portFilters) return 0
   let cnt = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (getPortFilterList(b, d).length > 0) cnt++
   }
   return cnt
@@ -64,7 +65,7 @@ export function countBuildingPortFilters(b: Building) {
 export function rotatePortFiltersCW(pf: PortFilters | undefined) {
   if (!pf || typeof pf !== 'object') return {}
   const out: PortFilters = {}
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (Array.isArray(pf[d]) && pf[d].length > 0) {
       out[(d + 1) % 4] = [...pf[d]]
     }
@@ -110,7 +111,7 @@ function getTankClusterClaimedFluids(game: GameState, tankX: number, tankY: numb
   const tSt = getTankStats(game, tankX, tankY)
   const tiles = [tankObj, ...tSt.exts.map((e) => e.b)]
   for (const obj of tiles) {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (isPortClosed(obj, d)) continue
       for (const fk of getPortFilterList(obj, d)) {
         if (FLUIDS[fk]) claimed.add(fk)

@@ -2,6 +2,8 @@ import { isIncomingBeltAt } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { getPortFilterList, isPortClosed } from '@/buildings/ports'
 import { getTankStats } from '@/buildings/tanks'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, COLS, DX, DY, P_ATM_BAR, ROWS, SMELT_TIME } from '@/data/balance'
@@ -28,14 +30,14 @@ import {
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function updatePressure(game: GameState, dt: number) {
   // Pass 1: Compute baseline hydrostatic (liquid) or ideal-gas (gas) pressure & ambient thermal drift
   const prevPressures = new Map<Container, number>()
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b) continue
       if (b.type === 'vent') {
         b.venting = false
@@ -67,10 +69,11 @@ export function updatePressure(game: GameState, dt: number) {
           const excessSL = gasSL - atmGasSL
           const ventSL = Math.min(excessSL, Math.max(450, excessSL * 1.8) * dt)
           const frac = Math.min(1, ventSL / gasSL)
-          for (const k of Object.keys(fMap)) {
+          for (const [k, amount] of Object.entries(fMap)) {
             if (FLUIDS[k] && FLUIDS[k].kind === 'gas') {
-              fMap[k] -= fMap[k] * frac
-              if (fMap[k] < 0.005) delete fMap[k]
+              const left = amount - amount * frac
+              if (left < 0.005) delete fMap[k]
+              else fMap[k] = left
             }
           }
           gasSL = getGasTotal(fMap)
@@ -87,9 +90,9 @@ export function updatePressure(game: GameState, dt: number) {
           const roomSL = Math.max(0, gasCap - gasSL)
           if (roomSL > 0.5) {
             const superheat = Math.min(2.4, Math.max(0.45, (b.temp - waterBoilC) / 180))
-            const boilL = Math.min(fMap.water, 0.42 * superheat * dt, roomSL / 1358.7)
+            const boilL = Math.min(fMap.water ?? 0, 0.42 * superheat * dt, roomSL / 1358.7)
             if (boilL > 1e-5) {
-              fMap.water = Math.max(0, fMap.water - boilL)
+              fMap.water = Math.max(0, (fMap.water ?? 0) - boilL)
               if (fMap.water < 0.005) delete fMap.water
               fMap.steam = (fMap.steam || 0) + boilL * 1358.7
               b.temp = Math.max(waterBoilC, b.temp - boilL * 32)
@@ -101,9 +104,13 @@ export function updatePressure(game: GameState, dt: number) {
           }
         } else if ((fMap.steam || 0) > 0.5 && b.temp <= waterBoilC - 3.5) {
           const roomL = Math.max(0, capL - liqL)
-          const condSL = Math.min(fMap.steam, Math.max(120, fMap.steam * 0.45) * dt, roomL / 0.000736)
+          const condSL = Math.min(
+            fMap.steam ?? 0,
+            Math.max(120, (fMap.steam ?? 0) * 0.45) * dt,
+            roomL / 0.000736,
+          )
           if (condSL > 0.05) {
-            fMap.steam = Math.max(0, fMap.steam - condSL)
+            fMap.steam = Math.max(0, (fMap.steam ?? 0) - condSL)
             if (fMap.steam < 0.005) delete fMap.steam
             fMap.water = (fMap.water || 0) + condSL * 0.000736
             b.temp = Math.min(waterBoilC - 1.5, b.temp + condSL * 0.000736 * 22)
@@ -167,14 +174,14 @@ export function updatePressure(game: GameState, dt: number) {
               if (rule.liquidInputs) {
                 for (const [lk, amt] of Object.entries(rule.liquidInputs)) {
                   fMap[lk] = Math.max(0, (fMap[lk] || 0) - amt)
-                  if (fMap[lk] < 0.005) delete fMap[lk]
+                  if ((fMap[lk] ?? 0) < 0.005) delete fMap[lk]
                 }
               }
               if (rule.solidInputs) {
                 for (const [sk, cnt] of Object.entries(rule.solidInputs)) {
                   let rem = cnt
                   for (let i = 0; i < b.solids.length && rem > 0;) {
-                    if (b.solids[i].type === sk) {
+                    if (b.solids[i]?.type === sk) {
                       b.solids.splice(i, 1)
                       rem--
                     } else i++
@@ -184,7 +191,7 @@ export function updatePressure(game: GameState, dt: number) {
               if (rule.gasInputs) {
                 for (const [gk, amt] of Object.entries(rule.gasInputs)) {
                   fMap[gk] = Math.max(0, (fMap[gk] || 0) - amt)
-                  if (fMap[gk] < 0.005) delete fMap[gk]
+                  if ((fMap[gk] ?? 0) < 0.005) delete fMap[gk]
                 }
               }
               b.activeRuleId = rule.id
@@ -238,7 +245,7 @@ export function updatePressure(game: GameState, dt: number) {
         // Auto-drain any non-reactant finished solid products accidentally sitting in b.solids (e.g. ingots) into outputQueue
         if (b.solids.length > 0 && b.outputQueue.length < 6) {
           for (let si = 0; si < b.solids.length && b.outputQueue.length < 6;) {
-            const st = b.solids[si].type
+            const st = requiredAt(b.solids, si).type
             if (
               st === 'iron_ingot' ||
               st === 'copper_ingot' ||
@@ -246,7 +253,7 @@ export function updatePressure(game: GameState, dt: number) {
               st === 'circuit' ||
               st === 'core'
             ) {
-              b.outputQueue.push(b.solids.splice(si, 1)[0])
+              b.outputQueue.push(...b.solids.splice(si, 1))
             } else {
               si++
             }
@@ -258,13 +265,13 @@ export function updatePressure(game: GameState, dt: number) {
           const botPorts = []
           const claimedTankSolids = new Set<string>()
           for (const tc of tankCluster) {
-            for (let d = 0; d < 4; d++) {
+            for (const d of DIRECTIONS) {
               if (isPortClosed(tc.obj, d)) continue
               if (((tc.obj.topPortMask || 0) & (1 << d)) !== 0) continue
               const nx = tc.x + DX[d],
                 ny = tc.y + DY[d]
               if (!inBounds(nx, ny)) continue
-              const nb = game.world.grid[ny][nx]
+              const nb = getBuildingAt(game, nx, ny)
               if (nb && (isTankBuilding(nb) || nb.type === 'tank_ext')) continue
               if (isIncomingBeltAt(game, nx, ny, d)) continue
               const flt = getPortFilterList(tc.obj, d).filter((k) => !!ITEMS[k])
@@ -276,7 +283,7 @@ export function updatePressure(game: GameState, dt: number) {
             if (b.outputQueue.length === 0 || p.filter.length === 0) continue
             const pickIdx = b.outputQueue.findIndex((it) => p.filter.includes(it.type))
             if (pickIdx >= 0) {
-              const itemObj = b.outputQueue[pickIdx]
+              const itemObj = requiredAt(b.outputQueue, pickIdx)
               if (
                 tryInsertItem(
                   game,
@@ -296,7 +303,7 @@ export function updatePressure(game: GameState, dt: number) {
             if (b.outputQueue.length === 0 || p.filter.length > 0) continue
             const pickIdx = b.outputQueue.findIndex((it) => !claimedTankSolids.has(it.type))
             if (pickIdx >= 0) {
-              const itemObj = b.outputQueue[pickIdx]
+              const itemObj = requiredAt(b.outputQueue, pickIdx)
               if (
                 tryInsertItem(
                   game,
@@ -384,12 +391,13 @@ export function updatePressure(game: GameState, dt: number) {
           } else {
             // Progressive boiling: vaporize only what fits into adjacent empty/gas low-P pipes (0% water lost)
             let boiledL = 0
-            const maxBoilL = Math.min(b.fluids.water, 0.45 * dt)
-            for (let d = 0; d < 4 && boiledL < maxBoilL; d++) {
+            const maxBoilL = Math.min(b.fluids.water ?? 0, 0.45 * dt)
+            for (const d of DIRECTIONS) {
+              if (boiledL >= maxBoilL) break
               const nx = x + DX[d],
                 ny = y + DY[d]
               if (!inBounds(nx, ny)) continue
-              const nb = game.world.grid[ny][nx]
+              const nb = getBuildingAt(game, nx, ny)
               if (!nb || !isContainer(nb) || getPressureTier(nb.type) !== getPressureTier(b.type)) continue
               if (!canFluidConnect(x, y, b, nx, ny, nb, d)) continue
               const nbKind = getFluidMapKind(ensureFluidsMap(nb))
@@ -398,7 +406,7 @@ export function updatePressure(game: GameState, dt: number) {
               const movedSL = mixFluidMapInto(nb, { steam: wantSL }, wantSL, waterBoilC + 8)
               if (movedSL > 1e-4) {
                 const usedL = movedSL / 1358.7
-                b.fluids.water = Math.max(0, b.fluids.water - usedL)
+                b.fluids.water = Math.max(0, (b.fluids.water ?? 0) - usedL)
                 boiledL += usedL
               }
             }
@@ -441,8 +449,8 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
   // Pass 2b: Pascal hydrostatic pressure propagation for filled liquid lines
   let pHead = 0
   while (pHead < pressureSeeds.length) {
-    const cur = pressureSeeds[pHead++]
-    const a = game.world.grid[cur.y][cur.x]
+    const cur = requiredAt(pressureSeeds, pHead++)
+    const a = getBuildingAt(game, cur.x, cur.y)
     if (!a || !isContainer(a) || getFluidMapKind(a.fluids) !== 'liquid') continue
     const aFill = a.volL / getFluidCap(a.type)
     if (aFill < 0.7) continue
@@ -451,12 +459,12 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
     const nextP = +(a.pressure - dynLoss).toFixed(3)
     if (nextP <= 0.05) continue
 
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (a.type === 'valve' && (!a.open || d !== a.dir)) continue
       const nx = cur.x + DX[d]
       const ny = cur.y + DY[d]
       if (!inBounds(nx, ny)) continue
-      const nb = game.world.grid[ny][nx]
+      const nb = getBuildingAt(game, nx, ny)
       if (!nb || !isContainer(nb) || getFluidMapKind(nb.fluids) !== 'liquid') continue
       if (!canFluidConnect(cur.x, cur.y, a, nx, ny, nb, d)) continue
       if (nb.type === 'valve' && (!nb.open || d !== nb.dir)) continue

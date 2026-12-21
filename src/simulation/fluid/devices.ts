@@ -9,6 +9,7 @@ import { stepSeparator } from '@/simulation/fluid/separator'
 import { stepTrap } from '@/simulation/fluid/trap'
 import { stepVent } from '@/simulation/fluid/vent'
 import { stepElectrolyzer } from '@/simulation/production/electrolyzer'
+import { getBuildingAt } from '@/world/grid'
 
 export function updateDevices(game: GameState, dt: number) {
   // Pass 2c: Compressor, Regulator, Turbine, Heat Exchanger (2-pass symmetric), Gas Separator, Electrolyzer, Steam Trap, Vent
@@ -16,7 +17,7 @@ export function updateDevices(game: GameState, dt: number) {
   const thermalConduits = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b) continue
 
       if (b.type === 'compressor') {

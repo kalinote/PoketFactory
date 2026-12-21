@@ -2,6 +2,7 @@ import { resolveThroughBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap, getPortFilterList, isPortClosed } from '@/buildings/ports'
 import { getTankExtensions, getTankHost } from '@/buildings/tanks'
+import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
@@ -20,13 +21,13 @@ import {
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds, isHub } from '@/world/grid'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
 export function transferFluids(game: GameState, dt: number) {
   // Pass 3: Pressure-driven flow between connected same-tier pipes, valves, and tanks
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const a = game.world.grid[y][x]
+      const a = getBuildingAt(game, x, y)
       if (!a || !isContainer(a)) continue
       let flowed = false
       let outVolTick = 0
@@ -37,7 +38,7 @@ export function transferFluids(game: GameState, dt: number) {
           ? [{ x, y, obj: a }, ...getTankExtensions(game, x, y).map((e) => ({ x: e.x, y: e.y, obj: e.b }))]
           : [{ x, y, obj: a }]
         for (const st of srcTiles) {
-          for (let d = 0; d < 4; d++) {
+          for (const d of DIRECTIONS) {
             const aTot = syncLegacyFluidFields(a)
             if (aTot <= 0.01) break
             if (isPortClosed(st.obj, d)) continue
@@ -63,9 +64,9 @@ export function transferFluids(game: GameState, dt: number) {
               const moved = deliverFluidToHub(game, sendMap, sendCap, nx, ny)
               if (moved > 1e-5) {
                 const frac = Math.min(1, moved / sendMapTot)
-                for (const k of Object.keys(sendMap)) {
-                  a.fluids[k] = Math.max(0, (a.fluids[k] || 0) - sendMap[k] * frac)
-                  if (a.fluids[k] < 0.005) delete a.fluids[k]
+                for (const [k, amount] of Object.entries(sendMap)) {
+                  a.fluids[k] = Math.max(0, (a.fluids[k] || 0) - amount * frac)
+                  if ((a.fluids[k] ?? 0) < 0.005) delete a.fluids[k]
                 }
                 syncLegacyFluidFields(a)
                 flowed = true
@@ -120,9 +121,9 @@ export function transferFluids(game: GameState, dt: number) {
                 const moved = mixFluidMapInto(b, subMap, maxFlow, a.temp)
                 if (moved > 1e-5) {
                   const frac = Math.min(1, moved / subTot)
-                  for (const k of Object.keys(subMap)) {
-                    a.fluids[k] -= subMap[k] * frac
-                    if (a.fluids[k] < 0.005) delete a.fluids[k]
+                  for (const [k, amount] of Object.entries(subMap)) {
+                    a.fluids[k] = (a.fluids[k] ?? 0) - amount * frac
+                    if ((a.fluids[k] ?? 0) < 0.005) delete a.fluids[k]
                   }
                   syncLegacyFluidFields(a)
                   if (resolved.bridges.length > 0) {

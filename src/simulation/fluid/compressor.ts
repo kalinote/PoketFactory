@@ -14,7 +14,7 @@ import {
 } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepCompressor(game: GameState, x: number, y: number, b: Building<'compressor'>, dt: number) {
   const pFactor = b.powered ? b.powerRatio : 0
@@ -30,7 +30,7 @@ export function stepCompressor(game: GameState, x: number, y: number, b: Buildin
       rawSrc && isContainer(rawSrc) && getPressureTier(rawSrc.type) === 'low'
         ? rawSrc
         : getDirectIntakeProxy(b)
-    const dst = game.world.grid[oy][ox]
+    const dst = getBuildingAt(game, ox, oy)
     if (src && dst) {
       if (!src.isDirect) syncLegacyFluidFields(src)
       const pullMap =
@@ -75,8 +75,8 @@ export function stepCompressor(game: GameState, x: number, y: number, b: Buildin
         )
         if (moved > 1e-5) {
           const frac = Math.min(1, moved / sTot)
-          for (const k of Object.keys(pullMap)) {
-            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - pullMap[k] * frac)
+          for (const [k, amount] of Object.entries(pullMap)) {
+            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - amount * frac)
             if (src.fluids[k] < 0.005) delete src.fluids[k]
           }
           if (!src.isDirect) syncLegacyFluidFields(src)

@@ -1,6 +1,7 @@
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap, getGasSepOutMask, getPortFilterList, isPortClosed } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -26,7 +27,7 @@ export function stepSeparator(game: GameState, x: number, y: number, b: Building
     type GasPort = { d: number; ox: number; oy: number; flt: string[] }
     const outPorts: GasPort[] = []
     const claimedGases = new Set<string>()
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (isPortClosed(b, d) || (outMask & (1 << d)) === 0) continue
       const ox = x + DX[d],
         oy = y + DY[d]
@@ -41,7 +42,7 @@ export function stepSeparator(game: GameState, x: number, y: number, b: Building
     const sepSources = []
     const directSrc = getDirectIntakeProxy(b)
     if (directSrc) sepSources.push({ src: directSrc, res: null, outDir: -1 })
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (isPortClosed(b, d) || (outMask & (1 << d)) !== 0) continue
       const srcRes = resolveFluidSourceAcrossBridge(game, x, y, d)
       const nb = srcRes ? srcRes.b : null
@@ -85,8 +86,8 @@ export function stepSeparator(game: GameState, x: number, y: number, b: Building
         )
         if (moved > 1e-5) {
           const frac = Math.min(1, moved / subTot)
-          for (const k of Object.keys(sub)) {
-            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - sub[k] * frac)
+          for (const [k, amount] of Object.entries(sub)) {
+            src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - amount * frac)
             if (src.fluids[k] < 0.005) delete src.fluids[k]
           }
           working = true

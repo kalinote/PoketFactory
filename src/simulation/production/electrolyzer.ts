@@ -1,6 +1,7 @@
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { isChamber, isContainer } from '@/buildings/guards'
 import { isPortClosed, isTankPortFluidAllowed } from '@/buildings/ports'
+import { DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY, ELECTROLYZER_WATER_LS } from '@/data/balance'
@@ -31,7 +32,7 @@ export function stepElectrolyzer(
   let tag = !b.powered ? '未供电' : pFactor <= 0 ? '电网停电' : '等待通水'
 
   // Pull liquid water from adjacent (or bridge-connected) low-pressure pipe/tank on non-output, non-closed sides
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (isPortClosed(b, d) || d === h2Dir || d === o2Dir) continue
     const srcRes = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!srcRes) continue
@@ -44,8 +45,8 @@ export function stepElectrolyzer(
       (fMap.water || 0) > 0.001 &&
       isTankPortFluidAllowed(game, srcRes.x, srcRes.y, nb, srcRes.portObj, (d + 2) % 4, 'water')
     ) {
-      const takeW = Math.min(fMap.water, 3.0 - (b.waterInL || 0), 2.0 * dt)
-      fMap.water -= takeW
+      const takeW = Math.min(fMap.water ?? 0, 3.0 - (b.waterInL || 0), 2.0 * dt)
+      fMap.water = (fMap.water ?? 0) - takeW
       b.waterInL = (b.waterInL || 0) + takeW
       syncLegacyFluidFields(nb)
       if (srcRes.bridges) {
@@ -64,10 +65,10 @@ export function stepElectrolyzer(
   }
 
   if (pFactor > 0 && (b.waterInL || 0) >= 0.005) {
-    const hx = h2Dir >= 0 ? x + DX[h2Dir] : -1,
-      hy = h2Dir >= 0 ? y + DY[h2Dir] : -1
-    const ox = o2Dir >= 0 ? x + DX[o2Dir] : -1,
-      oy = o2Dir >= 0 ? y + DY[o2Dir] : -1
+    const hx = isDirection(h2Dir) ? x + DX[h2Dir] : -1,
+      hy = isDirection(h2Dir) ? y + DY[h2Dir] : -1
+    const ox = isDirection(o2Dir) ? x + DX[o2Dir] : -1,
+      oy = isDirection(o2Dir) ? y + DY[o2Dir] : -1
     const hTarget =
       h2Dir >= 0 && !isPortClosed(b, h2Dir) && inBounds(hx, hy)
         ? resolveThroughBridge(game, hx, hy, h2Dir).b

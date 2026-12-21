@@ -12,11 +12,12 @@ import { stepAssembler } from '@/simulation/production/assembler'
 import { stepCaster } from '@/simulation/production/caster'
 import { stepMiner } from '@/simulation/production/miner'
 import { stepChamber } from '@/simulation/thermal/chamber'
+import { getBuildingAt } from '@/world/grid'
 
 export function updateProduction(game: GameState, dt: number) {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b) continue
 
       if (isBelt(b)) {

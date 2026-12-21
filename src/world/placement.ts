@@ -5,6 +5,7 @@ import { isBelt, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isBeltType, isConsumerMachine, isDragPipeTool, isThermalChamber } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/ports'
 import { getAdjacentTankHosts, getTankHost, getTankStats, hasAdjacentTank, isTank } from '@/buildings/tanks'
+import { DIRECTIONS } from '@/core/directions'
 import type { Container } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
@@ -24,8 +25,7 @@ import {
   getPrimaryFluidKey,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
-import { getOre, inBounds, isHub } from '@/world/grid'
-import { getObstacle } from '@/world/map'
+import { getBuildingAt, getObstacle, getOre, inBounds, isHub, setBuildingAt } from '@/world/grid'
 
 export function isPlaceableBuildingTool(tool: string) {
   return tool !== 'pan' && !isBeltType(tool) && !isDragPipeTool(tool) && tool !== 'demolish'
@@ -38,7 +38,7 @@ export function hasHoverPreview(tool: string) {
 function hasTerminalCoverage(game: GameState, tx: number, ty: number) {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (
         b &&
         b.type === 'terminal' &&
@@ -67,7 +67,7 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
   if (!inBounds(x, y)) return { ok: false, reason: '超出地图边界' }
   if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
   const obs = getObstacle(game, x, y)
-  const existing = game.world.grid[y][x]
+  const existing = getBuildingAt(game, x, y)
   const canReplaceBelt =
     isBelt(existing) &&
     (type === 'splitter' ||
@@ -147,7 +147,7 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
     const hasPwr = hasTerminalCoverage(game, x, y)
     return {
       ok: true,
-      reason: hasPwr ? `可开采 ${ITEMS[ore].name}` : `可开采 (需供电)`,
+      reason: hasPwr ? `可开采 ${ITEMS[ore]?.name ?? ore}` : `可开采 (需供电)`,
       canReplaceBelt: false,
       canReplacePipe: false,
       canReplaceForBridge: false,
@@ -205,7 +205,7 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
         return { ...meta, reason: `覆盖${rLbl}为运输桥 (含${amtStr}，优先回挤/余量弃掉)` }
       }
     } else if (isBelt(existing) && existing.item) {
-      const iName = (ITEMS[existing.item.type] && ITEMS[existing.item.type].name) || '物品'
+      const iName = ITEMS[existing.item.type]?.name || '物品'
       return { ...meta, reason: `覆盖传送带为运输桥 (含${iName}将弃掉)` }
     }
     return { ...meta, reason: `覆盖${rLbl}为运输桥` }
@@ -242,7 +242,7 @@ function evacuatePipeFluidsToNeighbors(game: GameState, x: number, y: number, sr
   const targets = []
   const seen = new Set([srcPipe])
 
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (isPortClosed(srcPipe, d)) continue
     const nx = x + DX[d],
       ny = y + DY[d]
@@ -324,7 +324,7 @@ export function placeAt(
     if (!silentCostToast && ev.toast) game.emit({ type: 'toast', message: ev.toast })
     return false
   }
-  const existing = game.world.grid[y][x]
+  const existing = getBuildingAt(game, x, y)
   const { canReplaceBelt, canReplacePipe, canReplaceForBridge, replacedCost, netCost } = ev
 
   const finalDir =
@@ -365,7 +365,7 @@ export function placeAt(
     canReplaceForBridge && existing && isBelt(existing) && existing.item ? existing.item.type : null
   game.economy.coins -= netCost
   const dst = createBuilding(type, finalDir)
-  game.world.grid[y][x] = dst
+  setBuildingAt(game, x, y, dst)
   if (carriedItem) {
     if (dst.type === 'storage') {
       dst.items.push({
@@ -403,8 +403,7 @@ export function placeAt(
       game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
     if (bridgeEvac) {
       const unit = bridgeEvac.kind === 'gas' ? 'SL' : 'L'
-      const fName =
-        bridgeEvac.primaryKey && FLUIDS[bridgeEvac.primaryKey] ? FLUIDS[bridgeEvac.primaryKey].name : '流体'
+      const fName = (bridgeEvac.primaryKey && FLUIDS[bridgeEvac.primaryKey]?.name) || '流体'
       const fmtAmt = (v: number) => (bridgeEvac.kind === 'gas' ? Math.round(v) + unit : v.toFixed(1) + unit)
       if (bridgeEvac.lost > 0.05) {
         game.emit({
@@ -442,11 +441,11 @@ export function placeAt(
 
 export function demolishAt(game: GameState, x: number, y: number) {
   if (!inBounds(x, y) || isHub(game, x, y)) return false
-  const b = game.world.grid[y][x]
+  const b = getBuildingAt(game, x, y)
   if (!b) return false
   const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0
   game.economy.coins += refund
-  game.world.grid[y][x] = null
+  setBuildingAt(game, x, y, null)
   game.emit({ type: 'removed', x, y })
   recomputePowerGrid(game)
   game.emit({

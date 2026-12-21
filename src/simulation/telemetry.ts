@@ -7,6 +7,7 @@ import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, CELL_MAX_KW, COLS, HYDRO_MAX_KW, ROWS, TURBINE_MAX_KW } from '@/data/balance'
 import { COAL_GEN_OUTPUT, SOLAR_OUTPUT } from '@/data/buildings'
 import { ensureFluidsMap, getFluidTotal, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
+import { getBuildingAt } from '@/world/grid'
 
 export function recordBuildingWork(b: Building, dt: number, isWorking: boolean, stateTag: string) {
   const WINDOW = 10
@@ -133,7 +134,7 @@ export function sampleAllBuildingsTelemetry(game: GameState) {
   game.runtime.telemetrySec++
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b || b.type === 'chamber_ext' || b.type === 'tank_ext') continue
       if (!Array.isArray(b._hist)) b._hist = []
       b._hist.push(captureBuildingSnapshot(game, b))

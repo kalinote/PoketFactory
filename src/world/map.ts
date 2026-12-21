@@ -1,17 +1,19 @@
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import { hashSeed, mulberry32, randomSeedString } from '@/core/random'
 import type { Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { COLS, DX, DY, HUB_SIZE, ROWS } from '@/data/balance'
 import { BIOMES } from '@/data/biomes'
 import { initEnvTempGrid } from '@/simulation/environment/temperature'
-import { inBounds, keyOf } from '@/world/grid'
+import { inBounds, keyOf, parseKey } from '@/world/grid'
 
 export function generateMapFromSeed(game: GameState, seedStr: string) {
   game.emit({ type: 'terrain' })
   game.world.mapSeed = (seedStr || '').trim() || randomSeedString(game)
   const rng = mulberry32(hashSeed(game.world.mapSeed))
 
-  game.world.currentBiome = BIOMES[Math.floor(rng() * BIOMES.length)]
+  game.world.currentBiome = BIOMES[Math.floor(rng() * BIOMES.length)] ?? BIOMES[0]
   game.world.hubTiles = new Set<string>()
   game.world.ores = {}
   game.world.obstacles = {}
@@ -46,13 +48,13 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
     for (let iter = 0; iter < targetSize * 8 && cells.length < targetSize; iter++) {
       const cands = []
       for (const c of cells) {
-        for (let d = 0; d < 4; d++) {
+        for (const d of DIRECTIONS) {
           const nx = c.x + DX[d],
             ny = c.y + DY[d]
           const nk = keyOf(nx, ny)
           if (!inBounds(nx, ny) || inBlob.has(nk) || !canUse(nx, ny)) continue
           let adj = 0
-          for (let dd = 0; dd < 4; dd++) {
+          for (const dd of DIRECTIONS) {
             if (inBlob.has(keyOf(nx + DX[dd], ny + DY[dd]))) adj++
           }
           cands.push({ x: nx, y: ny, k: nk, w: adj >= 2 ? 5 : 1 })
@@ -62,7 +64,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
       let totW = 0
       for (const cd of cands) totW += cd.w
       let pick = rng() * totW
-      let chosen = cands[0]
+      let chosen = requiredAt(cands, 0)
       for (const cd of cands) {
         pick -= cd.w
         if (pick <= 0) {
@@ -154,7 +156,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
 
   // 3. Natural Rock outcrops/ridges (10..14 compact formations, clear of Hub & water shorelines)
   const isAdjacentToWater = (x: number, y: number) => {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (game.world.obstacles[keyOf(x + DX[d], y + DY[d])] === 'water') return true
     }
     return false
@@ -183,8 +185,8 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   const reachable = new Set<string>()
   const queue: Position[] = []
   for (const hk of game.world.hubTiles) {
-    const [cx, cy] = hk.split(',').map(Number)
-    for (let d = 0; d < 4; d++) {
+    const [cx, cy] = parseKey(hk)
+    for (const d of DIRECTIONS) {
       const nx = cx + DX[d],
         ny = cy + DY[d]
       const k = keyOf(nx, ny)
@@ -195,8 +197,8 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
     }
   }
   for (let head = 0; head < queue.length; head++) {
-    const cur = queue[head]
-    for (let d = 0; d < 4; d++) {
+    const cur = requiredAt(queue, head)
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
       const k = keyOf(nx, ny)
@@ -208,24 +210,24 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   }
 
   // Multi-source BFS from all water tiles to compute waterDist[y][x]
-  const waterDist = Array.from({ length: ROWS }, () => new Array(COLS).fill(999))
+  const waterDist = Array.from({ length: ROWS }, () => new Array<number>(COLS).fill(999))
   const wq: Position[] = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       if (game.world.obstacles[keyOf(x, y)] === 'water') {
-        waterDist[y][x] = 0
+        requiredAt(waterDist, y)[x] = 0
         wq.push({ x, y })
       }
     }
   }
   for (let h = 0; h < wq.length; h++) {
-    const cur = wq[h]
-    const nd = waterDist[cur.y][cur.x] + 1
-    for (let d = 0; d < 4; d++) {
+    const cur = requiredAt(wq, h)
+    const nd = requiredAt(requiredAt(waterDist, cur.y), cur.x) + 1
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
-      if (inBounds(nx, ny) && waterDist[ny][nx] > nd) {
-        waterDist[ny][nx] = nd
+      if (inBounds(nx, ny) && (waterDist[ny]?.[nx] ?? 999) > nd) {
+        requiredAt(waterDist, ny)[nx] = nd
         wq.push({ x: nx, y: ny })
       }
     }
@@ -234,7 +236,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   // 5. Tiered & Spaced Ore Vein Generation (Starter Ring + Mid Industrial Ring + Outer Rich Mega-Veins)
   const veinCenters: (Position & { type: string })[] = []
   const hasForeignOreNeighbor = (x: number, y: number, oreType: string) => {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       const ot = game.world.ores[keyOf(x + DX[d], y + DY[d])]
       if (ot && ot !== oreType) return true
     }
@@ -277,7 +279,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
       if (!reachable.has(k) || game.world.ores[k] || isNearHub(ox, oy, 3)) continue
       const dHub = distToHub(ox, oy)
       if (dHub < minDist || dHub > maxDist) continue
-      if (waterDist[oy][ox] > maxWaterDist) continue
+      if ((waterDist[oy]?.[ox] ?? 999) > maxWaterDist) continue
       if (hasForeignOreNeighbor(ox, oy, oreType)) continue
       const spacingRelax = tries > 90 ? minSpacing * 0.72 : minSpacing
       if (veinCenters.some((vc) => Math.hypot(vc.x - ox, vc.y - oy) < spacingRelax)) continue
@@ -308,7 +310,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   const baseAng = rng() * Math.PI * 2
   const starterTypes = ['iron_ore', 'copper_ore', 'coal']
   for (let i = 0; i < 3; i++) {
-    placeSingleVein(starterTypes[i], 4, 6, {
+    placeSingleVein(requiredAt(starterTypes, i), 4, 6, {
       minDist: 6.0,
       maxDist: 12.0,
       minSpacing: 5,
@@ -335,8 +337,4 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
     placeSingleVein('galena_ore', 8, 12, { minDist: 18, maxDist: 34, minSpacing: 7 })
 
   initEnvTempGrid(game)
-}
-
-export function getObstacle(game: GameState, x: number, y: number) {
-  return game.world.obstacles[keyOf(x, y)] || null
 }

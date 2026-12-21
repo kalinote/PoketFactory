@@ -12,13 +12,13 @@ import {
 import { getEnvTemp } from '@/simulation/environment/temperature'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function updateIntakes(game: GameState, dt: number) {
   // Pass 2a: Air Intake Blowers pump atmospheric O2 into adjacent container OR blow directly into environment to accelerate diffusion
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b || b.type !== 'intake') continue
       const pFactor = b.powered ? b.powerRatio : 0
       const targetRpm =
@@ -73,9 +73,11 @@ export function updateIntakes(game: GameState, dt: number) {
             const ty = y + DY[b.dir] * k
             if (!inBounds(tx, ty)) break
             const boost = (k === 0 ? 0.7 : Math.max(0.28, 1.25 - 0.18 * (k - 1))) * effSp
-            if (game.world.envWindBoost[ty] && boost > game.world.envWindBoost[ty][tx]) {
-              game.world.envWindBoost[ty][tx] = boost
-              game.world.envWindDir[ty][tx] = b.dir
+            const speeds = game.world.envWindBoost[ty]
+            const angles = game.world.envWindDir[ty]
+            if (speeds && angles && boost > (speeds[tx] ?? 0)) {
+              speeds[tx] = boost
+              angles[tx] = b.dir
             }
           }
         }

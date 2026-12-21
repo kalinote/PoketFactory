@@ -1,3 +1,4 @@
+import { requiredAt } from '@/core/collections'
 import type { GameState } from '@/core/types/game'
 import { CONTRACT_POOL, ENG_PERKS, MAIN_STAGES } from '@/data/stages'
 
@@ -11,7 +12,7 @@ export function rollPerkChoices(game: GameState) {
   const pool = [...avail]
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(game.random() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    ;[pool[i], pool[j]] = [requiredAt(pool, j), requiredAt(pool, i)]
   }
   return pool.slice(0, 3).map((p) => p.id)
 }
@@ -19,7 +20,7 @@ export function rollPerkChoices(game: GameState) {
 export function pickContractTemplate(game: GameState, excludeKeys = new Set<string>()) {
   const candidates = CONTRACT_POOL.filter((c) => !excludeKeys.has(c.label))
   const srcPool = candidates.length > 0 ? candidates : CONTRACT_POOL
-  const tpl = srcPool[Math.floor(game.random() * srcPool.length)]
+  const tpl = requiredAt(srcPool, Math.floor(game.random() * srcPool.length))
   return { ...tpl, id: 'ct_' + game.progress.contractSeq++ }
 }
 

@@ -12,7 +12,7 @@ import {
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
 import { getBuildingsInBox } from '@/world/selection'
-import { getObstacle } from '@/world/map'
+import { getObstacle } from '@/world/grid'
 import { getPressureTier } from '@/simulation/fluid/properties'
 import { inBounds, isHub } from '@/world/grid'
 import { isBeltType, isDragPipeTool, isPipeType } from '@/buildings/kinds'

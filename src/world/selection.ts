@@ -1,5 +1,6 @@
 import type { Box } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import { getBuildingAt } from '@/world/grid'
 export function getBoxBounds(box: Box) {
   return {
     minX: Math.min(box.x1, box.x2),
@@ -15,7 +16,7 @@ export function getBuildingsInBox(game: GameState, box: Box | null) {
   const list = []
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (b) list.push({ x, y, b })
     }
   }

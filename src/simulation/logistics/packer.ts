@@ -1,3 +1,4 @@
+import { requiredAt } from '@/core/collections'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
@@ -23,7 +24,7 @@ export function stepPacker(game: GameState, x: number, y: number, b: Building<'p
 
   const tryFlushPackerOut = () => {
     if (b.outQueue.length === 0) return false
-    const head = b.outQueue[0]
+    const head = requiredAt(b.outQueue, 0)
     if (
       tryInsertItem(
         game,

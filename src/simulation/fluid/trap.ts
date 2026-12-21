@@ -1,21 +1,22 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { isTankPortFluidAllowed } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY, STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
 import { getFluidMapKind, getPressureTier, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
   // Automatically drains condensed liquid water from adjacent low-P pipes out b.dir to prevent steam liquid-lock
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
-  const dst = inBounds(ox, oy) ? game.world.grid[oy][ox] : null
+  const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
   let drained = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (d === b.dir) continue
     const trapSrc = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!trapSrc) continue
@@ -28,7 +29,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
       (src.fluids.water || 0) > 0.005 &&
       isTankPortFluidAllowed(game, trapSrc.x, trapSrc.y, src, trapSrc.portObj, (d + 2) % 4, 'water')
     ) {
-      const takeW = Math.min(src.fluids.water, STEAM_TRAP_RATE_LS * dt)
+      const takeW = Math.min(src.fluids.water ?? 0, STEAM_TRAP_RATE_LS * dt)
       let moved = 0
       if (!dst || dst.type === 'vent') {
         moved = takeW
@@ -40,7 +41,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
         }
       }
       if (moved > 1e-5) {
-        src.fluids.water = Math.max(0, src.fluids.water - moved)
+        src.fluids.water = Math.max(0, (src.fluids.water ?? 0) - moved)
         if (src.fluids.water < 0.005) delete src.fluids.water
         syncLegacyFluidFields(src)
         drained += moved

@@ -1,3 +1,4 @@
+import { requiredAt } from '@/core/collections'
 import type { Building, FluidVolume, Tank } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import { AMBIENT_TEMP, HIGH_MAX_BAR, LOW_MAX_BAR, PIPE_CAP_L, P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
@@ -155,7 +156,7 @@ export function getTankVerticalLayers(tank: Tank) {
   }
 
   if (gasItems.length === 1) {
-    const g = gasItems[0]
+    const g = requiredAt(gasItems, 0)
     layers.push({
       id: g.k,
       label: g.def.formula,

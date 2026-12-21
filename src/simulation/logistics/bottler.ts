@@ -1,6 +1,8 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
@@ -40,9 +42,10 @@ export function stepBottler(game: GameState, x: number, y: number, b: Building<'
       const sent = pushFluidToTarget(game, ox, oy, b.dir, fMap, want, b.temp ?? AMBIENT_TEMP, 'low', 1.8)
       if (sent > 1e-4) {
         const frac = Math.min(1, sent / curTot)
-        for (const fk of Object.keys(fMap)) {
-          fMap[fk] *= 1 - frac
-          if (fMap[fk] < 1e-4) delete fMap[fk]
+        for (const [fk, amount] of Object.entries(fMap)) {
+          const left = amount * (1 - frac)
+          if (left < 1e-4) delete fMap[fk]
+          else fMap[fk] = left
         }
         syncLegacyFluidFields(b)
         working = true
@@ -54,13 +57,13 @@ export function stepBottler(game: GameState, x: number, y: number, b: Building<'
   } else {
     // Fill mode: pull fluid from 3 non-output sides, seal canister at 10L liquid / 100SL gas, push to front belt
     if (b.outQueue.length > 0) {
-      const head = b.outQueue[0]
+      const head = requiredAt(b.outQueue, 0)
       if (tryInsertItem(game, ox, oy, head.type, b.dir, head.temp ?? AMBIENT_TEMP, head.mat || null, 0)) {
         b.outQueue.shift()
         working = true
       }
     }
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (d === b.dir) continue
       const srcRes = resolveFluidSourceAcrossBridge(game, x, y, d)
       if (!srcRes) continue
@@ -110,7 +113,7 @@ export function stepBottler(game: GameState, x: number, y: number, b: Building<'
       b.fluids = {}
       syncLegacyFluidFields(b)
       b.outQueue.push(sealed)
-      const head = b.outQueue[0]
+      const head = requiredAt(b.outQueue, 0)
       if (tryInsertItem(game, ox, oy, head.type, b.dir, head.temp ?? AMBIENT_TEMP, head.mat || null, 0)) {
         b.outQueue.shift()
       }

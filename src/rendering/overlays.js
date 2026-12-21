@@ -11,7 +11,7 @@ import { getBeltInputs } from '@/buildings/routing'
 import { getBoxBounds, getBuildingsInBox } from '@/world/selection'
 import { getChamberHost } from '@/buildings/chambers'
 import { getEnvTemp, getTileBaseTemp } from '@/simulation/environment/temperature'
-import { getObstacle } from '@/world/map'
+import { getObstacle } from '@/world/grid'
 import { getTankHost, isTank } from '@/buildings/tanks'
 import { inferPipeDir } from '@/buildings/connections'
 import {

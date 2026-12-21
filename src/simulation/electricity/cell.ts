@@ -1,6 +1,7 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed, isTankPortFluidAllowed } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
@@ -10,7 +11,7 @@ import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
 import { ensureFluidsMap, getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepCell(game: GameState, x: number, y: number, b: Building<'cell'>, dt: number) {
   let regulatorPowerChanged = false
@@ -23,7 +24,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
   if (!b.gasOutBuf) b.gasOutBuf = {}
   if (!b.liqOutBuf) b.liqOutBuf = {}
 
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (d === b.dir || isPortClosed(b, d)) continue
     const res = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!res) continue
@@ -40,10 +41,10 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
           (fMap[lk] || 0) > 0.01 &&
           isTankPortFluidAllowed(game, res.x, res.y, src, res.portObj, srcOutDir, lk)
         ) {
-          const take = Math.min(fMap[lk], elRoom, 4.0 * dt)
+          const take = Math.min(fMap[lk] ?? 0, elRoom, 4.0 * dt)
           if (take > 1e-4) {
-            fMap[lk] -= take
-            if (fMap[lk] < 0.005) delete fMap[lk]
+            fMap[lk] = (fMap[lk] ?? 0) - take
+            if ((fMap[lk] ?? 0) < 0.005) delete fMap[lk]
             b.electrolyte[lk] = (b.electrolyte[lk] || 0) + take
             syncLegacyFluidFields(src)
           }
@@ -56,10 +57,10 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
         isTankPortFluidAllowed(game, res.x, res.y, src, res.portObj, srcOutDir, gk)
       ) {
         const gRoom = Math.max(0, 1600 - (b.gasIn[gk] || 0))
-        const take = Math.min(fMap[gk], gRoom, 650 * dt)
+        const take = Math.min(fMap[gk] ?? 0, gRoom, 650 * dt)
         if (take > 1e-3) {
-          fMap[gk] -= take
-          if (fMap[gk] < 0.005) delete fMap[gk]
+          fMap[gk] = (fMap[gk] ?? 0) - take
+          if ((fMap[gk] ?? 0) < 0.005) delete fMap[gk]
           b.gasIn[gk] = (b.gasIn[gk] || 0) + take
           syncLegacyFluidFields(src)
         }
@@ -71,7 +72,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     oy = y + DY[b.dir]
   const gOutTot = getFluidTotal(b.gasOutBuf)
   if (gOutTot > 0.05) {
-    const dst = inBounds(ox, oy) ? game.world.grid[oy][ox] : null
+    const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
     const want = Math.min(gOutTot, 600 * dt)
     let sent: number
     if (!dst) {
@@ -81,9 +82,10 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     }
     if (sent > 1e-4) {
       const frac = Math.min(1, sent / gOutTot)
-      for (const k of Object.keys(b.gasOutBuf)) {
-        b.gasOutBuf[k] -= b.gasOutBuf[k] * frac
-        if (b.gasOutBuf[k] < 0.005) delete b.gasOutBuf[k]
+      for (const [k, amount] of Object.entries(b.gasOutBuf)) {
+        const left = amount - amount * frac
+        if (left < 0.005) delete b.gasOutBuf[k]
+        else b.gasOutBuf[k] = left
       }
     }
   }
@@ -93,9 +95,10 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     const sent = pushFluidToTarget(game, ox, oy, b.dir, b.liqOutBuf, want, b.temp ?? AMBIENT_TEMP, 'low', 0.8)
     if (sent > 1e-5) {
       const frac = Math.min(1, sent / lOutTot)
-      for (const k of Object.keys(b.liqOutBuf)) {
-        b.liqOutBuf[k] -= b.liqOutBuf[k] * frac
-        if (b.liqOutBuf[k] < 0.002) delete b.liqOutBuf[k]
+      for (const [k, amount] of Object.entries(b.liqOutBuf)) {
+        const left = amount - amount * frac
+        if (left < 0.002) delete b.liqOutBuf[k]
+        else b.liqOutBuf[k] = left
       }
     }
   }
@@ -328,7 +331,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
   }
 
   b.activeSystemId = sysId
-  b.voltageV = sysId ? ELECTROCHEM_SYSTEMS[sysId].voltageV : 0
+  b.voltageV = sysId ? (ELECTROCHEM_SYSTEMS[sysId]?.voltageV ?? 0) : 0
   if (sysId !== 'lead_acid_battery') b.socPct = 0
   const curSmoothC = typeof b.smoothKW === 'number' ? b.smoothKW : prevKW
   const alphaC = newKW >= curSmoothC ? Math.min(1, 6.0 * dt) : Math.min(1, 2.5 * dt)

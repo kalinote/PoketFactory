@@ -3,6 +3,7 @@ import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/building
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap, isHxFluidOpen, isPortClosed } from '@/buildings/ports'
 import { getTankHost } from '@/buildings/tanks'
+import { DIRECTIONS } from '@/core/directions'
 import type { Building, Conduit, Located, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import {
@@ -211,7 +212,7 @@ export function solveConduction(game: GameState, thermalConduits: Located<Condui
       } else if (b.type === 'heat_exchanger') {
         // 1a. Low-pressure fluid (liquid OR gas) flow-through equalization on open fluid sides
         const hxMap = ensureFluidsMap(b)
-        for (let d = 0; d < 4; d++) {
+        for (const d of DIRECTIONS) {
           if (!isHxFluidOpen(b, d)) continue
           const res = resolveFluidSourceAcrossBridge(game, x, y, d)
           if (!res) continue
@@ -238,8 +239,8 @@ export function solveConduction(game: GameState, thermalConduits: Located<Condui
               )
               if (sent > 1e-5) {
                 const fr = Math.min(1, sent / hxVol)
-                for (const k of Object.keys(hxMap)) {
-                  hxMap[k] = Math.max(0, hxMap[k] - hxMap[k] * fr)
+                for (const [k, amount] of Object.entries(hxMap)) {
+                  hxMap[k] = Math.max(0, amount - amount * fr)
                   if (hxMap[k] < 0.005) delete hxMap[k]
                 }
                 syncLegacyFluidFields(b)
@@ -250,8 +251,8 @@ export function solveConduction(game: GameState, thermalConduits: Located<Condui
           if (nb.type === 'vent' && hxKind === 'gas' && hxVol > 0.05) {
             const exh = Math.min(hxVol, VENT_RATE_SLS * dt)
             const fr = Math.min(1, exh / hxVol)
-            for (const k of Object.keys(hxMap)) {
-              hxMap[k] = Math.max(0, hxMap[k] - hxMap[k] * fr)
+            for (const [k, amount] of Object.entries(hxMap)) {
+              hxMap[k] = Math.max(0, amount - amount * fr)
               if (hxMap[k] < 0.005) delete hxMap[k]
             }
             nb.venting = true
@@ -374,7 +375,7 @@ export function solveConduction(game: GameState, thermalConduits: Located<Condui
         }
       }
 
-      for (let d = 0; d < 4; d++) {
+      for (const d of DIRECTIONS) {
         // Both heat_pipe and heat_exchanger respect their closedMask
         if ((b.type === 'heat_pipe' || b.type === 'heat_exchanger') && isPortClosed(b, d)) continue
         const sx = x + DX[d],

@@ -1,3 +1,5 @@
+import { requiredAt } from '@/core/collections'
+import { rotate } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { BELT_SPEED, DX, DY } from '@/data/balance'
@@ -22,11 +24,11 @@ export function stepSplitter(game: GameState, x: number, y: number, b: Building<
         tag = '分流中'
       }
       if (b.item.progress >= 1) {
-        const dirs = [b.dir, (b.dir + 1) % 4, (b.dir + 3) % 4]
+        const dirs = [b.dir, rotate(b.dir), rotate(b.dir, -1)]
         let sent = false
         for (let k = 0; k < 3; k++) {
           const idx = (b.rr + k) % 3
-          const d = dirs[idx]
+          const d = requiredAt(dirs, idx)
           const nx = x + DX[d]
           const ny = y + DY[d]
           if (

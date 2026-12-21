@@ -7,8 +7,9 @@ import {
 } from '@/buildings/chambers'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isChamber, isContainer } from '@/buildings/guards'
-import { isThermalChamber } from '@/buildings/kinds'
 import { getPortFilterList, isPortClosed, isTankPortFluidAllowed } from '@/buildings/ports'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Chamber, ChamberTile, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -30,7 +31,7 @@ import {
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepChamber(game: GameState, x: number, y: number, b: Chamber, dt: number) {
   const isFurnace = b.type === 'furnace'
@@ -49,7 +50,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
 
   // 1. Pull reactant gases & liquid water across all connected chamber tiles (host + extensions)
   for (const ct of chamberTiles) {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (
         isPortClosed(ct.obj, d) ||
         isChamberDirSolidOut(ct.obj, d) ||
@@ -74,8 +75,8 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
               (fMap[gk] || 0) > 0.5 &&
               isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, gk)
             ) {
-              const take = Math.min(fMap[gk], cStats.gasInCap - (b.gasesIn[gk] || 0), 900 * vMult * dt)
-              fMap[gk] -= take
+              const take = Math.min(fMap[gk] ?? 0, cStats.gasInCap - (b.gasesIn[gk] || 0), 900 * vMult * dt)
+              fMap[gk] = (fMap[gk] ?? 0) - take
               b.gasesIn[gk] = (b.gasesIn[gk] || 0) + take
               if ((nb.temp ?? AMBIENT_TEMP) > b.chamberTemp) {
                 b.chamberTemp += (nb.temp - b.chamberTemp) * Math.min(0.08, take * 0.00012)
@@ -91,11 +92,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         ) {
           const feedRate = nbTier === 'high' ? 3.5 : 2.0
           const takeW = Math.min(
-            fMap.water,
+            fMap.water ?? 0,
             2.5 + cStats.extCount * 1.5 - (b.waterInL || 0),
             feedRate * vMult * dt,
           )
-          fMap.water -= takeW
+          fMap.water = (fMap.water ?? 0) - takeW
           b.waterInL = (b.waterInL || 0) + takeW
           tookAny = true
         }
@@ -106,11 +107,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         ) {
           const feedRate = nbTier === 'high' ? 3.5 : 2.0
           const takeM = Math.min(
-            fMap.ch3oh,
+            fMap.ch3oh ?? 0,
             2.5 + cStats.extCount * 1.5 - (b.ch3ohInL || 0),
             feedRate * vMult * dt,
           )
-          fMap.ch3oh -= takeM
+          fMap.ch3oh = (fMap.ch3oh ?? 0) - takeM
           b.ch3ohInL = (b.ch3ohInL || 0) + takeM
           tookAny = true
         }
@@ -123,12 +124,12 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
   type OutputPort = { d: number; gx: number; gy: number; filter: string[] }
   const openGasPushPorts: OutputPort[] = []
   for (const ct of chamberTiles) {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if (!isChamberDirGasOut(ct.obj, d)) continue
       const gx = ct.x + DX[d]
       const gy = ct.y + DY[d]
       if (!inBounds(gx, gy)) continue
-      const gTarget = game.world.grid[gy][gx]
+      const gTarget = getBuildingAt(game, gx, gy)
       if (gTarget && (isChamber(gTarget) || gTarget.type === 'chamber_ext')) {
         const gHost = isChamber(gTarget) ? { b: gTarget } : getChamberHost(game, gx, gy)
         if (gHost && gHost.b === b) continue // never loop fluid back into own chamber
@@ -169,8 +170,8 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
       )
       if (sentL > 1e-5) {
         const frac = Math.min(1, sentL / subTot)
-        for (const k of Object.keys(subMap)) {
-          b.liqOutBuf[k] = Math.max(0, (b.liqOutBuf[k] || 0) - subMap[k] * frac)
+        for (const [k, amount] of Object.entries(subMap)) {
+          b.liqOutBuf[k] = Math.max(0, (b.liqOutBuf[k] || 0) - amount * frac)
           if (b.liqOutBuf[k] < 0.002) delete b.liqOutBuf[k]
         }
       }
@@ -211,7 +212,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
     const outT = Math.max(AMBIENT_TEMP, b.gasOutTemp || b.chamberTemp)
     const outP = Math.max(targetBp > 0 ? targetBp : 1.2, b.chamberPress || 0)
     const getOutTier = (gx: number, gy: number) => {
-      const gt = inBounds(gx, gy) ? game.world.grid[gy][gx] : null
+      const gt = inBounds(gx, gy) ? getBuildingAt(game, gx, gy) : null
       return gt && getPressureTier(gt.type) === 'high' && outP >= 3.0 ? 'high' : 'low'
     }
     const pushGasSubset = (p: OutputPort, keys: string[]) => {
@@ -239,8 +240,8 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
       )
       if (sent > 1e-4) {
         const frac = Math.min(1, sent / subTot)
-        for (const k of Object.keys(subMap)) {
-          b.gasOutBuf[k] = Math.max(0, (b.gasOutBuf[k] || 0) - subMap[k] * frac)
+        for (const [k, amount] of Object.entries(subMap)) {
+          b.gasOutBuf[k] = Math.max(0, (b.gasOutBuf[k] || 0) - amount * frac)
           if (b.gasOutBuf[k] < 0.005) delete b.gasOutBuf[k]
         }
         return true
@@ -252,7 +253,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
     const rrG = (b.gasPortRR || 0) % Math.max(1, fltGasPorts.length)
     let anyFltGasSent = false
     for (let i = 0; i < fltGasPorts.length; i++) {
-      const p = fltGasPorts[(rrG + i) % fltGasPorts.length]
+      const p = requiredAt(fltGasPorts, (rrG + i) % fltGasPorts.length)
       if (pushGasSubset(p, p.filter)) anyFltGasSent = true
     }
     if (anyFltGasSent && fltGasPorts.length > 1) b.gasPortRR = (rrG + 1) % fltGasPorts.length
@@ -262,11 +263,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
       (k) => (b.gasOutBuf[k] || 0) > 0.01 && !claimedFluidsAll.has(k),
     )
     for (let apIdx = 0; apIdx < autoGasPorts.length; apIdx++) {
-      const p = autoGasPorts[apIdx]
+      const p = requiredAt(autoGasPorts, apIdx)
       const activeKeys = unclaimedKeys.filter((k) => (b.gasOutBuf[k] || 0) > 0.01)
       if (activeKeys.length === 0) break
       if (autoGasPorts.length > 1 && activeKeys.length > 1) {
-        pushGasSubset(p, [activeKeys[apIdx % activeKeys.length]])
+        pushGasSubset(p, [requiredAt(activeKeys, apIdx % activeKeys.length)])
       } else {
         pushGasSubset(p, activeKeys)
       }
@@ -294,14 +295,14 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
     if ((b.burnTimer || 0) <= 0.05 && b.burnEnabled !== false && b.chamberTemp < 979) {
       const fIdx = b.fuelBuf.findIndex((s) => !!FUEL_SPECS[s.type])
       if (fIdx >= 0) {
-        const fItem = b.fuelBuf.splice(fIdx, 1)[0]
+        const fItem = requiredAt(b.fuelBuf.splice(fIdx, 1), 0)
         const fSpec = FUEL_SPECS[fItem.type] || FUEL_SPECS.coal
         b.activeFuelId = fSpec.id
         b.burnTimer = (b.burnTimer || 0) + fSpec.burnTime
       } else if (!hasFuelPort) {
         const coalIdx = b.solids.findIndex((s) => !!FUEL_SPECS[s.type])
         if (coalIdx >= 0) {
-          const fItem = b.solids.splice(coalIdx, 1)[0]
+          const fItem = requiredAt(b.solids.splice(coalIdx, 1), 0)
           const fSpec = FUEL_SPECS[fItem.type] || FUEL_SPECS.coal
           b.activeFuelId = fSpec.id
           b.burnTimer = (b.burnTimer || 0) + fSpec.burnTime
@@ -318,11 +319,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
       heating = true
       // When dedicated fuel port is used, firebox flue exhaust stays isolated from the reaction chamber!
       if (!hasFuelPort && fSpec.co2PerUnit > 0) {
-        const gOutDir = b.gasOutDir
-        const gx = x + DX[gOutDir],
-          gy = y + DY[gOutDir]
-        const gNb = inBounds(gx, gy) ? game.world.grid[gy][gx] : null
-        if (gNb && (isContainer(gNb) || gNb.type === 'vent')) {
+        const hasFlue = openGasPushPorts.some(({ gx, gy, filter }) => {
+          const gNb = getBuildingAt(game, gx, gy)
+          return (!filter.length || filter.includes('co2')) && (isContainer(gNb) || gNb?.type === 'vent')
+        })
+        if (hasFlue) {
           b.gasOutBuf.co2 = (b.gasOutBuf.co2 || 0) + (fSpec.co2PerUnit / fSpec.burnTime) * burnStep
           b.gasOutTemp = Math.max(450, b.chamberTemp)
         }
@@ -420,7 +421,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         if (b.gasesIn.steam < 0.005) delete b.gasesIn.steam
         remS -= fromIn
         if (remS > 0 && (b.gasOutBuf.steam || 0) > 0) {
-          b.gasOutBuf.steam = Math.max(0, b.gasOutBuf.steam - remS)
+          b.gasOutBuf.steam = Math.max(0, (b.gasOutBuf.steam ?? 0) - remS)
           if (b.gasOutBuf.steam < 0.005) delete b.gasOutBuf.steam
         }
         b.gasOutBuf.co = (b.gasOutBuf.co || 0) + actualSL
@@ -459,7 +460,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         if (b.gasesIn.co2 < 0.005) delete b.gasesIn.co2
         remC -= fromIn
         if (remC > 0 && (b.gasOutBuf.co2 || 0) > 0) {
-          b.gasOutBuf.co2 = Math.max(0, b.gasOutBuf.co2 - remC)
+          b.gasOutBuf.co2 = Math.max(0, (b.gasOutBuf.co2 ?? 0) - remC)
           if (b.gasOutBuf.co2 < 0.005) delete b.gasOutBuf.co2
         }
         b.gasOutBuf.co = (b.gasOutBuf.co || 0) + actualSL * 2
@@ -510,7 +511,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         if (b.gasesIn.o2 < 0.005) delete b.gasesIn.o2
         remO -= fromIn
         if (remO > 0 && (b.gasOutBuf.o2 || 0) > 0) {
-          b.gasOutBuf.o2 = Math.max(0, b.gasOutBuf.o2 - remO)
+          b.gasOutBuf.o2 = Math.max(0, (b.gasOutBuf.o2 ?? 0) - remO)
           if (b.gasOutBuf.o2 < 0.005) delete b.gasOutBuf.o2
         }
         if (doPartial) {
@@ -538,14 +539,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
   const openSolidPorts = []
   const openGasPorts = []
   for (const ct of chamberTiles) {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       const nx = ct.x + DX[d],
         ny = ct.y + DY[d]
-      const isInt =
-        inBounds(nx, ny) &&
-        game.world.grid[ny][nx] &&
-        (isThermalChamber(game.world.grid[ny][nx].type) || game.world.grid[ny][nx].type === 'chamber_ext')
-      if (isInt) continue
+      const neighbor = getBuildingAt(game, nx, ny)
+      if (isChamber(neighbor) || neighbor?.type === 'chamber_ext') continue
       if (isChamberDirSolidOut(ct.obj, d)) {
         openSolidPorts.push({
           ct,
@@ -676,7 +674,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
           for (const [sk, cnt] of Object.entries(rule.solidInputs)) {
             let rem = cnt
             for (let i = 0; i < b.solids.length && rem > 0;) {
-              if (b.solids[i].type === sk) {
+              if (b.solids[i]?.type === sk) {
                 b.solids.splice(i, 1)
                 rem--
               } else i++
@@ -695,7 +693,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
                 need -= fromOut
               }
               if (need > 0 && (b.gasesIn[gk] || 0) > 0) {
-                b.gasesIn[gk] = Math.max(0, b.gasesIn[gk] - need)
+                b.gasesIn[gk] = Math.max(0, (b.gasesIn[gk] ?? 0) - need)
                 if (b.gasesIn[gk] < 0.005) delete b.gasesIn[gk]
               }
             } else {
@@ -704,7 +702,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
               if (b.gasesIn[gk] < 0.005) delete b.gasesIn[gk]
               need -= fromIn
               if (need > 0 && (b.gasOutBuf[gk] || 0) > 0) {
-                b.gasOutBuf[gk] = Math.max(0, b.gasOutBuf[gk] - need)
+                b.gasOutBuf[gk] = Math.max(0, (b.gasOutBuf[gk] ?? 0) - need)
                 if (b.gasOutBuf[gk] < 0.005) delete b.gasOutBuf[gk]
               }
             }
@@ -778,10 +776,10 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
     const rrS = (b.solidPortRR || 0) % Math.max(1, fltSolidPorts.length)
     let anyFltSolidSent = false
     for (let i = 0; i < fltSolidPorts.length && b.outputQueue.length > 0; i++) {
-      const p = fltSolidPorts[(rrS + i) % fltSolidPorts.length]
+      const p = requiredAt(fltSolidPorts, (rrS + i) % fltSolidPorts.length)
       const pickIdx = b.outputQueue.findIndex((it) => p.filter.includes(it.type))
       if (pickIdx >= 0) {
-        const itemObj = b.outputQueue[pickIdx]
+        const itemObj = requiredAt(b.outputQueue, pickIdx)
         if (
           tryInsertItem(
             game,
@@ -805,7 +803,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
         ...new Set(b.outputQueue.map((it) => it.type).filter((t) => !claimedSolids.has(t))),
       ]
       for (let aIdx = 0; aIdx < autoSolidPorts.length && b.outputQueue.length > 0; aIdx++) {
-        const p = autoSolidPorts[aIdx]
+        const p = requiredAt(autoSolidPorts, aIdx)
         let pickIdx = -1
         if (unclaimedKinds.length > 0) {
           const prefKind = unclaimedKinds[aIdx % unclaimedKinds.length]
@@ -813,7 +811,7 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
           if (pickIdx < 0) pickIdx = b.outputQueue.findIndex((it) => !claimedSolids.has(it.type))
         }
         if (pickIdx >= 0) {
-          const itemObj = b.outputQueue[pickIdx]
+          const itemObj = requiredAt(b.outputQueue, pickIdx)
           if (
             tryInsertItem(
               game,

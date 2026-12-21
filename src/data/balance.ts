@@ -9,11 +9,11 @@ export const GAME_VERSION = 1
 
 export const SAVE_KEY = 'pocket_factory_v1'
 
-export const DX = [0, 1, 0, -1]
+export const DX = [0, 1, 0, -1] as const
 
-export const DY = [-1, 0, 1, 0]
+export const DY = [-1, 0, 1, 0] as const
 
-export const DIR_ARROWS = ['↑', '→', '↓', '←']
+export const DIR_ARROWS = ['↑', '→', '↓', '←'] as const
 
 export const STORAGE_CAP = 50
 
@@ -84,10 +84,14 @@ export const CELL_MAX_KW = 185
 export const FURNACE_BURN_TIME = 6.0
 
 // Extensible furnace fuel table (firebox fuel is physically isolated from reaction chamber solids)
-export const FUEL_SPECS: Record<
-  string,
-  { id: string; name: string; burnTime: number; heatPower: number; co2PerUnit: number }
-> = {
+interface FuelSpec {
+  id: string
+  name: string
+  burnTime: number
+  heatPower: number
+  co2PerUnit: number
+}
+export const FUEL_SPECS: Readonly<Record<string, FuelSpec> & Record<'coal', FuelSpec>> = {
   coal: { id: 'coal', name: '煤炭', burnTime: FURNACE_BURN_TIME, heatPower: 28, co2PerUnit: 1020 },
 }
 
@@ -98,7 +102,7 @@ export const BAILOUT_COIN_FLOOR = 50
 export const BAILOUT_INTERVAL_SEC = 5.0
 // +$1 every 5s (anti-softlock safety net)
 
-export const CAST_MOLDS = [{ id: 'gear', name: '齿轮模具', item: 'gear', needL: 2.0, time: 2.0 }]
+export const CAST_MOLDS = [{ id: 'gear', name: '齿轮模具', item: 'gear', needL: 2.0, time: 2.0 }] as const
 
 export const CHAMBER_MOD_ROLES = [
   {

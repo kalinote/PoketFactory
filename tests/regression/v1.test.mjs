@@ -11,7 +11,7 @@ import { getEnvTemp, getEnvWindSpeed } from '@/simulation/environment/temperatur
 import { cToK } from '@/data/substances'
 import { getSubstancePhase } from '@/simulation/chemistry/substances'
 import { evalSolidEntity, buildCastMaterial } from '@/simulation/chemistry/materials'
-import { getObstacle } from '@/world/map'
+import { getObstacle } from '@/world/grid'
 import { evaluatePlacement, placeAt } from '@/world/placement'
 import { isHub, getOre } from '@/world/grid'
 import { createBuilding } from '@/buildings/factory'

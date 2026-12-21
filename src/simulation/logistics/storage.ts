@@ -2,7 +2,9 @@ import { isIncomingBeltAt } from '@/buildings/connections'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { getPortFilterList } from '@/buildings/ports'
 import { getEffectiveStorageOutMask } from '@/buildings/routing'
-import type { Building, PortFilters } from '@/core/types/building'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
+import type { Building, Direction, PortFilters } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY, STORAGE_CAP, STORAGE_OUT_TIME } from '@/data/balance'
 import { ITEMS } from '@/data/items'
@@ -13,15 +15,15 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 export function stepStorage(game: GameState, x: number, y: number, b: Building<'storage'>, dt: number) {
   let working = false
   const effOut = getEffectiveStorageOutMask(game, x, y, b)
-  const outDirs: number[] = []
-  for (let d = 0; d < 4; d++) {
+  const outDirs: Direction[] = []
+  for (const d of DIRECTIONS) {
     if (effOut & (1 << d)) outDirs.push(d)
   }
   let tag = b.items.length === 0 ? '空箱' : b.outPaused || outDirs.length === 0 ? '仅存储' : '缓存中'
   for (let si = 0; si < b.items.length; si++) {
-    const stored = b.items[si]
+    const stored = requiredAt(b.items, si)
     if (typeof stored === 'string') b.items[si] = { type: stored, temp: AMBIENT_TEMP }
-    else stored.temp = coolAndEmitEnvHeat(game, x, y, b.items[si].temp, dt, 0.025, 0.06)
+    else stored.temp = coolAndEmitEnvHeat(game, x, y, stored.temp, dt, 0.025, 0.06)
   }
   if (!b.outPaused && outDirs.length > 0 && b.items.length > 0) {
     b.outTimer += dt
@@ -37,8 +39,8 @@ export function stepStorage(game: GameState, x: number, y: number, b: Building<'
       const trySendFromStorage = (onlyFiltered: boolean) => {
         for (let k = 0; k < outDirs.length; k++) {
           const idx = ((b.rr || 0) + k) % outDirs.length
-          const d = outDirs[idx]
-          const flt = dirFilters[d]
+          const d = requiredAt(outDirs, idx)
+          const flt = dirFilters[d] ?? []
           if (onlyFiltered ? flt.length === 0 : flt.length > 0) continue
           const nx = x + DX[d]
           const ny = y + DY[d]
@@ -48,7 +50,7 @@ export function stepStorage(game: GameState, x: number, y: number, b: Building<'
             return onlyFiltered ? flt.includes(ik) : !claimedItems.has(ik)
           })
           if (pickIdx < 0) continue
-          const itObj = b.items[pickIdx]
+          const itObj = requiredAt(b.items, pickIdx)
           if (
             tryInsertItem(game, nx, ny, storageItemKey(itObj), d, storageItemTemp(itObj), itObj?.mat || null)
           ) {

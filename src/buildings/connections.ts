@@ -4,14 +4,16 @@ import { canHeatConductTarget } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/ports'
 import { getEffectiveStorageOutMask } from '@/buildings/routing'
 import { getTankHost } from '@/buildings/tanks'
+import { direction, DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { inBounds, isHub } from '@/world/grid'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
 export function isHeatPortLockedDir(game: GameState, x: number, y: number, d: number) {
-  const selfB = inBounds(x, y) ? game.world.grid[y][x] : null
+  if (!isDirection(d)) return false
+  const selfB = inBounds(x, y) ? getBuildingAt(game, x, y) : null
   if (!selfB || !canHeatConductTarget(selfB.type)) return false
   const sx = x + DX[d],
     sy = y + DY[d]
@@ -27,7 +29,7 @@ export function isHeatPortLockedDir(game: GameState, x: number, y: number, d: nu
 
 export function getHeatPortLockedMask(game: GameState, x: number, y: number) {
   let mask = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     if (isHeatPortLockedDir(game, x, y, d)) mask |= 1 << d
   }
   return mask
@@ -39,19 +41,19 @@ export function resolveThroughBridge(game: GameState, nx: number, ny: number, di
   const bridges: Building<'bridge'>[] = []
   for (let hop = 0; hop < 8; hop++) {
     if (!inBounds(cx, cy)) return { x: cx, y: cy, b: null, bridges }
-    const cell = game.world.grid[cy][cx]
+    const cell = getBuildingAt(game, cx, cy)
     if (!cell || cell.type !== 'bridge') return { x: cx, y: cy, b: cell, bridges }
     bridges.push(cell)
-    cx += DX[dir]
-    cy += DY[dir]
+    cx += DX[direction(dir)]
+    cy += DY[direction(dir)]
   }
   return { x: cx, y: cy, b: null, bridges }
 }
 
 // Unified Phase 4 Port & Bridge Resolver: resolves fluid/gas source across any bridge(s) and tank_ext while respecting closedMask!
 export function resolveFluidSourceAcrossBridge(game: GameState, x: number, y: number, dir: number) {
-  const startX = x + DX[dir],
-    startY = y + DY[dir]
+  const startX = x + DX[direction(dir)],
+    startY = y + DY[direction(dir)]
   if (!inBounds(startX, startY)) return null
   const res = resolveThroughBridge(game, startX, startY, dir)
   if (!res.b || !inBounds(res.x, res.y)) return null
@@ -67,7 +69,7 @@ export function resolveFluidSourceAcrossBridge(game: GameState, x: number, y: nu
 
 export function isIncomingBeltAt(game: GameState, nx: number, ny: number, pushDir: number) {
   if (!inBounds(nx, ny)) return false
-  const nb = game.world.grid[ny][nx]
+  const nb = getBuildingAt(game, nx, ny)
   return !!(nb && isBelt(nb) && nb.dir === (pushDir + 2) % 4)
 }
 
@@ -112,7 +114,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
     kinds.add('belt')
     return kinds
   }
-  const nb = game.world.grid[ty][tx]
+  const nb = getBuildingAt(game, tx, ty)
   if (!nb) return kinds
   if (isPortClosed(nb, intoBridgeDir)) return kinds
   // Solid / belt-compatible endpoints
@@ -189,7 +191,7 @@ export function getBridgeAxisInfo(game: GameState, x: number, y: number, axis: n
   if (kA.size === 0 && kB.size === 0) return { mode: 'empty', color: '#334155', label: '空置' }
   if (kA.size === 0 || kB.size === 0) return { mode: 'open', color: '#475569', label: '仅接一端' }
   const fluidColor = (obj: Building | null) =>
-    obj && 'fluidType' in obj && obj.fluidType && FLUIDS[obj.fluidType] ? FLUIDS[obj.fluidType].color : null
+    obj && 'fluidType' in obj && obj.fluidType ? FLUIDS[obj.fluidType]?.color : null
   if (kA.has('high') && kB.has('high')) {
     return { mode: 'high', color: fluidColor(rA.b) || fluidColor(rB.b) || '#f59e0b', label: '高压管道' }
   }

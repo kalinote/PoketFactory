@@ -1,11 +1,23 @@
 import { createBuilding } from '@/buildings/factory'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
 import { getOrderSpec } from '@/progression/stages'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
-import { getOre, inBounds, isHub, keyOf, makeEmptyGrid } from '@/world/grid'
-import { generateMapFromSeed, getObstacle } from '@/world/map'
+import {
+  getBuildingAt,
+  getObstacle,
+  getOre,
+  inBounds,
+  isHub,
+  keyOf,
+  makeEmptyGrid,
+  parseKey,
+  setBuildingAt,
+} from '@/world/grid'
+import { generateMapFromSeed } from '@/world/map'
 
 export function setupStarterFactory(game: GameState, seedOverride: string | null = null) {
   generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed)
@@ -30,17 +42,17 @@ export function setupStarterFactory(game: GameState, seedOverride: string | null
   const nextStep = new Map<string, Position & { dir: number }>()
   const q: Position[] = []
   for (const hk of game.world.hubTiles) {
-    const [cx, cy] = hk.split(',').map(Number)
+    const [cx, cy] = parseKey(hk)
     distMap.set(hk, 0)
     q.push({ x: cx, y: cy })
   }
   let bestIron = null
   let head = 0
   while (head < q.length) {
-    const cur = q[head++]
+    const cur = requiredAt(q, head++)
     const ck = keyOf(cur.x, cur.y)
     const cd = distMap.get(ck) ?? 0
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d]
       const ny = cur.y + DY[d]
       const nk = keyOf(nx, ny)
@@ -61,10 +73,10 @@ export function setupStarterFactory(game: GameState, seedOverride: string | null
       const ns = nextStep.get(keyOf(cur.x, cur.y))
       if (!ns) break
       if (stepIdx === 0) {
-        game.world.grid[cur.y][cur.x] = createBuilding('miner', ns.dir)
+        setBuildingAt(game, cur.x, cur.y, createBuilding('miner', ns.dir))
       } else {
         const belt = createBuilding('belt', ns.dir)
-        game.world.grid[cur.y][cur.x] = belt
+        setBuildingAt(game, cur.x, cur.y, belt)
         if (stepIdx === 1) {
           belt.item = {
             temp: AMBIENT_TEMP,
@@ -89,16 +101,17 @@ export function setupStarterFactory(game: GameState, seedOverride: string | null
           !isHub(game, px, py) &&
           !getObstacle(game, px, py) &&
           !getOre(game, px, py) &&
-          !game.world.grid[py][px]
+          !getBuildingAt(game, px, py)
         ) {
           candidates.push({ x: px, y: py, d: Math.abs(dx) + Math.abs(dy) })
         }
       }
     }
     candidates.sort((a, b) => a.d - b.d)
-    if (candidates.length >= 2) {
-      game.world.grid[candidates[0].y][candidates[0].x] = createBuilding('terminal', 0)
-      game.world.grid[candidates[1].y][candidates[1].x] = createBuilding('solar', 0)
+    const [first, second] = candidates
+    if (first && second) {
+      setBuildingAt(game, first.x, first.y, createBuilding('terminal', 0))
+      setBuildingAt(game, second.x, second.y, createBuilding('solar', 0))
     }
   }
   recomputePowerGrid(game)

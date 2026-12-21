@@ -34,7 +34,7 @@ import {
   getLiquidTotal,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
-import { inBounds, isHub } from '@/world/grid'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
 export function tryInsertItem(
   game: GameState,
@@ -51,7 +51,7 @@ export function tryInsertItem(
     deliverItem(game, itemType, nx, ny, mat)
     return true
   }
-  const target = game.world.grid[ny][nx]
+  const target = getBuildingAt(game, nx, ny)
   if (!target) return false
   if (target.type === 'bridge') {
     const dest = resolveThroughBridge(game, nx, ny, moveDir)
@@ -247,7 +247,7 @@ export function tryInsertItem(
   }
   if (target.type === 'assembler') {
     if (fromDir === target.dir) return false
-    const rec = ASSEMBLER_RECIPES[target.recipe]
+    const rec = ASSEMBLER_RECIPES[target.recipe] ?? ASSEMBLER_RECIPES.circuit
     const needed = rec.inputs[itemType] || 0
     if (needed === 0) return false
     const cur = target.buffer[itemType] || 0

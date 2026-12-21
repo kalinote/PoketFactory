@@ -1,20 +1,22 @@
 import { isTankBuilding } from '@/buildings/guards'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
 import type { Located, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY, HIGH_MAX_BAR, LOW_MAX_BAR, TANK_CAP_L, TANK_SOLID_CAP } from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
-import { inBounds, keyOf } from '@/world/grid'
+import { getBuildingAt, inBounds, keyOf } from '@/world/grid'
 
 export function isTank(type: string) {
   return type === 'tank' || type === 'hp_tank'
 }
 
 export function hasAdjacentTank(game: GameState, x: number, y: number) {
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (nb && (isTankBuilding(nb) || nb.type === 'tank_ext')) return true
   }
   return false
@@ -25,16 +27,16 @@ export function getTankHost(game: GameState, startX: number, startY: number): Lo
   const q = [{ x: startX, y: startY }]
   let head = 0
   while (head < q.length) {
-    const cur = q[head++]
-    const cb = game.world.grid[cur.y][cur.x]
+    const cur = requiredAt(q, head++)
+    const cb = getBuildingAt(game, cur.x, cur.y)
     if (cb && isTankBuilding(cb)) return { x: cur.x, y: cur.y, b: cb }
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
       if (!inBounds(nx, ny)) continue
       const k = keyOf(nx, ny)
       if (visited.has(k)) continue
-      const nb = game.world.grid[ny][nx]
+      const nb = getBuildingAt(game, nx, ny)
       if (nb && (isTankBuilding(nb) || nb.type === 'tank_ext')) {
         visited.add(k)
         q.push({ x: nx, y: ny })
@@ -46,11 +48,11 @@ export function getTankHost(game: GameState, startX: number, startY: number): Lo
 
 export function getAdjacentTankHosts(game: GameState, x: number, y: number, onlyViaExt = false) {
   const hosts = new Set<string>()
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) continue
     if (!onlyViaExt && isTankBuilding(nb)) {
       hosts.add(keyOf(nx, ny))
@@ -68,14 +70,14 @@ export function getTankExtensions(game: GameState, hx: number, hy: number) {
   const q = [{ x: hx, y: hy }]
   let head = 0
   while (head < q.length) {
-    const cur = q[head++]
-    for (let d = 0; d < 4; d++) {
+    const cur = requiredAt(q, head++)
+    for (const d of DIRECTIONS) {
       const nx = cur.x + DX[d],
         ny = cur.y + DY[d]
       if (!inBounds(nx, ny)) continue
       const k = keyOf(nx, ny)
       if (visited.has(k)) continue
-      const nb = game.world.grid[ny][nx]
+      const nb = getBuildingAt(game, nx, ny)
       if (nb && nb.type === 'tank_ext') {
         visited.add(k)
         exts.push({ x: nx, y: ny, b: nb })

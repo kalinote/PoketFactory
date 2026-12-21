@@ -224,4 +224,5 @@ const fluidsDefinitions = {
   },
 } satisfies Record<string, FluidDefinition>
 export type FluidId = keyof typeof fluidsDefinitions
-export const FLUIDS: Readonly<Record<string, FluidDefinition>> = fluidsDefinitions
+export const FLUIDS: Readonly<Record<string, FluidDefinition> & Record<FluidId, FluidDefinition>> =
+  fluidsDefinitions

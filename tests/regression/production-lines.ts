@@ -20,7 +20,9 @@ export function runProductionLines(engine: Engine) {
   const place = <K extends BuildingId>(x: number, y: number, type: K, fields: Partial<Building<K>> = {}) => {
     const b = engine.createBuilding(type, 1)
     Object.assign(b, fields)
-    grid[y][x] = b
+    const row = grid[y]
+    if (!row || x < 0 || x >= row.length) throw new RangeError('产线坐标越界')
+    row[x] = b
     return b
   }
   const power = (x: number, y: number) => {

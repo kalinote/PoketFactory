@@ -1,4 +1,5 @@
 import { isChamber } from '@/buildings/guards'
+import { requiredAt } from '@/core/collections'
 import type { GameState, Goal, Stage } from '@/core/types/game'
 import type { Amounts, Material } from '@/core/types/material'
 import { COLS, ROWS } from '@/data/balance'
@@ -9,11 +10,12 @@ import { MAIN_STAGES } from '@/data/stages'
 import { ensureFreeContracts, hasPerk, pickContractTemplate, rollPerkChoices } from '@/progression/contracts'
 import { matchEntityPredicate } from '@/simulation/chemistry/materials'
 import { getFluidTotal } from '@/simulation/fluid/properties'
+import { getBuildingAt } from '@/world/grid'
 
 export function getOrderSpec(idx: number) {
-  if (idx < BASE_ORDERS.length) return { ...BASE_ORDERS[idx], num: idx + 1 }
-  const cycle = ['iron_ingot', 'copper_ingot', 'gear', 'circuit', 'core']
-  const item = cycle[(idx - BASE_ORDERS.length) % cycle.length]
+  if (idx < BASE_ORDERS.length) return { ...requiredAt(BASE_ORDERS, idx), num: idx + 1 }
+  const cycle = ['iron_ingot', 'copper_ingot', 'gear', 'circuit', 'core'] as const
+  const item = requiredAt(cycle, (idx - BASE_ORDERS.length) % cycle.length)
   const tier = Math.floor((idx - BASE_ORDERS.length) / cycle.length) + 1
   const baseCount = item === 'core' ? 6 : item === 'circuit' ? 12 : 16
   const target = baseCount + tier * 4
@@ -30,9 +32,11 @@ export function mapLegacyOrderIndexToStage(oldIdx: number) {
 }
 
 export function getCurrentStageSpec(game: GameState): Stage {
-  if (game.progress.stageIndex < MAIN_STAGES.length) return MAIN_STAGES[game.progress.stageIndex]
+  if (game.progress.stageIndex < MAIN_STAGES.length) return requiredAt(MAIN_STAGES, game.progress.stageIndex)
   ensureFreeContracts(game)
-  const ct = game.progress.freeContracts[game.progress.selectedContractIdx] || game.progress.freeContracts[0]
+  const ct =
+    game.progress.freeContracts[game.progress.selectedContractIdx] ??
+    requiredAt(game.progress.freeContracts, 0)
   const mult = hasPerk(game, 'trade_protocol') ? 1.35 : 1.0
   const reward = Math.round((ct.reward || 800) * mult)
   return {
@@ -123,7 +127,10 @@ function advanceStageIfComplete(game: GameState) {
       const reward = st.reward
       game.economy.coins += reward
       game.emit({ type: 'order' })
-      game.emit({ type: 'toast', message: `📜 合同完成「${st.goals[0].label}」！奖励 +$${reward}` })
+      game.emit({
+        type: 'toast',
+        message: `📜 合同完成「${requiredAt(st.goals, 0).label}」！奖励 +$${reward}`,
+      })
       const used = new Set(game.progress.freeContracts.map((c) => c.label))
       game.progress.freeContracts[game.progress.selectedContractIdx] = pickContractTemplate(game, used)
       game.progress.stageProg = {}
@@ -243,7 +250,7 @@ export function tickStageSteadyGoals(game: GameState, dt: number) {
   if (needTurb || needPress || needCell) {
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        const b = game.world.grid[y][x]
+        const b = getBuildingAt(game, x, y)
         if (!b) continue
         if (needTurb && (b.type === 'turbine' || b.type === 'hydro_turbine')) {
           turbKW += b.genKW || 0
