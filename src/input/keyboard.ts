@@ -1,15 +1,15 @@
 import { game } from '@/app/session'
-import { handleRightClickCancel } from '@/input/secondary'
-import { openPrimaryMenuCat } from '@/ui/toolbar'
-import { render } from '@/rendering/renderer'
 import { sfxRotate } from '@/audio/effects'
-import { ui } from '@/ui/state'
+import { handleRightClickCancel } from '@/input/secondary'
+import { openPrimaryMenuCat } from '@/input/toolbar'
+import { render } from '@/rendering/renderer'
 import { updateHUD } from '@/ui/hud'
+import { ui } from '@/ui/state'
 
 export function bindInputKeyboard() {
   // Keyboard shortcuts for PC: 1-6 match Level 1 dock menus (视角/生产/制造/物流/电力/拆除), E/R rotate
   window.addEventListener('keydown', (e) => {
-    const tag = (e.target && e.target.tagName) || ''
+    const tag = e.target instanceof Element ? e.target.tagName : ''
     if (tag === 'INPUT' || tag === 'TEXTAREA') return
 
     if (e.key === 'p' || e.key === 'P') {

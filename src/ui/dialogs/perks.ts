@@ -1,16 +1,17 @@
-import { ENG_PERKS } from '@/data/stages'
 import { game } from '@/app/session'
-import { renderGoalsTab } from '@/ui/guide/goals'
-import { saveGame } from '@/persistence/local'
 import { sfxOrder } from '@/audio/effects'
+import { ENG_PERKS } from '@/data/stages'
+import { saveGame } from '@/persistence/local'
+import { element } from '@/ui/dom'
+import { renderGoalsTab } from '@/ui/guide/goals'
 import { showToast, updateHUD } from '@/ui/hud'
 
-export function openPerkChoiceModal(choices, stageNum) {
+export function openPerkChoiceModal(choices: string[], stageNum: number) {
   if (!choices || choices.length === 0) return
   game.progress.pendingPerkChoices = choices
-  const modal = document.getElementById('perkModal')
-  const gridEl = document.getElementById('perkChoiceGrid')
-  const titleEl = document.getElementById('perkModalTitle')
+  const modal = element('perkModal')
+  const gridEl = element('perkChoiceGrid')
+  const titleEl = element('perkModalTitle')
   if (!modal || !gridEl) return
   if (titleEl)
     titleEl.textContent = stageNum ? `🏆 阶段 ${stageNum} 突破 · 选择 1 项工程专精` : '🏆 选择 1 项工程专精'
@@ -33,7 +34,7 @@ export function openPerkChoiceModal(choices, stageNum) {
       showToast(`🛠️ 已激活专精：${p.icon} ${p.name}`)
       saveGame(game)
       updateHUD()
-      if (document.getElementById('recipesModal')?.classList.contains('show')) renderGoalsTab()
+      if (element('recipesModal')?.classList.contains('show')) renderGoalsTab()
     })
     gridEl.appendChild(card)
   })

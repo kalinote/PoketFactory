@@ -1,4 +1,3 @@
-import type { Tool } from '@/data/tools'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
 import { createBuilding } from '@/buildings/factory'
@@ -15,6 +14,7 @@ import type { BuildingId } from '@/data/buildings'
 import { COSTS, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
+import type { Tool } from '@/data/tools'
 import { cloneSolidMat } from '@/simulation/chemistry/materials'
 import { circleIntersectsTile, recomputePowerGrid } from '@/simulation/electricity/power'
 import {
@@ -27,8 +27,9 @@ import {
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { getBuildingAt, getObstacle, getOre, inBounds, isHub, setBuildingAt } from '@/world/grid'
+import type { DragTool } from './drag'
 
-export function isPlaceableBuildingTool(tool: string) {
+export function isPlaceableBuildingTool(tool: Tool): tool is Exclude<BuildingId, DragTool> {
   return tool !== 'pan' && !isBeltType(tool) && !isDragPipeTool(tool) && tool !== 'demolish'
 }
 
@@ -320,6 +321,27 @@ export function placeAt(
   dir: number,
   silentCostToast = false,
 ) {
+  if (!applyPlacement(game, x, y, type, dir, silentCostToast)) return false
+  finishPlacement(game)
+  return true
+}
+
+/** 一次或一段连续铺设只重算一次电网、写一次存档。 */
+export function finishPlacement(game: GameState) {
+  recomputePowerGrid(game)
+  game.emit({ type: 'place' })
+  game.emit({ type: 'save' })
+  game.emit({ type: 'hud' })
+}
+
+export function applyPlacement(
+  game: GameState,
+  x: number,
+  y: number,
+  type: BuildingId,
+  dir: number,
+  silentCostToast = false,
+) {
   const ev = evaluatePlacement(game, x, y, type)
   if (!ev.ok) {
     if (!silentCostToast && ev.toast) game.emit({ type: 'toast', message: ev.toast })
@@ -433,10 +455,6 @@ export function placeAt(
       game.emit({ type: 'float', x: x + 0.5, y: y + 0.1, text: `弃掉 ${iName}`, color: '#fb923c' })
     }
   }
-  recomputePowerGrid(game)
-  game.emit({ type: 'place' })
-  game.emit({ type: 'save' })
-  game.emit({ type: 'hud' })
   return true
 }
 

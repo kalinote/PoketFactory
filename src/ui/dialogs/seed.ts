@@ -1,38 +1,39 @@
-import { centerCamera } from '@/rendering/camera'
-import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
-import { fallbackCopy } from '@/ui/controls/clipboard'
 import { game } from '@/app/session'
-import { MAX_SEED_LENGTH, validateSeed } from '@/world/seed'
+import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
-import { render } from '@/rendering/renderer'
 import { saveGame } from '@/persistence/local'
-import { setupStarterFactory } from '@/world/starter'
+import { centerCamera } from '@/rendering/camera'
+import { render } from '@/rendering/renderer'
+import { fallbackCopy } from '@/ui/controls/clipboard'
+import { element } from '@/ui/dom'
 import { showToast, updateHUD } from '@/ui/hud'
 import { updateInspector } from '@/ui/inspector/inspector'
+import { MAX_SEED_LENGTH, validateSeed } from '@/world/seed'
+import { setupStarterFactory } from '@/world/starter'
 
-const seedModal = document.getElementById('seedModal')
+const seedModal = element('seedModal')
 
-const seedInput = document.getElementById('seedInput')
+const seedInput = element('seedInput', 'input')
 
 function openSeedModal() {
-  document.getElementById('currentSeedLabel').textContent = game.world.mapSeed
-  document.getElementById('currentBiomeLabel').textContent = game.world.currentBiome.name
+  element('currentSeedLabel').textContent = game.world.mapSeed
+  element('currentBiomeLabel').textContent = game.world.currentBiome.name
   seedInput.value = game.world.mapSeed
   seedModal.classList.add('show')
 }
 export function bindUiDialogsSeed() {
   seedInput.maxLength = MAX_SEED_LENGTH
   seedInput.addEventListener('input', () => seedInput.setCustomValidity(''))
-  document.getElementById('btnSeed').addEventListener('click', () => {
+  element('btnSeed', 'button').addEventListener('click', () => {
     ensureAudio()
     openSeedModal()
   })
 
-  document.getElementById('closeSeed').addEventListener('click', () => {
+  element('closeSeed', 'button').addEventListener('click', () => {
     seedModal.classList.remove('show')
   })
 
-  document.getElementById('cancelSeed').addEventListener('click', () => {
+  element('cancelSeed', 'button').addEventListener('click', () => {
     seedModal.classList.remove('show')
   })
 
@@ -40,13 +41,13 @@ export function bindUiDialogsSeed() {
     if (e.target === seedModal) seedModal.classList.remove('show')
   })
 
-  document.getElementById('btnRollSeed').addEventListener('click', () => {
+  element('btnRollSeed', 'button').addEventListener('click', () => {
     ensureAudio()
     seedInput.value = randomSeedString(game)
     sfxRotate()
   })
 
-  document.getElementById('btnCopySeed').addEventListener('click', () => {
+  element('btnCopySeed', 'button').addEventListener('click', () => {
     const text = game.world.mapSeed
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard
@@ -60,7 +61,7 @@ export function bindUiDialogsSeed() {
     }
   })
 
-  document.getElementById('btnApplySeed').addEventListener('click', () => {
+  element('btnApplySeed', 'button').addEventListener('click', () => {
     ensureAudio()
     let chosen
     try {

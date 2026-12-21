@@ -1,17 +1,17 @@
-import { ITEMS } from '@/data/items'
-import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
 import { game } from '@/app/session'
+import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
+import { ITEMS } from '@/data/items'
+import { element } from '@/ui/dom'
 import { itemChipHtml } from '@/ui/guide/recipes'
 
 export function openHubStatsModal() {
-  const listEl = document.getElementById('hubStatsList')
+  const listEl = element('hubStatsList')
   let totalCount = 0
   let totalCoins = 0
   let totalMassG = 0
   let totalVolCm3 = 0
-  const entries = Object.keys(ITEMS)
-    .map((key) => {
-      const def = ITEMS[key]
+  const entries = Object.entries(ITEMS)
+    .map(([key, def]) => {
       const count = game.economy.deliveredCounts[key] || 0
       const revenue = count * def.value
       const massG = count * (def.massG || 0)
@@ -25,10 +25,10 @@ export function openHubStatsModal() {
     .filter((e) => e.count > 0)
   entries.sort((a, b) => b.count - a.count || a.def.value - b.def.value)
 
-  document.getElementById('hubTotalCount').textContent = totalCount + ' 个'
-  document.getElementById('hubTotalMass').textContent = formatMass(totalMassG)
-  document.getElementById('hubTotalVol').textContent = formatVolume(totalVolCm3)
-  document.getElementById('hubTotalCoins').textContent = '$' + totalCoins
+  element('hubTotalCount').textContent = totalCount + ' 个'
+  element('hubTotalMass').textContent = formatMass(totalMassG)
+  element('hubTotalVol').textContent = formatVolume(totalVolCm3)
+  element('hubTotalCoins').textContent = '$' + totalCoins
 
   if (entries.length === 0) {
     listEl.innerHTML = `<div style="text-align:center;color:#93a4c3;font-size:12px;padding:18px 0;">尚未向交易中心交付过物品</div>`
@@ -52,5 +52,5 @@ export function openHubStatsModal() {
       )
       .join('')
   }
-  document.getElementById('hubModal').classList.add('show')
+  element('hubModal').classList.add('show')
 }

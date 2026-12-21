@@ -94,7 +94,7 @@ export function getStageSummary(game: GameState) {
   const st = getCurrentStageSpec(game)
   let doneCount = 0
   let fracSum = 0
-  let focusGoal = st.goals[0]
+  let focusGoal = requiredAt(st.goals, 0)
   let bestIncompleteFrac = -1
   for (const g of st.goals) {
     const f = Math.max(0, Math.min(1, getGoalProgressValue(game, g) / Math.max(1, g.target)))

@@ -1,68 +1,69 @@
-import { centerCamera, zoomAround } from '@/rendering/camera'
-import { clearBoxSelection, executeBatchDemolish, updateBatchDemolishBar } from '@/ui/batch'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
-import { renderSubMenu } from '@/ui/toolbar'
-import { render } from '@/rendering/renderer'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { saveGame } from '@/persistence/local'
+import { centerCamera, zoomAround } from '@/rendering/camera'
+import { render } from '@/rendering/renderer'
+import { clearBoxSelection, executeBatchDemolish, updateBatchDemolishBar } from '@/ui/batch'
+import { element } from '@/ui/dom'
 import { showToast, updateHUD } from '@/ui/hud'
-import { ui } from '@/ui/state'
-import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { updateInspector } from '@/ui/inspector/inspector'
+import { updateInspectorStatusOnly } from '@/ui/inspector/status'
+import { ui } from '@/ui/state'
+import { renderSubMenu } from '@/ui/toolbar'
 
-const hubModal = document.getElementById('hubModal')
+const hubModal = element('hubModal')
 export function bindInputControls() {
-  document.getElementById('btnConfirmBatchDemolish').addEventListener('click', () => {
+  element('btnConfirmBatchDemolish', 'button').addEventListener('click', () => {
     ensureAudio()
-    executeBatchDemolish()
+    if (executeBatchDemolish()) updateInspector()
   })
 
-  document.getElementById('btnCancelBatchDemolish').addEventListener('click', () => {
+  element('btnCancelBatchDemolish', 'button').addEventListener('click', () => {
     clearBoxSelection()
   })
 
-  document.getElementById('batchCancel').addEventListener('click', () => {
+  element('batchCancel', 'button').addEventListener('click', () => {
     clearBoxSelection()
   })
 
-  document.getElementById('btnZoomIn').addEventListener('click', () => {
+  element('btnZoomIn', 'button').addEventListener('click', () => {
     ensureAudio()
     zoomAround(1.2)
   })
 
-  document.getElementById('btnZoomOut').addEventListener('click', () => {
+  element('btnZoomOut', 'button').addEventListener('click', () => {
     ensureAudio()
     zoomAround(0.83)
   })
 
-  document.getElementById('btnRecenter').addEventListener('click', () => {
+  element('btnRecenter', 'button').addEventListener('click', () => {
     ensureAudio()
     centerCamera(1)
     sfxRotate()
   })
 
-  document.getElementById('btnQuickRotate').addEventListener('click', () => {
+  element('btnQuickRotate', 'button').addEventListener('click', () => {
     ensureAudio()
     game.runtime.placeDir = (game.runtime.placeDir + 1) % 4
     sfxRotate()
     updateHUD()
   })
 
-  document.getElementById('inspClose').addEventListener('click', () => {
+  element('inspClose', 'button').addEventListener('click', () => {
     ui.selectedCell = null
     ui.selectedTerrain = null
     updateInspector()
   })
 
-  document.getElementById('closeHub').addEventListener('click', () => hubModal.classList.remove('show'))
+  element('closeHub', 'button').addEventListener('click', () => hubModal.classList.remove('show'))
 
-  document.getElementById('closeHubFooter').addEventListener('click', () => hubModal.classList.remove('show'))
+  element('closeHubFooter', 'button').addEventListener('click', () => hubModal.classList.remove('show'))
 
   hubModal.addEventListener('click', (e) => {
     if (e.target === hubModal) hubModal.classList.remove('show')
   })
 
-  document.getElementById('btnPowerView').addEventListener('click', () => {
+  element('btnPowerView', 'button').addEventListener('click', () => {
     ensureAudio()
     ui.showPowerOverlay = !ui.showPowerOverlay
     sfxRotate()
@@ -71,7 +72,7 @@ export function bindInputControls() {
     showToast(ui.showPowerOverlay ? '⚡ 已开启全图电力视图' : '已关闭全图电力视图')
   })
 
-  document.getElementById('btnThermalView').addEventListener('click', () => {
+  element('btnThermalView', 'button').addEventListener('click', () => {
     ensureAudio()
     ui.showThermalOverlay = !ui.showThermalOverlay
     sfxRotate()
@@ -80,26 +81,26 @@ export function bindInputControls() {
     showToast(ui.showThermalOverlay ? '🌡️ 已开启全图环境温度视图' : '已关闭环境温度视图')
   })
 
-  document.getElementById('btnPause').addEventListener('click', () => {
+  element('btnPause', 'button').addEventListener('click', () => {
     ensureAudio()
     game.runtime.paused = !game.runtime.paused
     updateHUD()
   })
 
-  document.getElementById('btnSpeed').addEventListener('click', () => {
+  element('btnSpeed', 'button').addEventListener('click', () => {
     ensureAudio()
     game.runtime.speedMult = game.runtime.speedMult === 1 ? 2 : 1
     updateHUD()
     updateInspectorStatusOnly()
   })
 
-  document.getElementById('btnMute').addEventListener('click', () => {
+  element('btnMute', 'button').addEventListener('click', () => {
     ui.muted = !ui.muted
     if (!ui.muted) ensureAudio()
     updateHUD()
   })
 
-  document.getElementById('btnCreative').addEventListener('click', () => {
+  element('btnCreative', 'button').addEventListener('click', () => {
     ensureAudio()
     game.runtime.creativeMode = !game.runtime.creativeMode
     sfxRotate()

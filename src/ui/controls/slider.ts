@@ -1,4 +1,16 @@
-export function createSliderInputControl(opts) {
+interface SliderOptions {
+  label: string
+  title?: string
+  actualId?: string
+  actualText?: string
+  unit?: string
+  value: number
+  min: number
+  max: number
+  step: number
+  onChange(value: number, commit: boolean): void
+}
+export function createSliderInputControl(opts: SliderOptions) {
   const card = document.createElement('div')
   card.className = 'ctrl-slider-card'
   if (opts.title) card.title = opts.title
@@ -42,7 +54,7 @@ export function createSliderInputControl(opts) {
   unit.className = 'ctrl-slider-unit'
   unit.textContent = opts.unit || ''
 
-  const clampVal = (raw) => {
+  const clampVal = (raw: string) => {
     const v = parseFloat(raw)
     if (Number.isNaN(v)) return opts.min
     const clamped = Math.max(opts.min, Math.min(opts.max, v))

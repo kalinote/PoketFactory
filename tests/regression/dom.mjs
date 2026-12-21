@@ -94,7 +94,7 @@ const localStorage = {
 for (const [key, value] of Object.entries({
   document,
   localStorage,
-  window: { devicePixelRatio: 1 },
+  window: { devicePixelRatio: 1, setTimeout, clearTimeout },
   requestAnimationFrame: () => 1,
 })) {
   vi.stubGlobal(key, value)

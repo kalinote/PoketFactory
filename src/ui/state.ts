@@ -1,5 +1,6 @@
 import type { Box, Chamber, Direction, Position } from '@/core/types/building'
 import type { Tool } from '@/data/tools'
+import type { Crossing } from '@/world/drag'
 
 export const BASE_TILE = 38
 type WaterTile = Position & { wT: boolean; wR: boolean; wB: boolean; wL: boolean }
@@ -25,7 +26,7 @@ export interface UIState {
   pointerId: number | null
   dragMoved: boolean
   lastDragTile: Position | null
-  pendingCrossTile: (Position & { prevX: number; prevY: number; axis: number }) | null
+  pendingCrossTile: Crossing | null
   downTile: Position | null
   downClientX: number
   downClientY: number

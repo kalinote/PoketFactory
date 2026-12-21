@@ -1,14 +1,14 @@
+import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
+import { getTileFromEvent } from '@/input/pointer'
+import { render } from '@/rendering/renderer'
 import { canvas } from '@/rendering/surface'
 import { clearBoxSelection } from '@/ui/batch'
-import { demolishAt } from '@/world/placement'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
-import { game } from '@/app/session'
-import { getTileFromEvent } from '@/input/pointer'
-import { inBounds, isHub } from '@/world/grid'
-import { render } from '@/rendering/renderer'
-import { selectTool } from '@/ui/toolbar'
-import { ui } from '@/ui/state'
 import { updateInspector } from '@/ui/inspector/inspector'
+import { ui } from '@/ui/state'
+import { selectTool } from '@/ui/toolbar'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
+import { demolishAt } from '@/world/placement'
 
 // Helper: PC right-click closes open inspector and/or cancels active tool back to 视角(pan)
 export function handleRightClickCancel() {
@@ -42,15 +42,16 @@ function cancelRightDemolish() {
   ui.rightDemolishTile = null
 }
 
-function startRightDemolishAt(tx, ty) {
+function startRightDemolishAt(tx: number, ty: number) {
   cancelRightDemolish()
-  if (ui.activeTool !== 'pan' || !inBounds(tx, ty) || isHub(game, tx, ty) || !game.world.grid[ty][tx]) return
+  if (ui.activeTool !== 'pan' || !inBounds(tx, ty) || isHub(game, tx, ty) || !getBuildingAt(game, tx, ty))
+    return
   ensureAudio()
   ui.rightDemolishDuration = ui.rightDemolishDone ? 180 : 380
   ui.rightDemolishRingDelay = ui.rightDemolishDone ? 20 : 100
   ui.rightDemolishTile = { x: tx, y: ty }
   ui.rightDemolishStartTs = performance.now()
-  ui.rightDemolishTimer = setTimeout(() => {
+  ui.rightDemolishTimer = window.setTimeout(() => {
     if (!ui.rightDemolishTile) return
     const { x, y } = ui.rightDemolishTile
     cancelRightDemolish()
@@ -59,7 +60,7 @@ function startRightDemolishAt(tx, ty) {
       ui.activeTool === 'pan' &&
       inBounds(x, y) &&
       !isHub(game, x, y) &&
-      game.world.grid[y][x]
+      getBuildingAt(game, x, y)
     ) {
       demolishAt(game, x, y)
       updateInspector()
@@ -88,7 +89,7 @@ export function bindInputSecondary() {
         tile &&
         inBounds(tile.x, tile.y) &&
         !isHub(game, tile.x, tile.y) &&
-        game.world.grid[tile.y][tile.x]
+        getBuildingAt(game, tile.x, tile.y)
       ) {
         startRightDemolishAt(tile.x, tile.y)
         return
@@ -110,7 +111,7 @@ export function bindInputSecondary() {
       tile &&
       inBounds(tile.x, tile.y) &&
       !isHub(game, tile.x, tile.y) &&
-      game.world.grid[tile.y][tile.x]
+      getBuildingAt(game, tile.x, tile.y)
     ) {
       startRightDemolishAt(tile.x, tile.y)
     }

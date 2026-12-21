@@ -1,0 +1,62 @@
+import { expect, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export const offlineURL = pathToFileURL(resolve('release', '口袋自动化工厂.html')).href
+
+export async function openEmptyFactory(page: Page, offline = false) {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  if (offline) {
+    await page.context().setOffline(true)
+    page.on('request', (req) => {
+      if (/^https?:/.test(req.url())) errors.push(req.url())
+    })
+  }
+  await page.addInitScript(() => {
+    const key = 'pocket_factory_v1'
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          mapSeed: 'F-2026',
+          coins: 250,
+          buildings: [],
+        }),
+      )
+    // 记录真实 Web Audio 节点启动次数，保持音频引擎运行。
+    const start = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (when) {
+      start.call(this, when)
+      const root = document.documentElement
+      root.dataset.tones = String(Number(root.dataset.tones ?? 0) + 1)
+    }
+  })
+  await page.goto(offline ? offlineURL : '/')
+  await page.locator('#btnPause').click()
+  await expect(page.locator('#pauseBanner')).toHaveClass(/show/)
+  await expect(page.locator('#storageNotice')).toBeHidden()
+  return errors
+}
+
+export function readFactory(page: Page) {
+  return page.evaluate((): { coins: number; buildings: { x: number; y: number; t: string; d: number }[] } => {
+    const raw = localStorage.getItem('pocket_factory_v1')
+    if (!raw) throw new Error('缺少已写入的本地存档')
+    return JSON.parse(raw)
+  })
+}
+
+// 视图以 4×4 枢纽的中心为原点，右边第一列的中心在 +2.5 格处。
+export async function locateTiles(page: Page) {
+  await page.locator('#btnRecenter').click()
+  const box = await page.locator('#gameCanvas').boundingBox()
+  if (!box) throw new Error('画布未显示')
+  return (dx: number, dy: number) => ({
+    x: box.x + box.width / 2 + dx * 38,
+    y: box.y + box.height / 2 + dy * 38,
+  })
+}

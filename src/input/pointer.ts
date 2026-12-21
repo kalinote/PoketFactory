@@ -1,7 +1,20 @@
-import { DX, DY } from '@/data/balance'
+import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
+import { isBelt } from '@/buildings/guards'
+import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
+import { rotate } from '@/core/directions'
+import type { Position } from '@/core/types/building'
+import { saveGame } from '@/persistence/local'
 import { cam, clampCamera, updateZoomLabel, zoomAround } from '@/rendering/camera'
 import { canvas } from '@/rendering/surface'
 import { clearBoxSelection, updateBatchDemolishBar } from '@/ui/batch'
+import { openHubStatsModal } from '@/ui/dialogs/hub'
+import { showToast, updateHUD } from '@/ui/hud'
+import { updateInspector } from '@/ui/inspector/inspector'
+import { ui } from '@/ui/state'
+import { updateCanvasCursor } from '@/ui/toolbar'
+import { extendPath } from '@/world/drag'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 import {
   demolishAt,
   evaluatePlacement,
@@ -9,24 +22,12 @@ import {
   isPlaceableBuildingTool,
   placeAt,
 } from '@/world/placement'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
-import { game } from '@/app/session'
 import { getBuildingsInBox } from '@/world/selection'
-import { getObstacle } from '@/world/grid'
-import { getPressureTier } from '@/simulation/fluid/properties'
-import { inBounds, isHub } from '@/world/grid'
-import { isBeltType, isDragPipeTool, isPipeType } from '@/buildings/kinds'
-import { openHubStatsModal } from '@/ui/dialogs/hub'
-import { saveGame } from '@/persistence/local'
-import { showToast, updateHUD } from '@/ui/hud'
-import { ui } from '@/ui/state'
-import { updateCanvasCursor } from '@/ui/toolbar'
-import { updateInspector } from '@/ui/inspector/inspector'
 
-const activePointers = new Map()
+const activePointers = new Map<number, Position>()
 
 // ===== Pointer Input (Touch + Mouse + Pan/Pinch Zoom) =====
-export function getTileFromEvent(e) {
+export function getTileFromEvent(e: PointerEvent) {
   const rect = canvas.getBoundingClientRect()
   const worldX = (e.clientX - rect.left - cam.x) / cam.zoom
   const worldY = (e.clientY - rect.top - cam.y) / cam.zoom
@@ -35,18 +36,7 @@ export function getTileFromEvent(e) {
   return inBounds(x, y) ? { x, y } : null
 }
 
-function dirBetween(a, b) {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  if (Math.abs(dx) + Math.abs(dy) !== 1) return null
-  if (dy === -1) return 0
-  if (dx === 1) return 1
-  if (dy === 1) return 2
-  if (dx === -1) return 3
-  return null
-}
-
-function endPointer(e) {
+function endPointer(e: PointerEvent) {
   activePointers.delete(e.pointerId)
   if (activePointers.size < 2) {
     ui.pinchWorldCenter = null
@@ -62,6 +52,14 @@ function endPointer(e) {
   }
   ui.longPressTile = null
 
+  if (e.type === 'pointercancel') {
+    ui.buildPreview = null
+    ui.pendingCrossTile = null
+    ui.pointerId = null
+    ui.lastDragTile = null
+    if (ui.boxSelecting) clearBoxSelection()
+    return
+  }
   if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
       if (isHub(game, tile.x, tile.y)) {
@@ -70,7 +68,7 @@ function endPointer(e) {
         updateInspector()
         sfxRotate()
         openHubStatsModal()
-      } else if (game.world.grid[tile.y][tile.x]) {
+      } else if (getBuildingAt(game, tile.x, tile.y)) {
         ui.selectedTerrain = null
         ui.selectedCell = { x: tile.x, y: tile.y }
         sfxRotate()
@@ -99,8 +97,7 @@ function endPointer(e) {
     }
   } else if (isPlaceableBuildingTool(ui.activeTool)) {
     const target = tile || ui.buildPreview
-    const isCancel = e.type === 'pointercancel'
-    if (!isCancel && target) {
+    if (target) {
       const ev = evaluatePlacement(game, target.x, target.y, ui.activeTool)
       if (ev.ok) {
         const placed = placeAt(game, target.x, target.y, ui.activeTool, game.runtime.placeDir, false)
@@ -108,7 +105,7 @@ function endPointer(e) {
           ui.selectedCell = { x: target.x, y: target.y }
           updateInspector()
         }
-      } else if (!ui.dragMoved && game.world.grid[target.y][target.x]) {
+      } else if (!ui.dragMoved && getBuildingAt(game, target.x, target.y)) {
         // Quick tap on an existing machine opens its inspector
         ui.selectedTerrain = null
         ui.selectedCell = { x: target.x, y: target.y }
@@ -136,7 +133,8 @@ function endPointer(e) {
   ui.pointerId = null
 }
 
-function handleSingleTap(x, y) {
+function handleSingleTap(x: number, y: number) {
+  if (!hasHoverPreview(ui.activeTool)) return
   if (isHub(game, x, y)) {
     ui.selectedCell = null
     ui.selectedTerrain = null
@@ -146,17 +144,17 @@ function handleSingleTap(x, y) {
     return
   }
 
-  const existing = game.world.grid[y][x]
+  const existing = getBuildingAt(game, x, y)
   if (existing) {
-    if (isBeltType(existing.type) && ui.activeTool === existing.type) {
-      existing.dir = (existing.dir + 1) % 4
+    if (isBelt(existing) && ui.activeTool === existing.type) {
+      existing.dir = rotate(existing.dir, 1)
       game.runtime.placeDir = existing.dir
       ui.selectedCell = null
       sfxRotate()
       saveGame(game)
       updateHUD()
       updateInspector()
-    } else if (isBeltType(existing.type) && isBeltType(ui.activeTool) && ui.activeTool !== existing.type) {
+    } else if (isBelt(existing) && isBeltType(ui.activeTool) && ui.activeTool !== existing.type) {
       placeAt(game, x, y, ui.activeTool, existing.dir, false)
       ui.selectedCell = null
       updateInspector()
@@ -184,7 +182,9 @@ export function bindInputPointer() {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     try {
       canvas.setPointerCapture(e.pointerId)
-    } catch (_) {}
+    } catch {
+      /* Some mobile browsers disable pointer capture or vibration. */
+    }
 
     if (activePointers.size === 2) {
       ui.isPointerDown = false
@@ -197,12 +197,13 @@ export function bindInputPointer() {
       ui.longPressTile = null
       ui.boxSelecting = false
 
-      const pts = Array.from(activePointers.values())
-      ui.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      const [p0, p1] = activePointers.values()
+      if (!p0 || !p1) return
+      ui.pinchStartDist = Math.hypot(p1.x - p0.x, p1.y - p0.y)
       ui.pinchStartZoom = cam.zoom
       const rect = canvas.getBoundingClientRect()
-      const midX = (pts[0].x + pts[1].x) / 2 - rect.left
-      const midY = (pts[0].y + pts[1].y) / 2 - rect.top
+      const midX = (p0.x + p1.x) / 2 - rect.left
+      const midY = (p0.y + p1.y) / 2 - rect.top
       ui.pinchWorldCenter = {
         wx: (midX - cam.x) / cam.zoom,
         wy: (midY - cam.y) / cam.zoom,
@@ -237,13 +238,15 @@ export function bindInputPointer() {
         ui.longPressTile = tile
         ui.longPressStartTs = performance.now()
         if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
-        ui.longPressTimer = setTimeout(() => {
+        ui.longPressTimer = window.setTimeout(() => {
           if (!ui.isPointerDown || ui.activeTool !== 'demolish') return
           ui.boxSelecting = true
           ui.boxSelection = { x1: tile.x, y1: tile.y, x2: tile.x, y2: tile.y }
           try {
             if (navigator.vibrate) navigator.vibrate(15)
-          } catch (_) {}
+          } catch {
+            /* Some mobile browsers disable pointer capture or vibration. */
+          }
           sfxRotate()
           showToast('拖拽框选要拆除的建筑')
         }, 320)
@@ -257,16 +260,17 @@ export function bindInputPointer() {
     }
 
     if (activePointers.size === 2 && ui.pinchWorldCenter) {
-      const pts = Array.from(activePointers.values())
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      const [p0, p1] = activePointers.values()
+      if (!p0 || !p1) return
+      const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y)
       if (ui.pinchStartDist > 10) {
         cam.zoom = Math.max(
           cam.minZoom,
           Math.min(cam.maxZoom, ui.pinchStartZoom * (dist / ui.pinchStartDist)),
         )
         const rect = canvas.getBoundingClientRect()
-        const midX = (pts[0].x + pts[1].x) / 2 - rect.left
-        const midY = (pts[0].y + pts[1].y) / 2 - rect.top
+        const midX = (p0.x + p1.x) / 2 - rect.left
+        const midY = (p0.y + p1.y) / 2 - rect.top
         cam.x = midX - ui.pinchWorldCenter.wx * cam.zoom
         cam.y = midY - ui.pinchWorldCenter.wy * cam.zoom
         clampCamera()
@@ -352,157 +356,8 @@ export function bindInputPointer() {
     if (tile.x === ui.lastDragTile.x && tile.y === ui.lastDragTile.y) return
     ui.dragMoved = true
 
-    if (isDragPipeTool(ui.activeTool)) {
-      const isHeatDrag = ui.activeTool === 'heat_pipe'
-      const placeDragPipe = (px, py) => {
-        if (game.world.grid[py][px] || isHub(game, px, py) || getObstacle(game, px, py)) return false
-        if (!placeAt(game, px, py, ui.activeTool, 0, true)) return false
-        const pb = game.world.grid[py][px]
-        if (pb) {
-          // Scheme A: isolate new dragged pipe from pre-existing parallel pipes on all sides
-          let mask = 0
-          const myTier = getPressureTier(pb.type)
-          for (let k = 0; k < 4; k++) {
-            const nx = px + DX[k],
-              ny = py + DY[k]
-            const nb = inBounds(nx, ny) ? game.world.grid[ny][nx] : null
-            if (isHeatDrag) {
-              if (nb && nb.type === 'heat_pipe') mask |= 1 << k
-            } else if (nb && isPipeType(nb.type) && getPressureTier(nb.type) === myTier) {
-              mask |= 1 << k
-            }
-          }
-          pb.closedMask = mask
-        }
-        return true
-      }
-
-      const connectPipeStep = (ax, ay, bx, by) => {
-        const d = dirBetween({ x: ax, y: ay }, { x: bx, y: by })
-        if (d === null) return
-        const opp = (d + 2) % 4
-        const ba = game.world.grid[ay][ax]
-        const bb = game.world.grid[by][bx]
-        if (ba && isDragPipeTool(ba.type)) ba.closedMask = (ba.closedMask || 0) & ~(1 << d)
-        if (bb && isDragPipeTool(bb.type)) bb.closedMask = (bb.closedMask || 0) & ~(1 << opp)
-      }
-
-      // Step along Manhattan path: auto-bridge across belts/other pipes, and isolate parallel pipes
-      let cx = ui.lastDragTile.x,
-        cy = ui.lastDragTile.y
-      placeDragPipe(cx, cy)
-      let guard = 0
-      while ((cx !== tile.x || cy !== tile.y) && guard++ < 32) {
-        const nx = cx !== tile.x ? cx + Math.sign(tile.x - cx) : cx
-        const ny = nx === cx && cy !== tile.y ? cy + Math.sign(tile.y - cy) : cy
-        const d = dirBetween({ x: cx, y: cy }, { x: nx, y: ny })
-
-        // If previous tile was a same-type pipe we stepped onto, passing through it on the same axis converts it to a bridge
-        if (
-          ui.pendingCrossTile &&
-          ui.pendingCrossTile.x === cx &&
-          ui.pendingCrossTile.y === cy &&
-          d !== null &&
-          d % 2 === ui.pendingCrossTile.axis
-        ) {
-          const exCross = game.world.grid[cy][cx]
-          if (exCross && isDragPipeTool(exCross.type)) {
-            placeAt(game, cx, cy, 'bridge', 0, true)
-            connectPipeStep(ui.pendingCrossTile.prevX, ui.pendingCrossTile.prevY, cx, cy)
-          }
-          ui.pendingCrossTile = null
-        }
-
-        const existing = game.world.grid[ny][nx]
-        if (!existing) {
-          placeDragPipe(nx, ny)
-          connectPipeStep(cx, cy, nx, ny)
-        } else if (
-          isBeltType(existing.type) ||
-          (isDragPipeTool(existing.type) && existing.type !== ui.activeTool)
-        ) {
-          // Dragging across any belt or different pipe type -> auto-place bridge
-          placeAt(game, nx, ny, 'bridge', 0, true)
-          connectPipeStep(cx, cy, nx, ny)
-          ui.pendingCrossTile = null
-        } else if (isDragPipeTool(existing.type) && existing.type === ui.activeTool && d !== null) {
-          // Same pipe type: defer bridging until user drags past it on the same axis (stopping = T-junction merge)
-          ui.pendingCrossTile = { x: nx, y: ny, prevX: cx, prevY: cy, axis: d % 2 }
-          connectPipeStep(cx, cy, nx, ny)
-        } else {
-          connectPipeStep(cx, cy, nx, ny)
-          ui.pendingCrossTile = null
-        }
-        cx = nx
-        cy = ny
-      }
-      ui.selectedCell = null
-      updateHUD()
-      updateInspector()
-      ui.lastDragTile = tile
-      return
-    }
-
-    if (isBeltType(ui.activeTool)) {
-      let cx = ui.lastDragTile.x,
-        cy = ui.lastDragTile.y
-      let guard = 0
-      while ((cx !== tile.x || cy !== tile.y) && guard++ < 32) {
-        const nx = cx !== tile.x ? cx + Math.sign(tile.x - cx) : cx
-        const ny = nx === cx && cy !== tile.y ? cy + Math.sign(tile.y - cy) : cy
-        const d = dirBetween({ x: cx, y: cy }, { x: nx, y: ny })
-        if (d !== null) {
-          game.runtime.placeDir = d
-          if (
-            ui.pendingCrossTile &&
-            ui.pendingCrossTile.x === cx &&
-            ui.pendingCrossTile.y === cy &&
-            d % 2 === ui.pendingCrossTile.axis
-          ) {
-            const exCross = game.world.grid[cy][cx]
-            if (exCross && isBeltType(exCross.type)) {
-              placeAt(game, cx, cy, 'bridge', 0, true)
-            }
-            ui.pendingCrossTile = null
-          }
-          const prevB = game.world.grid[cy][cx]
-          if (!prevB && !isHub(game, cx, cy)) {
-            placeAt(game, cx, cy, ui.activeTool, d, true)
-          } else if (
-            prevB &&
-            prevB.type === ui.activeTool &&
-            (!ui.pendingCrossTile || ui.pendingCrossTile.x !== cx || ui.pendingCrossTile.y !== cy)
-          ) {
-            prevB.dir = d
-          }
-
-          const existing = game.world.grid[ny][nx]
-          if (!existing && !isHub(game, nx, ny) && !getObstacle(game, nx, ny)) {
-            placeAt(game, nx, ny, ui.activeTool, d, true)
-            ui.pendingCrossTile = null
-          } else if (existing && isDragPipeTool(existing.type)) {
-            // Belt dragging across any pipe -> auto-place bridge
-            placeAt(game, nx, ny, 'bridge', 0, true)
-            ui.pendingCrossTile = null
-          } else if (existing && isBeltType(existing.type) && existing.dir % 2 !== d % 2) {
-            // Belt dragging onto perpendicular belt: bridge if user drags through it
-            ui.pendingCrossTile = { x: nx, y: ny, prevX: cx, prevY: cy, axis: d % 2 }
-          } else if (
-            existing &&
-            isBeltType(existing.type) &&
-            existing.type !== ui.activeTool &&
-            existing.dir % 2 === d % 2
-          ) {
-            // Upgrade/replace along same axis (belt <-> insulated_belt)
-            placeAt(game, nx, ny, ui.activeTool, d, true)
-            ui.pendingCrossTile = null
-          } else {
-            ui.pendingCrossTile = null
-          }
-        }
-        cx = nx
-        cy = ny
-      }
+    if (isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) {
+      ui.pendingCrossTile = extendPath(game, ui.activeTool, ui.lastDragTile, tile, ui.pendingCrossTile)
       ui.selectedCell = null
       updateHUD()
       updateInspector()

@@ -1,25 +1,26 @@
-import { SAVE_VERSION } from '@/persistence/version'
-import { centerCamera } from '@/rendering/camera'
+import { game } from '@/app/session'
+import { ensureAudio, sfxDemolish, sfxOrder, sfxRotate } from '@/audio/effects'
+import { randomSeedString } from '@/core/random'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
-import { ensureAudio, sfxDemolish, sfxOrder, sfxRotate } from '@/audio/effects'
-import { fallbackCopy } from '@/ui/controls/clipboard'
-import { game } from '@/app/session'
-import { randomSeedString } from '@/core/random'
 import { saveGame } from '@/persistence/local'
-import { setupStarterFactory } from '@/world/starter'
+import { SAVE_VERSION } from '@/persistence/version'
+import { centerCamera } from '@/rendering/camera'
+import { fallbackCopy } from '@/ui/controls/clipboard'
+import { element } from '@/ui/dom'
 import { showToast, updateHUD } from '@/ui/hud'
 import { updateInspector } from '@/ui/inspector/inspector'
+import { setupStarterFactory } from '@/world/starter'
 
-const saveModal = document.getElementById('saveModal')
+const saveModal = element('saveModal')
 
-const exportBox = document.getElementById('exportBox')
+const exportBox = element('exportBox', 'textarea')
 
-const importBox = document.getElementById('importBox')
+const importBox = element('importBox', 'textarea')
 
-const exportMeta = document.getElementById('exportMeta')
-const importError = document.getElementById('importError')
-const importButton = document.getElementById('btnImportSave')
+const exportMeta = element('exportMeta')
+const importError = element('importError')
+const importButton = element('btnImportSave', 'button')
 let exportRequest = 0
 
 async function refreshExportCode() {
@@ -36,12 +37,10 @@ async function refreshExportCode() {
   }
 }
 
-const resetModal = document.getElementById('resetModal')
+const resetModal = element('resetModal')
 export function bindUiDialogsSave() {
-  document
-    .getElementById('storageNotice')
-    .addEventListener('click', () => document.getElementById('btnSave').click())
-  document.getElementById('btnSave').addEventListener('click', () => {
+  element('storageNotice').addEventListener('click', () => element('btnSave', 'button').click())
+  element('btnSave', 'button').addEventListener('click', () => {
     importError.textContent = ''
     ensureAudio()
     importBox.value = ''
@@ -49,11 +48,11 @@ export function bindUiDialogsSave() {
     refreshExportCode()
   })
 
-  document.getElementById('closeSave').addEventListener('click', () => {
+  element('closeSave', 'button').addEventListener('click', () => {
     saveModal.classList.remove('show')
   })
 
-  document.getElementById('closeSaveFooter').addEventListener('click', () => {
+  element('closeSaveFooter', 'button').addEventListener('click', () => {
     saveModal.classList.remove('show')
   })
 
@@ -61,7 +60,7 @@ export function bindUiDialogsSave() {
     if (e.target === saveModal) saveModal.classList.remove('show')
   })
 
-  document.getElementById('btnRefreshSave').addEventListener('click', () => {
+  element('btnRefreshSave', 'button').addEventListener('click', () => {
     ensureAudio()
     refreshExportCode()
     sfxRotate()
@@ -71,7 +70,7 @@ export function bindUiDialogsSave() {
     exportBox.select()
   })
 
-  document.getElementById('btnCopySave').addEventListener('click', () => {
+  element('btnCopySave', 'button').addEventListener('click', () => {
     const text = exportBox.value
     if (!text) return
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -86,7 +85,7 @@ export function bindUiDialogsSave() {
     }
   })
 
-  document.getElementById('btnClearImport').addEventListener('click', () => {
+  element('btnClearImport', 'button').addEventListener('click', () => {
     importBox.value = ''
     importError.textContent = ''
     importBox.focus()
@@ -118,16 +117,16 @@ export function bindUiDialogsSave() {
     }
   })
 
-  document.getElementById('btnReset').addEventListener('click', () => {
+  element('btnReset', 'button').addEventListener('click', () => {
     saveModal.classList.remove('show')
     resetModal.classList.add('show')
   })
 
-  document.getElementById('closeReset').addEventListener('click', () => {
+  element('closeReset', 'button').addEventListener('click', () => {
     resetModal.classList.remove('show')
   })
 
-  document.getElementById('cancelReset').addEventListener('click', () => {
+  element('cancelReset', 'button').addEventListener('click', () => {
     resetModal.classList.remove('show')
   })
 
@@ -135,7 +134,7 @@ export function bindUiDialogsSave() {
     if (e.target === resetModal) resetModal.classList.remove('show')
   })
 
-  document.getElementById('confirmReset').addEventListener('click', () => {
+  element('confirmReset', 'button').addEventListener('click', () => {
     setupStarterFactory(game, randomSeedString(game))
     centerCamera(1)
     saveGame(game, true)

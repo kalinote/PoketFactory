@@ -1,6 +1,6 @@
 import { showToast } from '@/ui/hud'
 
-export function fallbackCopy(text) {
+export function fallbackCopy(text: string) {
   const ta = document.createElement('textarea')
   ta.value = text
   ta.style.position = 'fixed'
@@ -10,7 +10,7 @@ export function fallbackCopy(text) {
   try {
     document.execCommand('copy')
     showToast('已复制种子：' + text)
-  } catch (_) {
+  } catch {
     showToast('种子：' + text)
   }
   document.body.removeChild(ta)

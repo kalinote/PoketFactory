@@ -1,19 +1,21 @@
+import { game } from '@/app/session'
+import { ensureAudio } from '@/audio/effects'
+import { isChamber, isTankBuilding } from '@/buildings/guards'
+import { formatPower } from '@/core/format'
+import type { Building } from '@/core/types/building'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { CHEMICAL_REACTIONS, ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/reactions'
-import { ensureAudio } from '@/audio/effects'
-import { formatPower } from '@/core/format'
-import { game } from '@/app/session'
-import { isTank } from '@/buildings/tanks'
-import { isThermalChamber } from '@/buildings/kinds'
+import { element } from '@/ui/dom'
 import { ui } from '@/ui/state'
+import { getBuildingAt } from '@/world/grid'
 
-export function renderReactionBox(b) {
-  const box = document.getElementById('reactionBox')
+export function renderReactionBox(b: Building) {
+  const box = element('reactionBox')
   if (!box) return
   const supportsChem =
     b &&
-    (isThermalChamber(b.type) ||
-      isTank(b.type) ||
+    (isChamber(b) ||
+      isTankBuilding(b) ||
       b.type === 'coal_gen' ||
       b.type === 'electrolyzer' ||
       b.type === 'cell')
@@ -22,7 +24,7 @@ export function renderReactionBox(b) {
     ui.reactionBoxLastSig = ''
     return
   }
-  const isSmelter = isThermalChamber(b.type) || isTank(b.type)
+  const isSmelter = isChamber(b) || isTankBuilding(b)
   let rxn = null
   if (isSmelter && b.activeRuleId) {
     rxn = CHEMICAL_REACTIONS[b.activeRuleId]
@@ -34,16 +36,17 @@ export function renderReactionBox(b) {
     rxn = CHEMICAL_REACTIONS.water_electrolysis
   } else if (b.type === 'cell' && b.activeSystemId && ELECTROCHEM_SYSTEMS[b.activeSystemId]) {
     const es = ELECTROCHEM_SYSTEMS[b.activeSystemId]
-    rxn = {
-      id: es.id,
-      name: es.name,
-      equation: es.equation,
-      condition: `${es.voltageV}V · 最高 ${formatPower(es.maxKW)}`,
-      isPhysical: false,
-    }
+    if (es)
+      rxn = {
+        id: es.id,
+        name: es.name,
+        equation: es.equation,
+        condition: `${es.voltageV}V · 最高 ${formatPower(es.maxKW)}`,
+        isPhysical: false,
+      }
   }
   const isActive = isSmelter
-    ? !!b.activeRuleId || !!b.boilingNow || !!b.gasifyingNow
+    ? !!b.activeRuleId || !!b.boilingNow || (isChamber(b) && !!b.gasifyingNow)
     : b.type === 'electrolyzer'
       ? !!b.working
       : b.type === 'cell'
@@ -74,7 +77,7 @@ export function renderReactionBox(b) {
     box.classList.add('idle')
     const hintEq =
       b.type === 'coal_gen'
-        ? CHEMICAL_REACTIONS.coal_combustion.equation
+        ? (CHEMICAL_REACTIONS.coal_combustion?.equation ?? '')
         : '按腔温与腔内物质自动触发（点此查看全部物理/化学规则）'
     box.innerHTML = `
             <div class="reaction-head">
@@ -86,12 +89,12 @@ export function renderReactionBox(b) {
   }
 }
 
-const reactionModal = document.getElementById('reactionModal')
+const reactionModal = element('reactionModal')
 
-const reactionSearch = document.getElementById('reactionSearch')
+const reactionSearch = element('reactionSearch', 'input')
 
 function renderReactionPickerList() {
-  const listEl = document.getElementById('reactionPickerList')
+  const listEl = element('reactionPickerList')
   if (!listEl) return
   const b = ui.reactionPickerTarget
   const q = (reactionSearch.value || '').trim().toLowerCase()
@@ -130,10 +133,10 @@ function renderReactionPickerList() {
     : `<div style="text-align:center;color:#93a4c3;font-size:12px;padding:16px 0;">未找到匹配的涌现规则</div>`
 }
 export function bindUiDialogsReactions() {
-  document.getElementById('reactionBox').addEventListener('click', () => {
+  element('reactionBox').addEventListener('click', () => {
     if (!ui.selectedCell) return
-    const b = game.world.grid[ui.selectedCell.y][ui.selectedCell.x]
-    if (!b || !isThermalChamber(b.type)) return
+    const b = getBuildingAt(game, ui.selectedCell.x, ui.selectedCell.y)
+    if (!b || !isChamber(b)) return
     ensureAudio()
     ui.reactionPickerTarget = b
     reactionSearch.value = ''
@@ -141,9 +144,7 @@ export function bindUiDialogsReactions() {
     reactionModal.classList.add('show')
   })
 
-  document
-    .getElementById('closeReactionModal')
-    .addEventListener('click', () => reactionModal.classList.remove('show'))
+  element('closeReactionModal').addEventListener('click', () => reactionModal.classList.remove('show'))
 
   reactionModal.addEventListener('click', (e) => {
     if (e.target === reactionModal) reactionModal.classList.remove('show')

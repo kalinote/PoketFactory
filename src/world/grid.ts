@@ -1,6 +1,6 @@
-import type { Building,Grid } from '@/core/types/building'
+import type { Building, Grid } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { COLS,ROWS } from '@/data/balance'
+import { COLS, ROWS } from '@/data/balance'
 
 // ===== Grid Helpers =====
 export function inBounds(x: number, y: number) {

@@ -1,6 +1,8 @@
 import type { Box } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { getBuildingAt } from '@/world/grid'
+import { COSTS } from '@/data/buildings'
+import { recomputePowerGrid } from '@/simulation/electricity/power'
+import { getBuildingAt, setBuildingAt } from '@/world/grid'
 export function getBoxBounds(box: Box) {
   return {
     minX: Math.min(box.x1, box.x2),
@@ -21,4 +23,33 @@ export function getBuildingsInBox(game: GameState, box: Box | null) {
     }
   }
   return list
+}
+
+export function demolishBox(game: GameState, box: Box) {
+  const items = getBuildingsInBox(game, box)
+  if (!items.length) return null
+  let totalRefund = 0
+  let sumX = 0,
+    sumY = 0
+  for (const { x, y, b } of items) {
+    totalRefund += game.runtime.creativeMode ? 0 : COSTS[b.type] || 0
+    setBuildingAt(game, x, y, null)
+    game.emit({ type: 'removed', x, y })
+    game.emit({ type: 'spark', x: x + 0.5, y: y + 0.5, color: '#f87171' })
+    sumX += x + 0.5
+    sumY += y + 0.5
+  }
+  game.economy.coins += totalRefund
+  game.emit({
+    type: 'float',
+    x: sumX / items.length,
+    y: sumY / items.length,
+    text: game.runtime.creativeMode ? `拆除 ${items.length}` : `+$${totalRefund}`,
+    color: '#34d399',
+  })
+  recomputePowerGrid(game)
+  game.emit({ type: 'demolish' })
+  game.emit({ type: 'save' })
+  game.emit({ type: 'hud' })
+  return { count: items.length, totalRefund }
 }
