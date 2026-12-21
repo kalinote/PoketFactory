@@ -34,3 +34,55 @@ jobs:
           name: pocket-factory-offline
           path: release/口袋自动化工厂.html
           if-no-files-found: error
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/download-artifact@v7
+        with:
+          name: pocket-factory-web
+          path: dist
+      - name: 发布通过测试的网页并确认 Pages 构建
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s dist/index.html
+          test -d dist/assets
+          rsync -a --delete --exclude='.git' --exclude='*.map' dist/ site/
+          cd site
+          touch .nojekyll
+          echo "$GITHUB_SHA" > version.txt
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Deploy $GITHUB_SHA"
+          fi
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo 'master 已更新，跳过旧版本'
+            exit 0
+          fi
+          git push origin HEAD:gh-pages
+
+          # 使用 GITHUB_TOKEN 推送分支不会自动触发 Pages 构建。
+          builds="repos/$GITHUB_REPOSITORY/pages/builds"
+          gh api --method POST "$builds"
+          for attempt in {1..60}; do
+            result=$(gh api "$builds/latest" --jq '[.commit,.status] | join(" ")')
+            echo "$result"
+            case "$result" in
+              "$(git rev-parse HEAD) built") exit 0 ;;
+              "$(git rev-parse HEAD) errored") exit 1 ;;
+            esac
+            sleep 5
+          done
+          exit 1
