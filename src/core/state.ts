@@ -49,6 +49,7 @@ export function createGame({
       contractSeq: 1,
     },
     runtime: {
+      saveStatus: 'ready',
       placeDir: 1,
       paused: false,
       speedMult: 1,

@@ -1,0 +1,207 @@
+import * as v from 'valibot'
+import type { Material } from '@/core/types/material'
+import { COLS, ROWS, PACKER_MAX_ITEMS, STORAGE_CAP } from '@/data/balance'
+import { isBuildingId, type BuildingId } from '@/data/buildings'
+import { ITEMS } from '@/data/items'
+import { FLUIDS } from '@/data/fluids'
+import { FORMS } from '@/data/substances'
+import { evalSolidEntity } from '@/simulation/chemistry/materials'
+import { SAVE_VERSION } from '../version'
+
+// The JSON wire format uses the original short names. Validate before
+// creating game objects. Unknown presentation fields are discarded.
+const number = v.pipe(v.number(), v.finite())
+const count = v.pipe(number, v.safeInteger(), v.minValue(0))
+const maybeNumber = v.optional(number)
+const identifier = v.pipe(
+  v.string(),
+  v.regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  v.check((s) => !Object.hasOwn(Object.prototype, s)),
+)
+const key = v.optional(identifier)
+const itemKey = v.pipe(
+  identifier,
+  v.check((s) => Object.hasOwn(ITEMS, s)),
+)
+const fluidKey = v.pipe(
+  identifier,
+  v.check((s) => Object.hasOwn(FLUIDS, s)),
+)
+const amount = v.pipe(number, v.minValue(0))
+const quantities = v.record(identifier, amount)
+const fluids = v.optional(v.record(fluidKey, amount))
+const mask = v.optional(v.pipe(count, v.maxValue(15)))
+const flag = v.optional(v.picklist([0, 1]))
+const port = v.optional(v.pipe(number, v.integer(), v.minValue(-1), v.maxValue(3)))
+const filters = v.optional(v.record(v.picklist(['0', '1', '2', '3']), v.array(v.union([itemKey, fluidKey]))))
+
+// Names and colors are evaluated from the game catalog instead of rendering
+// arbitrary HTML from a save. PF v1 supports a single level of packages.
+const materialFields = {
+  kind: v.optional(v.picklist(['canister', 'package'])),
+  fluidKind: v.optional(v.picklist(['gas', 'liquid'])),
+  temp: maybeNumber,
+  fluids,
+  comp: v.optional(quantities),
+  form: v.optional(
+    v.pipe(
+      identifier,
+      v.check((name) => Object.hasOwn(FORMS, name)),
+    ),
+  ),
+}
+function restoreMaterial(data: Material): Material | null {
+  if (data.kind === 'canister')
+    return {
+      kind: 'canister',
+      fluidKind: data.fluidKind ?? 'liquid',
+      temp: data.temp,
+      fluids: data.fluids ?? {},
+    }
+  if (data.comp) return evalSolidEntity({ form: data.form ?? 'gear', comp: data.comp })
+  return null
+}
+const innerMaterial = v.pipe(
+  v.object(materialFields),
+  v.check((m) => m.kind !== 'package'),
+  v.transform(restoreMaterial),
+)
+const packagedItem = v.object({ type: itemKey, temp: number, mat: v.nullish(innerMaterial) })
+const material = v.pipe(
+  v.object({
+    ...materialFields,
+    items: v.optional(v.pipe(v.array(packagedItem), v.maxLength(PACKER_MAX_ITEMS))),
+  }),
+  v.transform((m): Material | null =>
+    m.kind === 'package' ? { kind: 'package', items: m.items ?? [] } : restoreMaterial(m),
+  ),
+)
+const solidFields = { t: itemKey, c: maybeNumber, mt: v.nullish(material), mp: maybeNumber }
+const solid = v.object(solidFields)
+const queue = v.optional(v.pipe(v.array(solid), v.maxLength(4096)))
+const reactorFields = { sl: queue, oQ: queue, ar: key, pr: maybeNumber }
+const chamberPorts = {
+  so: port,
+  go: port,
+  fi: port,
+  som: mask,
+  gom: mask,
+  fim: mask,
+  cm: mask,
+  pf: filters,
+  // sf/gf predate the multi-port filter lists.
+  sf: key,
+  gf: key,
+}
+const chamber = v.object({
+  ...chamberPorts,
+  ...reactorFields,
+  fb: v.optional(v.array(itemKey)),
+  bp: maybeNumber,
+  tt: maybeNumber,
+  be: flag,
+  ct: maybeNumber,
+  gc: maybeNumber,
+  wIn: maybeNumber,
+  mIn: maybeNumber,
+  gIn: fluids,
+  goB: fluids,
+  loB: fluids,
+})
+const vessel = v.object({
+  ...reactorFields,
+  cm: mask,
+  tm: mask,
+  pf: filters,
+  o: flag,
+  fr: maybeNumber,
+  vo: flag,
+  f: v.optional(fluidKey),
+  v: maybeNumber,
+  fm: fluids,
+  c: maybeNumber,
+})
+const storageItem = v.union([
+  solid,
+  itemKey,
+  v.object({ type: itemKey, c: maybeNumber, mt: v.nullish(material) }),
+])
+const building = v.object({
+  x: v.pipe(count, v.maxValue(COLS - 1)),
+  y: v.pipe(count, v.maxValue(ROWS - 1)),
+  t: v.custom<BuildingId>((s) => typeof s === 'string' && isBuildingId(s)),
+  d: v.optional(v.pipe(count, v.maxValue(3))),
+  r: key,
+  m: key,
+  bi: v.optional(solid),
+  mi: v.optional(v.array(v.object({ ...solidFields, s: v.picklist(['L', 'C', 'R']) }))),
+  mq: queue,
+  st: v.optional(
+    v.object({
+      p: flag,
+      om: mask,
+      cm: mask,
+      pf: filters,
+      it: v.optional(v.pipe(v.array(storageItem), v.maxLength(STORAGE_CAP))),
+    }),
+  ),
+  sm: v.optional(chamber),
+  ce: v.optional(v.object({ ...chamberPorts, mr: key })),
+  te: v.optional(v.object({ mr: key, tm: mask, cm: mask, pf: filters })),
+  cl: v.optional(
+    v.object({
+      an: v.optional(v.array(itemKey)),
+      ca: v.optional(v.array(itemKey)),
+      el: fluids,
+      gi: fluids,
+      go: fluids,
+      lo: fluids,
+      t: maybeNumber,
+      cm: mask,
+      md: key,
+      pr: maybeNumber,
+      pc: maybeNumber,
+      ic: maybeNumber,
+    }),
+  ),
+  ca: v.optional(v.object({ md: key, inf: fluids, it: maybeNumber, t: maybeNumber })),
+  gs: v.optional(v.object({ tg: key, po: port, wo: port, om: mask, pf: filters, cm: mask })),
+  el: v.optional(v.object({ ho: port, oo: port, cm: mask })),
+  ik: v.optional(v.object({ bm: key, sp: maybeNumber, rpm: maybeNumber })),
+  hp: v.optional(v.object({ cm: mask, c: maybeNumber })),
+  hx: v.optional(v.object({ cm: mask, c: maybeNumber, fcm: mask, fm: fluids })),
+  pk: v.optional(
+    v.object({ md: key, pl: key, iv: maybeNumber, tc: maybeNumber, tm: maybeNumber, bf: queue, oq: queue }),
+  ),
+  bt: v.optional(v.object({ md: key, fm: fluids, c: maybeNumber, oq: queue })),
+  fl: v.optional(vessel),
+})
+const save = v.object({
+  schemaVersion: v.optional(v.literal(SAVE_VERSION)),
+  mapSeed: v.optional(v.string()),
+  coins: v.optional(amount),
+  orderIndex: v.optional(count),
+  orderProgress: v.optional(count),
+  stageIndex: v.optional(count),
+  stageProg: v.optional(quantities),
+  activePerks: v.optional(v.array(identifier)),
+  freeContracts: v.optional(v.pipe(v.array(v.object({ id: identifier, label: v.string() })), v.maxLength(3))),
+  selectedContractIdx: v.optional(count),
+  contractSeq: v.optional(count),
+  deliveredCounts: v.optional(v.record(itemKey, amount)),
+  deliveredFluids: fluids,
+  creativeMode: v.optional(v.boolean()),
+  envTemp: v.optional(v.pipe(v.array(v.pipe(v.array(number), v.length(COLS))), v.length(ROWS))),
+  buildings: v.pipe(v.array(building), v.maxLength(ROWS * COLS)),
+})
+
+export type SaveData = v.InferInput<typeof save>
+export type SavedBuilding = v.InferInput<typeof building>
+export type ParsedBuilding = v.InferOutput<typeof building>
+export type ParsedSolid = v.InferOutput<typeof solid>
+export type ParsedChamber = v.InferOutput<typeof chamber>
+
+export function parseSave(raw: string) {
+  const data: unknown = JSON.parse(raw)
+  return v.parse(save, data, { abortEarly: true })
+}

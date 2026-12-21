@@ -75,7 +75,10 @@ export interface ProgressState {
   contractSeq: number
 }
 
+export type SaveStatus = 'ready' | 'protected' | 'failed'
+
 export interface RuntimeState {
+  saveStatus: SaveStatus
   placeDir: number
   paused: boolean
   speedMult: 1 | 2
@@ -86,6 +89,7 @@ export interface RuntimeState {
 }
 
 export type GameEvent =
+  | { type: 'storage'; status: SaveStatus }
   | { type: 'save' | 'hud' | 'tick' | 'telemetry' | 'goals' | 'terrain' | 'reset-view' | 'restored' }
   | { type: 'coin' | 'place' | 'order' | 'demolish' }
   | { type: 'toast'; message: string }

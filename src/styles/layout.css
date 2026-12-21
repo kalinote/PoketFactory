@@ -335,6 +335,30 @@ canvas#gameCanvas {
   display: block;
 }
 
+.storage-notice {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92%;
+  z-index: 10;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid #fbbf24;
+  border-radius: 12px;
+  color: #fde68a;
+  background: #251e14;
+  cursor: pointer;
+}
+.import-error:not(:empty) {
+  margin: 6px 0;
+  color: #fca5a5;
+  font-size: 13px;
+}
+
 .toast {
   position: absolute;
   top: 12px;

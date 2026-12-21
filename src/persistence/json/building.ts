@@ -1,0 +1,197 @@
+import { createBuilding } from '@/buildings/factory'
+import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { setPortFilterList } from '@/buildings/ports'
+import { DIRECTIONS, isDirection } from '@/core/directions'
+import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building'
+import type { Item } from '@/core/types/material'
+import {
+  AMBIENT_TEMP,
+  FUEL_BUF_CAP,
+  FUEL_SPECS,
+  INTAKE_BASE_RPM,
+  INTAKE_MAX_RPM,
+  INTAKE_MIN_RPM,
+  PACKER_MAX_ITEMS,
+} from '@/data/balance'
+import { MERGER_MODES } from '@/data/buildings'
+import { FLUIDS } from '@/data/fluids'
+import { ITEMS } from '@/data/items'
+import { CHEMICAL_REACTIONS } from '@/data/reactions'
+import { ASSEMBLER_RECIPES } from '@/data/recipes'
+import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
+import type { ParsedBuilding, ParsedChamber, ParsedSolid } from './schema'
+
+const bit = (dir: number) => (isDirection(dir) ? 1 << dir : 0)
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+const progress = (n?: number) => clamp(n ?? 0, 0, 0.9999)
+const rawItem = (type: string): Item => ({ type, temp: AMBIENT_TEMP })
+const item = (s: ParsedSolid): Item => ({
+  type: s.t,
+  temp: s.c ?? AMBIENT_TEMP,
+  mat: s.mt ?? null,
+  meltProg: s.mp ?? 0,
+})
+
+function restoreFilters(b: Building, pf: ParsedChamber['pf']) {
+  if (!pf) return
+  b.portFilters = {}
+  for (const d of DIRECTIONS) {
+    const list = pf[d]
+    if (list)
+      setPortFilterList(b, d, b.type === 'gas_sep' ? list.filter((k) => FLUIDS[k]?.kind === 'gas') : list)
+  }
+}
+
+function restoreChamberPorts(b: ChamberTile, s: NonNullable<ParsedBuilding['ce']>) {
+  b.solidOutDir = s.so ?? b.solidOutDir
+  b.gasOutDir = s.go ?? b.gasOutDir
+  b.fuelInDir = s.fi ?? b.fuelInDir
+  b.solidOutMask = s.som ?? bit(b.solidOutDir)
+  b.gasOutMask = s.gom ?? bit(b.gasOutDir)
+  b.fuelInMask = s.fim ?? bit(b.fuelInDir)
+  b.closedMask = s.cm ?? 0
+  if (s.pf) {
+    restoreFilters(b, s.pf)
+  } else {
+    // Pre-multiport saves stored exactly one filter per output direction.
+    if (s.sf && ITEMS[s.sf] && isDirection(b.solidOutDir)) setPortFilterList(b, b.solidOutDir, [s.sf])
+    if (s.gf && FLUIDS[s.gf] && isDirection(b.gasOutDir)) setPortFilterList(b, b.gasOutDir, [s.gf])
+  }
+}
+
+function restoreReactor(b: Chamber | Tank, s: Pick<ParsedChamber, 'sl' | 'oQ' | 'ar' | 'pr'>) {
+  b.solids = (s.sl ?? []).map(item)
+  b.outputQueue = (s.oQ ?? []).map(item)
+  if (s.ar && CHEMICAL_REACTIONS[s.ar]) {
+    b.activeRuleId = s.ar
+    b.lastRuleId = s.ar
+    b.progress = progress(s.pr)
+  }
+}
+
+export function restoreBuilding(record: ParsedBuilding): Building {
+  const r = record
+  if (r.r && !Object.hasOwn(ASSEMBLER_RECIPES, r.r)) throw new Error('未知的组装配方')
+  const b = createBuilding(r.t, r.d ?? 0, r.r)
+  if (isBelt(b) || b.type === 'splitter') {
+    if (r.bi) b.item = { ...item(r.bi), progress: 0.5, fromDir: (b.dir + 2) % 4, moved: false }
+  } else if (isChamber(b) && r.sm) {
+    const s = r.sm
+    restoreChamberPorts(b, s)
+    restoreReactor(b, s)
+    b.fuelBuf = (s.fb ?? [])
+      .filter((k) => FUEL_SPECS[k])
+      .slice(0, FUEL_BUF_CAP)
+      .map(rawItem)
+    b.backPressBar = s.bp ?? b.backPressBar
+    b.targetTempC = s.tt ?? b.targetTempC
+    b.burnEnabled = s.be !== 0
+    b.chamberTemp = s.ct ?? b.chamberTemp
+    b.gasifyCoalRem = s.gc ?? 0
+    b.waterInL = s.wIn ?? 0
+    b.ch3ohInL = s.mIn ?? 0
+    b.gasesIn = s.gIn ?? {}
+    b.gasOutBuf = s.goB ?? {}
+    b.liqOutBuf = s.loB ?? {}
+  } else if (isContainer(b) && r.fl) {
+    const s = r.fl
+    b.closedMask = s.cm ?? 0
+    if (b.type === 'valve') {
+      b.open = s.o !== 0
+      b.flowRate = clamp(s.fr ?? 1, 0, 1)
+    }
+    if (isTankBuilding(b)) {
+      b.ventOpen = s.vo === 1
+      b.topPortMask = s.tm ?? 0
+      restoreFilters(b, s.pf)
+      restoreReactor(b, s)
+    }
+    // The earliest v1 JSON held a single fluid ID and volume.
+    b.fluids = s.fm ?? (s.f ? { [s.f]: s.v ?? 0 } : {})
+    b.temp = s.c ?? AMBIENT_TEMP
+    syncLegacyFluidFields(b)
+  } else if (b.type === 'merger') {
+    if (r.m && MERGER_MODES.some((m) => m.id === r.m)) b.mode = r.m
+    for (const slot of r.mi ?? []) b.inSlots[slot.s] = { ...item(slot), moved: false }
+    b.syncQueue = (r.mq ?? []).map(item)
+  } else if (b.type === 'storage' && r.st) {
+    b.outPaused = !!r.st.p
+    b.outMask = r.st.om ?? b.outMask
+    b.closedMask = r.st.cm ?? 0
+    restoreFilters(b, r.st.pf)
+    b.items = (r.st.it ?? []).map((s) =>
+      typeof s === 'string' ? rawItem(s) : item('t' in s ? s : { ...s, t: s.type }),
+    )
+  } else if (b.type === 'chamber_ext' && r.ce) {
+    b.modRole = r.ce.mr ?? b.modRole
+    restoreChamberPorts(b, r.ce)
+  } else if (b.type === 'tank_ext' && r.te) {
+    b.modRole = r.te.mr ?? b.modRole
+    b.topPortMask = r.te.tm ?? 0
+    b.closedMask = r.te.cm ?? 0
+    restoreFilters(b, r.te.pf)
+  } else if (b.type === 'intake' && r.ik) {
+    b.blowMode = r.ik.bm ?? 'auto'
+    const rpm = r.ik.rpm ?? (r.ik.sp ?? 1) * INTAKE_BASE_RPM
+    b.targetRpm = clamp(Math.round(rpm), INTAKE_MIN_RPM, INTAKE_MAX_RPM)
+    b.speedMult = b.targetRpm / INTAKE_BASE_RPM
+  } else if (b.type === 'heat_pipe' && r.hp) {
+    b.closedMask = r.hp.cm ?? 0
+    b.temp = r.hp.c ?? AMBIENT_TEMP
+  } else if (b.type === 'heat_exchanger' && r.hx) {
+    b.closedMask = r.hx.cm ?? 0
+    b.fluidClosedMask = r.hx.fcm ?? 0
+    b.temp = r.hx.c ?? AMBIENT_TEMP
+    b.fluids = r.hx.fm ?? {}
+    syncLegacyFluidFields(b)
+  } else if (b.type === 'gas_sep' && r.gs) {
+    const s = r.gs
+    if (s.tg && FLUIDS[s.tg]?.kind === 'gas') b.targetGas = s.tg
+    b.pureOutDir = s.po ?? b.pureOutDir
+    b.wasteOutDir = s.wo ?? b.wasteOutDir
+    b.closedMask = s.cm ?? 0
+    b.outMask = s.om ?? bit(b.pureOutDir) | bit(b.wasteOutDir)
+    b.portFilters = {}
+    if (s.pf) restoreFilters(b, s.pf)
+    else if (isDirection(b.pureOutDir)) setPortFilterList(b, b.pureOutDir, [b.targetGas])
+  } else if (b.type === 'electrolyzer' && r.el) {
+    b.h2OutDir = r.el.ho ?? b.h2OutDir
+    b.o2OutDir = r.el.oo ?? b.o2OutDir
+    b.closedMask = r.el.cm ?? 0
+  } else if (b.type === 'caster' && r.ca) {
+    b.mold = r.ca.md ?? b.mold
+    b.inFluids = r.ca.inf ?? {}
+    b.inTemp = r.ca.it ?? b.inTemp
+    b.temp = r.ca.t ?? b.temp
+  } else if (b.type === 'cell' && r.cl) {
+    const s = r.cl
+    b.anode = (s.an ?? []).slice(0, 12).map(rawItem)
+    b.cathode = (s.ca ?? []).slice(0, 12).map(rawItem)
+    b.electrolyte = s.el ?? {}
+    b.gasIn = s.gi ?? {}
+    b.gasOutBuf = s.go ?? {}
+    b.liqOutBuf = s.lo ?? {}
+    b.temp = s.t ?? b.temp
+    b.closedMask = s.cm ?? 0
+    b.cellMode = s.md ?? b.cellMode
+    b.pbRxnProg = progress(s.pr)
+    b.pbChargeProg = progress(s.pc)
+    b.ironConsFrac = progress(s.ic)
+  } else if (b.type === 'bottler' && r.bt) {
+    b.mode = r.bt.md === 'empty' ? 'empty' : 'fill'
+    b.fluids = r.bt.fm ?? {}
+    b.temp = r.bt.c ?? b.temp
+    b.outQueue = (r.bt.oq ?? []).map(item)
+    syncLegacyFluidFields(b)
+  } else if (b.type === 'packer' && r.pk) {
+    const s = r.pk
+    b.mode = s.md === 'unpack' ? 'unpack' : 'pack'
+    b.packPolicy = s.pl === 'timer' ? 'timer' : 'count'
+    b.packIntervalSec = clamp(s.iv ?? b.packIntervalSec, 0.5, 30)
+    b.packTargetCount = clamp(Math.round(s.tc ?? b.packTargetCount), 1, PACKER_MAX_ITEMS)
+    b.packTimer = Math.max(0, s.tm ?? 0)
+    b.buf = (s.bf ?? []).map(item)
+    b.outQueue = (s.oq ?? []).map(item)
+  }
+  return b
+}

@@ -2,6 +2,7 @@ import { centerCamera } from '@/rendering/camera'
 import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
 import { fallbackCopy } from '@/ui/controls/clipboard'
 import { game } from '@/app/session'
+import { MAX_SEED_LENGTH, validateSeed } from '@/world/seed'
 import { randomSeedString } from '@/core/random'
 import { render } from '@/rendering/renderer'
 import { saveGame } from '@/persistence/local'
@@ -20,6 +21,8 @@ function openSeedModal() {
   seedModal.classList.add('show')
 }
 export function bindUiDialogsSeed() {
+  seedInput.maxLength = MAX_SEED_LENGTH
+  seedInput.addEventListener('input', () => seedInput.setCustomValidity(''))
   document.getElementById('btnSeed').addEventListener('click', () => {
     ensureAudio()
     openSeedModal()
@@ -59,10 +62,17 @@ export function bindUiDialogsSeed() {
 
   document.getElementById('btnApplySeed').addEventListener('click', () => {
     ensureAudio()
-    const chosen = seedInput.value.trim() || randomSeedString(game)
+    let chosen
+    try {
+      chosen = validateSeed(seedInput.value.trim() || randomSeedString(game))
+    } catch (error) {
+      seedInput.setCustomValidity(error instanceof Error ? error.message : '无效的地图种子')
+      seedInput.reportValidity()
+      return
+    }
     setupStarterFactory(game, chosen)
     centerCamera(1)
-    saveGame(game)
+    saveGame(game, true)
     updateHUD()
     updateInspector()
     render()

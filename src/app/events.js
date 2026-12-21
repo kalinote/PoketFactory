@@ -15,6 +15,16 @@ import { updateTerrainInspectorStatusOnly } from '@/ui/inspector/terrain'
 
 export function handleEvent(event) {
   switch (event.type) {
+    case 'storage': {
+      const notice = document.getElementById('storageNotice')
+      notice.hidden = event.status === 'ready'
+      if (!notice.hidden)
+        notice.textContent =
+          event.status === 'protected'
+            ? '无法读取本地存档，已暂停自动保存。点击导出当前工厂'
+            : '本地存储不可用或空间不足，进度未保存。点击导出备份'
+      break
+    }
     case 'save':
       saveGame(game)
       break

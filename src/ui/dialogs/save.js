@@ -18,17 +18,31 @@ const exportBox = document.getElementById('exportBox')
 const importBox = document.getElementById('importBox')
 
 const exportMeta = document.getElementById('exportMeta')
+const importError = document.getElementById('importError')
+const importButton = document.getElementById('btnImportSave')
+let exportRequest = 0
 
 async function refreshExportCode() {
   exportMeta.textContent = '生成中...'
-  const code = await encodeSaveString(game)
-  exportBox.value = code
-  exportMeta.textContent = `${code.length} 字符 · v${SAVE_VERSION}`
+  const request = ++exportRequest
+  exportBox.value = ''
+  try {
+    const code = await encodeSaveString(game)
+    if (request !== exportRequest) return
+    exportBox.value = code
+    exportMeta.textContent = `${code.length} 字符 · v${SAVE_VERSION}`
+  } catch {
+    if (request === exportRequest) exportMeta.textContent = '导出失败，请重试'
+  }
 }
 
 const resetModal = document.getElementById('resetModal')
 export function bindUiDialogsSave() {
+  document
+    .getElementById('storageNotice')
+    .addEventListener('click', () => document.getElementById('btnSave').click())
   document.getElementById('btnSave').addEventListener('click', () => {
+    importError.textContent = ''
     ensureAudio()
     importBox.value = ''
     saveModal.classList.add('show')
@@ -74,24 +88,33 @@ export function bindUiDialogsSave() {
 
   document.getElementById('btnClearImport').addEventListener('click', () => {
     importBox.value = ''
+    importError.textContent = ''
     importBox.focus()
   })
 
-  document.getElementById('btnImportSave').addEventListener('click', async () => {
+  importButton.addEventListener('click', async () => {
     ensureAudio()
     const raw = importBox.value.trim()
     if (!raw) {
-      showToast('请先粘贴存档字符串')
+      importError.textContent = '请先粘贴存档字符串'
       return
     }
+    importButton.disabled = true
+    importError.textContent = ''
     try {
       const info = await decodeAndApplySaveString(game, raw)
       saveModal.classList.remove('show')
       sfxOrder()
-      showToast(`✅ 导入成功（v${info.version} · 种子 ${info.seed}）`)
+      showToast(
+        info.saved
+          ? `✅ 导入成功（v${info.version} · 种子 ${info.seed}）`
+          : '已恢复工厂，进度未保存，请导出备份',
+      )
     } catch (err) {
       sfxDemolish()
-      showToast('❌ ' + (err && err.message ? err.message : '导入失败'))
+      importError.textContent = err instanceof Error ? err.message : '导入失败'
+    } finally {
+      importButton.disabled = false
     }
   })
 
@@ -115,7 +138,7 @@ export function bindUiDialogsSave() {
   document.getElementById('confirmReset').addEventListener('click', () => {
     setupStarterFactory(game, randomSeedString(game))
     centerCamera(1)
-    saveGame(game)
+    saveGame(game, true)
     updateHUD()
     updateInspector()
     resetModal.classList.remove('show')

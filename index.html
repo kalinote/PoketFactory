@@ -55,7 +55,8 @@
       <main class="stage-wrap" id="stageWrap">
         <canvas id="gameCanvas"></canvas>
         <div class="pause-banner" id="pauseBanner">⏸ 工厂已暂停（仍可建造布局）</div>
-        <div class="toast" id="toast"></div>
+        <div class="toast" id="toast" role="status"></div>
+        <button class="storage-notice" id="storageNotice" aria-live="polite" hidden></button>
 
         <div class="inspector-bar" id="inspectorBar">
           <div class="inspector-head">
@@ -369,13 +370,15 @@
         <div class="save-section" style="margin-bottom: 0">
           <div class="save-section-head">
             <span>📥 导入存档字符串</span>
-            <span style="font-size: 11px; color: #93a4c3">含版本号、种子与全量状态</span>
+            <span style="font-size: 11px; color: #93a4c3">成功后替换当前工厂</span>
           </div>
           <textarea
             class="save-textarea"
             id="importBox"
-            placeholder="在此粘贴存档字符串（如 PF1...）"
+            placeholder="在此粘贴以 PF 开头的存档码"
+            aria-describedby="importError"
           ></textarea>
+          <div id="importError" class="import-error" role="alert"></div>
           <div class="save-btn-row">
             <button class="btn-accent" id="btnImportSave">📥 导入并恢复</button>
             <button class="btn-secondary" id="btnClearImport" style="flex: 0 0 auto">清空</button>
