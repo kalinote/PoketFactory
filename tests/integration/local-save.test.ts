@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { stepSimulation } from '@/simulation/step'
 import { createGame } from '@/core/state'
 import { setupStarterFactory } from '@/world/starter'
 import { getBuildingAt, getObstacle, isHub, setBuildingAt } from '@/world/grid'
@@ -120,4 +121,29 @@ test('所有设备按相同布局在本地 JSON 和 PF 两种格式间往返', a
   const code = await encodeSaveString(game)
   await decodeAndApplySaveString(game, code)
   expect(layout()).toEqual(before)
+})
+
+test('首版工厂运行后可分别用 JSON 和 PF 继续交付，传送带在途物品不重不漏', async () => {
+  const { game } = withStorage(legacy)
+  expect(loadGame(game)).toBe(true)
+  for (let i = 0; i < 240; i++) stepSimulation(game, 1 / 30)
+  const original = game.economy.deliveredCounts.iron_ore ?? 0
+  expect(original).toBeGreaterThan(0)
+  const cargo = (world: typeof game.world) =>
+    world.grid.flatMap((row, y) =>
+      row.flatMap((b, x) => (b?.type === 'belt' && b.item ? [[x, y, b.item.type]] : [])),
+    )
+  const inTransit = cargo(game.world)
+  expect(inTransit.length).toBeGreaterThan(0)
+  const code = await encodeSaveString(game)
+  expect(saveGame(game)).toBe(true)
+  expect(loadGame(game)).toBe(true)
+  const imported = createGame()
+  await decodeAndApplySaveString(imported, code)
+  for (const state of [game, imported]) {
+    expect(state.economy.deliveredCounts.iron_ore).toBe(original)
+    expect(cargo(state.world)).toEqual(inTransit)
+    for (let i = 0; i < 120; i++) stepSimulation(state, 1 / 30)
+    expect(state.economy.deliveredCounts.iron_ore).toBeGreaterThan(original)
+  }
 })

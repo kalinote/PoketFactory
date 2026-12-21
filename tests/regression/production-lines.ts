@@ -17,6 +17,9 @@ interface Engine extends Pick<WorldState, 'grid' | 'obstacles' | 'ores'> {
 // Leave the starter line in place to cover map generation and deliveries.
 export function runProductionLines(engine: Engine) {
   const { grid, ores, obstacles } = engine
+  const starterBelts = grid.flatMap((row, y) =>
+    row.flatMap((b, x) => (b?.type === 'belt' ? [{ x, y, b }] : [])),
+  )
   const place = <K extends BuildingId>(x: number, y: number, type: K, fields: Partial<Building<K>> = {}) => {
     const b = engine.createBuilding(type, 1)
     Object.assign(b, fields)
@@ -98,6 +101,8 @@ export function runProductionLines(engine: Engine) {
     const snapshot = {
       tick,
       ...engine.progress(),
+      starterBelts: starterBelts.map(({ x, y, b }) => [x, y, b.item?.type ?? null, b.item?.progress ?? null]),
+      pipeFlowLS: pipe.lastFlowLS,
       smelting: [
         smelter.chamberTemp,
         smelter.progress,
