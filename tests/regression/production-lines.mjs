@@ -99,12 +99,7 @@ export function runProductionLines(engine) {
       electrolysis: [feed.volL, h2.fluids, o2.fluids],
       transport: [
         belt.item?.mat?.items.map((i) => i.type) ?? [],
-        unpacked.items.map((i) => [
-          i.type,
-          i.temp,
-          i.mat?.fullName ?? null,
-          i.mat?.fluids ?? null,
-        ]),
+        unpacked.items.map((i) => [i.type, i.temp, i.mat?.fullName ?? null, i.mat?.fluids ?? null]),
       ],
     }
     frames.push(structuredClone(snapshot))

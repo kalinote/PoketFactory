@@ -1,0 +1,168 @@
+import {
+  COAL_GEN_OUTPUT,
+  RELAY_RANGE,
+  SOLAR_OUTPUT,
+  TERMINAL_LINK_RANGE,
+  TERMINAL_SUPPLY_RADIUS,
+} from '@/data/buildings'
+import { COLS, ROWS } from '@/data/balance'
+import { getBuildingPowerDemand, isConsumerMachine, isPowerFacility } from '@/buildings/kinds'
+
+export function circleIntersectsTile(cx, cy, r, tx, ty) {
+  const closestX = Math.max(tx, Math.min(cx, tx + 1))
+  const closestY = Math.max(ty, Math.min(cy, ty + 1))
+  const dx = cx - closestX
+  const dy = cy - closestY
+  return dx * dx + dy * dy <= r * r + 1e-6
+}
+
+export function recomputePowerGrid(game) {
+  const nodes = []
+  const consumers = []
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const b = game.world.grid[y][x]
+      if (!b) continue
+      if (isPowerFacility(b.type)) {
+        b.netId = -1
+        nodes.push({ x, y, b, idx: nodes.length, links: [] })
+      } else if (isConsumerMachine(b.type)) {
+        b.powered = false
+        b.powerRatio = 0
+        b.netId = -1
+        consumers.push({ x, y, b })
+      }
+    }
+  }
+
+  const links = []
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i]
+      const c = nodes[j]
+      const aRelay = a.b.type === 'relay'
+      const cRelay = c.b.type === 'relay'
+      const aTerm = a.b.type === 'terminal'
+      const cTerm = c.b.type === 'terminal'
+      // Relays and Terminals can connect to other power facilities; Generators don't link directly to each other without relay/terminal
+      let maxRange = 0
+      if (aRelay || cRelay) maxRange = RELAY_RANGE
+      else if (aTerm || cTerm) maxRange = TERMINAL_LINK_RANGE
+      if (maxRange <= 0) continue
+
+      const dist = Math.hypot(a.x - c.x, a.y - c.y)
+      if (dist <= maxRange + 1e-6) {
+        a.links.push(j)
+        c.links.push(i)
+        links.push({ x1: a.x, y1: a.y, x2: c.x, y2: c.y, aIdx: i, bIdx: j })
+      }
+    }
+  }
+
+  const visited = new Uint8Array(nodes.length)
+  const networks = []
+  for (let i = 0; i < nodes.length; i++) {
+    if (visited[i]) continue
+    const comp = []
+    const q = [i]
+    visited[i] = 1
+    while (q.length) {
+      const cur = q.shift()
+      comp.push(nodes[cur])
+      for (const nb of nodes[cur].links) {
+        if (!visited[nb]) {
+          visited[nb] = 1
+          q.push(nb)
+        }
+      }
+    }
+    const netId = networks.length
+    let supply = 0
+    let baseSupply = 0
+    let batteryDischargeKW = 0
+    let batteryChargeKW = 0
+    let batteryCount = 0
+    const terminals = []
+    for (const n of comp) {
+      n.b.netId = netId
+      if (n.b.type === 'solar') {
+        supply += SOLAR_OUTPUT
+        baseSupply += SOLAR_OUTPUT
+      } else if (n.b.type === 'coal_gen' && n.b.burning) {
+        supply += COAL_GEN_OUTPUT
+        baseSupply += COAL_GEN_OUTPUT
+      } else if (n.b.type === 'regulator' || n.b.type === 'turbine' || n.b.type === 'hydro_turbine') {
+        const g = Math.round(n.b.genKW || 0)
+        supply += g
+        baseSupply += g
+      } else if (n.b.type === 'cell') {
+        const g = Math.round(n.b.genKW || 0)
+        const ch = Math.round(n.b.chargeKW || 0)
+        supply += g
+        if (n.b.activeSystemId === 'lead_acid_battery') {
+          batteryDischargeKW += g
+          batteryChargeKW += ch
+          batteryCount += 1
+        } else {
+          baseSupply += g
+        }
+      } else if (n.b.type === 'terminal') terminals.push(n)
+    }
+    networks.push({
+      id: netId,
+      nodes: comp,
+      terminals,
+      supply,
+      baseSupply,
+      batteryDischargeKW,
+      batteryChargeKW,
+      batteryCount,
+      baseDemand: 0,
+      demand: batteryChargeKW,
+      ratio: 0,
+    })
+  }
+
+  // Assign each consumer to covering terminal networks (prefer highest supply network if overlapped)
+  for (const c of consumers) {
+    let bestNet = null
+    for (const net of networks) {
+      let covered = false
+      for (const t of net.terminals) {
+        if (circleIntersectsTile(t.x + 0.5, t.y + 0.5, TERMINAL_SUPPLY_RADIUS, c.x, c.y)) {
+          covered = true
+          break
+        }
+      }
+      if (covered) {
+        if (!bestNet || net.supply > bestNet.supply) bestNet = net
+      }
+    }
+    if (bestNet) {
+      c.b.powered = true
+      c.b.netId = bestNet.id
+      const dVal = getBuildingPowerDemand(c.b)
+      bestNet.baseDemand += dVal
+      bestNet.demand += dVal
+    }
+  }
+
+  let totalSupply = 0
+  let totalDemand = 0
+  for (const net of networks) {
+    net.ratio = net.demand > 0 ? Math.min(1, net.supply / net.demand) : net.supply > 0 ? 1 : 0
+    totalSupply += net.supply
+    totalDemand += net.demand
+  }
+  // Unpowered consumers also count toward global demand display
+  for (const c of consumers) {
+    if (c.b.powered && c.b.netId >= 0) {
+      c.b.powerRatio = networks[c.b.netId].ratio
+    } else {
+      c.b.powerRatio = 0
+      totalDemand += getBuildingPowerDemand(c.b)
+    }
+  }
+
+  game.world.powerState = { networks, links, totalSupply, totalDemand }
+}

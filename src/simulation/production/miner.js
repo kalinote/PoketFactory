@@ -1,0 +1,40 @@
+import { DX, DY, MINER_TIME } from '@/data/balance'
+import { getOre } from '@/world/grid'
+import { recordBuildingWork } from '@/simulation/telemetry'
+import { tryInsertItem } from '@/simulation/logistics/transfer'
+
+export function stepMiner(game, x, y, b, dt) {
+  const ore = getOre(game, x, y)
+  if (!ore) {
+    recordBuildingWork(b, dt, false, '无矿脉')
+    return
+  }
+  const pFactor = b.powered ? b.powerRatio : 0
+  let working = false
+  if (!b.outputItem && pFactor > 0) {
+    working = true
+    b.timer += dt * pFactor
+    if (b.timer >= MINER_TIME) {
+      b.timer = 0
+      b.outputItem = ore
+    }
+  }
+  if (b.outputItem) {
+    const nx = x + DX[b.dir]
+    const ny = y + DY[b.dir]
+    if (tryInsertItem(game, nx, ny, b.outputItem, b.dir)) {
+      b.outputItem = null
+      working = pFactor > 0
+    }
+  }
+  const tag = !b.powered
+    ? '未供电'
+    : pFactor <= 0
+      ? '电网停电'
+      : working
+        ? pFactor < 1
+          ? '电力不足'
+          : '采矿中'
+        : '出口堵塞'
+  recordBuildingWork(b, dt * pFactor, working && pFactor > 0, tag)
+}

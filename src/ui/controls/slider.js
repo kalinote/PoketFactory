@@ -1,0 +1,77 @@
+export function createSliderInputControl(opts) {
+  const card = document.createElement('div')
+  card.className = 'ctrl-slider-card'
+  if (opts.title) card.title = opts.title
+
+  const head = document.createElement('div')
+  head.className = 'ctrl-slider-head'
+  const lbl = document.createElement('span')
+  lbl.className = 'ctrl-slider-label'
+  lbl.textContent = opts.label
+  head.appendChild(lbl)
+
+  if (opts.actualText !== undefined || opts.actualId) {
+    const act = document.createElement('span')
+    act.className = 'ctrl-slider-actual'
+    if (opts.actualId) act.id = opts.actualId
+    act.textContent = opts.actualText || ''
+    head.appendChild(act)
+  }
+  card.appendChild(head)
+
+  const row = document.createElement('div')
+  row.className = 'ctrl-slider-row'
+
+  const range = document.createElement('input')
+  range.type = 'range'
+  range.className = 'ctrl-slider-range'
+  range.min = String(opts.min)
+  range.max = String(opts.max)
+  range.step = String(opts.step)
+  range.value = String(opts.value)
+
+  const num = document.createElement('input')
+  num.type = 'number'
+  num.className = 'ctrl-slider-num'
+  num.min = String(opts.min)
+  num.max = String(opts.max)
+  num.step = String(opts.step)
+  num.value = String(opts.value)
+
+  const unit = document.createElement('span')
+  unit.className = 'ctrl-slider-unit'
+  unit.textContent = opts.unit || ''
+
+  const clampVal = (raw) => {
+    const v = parseFloat(raw)
+    if (Number.isNaN(v)) return opts.min
+    const clamped = Math.max(opts.min, Math.min(opts.max, v))
+    return opts.step < 1 ? Math.round(clamped * 10) / 10 : Math.round(clamped)
+  }
+
+  range.addEventListener('input', () => {
+    const v = clampVal(range.value)
+    num.value = String(v)
+    opts.onChange(v, false)
+  })
+  range.addEventListener('change', () => {
+    const v = clampVal(range.value)
+    num.value = String(v)
+    opts.onChange(v, true)
+  })
+  num.addEventListener('change', () => {
+    const v = clampVal(num.value)
+    range.value = String(v)
+    num.value = String(v)
+    opts.onChange(v, true)
+  })
+  num.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') num.blur()
+  })
+
+  row.appendChild(range)
+  row.appendChild(num)
+  if (opts.unit) row.appendChild(unit)
+  card.appendChild(row)
+  return card
+}

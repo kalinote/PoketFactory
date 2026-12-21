@@ -1,0 +1,205 @@
+import { COLS, DX, DY, ROWS } from '@/data/balance'
+import { FLUIDS } from '@/data/fluids'
+import { deliverFluidToHub } from '@/progression/stages'
+import {
+  ensureFluidsMap,
+  getFluidMapKind,
+  getFluidTotal,
+  getPressureTier,
+  getPrimaryFluidKey,
+  getTankPortPressure,
+  getTankVerticalLayers,
+  syncLegacyFluidFields,
+} from '@/simulation/fluid/properties'
+import { filterTankPortFluidMap, getPortFilterList, isPortClosed } from '@/buildings/ports'
+import { getPipeThermalFlowFactor } from '@/simulation/chemistry/remelt'
+import { getTankExtensions, getTankHost, isTank } from '@/buildings/tanks'
+import { inBounds, isHub } from '@/world/grid'
+import { isFluidContainer } from '@/buildings/kinds'
+import { mixFluidMapInto } from '@/simulation/fluid/mixing'
+import { recordBuildingWork } from '@/simulation/telemetry'
+import { resolveThroughBridge } from '@/buildings/connections'
+
+export function transferFluids(game, dt) {
+  // Pass 3: Pressure-driven flow between connected same-tier pipes, valves, and tanks
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const a = game.world.grid[y][x]
+      if (!a || !isFluidContainer(a.type)) continue
+      let flowed = false
+      let outVolTick = 0
+      const initTot = syncLegacyFluidFields(a)
+      const aKind = getFluidMapKind(a.fluids)
+      if (aKind && initTot > 0.01) {
+        const srcTiles = isTank(a.type)
+          ? [{ x, y, obj: a }, ...getTankExtensions(game, x, y).map((e) => ({ x: e.x, y: e.y, obj: e.b }))]
+          : [{ x, y, obj: a }]
+        for (const st of srcTiles) {
+          for (let d = 0; d < 4; d++) {
+            const aTot = syncLegacyFluidFields(a)
+            if (aTot <= 0.01) break
+            if (isPortClosed(st.obj, d)) continue
+            if (a.type === 'valve' && (!a.open || d !== a.dir)) continue
+            const rawNx = st.x + DX[d]
+            const rawNy = st.y + DY[d]
+            if (!inBounds(rawNx, rawNy)) continue
+            const resolved = resolveThroughBridge(game, rawNx, rawNy, d)
+            const nx = resolved.x,
+              ny = resolved.y,
+              rawB = resolved.b
+            if (isHub(game, nx, ny)) {
+              const sendMap = isTank(a.type)
+                ? filterTankPortFluidMap(game, x, y, a, st.obj, d, a.fluids)
+                : a.fluids
+              const sendMapTot = getFluidTotal(sendMap)
+              const sendKind = getFluidMapKind(sendMap) || aKind
+              if (sendMapTot <= 0.005) continue
+              const sendCap =
+                (sendKind === 'gas'
+                  ? Math.min(sendMapTot * 0.55, 1600 * dt)
+                  : Math.min(sendMapTot * 0.65, 36 * dt)) * getPipeThermalFlowFactor(a)
+              const moved = deliverFluidToHub(game, sendMap, sendCap, nx, ny, a.temp)
+              if (moved > 1e-5) {
+                const frac = Math.min(1, moved / sendMapTot)
+                for (const k of Object.keys(sendMap)) {
+                  a.fluids[k] = Math.max(0, (a.fluids[k] || 0) - sendMap[k] * frac)
+                  if (a.fluids[k] < 0.005) delete a.fluids[k]
+                }
+                syncLegacyFluidFields(a)
+                flowed = true
+                outVolTick += moved
+                if (resolved.bridges && resolved.bridges.length) {
+                  const pKey = getPrimaryFluidKey(a.fluids) || a.fluidType
+                  const col = pKey && FLUIDS[pKey] ? FLUIDS[pKey].color : '#38bdf8'
+                  for (const br of resolved.bridges) {
+                    if (d % 2 === 0) {
+                      br.nsPulse = 0.22
+                      br.nsColor = col
+                    } else {
+                      br.ewPulse = 0.22
+                      br.ewColor = col
+                    }
+                  }
+                }
+              }
+              continue
+            }
+            if (!rawB) continue
+            if (isPortClosed(rawB, (d + 2) % 4)) continue
+            let b = rawB
+            let bPortObj = rawB
+            if (rawB.type === 'tank_ext') {
+              const th = getTankHost(game, nx, ny)
+              if (!th || th.b === a) continue // skip internal wall or unattached ext
+              b = th.b
+            } else if (b === a) {
+              continue
+            }
+            if (!isFluidContainer(b.type)) continue
+            if (getPressureTier(a.type) !== getPressureTier(b.type)) continue
+            if (rawB.type === 'valve' && (!rawB.open || d !== rawB.dir)) continue
+
+            const pA = isTank(a.type) ? getTankPortPressure(a, d, st.obj) : a.pressure
+            const pB = isTank(b.type) ? getTankPortPressure(b, (d + 2) % 4, bPortObj) : b.pressure
+            const dP = pA - pB
+            if (dP > 0.01) {
+              const vFactor =
+                Math.min(
+                  a.type === 'valve' ? (a.flowRate ?? 1.0) : 1.0,
+                  rawB.type === 'valve' ? (rawB.flowRate ?? 1.0) : 1.0,
+                ) * getPipeThermalFlowFactor(a)
+              const sendLayerMap = (subMap, phaseKind) => {
+                const subTot = getFluidTotal(subMap)
+                if (subTot <= 0.01) return false
+                const maxFlow =
+                  (phaseKind === 'gas'
+                    ? Math.min(subTot * 0.45, dP * 1600 * dt, 3600 * dt)
+                    : Math.min(subTot * 0.65, dP * 1200 * dt, 80 * dt)) * vFactor
+                const moved = mixFluidMapInto(b, subMap, maxFlow, a.temp)
+                if (moved > 1e-5) {
+                  const frac = Math.min(1, moved / subTot)
+                  for (const k of Object.keys(subMap)) {
+                    a.fluids[k] -= subMap[k] * frac
+                    if (a.fluids[k] < 0.005) delete a.fluids[k]
+                  }
+                  syncLegacyFluidFields(a)
+                  if (resolved.bridges.length > 0) {
+                    const pKey = getPrimaryFluidKey(subMap)
+                    const col =
+                      pKey && FLUIDS[pKey]
+                        ? FLUIDS[pKey].color
+                        : getPressureTier(a.type) === 'high'
+                          ? '#f59e0b'
+                          : '#38bdf8'
+                    for (const br of resolved.bridges) {
+                      if (d % 2 === 0) {
+                        br.nsPulse = 0.22
+                        br.nsColor = col
+                      } else {
+                        br.ewPulse = 0.22
+                        br.ewColor = col
+                      }
+                    }
+                  }
+                  outVolTick += moved
+                  flowed = true
+                  return true
+                }
+                return false
+              }
+              if (isTank(a.type)) {
+                const isTopPort = ((st.obj.topPortMask || 0) & (1 << d)) !== 0
+                const portFlt = getPortFilterList(st.obj, d).filter((k) => !!FLUIDS[k])
+                let claimedTankFluids = null
+                if (portFlt.length === 0) {
+                  claimedTankFluids = new Set()
+                  for (const _st of srcTiles) {
+                    for (let _d = 0; _d < 4; _d++) {
+                      if (isPortClosed(_st.obj, _d)) continue
+                      for (const fk of getPortFilterList(_st.obj, _d)) {
+                        if (FLUIDS[fk]) claimedTankFluids.add(fk)
+                      }
+                    }
+                  }
+                }
+                const layers = getTankVerticalLayers(a)
+                const ordered = isTopPort ? layers : [...layers].reverse()
+                const bKind = isTank(b.type) ? null : getFluidMapKind(ensureFluidsMap(b))
+                for (const lyr of ordered) {
+                  if (bKind && lyr.pipeKind !== bKind) continue
+                  const filteredMap = {}
+                  let hasAny = false
+                  for (const [fk, fv] of Object.entries(lyr.map)) {
+                    if (fv <= 1e-5) continue
+                    if (portFlt.length > 0 ? portFlt.includes(fk) : !claimedTankFluids.has(fk)) {
+                      filteredMap[fk] = fv
+                      hasAny = true
+                    }
+                  }
+                  if (!hasAny) continue
+                  if (sendLayerMap(filteredMap, lyr.pipeKind)) break
+                }
+              } else {
+                sendLayerMap(a.fluids, aKind)
+              }
+            }
+          }
+        }
+      }
+      if (a.volL > 0) getPipeThermalFlowFactor(a)
+      else a.solidifiedWarn = false
+      a.lastFlowLS = dt > 1e-5 ? outVolTick / dt : 0
+      const tag =
+        a.type === 'valve' && !a.open
+          ? '已关闭'
+          : a.solidifiedWarn
+            ? '低温半凝固'
+            : flowed
+              ? '流动中'
+              : a.volL > 0
+                ? '保压储存'
+                : '空管'
+      recordBuildingWork(a, dt, flowed, tag)
+    }
+  }
+}

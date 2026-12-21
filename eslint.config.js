@@ -4,17 +4,10 @@ import globals from 'globals'
 
 export default [
   {
-    ignores: [
-      'dist/',
-      'release/',
-      'node_modules/',
-      'test-results/',
-      'playwright-report/',
-      'src/js/',
-      'tests/regression.mjs',
-    ],
+    ignores: ['dist/', 'release/', 'node_modules/', 'test-results/', 'playwright-report/'],
   },
   js.configs.recommended,
   ...ts.configs.recommended,
   { files: ['**/*.{mjs,js}'], languageOptions: { globals: globals.node } },
+  { files: ['src/**/*.js', 'tests/**/*.mjs'], languageOptions: { globals: globals.browser } },
 ]

@@ -1,0 +1,153 @@
+import { AMBIENT_TEMP } from '@/data/balance'
+import { CHEMICAL_REACTIONS, ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/reactions'
+import { ensureAudio } from '@/audio/effects'
+import { formatPower } from '@/core/format'
+import { game } from '@/app/session'
+import { isTank } from '@/buildings/tanks'
+import { isThermalChamber } from '@/buildings/kinds'
+import { ui } from '@/ui/state'
+
+export function renderReactionBox(b) {
+  const box = document.getElementById('reactionBox')
+  if (!box) return
+  const supportsChem =
+    b &&
+    (isThermalChamber(b.type) ||
+      isTank(b.type) ||
+      b.type === 'coal_gen' ||
+      b.type === 'electrolyzer' ||
+      b.type === 'cell')
+  if (!supportsChem) {
+    box.classList.remove('show', 'clickable')
+    ui.reactionBoxLastSig = ''
+    return
+  }
+  const isSmelter = isThermalChamber(b.type) || isTank(b.type)
+  let rxn = null
+  if (isSmelter && b.activeRuleId) {
+    rxn = CHEMICAL_REACTIONS[b.activeRuleId]
+  } else if (isSmelter && b.lastRuleId) {
+    rxn = CHEMICAL_REACTIONS[b.lastRuleId]
+  } else if (b.type === 'coal_gen' && b.burning) {
+    rxn = CHEMICAL_REACTIONS.coal_combustion
+  } else if (b.type === 'electrolyzer') {
+    rxn = CHEMICAL_REACTIONS.water_electrolysis
+  } else if (b.type === 'cell' && b.activeSystemId && ELECTROCHEM_SYSTEMS[b.activeSystemId]) {
+    const es = ELECTROCHEM_SYSTEMS[b.activeSystemId]
+    rxn = {
+      id: es.id,
+      name: es.name,
+      equation: es.equation,
+      condition: `${es.voltageV}V · 最高 ${formatPower(es.maxKW)}`,
+      isPhysical: false,
+    }
+  }
+  const isActive = isSmelter
+    ? !!b.activeRuleId || !!b.boilingNow || !!b.gasifyingNow
+    : b.type === 'electrolyzer'
+      ? !!b.working
+      : b.type === 'cell'
+        ? (b.genKW || 0) > 0 || (b.chargeKW || 0) > 0
+        : !!b.burning
+  const sig = `${b.type}:${rxn ? rxn.id : 'IDLE'}:${isActive ? 1 : 0}`
+  if (sig === ui.reactionBoxLastSig && box.classList.contains('show')) return
+  ui.reactionBoxLastSig = sig
+  box.classList.add('show')
+  box.classList.toggle('clickable', isSmelter)
+
+  const rightHint = isSmelter
+    ? `<span style="color:#38bdf8;font-weight:700;">自由涌现 · 查看规则库 ▾</span>`
+    : `<span>反应方程式</span>`
+
+  if (rxn) {
+    box.classList.toggle('idle', !isActive)
+    const kindTag = rxn.isPhysical ? '🌡️ 物理变化' : '⚗️ 化学反应'
+    const statusTitle = isActive ? `${kindTag}：${rxn.name}` : `上次触发：${rxn.name}（待机）`
+    box.innerHTML = `
+            <div class="reaction-head">
+              <span style="color:${isActive ? '#38bdf8' : '#cbd5e1'};font-weight:700;">${statusTitle}</span>
+              ${rightHint}
+            </div>
+            <div class="reaction-eq">${rxn.equation}<span class="reaction-cond">${rxn.condition}</span></div>
+          `
+  } else {
+    box.classList.add('idle')
+    const hintEq =
+      b.type === 'coal_gen'
+        ? CHEMICAL_REACTIONS.coal_combustion.equation
+        : '按腔温与腔内物质自动触发（点此查看全部物理/化学规则）'
+    box.innerHTML = `
+            <div class="reaction-head">
+              <span>⚗️ 反应待机</span>
+              ${rightHint}
+            </div>
+            <div class="reaction-eq" style="color:#93a4c3;font-size:11px;">${hintEq}</div>
+          `
+  }
+}
+
+const reactionModal = document.getElementById('reactionModal')
+
+const reactionSearch = document.getElementById('reactionSearch')
+
+function renderReactionPickerList() {
+  const listEl = document.getElementById('reactionPickerList')
+  if (!listEl) return
+  const b = ui.reactionPickerTarget
+  const q = (reactionSearch.value || '').trim().toLowerCase()
+  const curT = b ? Math.round(b.chamberTemp ?? AMBIENT_TEMP) : null
+
+  const items = []
+  for (const r of EMERGENT_RULES) {
+    const hay = `${r.name} ${r.equation} ${r.condition} ${r.summary || ''}`.toLowerCase()
+    if (q && !hay.includes(q)) continue
+    const isCur = b && b.activeRuleId === r.id
+    const tempOk = curT !== null && curT >= r.minTempC
+    const badge = isCur
+      ? '<span style="color:#34d399;font-weight:700;">● 正在触发</span>'
+      : tempOk
+        ? '<span style="color:#38bdf8;">温度已达标</span>'
+        : `<span style="color:#94a3b8;">需 ≥${r.minTempC}°C</span>`
+    items.push(`
+            <div class="recipe-card ${isCur ? 'expanded' : ''}" style="cursor:default;">
+              <div class="recipe-card-top">
+                <div class="recipe-left">
+                  <div class="recipe-meta-row">
+                    <span class="machine-tag">${r.isPhysical ? '🌡️ ' : '⚗️ '}${r.name}</span>
+                    <span class="reaction-cond" style="margin-left:0;">${r.condition}</span>
+                    ${badge}
+                  </div>
+                  <div class="recipe-formula" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">${r.equation}</div>
+                  <div style="font-size:11px;color:#93a4c3;margin-top:3px;">${r.summary || ''}</div>
+                </div>
+              </div>
+            </div>
+          `)
+  }
+
+  listEl.innerHTML = items.length
+    ? items.join('')
+    : `<div style="text-align:center;color:#93a4c3;font-size:12px;padding:16px 0;">未找到匹配的涌现规则</div>`
+}
+export function bindUiDialogsReactions() {
+  document.getElementById('reactionBox').addEventListener('click', () => {
+    if (!ui.selectedCell) return
+    const b = game.world.grid[ui.selectedCell.y][ui.selectedCell.x]
+    if (!b || !isThermalChamber(b.type)) return
+    ensureAudio()
+    ui.reactionPickerTarget = b
+    reactionSearch.value = ''
+    renderReactionPickerList()
+    reactionModal.classList.add('show')
+  })
+
+  document
+    .getElementById('closeReactionModal')
+    .addEventListener('click', () => reactionModal.classList.remove('show'))
+
+  reactionModal.addEventListener('click', (e) => {
+    if (e.target === reactionModal) reactionModal.classList.remove('show')
+  })
+
+  reactionSearch.addEventListener('input', () => renderReactionPickerList())
+}

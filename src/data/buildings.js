@@ -1,0 +1,73 @@
+export const COSTS = {
+  belt: 2,
+  insulated_belt: 12,
+  miner: 15,
+  pump: 30,
+  intake: 20,
+  smelter: 30,
+  furnace: 25,
+  chamber_ext: 18,
+  assembler: 60,
+  compressor: 60,
+  gas_sep: 55,
+  electrolyzer: 65,
+  splitter: 20,
+  merger: 20,
+  storage: 25,
+  packer: 45,
+  bottler: 50,
+  pipe: 4,
+  hp_pipe: 10,
+  valve: 12,
+  steam_trap: 25,
+  tank: 45,
+  hp_tank: 90,
+  bridge: 15,
+  tank_ext: 25,
+  insulated_pipe: 15,
+  caster: 75,
+  vent: 15,
+  heat_pipe: 28,
+  heat_exchanger: 45,
+  solar: 35,
+  coal_gen: 75,
+  turbine: 85,
+  hydro_turbine: 70,
+  cell: 65,
+  regulator: 65,
+  relay: 25,
+  terminal: 40,
+}
+
+export const MERGER_MODES = [
+  { id: 'alternate', name: '合流输入', short: '合流', desc: '多路阻塞时交替轮流输出' },
+  { id: 'sync', name: '同步输入', short: '同步', desc: '需所有已接入方向都有物品才放行' },
+  { id: 'prio_left', name: '左侧优先', short: '左优先', desc: '优先输出左侧来料' },
+  { id: 'prio_center', name: '中侧优先', short: '中优先', desc: '优先输出正后方来料' },
+  { id: 'prio_right', name: '右侧优先', short: '右优先', desc: '优先输出右侧来料' },
+  { id: 'random', name: '随机输入', short: '随机', desc: '多路阻塞时随机选择输出' },
+]
+
+export const POWER_DEMAND = {
+  miner: 10,
+  intake: 10,
+  pump: 15,
+  gas_sep: 15,
+  smelter: 20,
+  compressor: 30,
+  assembler: 35,
+  electrolyzer: 40,
+  caster: 25,
+}
+
+export const SOLAR_OUTPUT = 25
+
+export const COAL_GEN_OUTPUT = 80
+
+export const COAL_BURN_TIME = 4.0
+
+export const RELAY_RANGE = 8.0
+
+export const TERMINAL_LINK_RANGE = 6.5
+
+export const TERMINAL_SUPPLY_RADIUS = 3.5

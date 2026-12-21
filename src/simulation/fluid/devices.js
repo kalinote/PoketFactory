@@ -1,0 +1,45 @@
+import { COLS, ROWS } from '@/data/balance'
+import { stepCell } from '@/simulation/electricity/cell'
+import { stepCompressor } from '@/simulation/fluid/compressor'
+import { stepElectrolyzer } from '@/simulation/production/electrolyzer'
+import { stepHydro } from '@/simulation/electricity/hydro'
+import { stepRegulator } from '@/simulation/electricity/regulator'
+import { stepSeparator } from '@/simulation/fluid/separator'
+import { stepTrap } from '@/simulation/fluid/trap'
+import { stepTurbine } from '@/simulation/electricity/turbine'
+import { stepVent } from '@/simulation/fluid/vent'
+
+export function updateDevices(game, dt) {
+  // Pass 2c: Compressor, Regulator, Turbine, Heat Exchanger (2-pass symmetric), Gas Separator, Electrolyzer, Steam Trap, Vent
+  let regulatorPowerChanged = false
+  const thermalConduits = []
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const b = game.world.grid[y][x]
+      if (!b) continue
+
+      if (b.type === 'compressor') {
+        stepCompressor(game, x, y, b, dt)
+      } else if (b.type === 'regulator') {
+        if (stepRegulator(game, x, y, b, dt)) regulatorPowerChanged = true
+      } else if (b.type === 'turbine') {
+        if (stepTurbine(game, x, y, b, dt)) regulatorPowerChanged = true
+      } else if (b.type === 'cell') {
+        if (stepCell(game, x, y, b, dt)) regulatorPowerChanged = true
+      } else if (b.type === 'hydro_turbine') {
+        if (stepHydro(game, x, y, b, dt)) regulatorPowerChanged = true
+      } else if (b.type === 'heat_exchanger' || b.type === 'heat_pipe') {
+        thermalConduits.push({ x, y, b })
+      } else if (b.type === 'gas_sep') {
+        stepSeparator(game, x, y, b, dt)
+      } else if (b.type === 'electrolyzer') {
+        stepElectrolyzer(game, x, y, b, dt)
+      } else if (b.type === 'vent') {
+        stepVent(game, x, y, b, dt)
+      } else if (b.type === 'steam_trap') {
+        stepTrap(game, x, y, b, dt)
+      }
+    }
+  }
+  return { thermalConduits, regulatorPowerChanged }
+}

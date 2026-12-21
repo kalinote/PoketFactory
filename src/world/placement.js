@@ -1,0 +1,440 @@
+import { AMBIENT_TEMP, COLS, DIR_ARROWS, DX, DY, PIPE_CAP_L, ROWS } from '@/data/balance'
+import { COSTS, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import { FLUIDS } from '@/data/fluids'
+import { ITEMS } from '@/data/items'
+import { circleIntersectsTile, recomputePowerGrid } from '@/simulation/electricity/power'
+import { cloneSolidMat } from '@/simulation/chemistry/materials'
+import { createBuilding } from '@/buildings/factory'
+import {
+  ensureFluidsMap,
+  getFluidMapKind,
+  getFluidTotal,
+  getGasCapSL,
+  getPressureTier,
+  getPrimaryFluidKey,
+  syncLegacyFluidFields,
+} from '@/simulation/fluid/properties'
+import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
+import { getAdjacentTankHosts, getTankHost, getTankStats, hasAdjacentTank, isTank } from '@/buildings/tanks'
+import { getObstacle } from '@/world/map'
+import { getOre, inBounds, isHub } from '@/world/grid'
+import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
+import {
+  isBeltType,
+  isConsumerMachine,
+  isDragPipeTool,
+  isFluidContainer,
+  isThermalChamber,
+} from '@/buildings/kinds'
+import { isPortClosed } from '@/buildings/ports'
+// { x, y }
+
+export function isPlaceableBuildingTool(tool) {
+  return tool !== 'pan' && !isBeltType(tool) && !isDragPipeTool(tool) && tool !== 'demolish'
+}
+
+export function hasHoverPreview(tool) {
+  return tool !== 'pan' && tool !== 'demolish'
+}
+
+function hasTerminalCoverage(game, tx, ty) {
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const b = game.world.grid[y][x]
+      if (
+        b &&
+        b.type === 'terminal' &&
+        circleIntersectsTile(x + 0.5, y + 0.5, TERMINAL_SUPPLY_RADIUS, tx, ty)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function evaluatePlacement(game, x, y, type) {
+  if (!inBounds(x, y)) return { ok: false, reason: '超出地图边界' }
+  if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
+  const obs = getObstacle(game, x, y)
+  const existing = game.world.grid[y][x]
+  const canReplaceBelt =
+    existing &&
+    isBeltType(existing.type) &&
+    (type === 'splitter' ||
+      type === 'merger' ||
+      type === 'storage' ||
+      (isBeltType(type) && type !== existing.type))
+  const canReplacePipe = type === 'valve' && existing && existing.type === 'pipe'
+  const canReplaceForBridge =
+    type === 'bridge' && existing && (isBeltType(existing.type) || isDragPipeTool(existing.type))
+  if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
+    return { ok: false, reason: '已有建筑' }
+  if (type === 'pump') {
+    if (obs !== 'water') return { ok: false, reason: '需放置在水域上', toast: '液体泵必须放置在水域上' }
+    const netCost = game.runtime.creativeMode ? 0 : COSTS[type] || 0
+    if (!game.runtime.creativeMode && game.economy.coins < netCost)
+      return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
+    const hasPwr = hasTerminalCoverage(game, x, y)
+    return {
+      ok: true,
+      reason: hasPwr ? '可抽取 水(H₂O)' : '可抽水 (需供电)',
+      canReplaceBelt: false,
+      canReplacePipe: false,
+      canReplaceForBridge: false,
+      replacedCost: 0,
+      netCost,
+    }
+  }
+  if (obs === 'water') return { ok: false, reason: '水域无法建造', toast: '水域无法建造（仅限液体泵）' }
+  if (obs === 'rock') return { ok: false, reason: '岩石障碍', toast: '岩石障碍无法建造，请绕行铺设' }
+
+  if (type === 'chamber_ext') {
+    if (!hasAdjacentChamber(game, x, y))
+      return {
+        ok: false,
+        reason: '需紧贴反应腔或扩展模块',
+        toast: '扩展腔体必须紧贴电热反应腔或已有扩展模块放置',
+      }
+    if (getAdjacentChamberHosts(game, x, y, false).size > 1)
+      return {
+        ok: false,
+        reason: '不可桥接两座独立反应腔',
+        toast: '扩展腔体不能同时桥接两座独立的电热反应腔',
+      }
+  }
+  if (isThermalChamber(type)) {
+    if (getAdjacentChamberHosts(game, x, y, true).size > 0)
+      return {
+        ok: false,
+        reason: '不可贴靠其他反应腔扩展模块',
+        toast: '新反应腔/火炉不能直接贴靠其他腔体的扩展模块',
+      }
+  }
+  if (type === 'tank_ext') {
+    if (!hasAdjacentTank(game, x, y))
+      return {
+        ok: false,
+        reason: '需紧贴储罐或储罐扩展模块',
+        toast: '储罐扩展模块必须紧贴普通储罐、高压储罐或已有储罐扩展放置',
+      }
+    if (getAdjacentTankHosts(game, x, y, false).size > 1)
+      return { ok: false, reason: '不可桥接两座独立储罐', toast: '储罐扩展模块不能同时桥接两座独立的储罐' }
+  }
+  if (isTank(type)) {
+    if (getAdjacentTankHosts(game, x, y, true).size > 0)
+      return {
+        ok: false,
+        reason: '不可贴靠其他储罐的扩展模块',
+        toast: '新储罐不能直接贴靠其他储罐的扩展模块',
+      }
+  }
+  const ore = getOre(game, x, y)
+  if (type === 'miner') {
+    if (!ore) return { ok: false, reason: '缺少矿脉', toast: '采矿机必须放在矿脉（蓝/橙/黑晶石）上' }
+    const netCost = game.runtime.creativeMode ? 0 : COSTS[type] || 0
+    if (!game.runtime.creativeMode && game.economy.coins < netCost)
+      return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
+    const hasPwr = hasTerminalCoverage(game, x, y)
+    return {
+      ok: true,
+      reason: hasPwr ? `可开采 ${ITEMS[ore].name}` : `可开采 (需供电)`,
+      canReplaceBelt: false,
+      canReplacePipe: false,
+      canReplaceForBridge: false,
+      replacedCost: 0,
+      netCost,
+    }
+  }
+  if (!isBeltType(type) && !isDragPipeTool(type) && type !== 'bridge' && ore) {
+    return { ok: false, reason: '矿脉仅限采矿机', toast: '矿脉上只能放置采矿机、传送带、管道或运输桥' }
+  }
+  const replacedCost = canReplaceBelt
+    ? COSTS[existing.type] || COSTS.belt
+    : canReplacePipe
+      ? COSTS.pipe
+      : canReplaceForBridge
+        ? COSTS[existing.type] || 0
+        : 0
+  const netCost = game.runtime.creativeMode ? 0 : Math.max(0, (COSTS[type] || 0) - replacedCost)
+  if (!game.runtime.creativeMode && game.economy.coins < netCost) {
+    return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
+  }
+  const meta = { ok: true, canReplaceBelt, canReplacePipe, canReplaceForBridge, replacedCost, netCost }
+  if (canReplaceBelt) {
+    return { ...meta, reason: `替换传送带 (${DIR_ARROWS[existing.dir]})` }
+  }
+  if (canReplacePipe) {
+    return { ...meta, reason: `覆盖管道 (${DIR_ARROWS[inferPipeDir(game, x, y)]})` }
+  }
+  if (canReplaceForBridge) {
+    const rLbl =
+      existing.type === 'insulated_belt'
+        ? '隧道传送带'
+        : existing.type === 'belt'
+          ? '传送带'
+          : existing.type === 'hp_pipe'
+            ? '高压管'
+            : existing.type === 'insulated_pipe'
+              ? '隔热管'
+              : existing.type === 'heat_pipe'
+                ? '导热管'
+                : '低压管'
+    if (isFluidContainer(existing.type)) {
+      const fTot = getFluidTotal(existing.fluids || {})
+      if (fTot > 0.05) {
+        const fKind = getFluidMapKind(existing.fluids || {})
+        const unit = fKind === 'gas' ? 'SL' : 'L'
+        const amtStr = fKind === 'gas' ? Math.round(fTot) + unit : fTot.toFixed(1) + unit
+        return { ...meta, reason: `覆盖${rLbl}为运输桥 (含${amtStr}，优先回挤/余量弃掉)` }
+      }
+    } else if (isBeltType(existing.type) && existing.item) {
+      const iName = (ITEMS[existing.item.type] && ITEMS[existing.item.type].name) || '物品'
+      return { ...meta, reason: `覆盖传送带为运输桥 (含${iName}将弃掉)` }
+    }
+    return { ...meta, reason: `覆盖${rLbl}为运输桥` }
+  }
+  if (isConsumerMachine(type) && !hasTerminalCoverage(game, x, y)) {
+    return { ...meta, reason: '可建造 (未通电)' }
+  }
+  if (type === 'chamber_ext')
+    return {
+      ...meta,
+      reason: game.runtime.creativeMode ? '可拼接扩展腔体 (免费)' : `可拼接扩展腔体 ($${COSTS.chamber_ext})`,
+    }
+  if (type === 'tank_ext')
+    return {
+      ...meta,
+      reason: game.runtime.creativeMode ? '可拼接储罐扩展 (免费)' : `可拼接储罐扩展 ($${COSTS.tank_ext})`,
+    }
+  if (type === 'terminal') return { ...meta, reason: '供电半径 3.5 格' }
+  if (type === 'relay') return { ...meta, reason: '无线中继 8.0 格' }
+  return { ...meta, reason: '可建造' }
+}
+
+// ===== Building Placement & Demolish =====
+function canAfford(game, type) {
+  return game.runtime.creativeMode || game.economy.coins >= COSTS[type]
+}
+
+// Evacuate fluids from a pipe being replaced by a zero-volume bridge into adjacent connected same-tier pipes/tanks
+function evacuatePipeFluidsToNeighbors(game, x, y, srcPipe) {
+  const srcMap = ensureFluidsMap(srcPipe)
+  let remTot = getFluidTotal(srcMap)
+  const srcKind = getFluidMapKind(srcMap)
+  const primaryKey = getPrimaryFluidKey(srcMap)
+  if (remTot <= 0.05) return { moved: 0, lost: 0, kind: srcKind, primaryKey }
+
+  const tier = getPressureTier(srcPipe.type)
+  const srcTemp = typeof srcPipe.temp === 'number' ? srcPipe.temp : AMBIENT_TEMP
+  const targets = []
+  const seen = new Set([srcPipe])
+
+  for (let d = 0; d < 4; d++) {
+    if (isPortClosed(srcPipe, d)) continue
+    const nx = x + DX[d],
+      ny = y + DY[d]
+    if (!inBounds(nx, ny)) continue
+    const res = resolveThroughBridge(game, nx, ny, d)
+    const rawNb = res ? res.b : null
+    if (!rawNb) continue
+    const opp = (d + 2) % 4
+    if (isPortClosed(rawNb, opp)) continue
+
+    let dst = null,
+      dx = res.x,
+      dy = res.y
+    if (rawNb.type === 'tank_ext') {
+      const th = getTankHost(game, res.x, res.y)
+      if (th && th.b && getPressureTier(th.b.type) === tier) {
+        dst = th.b
+        dx = th.x
+        dy = th.y
+      }
+    } else if (isFluidContainer(rawNb.type) && getPressureTier(rawNb.type) === tier) {
+      if (rawNb.type === 'valve' && (!rawNb.open || (rawNb.dir !== d && rawNb.dir !== opp))) continue
+      dst = rawNb
+    }
+    if (!dst || seen.has(dst)) continue
+    seen.add(dst)
+    targets.push({ b: dst, x: dx, y: dy })
+  }
+
+  let movedTotal = 0
+  for (const t of targets) {
+    if (remTot <= 0.01) break
+    const dst = t.b
+    const dstMap = ensureFluidsMap(dst)
+    const dstTot = getFluidTotal(dstMap)
+    const dstKind = getFluidMapKind(dstMap)
+    if (dstTot > 0.05 && dstKind && dstKind !== srcKind) continue
+
+    let cap = PIPE_CAP_L
+    if (isTank(dst.type)) {
+      const ts = getTankStats(game, t.x, t.y)
+      cap = srcKind === 'gas' ? getGasCapSL(dst.type, ts.capL) : ts.capL
+    } else {
+      cap = srcKind === 'gas' ? getGasCapSL(dst.type) : PIPE_CAP_L
+    }
+    const freeCap = Math.max(0, cap - dstTot)
+    if (freeCap <= 0.01) continue
+
+    const sendAmt = Math.min(remTot, freeCap)
+    const frac = sendAmt / remTot
+    const dstTemp = typeof dst.temp === 'number' ? dst.temp : AMBIENT_TEMP
+    for (const k of Object.keys(srcMap)) {
+      const take = (srcMap[k] || 0) * frac
+      if (take > 1e-6) {
+        dstMap[k] = (dstMap[k] || 0) + take
+        srcMap[k] = Math.max(0, (srcMap[k] || 0) - take)
+        if (srcMap[k] < 0.005) delete srcMap[k]
+      }
+    }
+    const newDstTot = dstTot + sendAmt
+    dst.temp = newDstTot > 0.01 ? (dstTemp * dstTot + srcTemp * sendAmt) / newDstTot : srcTemp
+    syncLegacyFluidFields(dst)
+    movedTotal += sendAmt
+    remTot = getFluidTotal(srcMap)
+  }
+  return { moved: movedTotal, lost: remTot, kind: srcKind, primaryKey }
+}
+
+export function placeAt(game, x, y, type, dir, silentCostToast = false) {
+  const ev = evaluatePlacement(game, x, y, type)
+  if (!ev.ok) {
+    if (!silentCostToast && ev.toast) game.emit({ type: 'toast', message: ev.toast })
+    return false
+  }
+  const existing = game.world.grid[y][x]
+  const { canReplaceBelt, canReplacePipe, canReplaceForBridge, replacedCost, netCost } = ev
+
+  const finalDir = canReplaceBelt ? existing.dir : canReplacePipe ? inferPipeDir(game, x, y) : dir
+  const cloneSolidItem = (it) => ({
+    type: it.type,
+    temp: typeof it.temp === 'number' ? it.temp : AMBIENT_TEMP,
+    mat: cloneSolidMat(it.mat),
+    meltProg: it.meltProg || 0,
+  })
+  const carriedItem =
+    canReplaceBelt && existing.item && (type === 'storage' || isBeltType(type) || type === 'splitter')
+      ? {
+          ...cloneSolidItem(existing.item),
+          progress: existing.item.progress ?? 0.5,
+          fromDir: existing.item.fromDir ?? (finalDir + 2) % 4,
+        }
+      : null
+  let carriedFluid = null
+  if (canReplacePipe) {
+    const fm = ensureFluidsMap(existing)
+    const fTot = getFluidTotal(fm)
+    if (fTot > 1e-4) {
+      carriedFluid = {
+        fluids: { ...fm },
+        temp: typeof existing.temp === 'number' ? existing.temp : AMBIENT_TEMP,
+      }
+    }
+  }
+  const bridgeEvac =
+    canReplaceForBridge && existing && isFluidContainer(existing.type)
+      ? evacuatePipeFluidsToNeighbors(game, x, y, existing)
+      : null
+  const bridgeLostItem =
+    canReplaceForBridge && existing && isBeltType(existing.type) && existing.item ? existing.item.type : null
+  game.economy.coins -= netCost
+  game.world.grid[y][x] = createBuilding(type, finalDir)
+  if (carriedItem) {
+    if (type === 'storage') {
+      game.world.grid[y][x].items.push({
+        type: carriedItem.type,
+        temp: carriedItem.temp,
+        mat: carriedItem.mat,
+        meltProg: carriedItem.meltProg,
+      })
+    } else if (isBeltType(type) || type === 'splitter') {
+      game.world.grid[y][x].item = {
+        type: carriedItem.type,
+        temp: carriedItem.temp,
+        mat: carriedItem.mat,
+        meltProg: carriedItem.meltProg,
+        progress: carriedItem.progress,
+        fromDir: carriedItem.fromDir,
+        moved: false,
+      }
+    }
+  }
+  if (carriedFluid) {
+    const dst = game.world.grid[y][x]
+    dst.fluids = { ...carriedFluid.fluids }
+    dst.temp = carriedFluid.temp
+    syncLegacyFluidFields(dst)
+  }
+  if (canReplaceBelt) {
+    game.runtime.placeDir = finalDir
+    if (replacedCost > 0)
+      game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
+  } else if (canReplacePipe) {
+    game.runtime.placeDir = finalDir
+    game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${COSTS.pipe} 回收`, color: '#34d399' })
+  } else if (canReplaceForBridge) {
+    if (replacedCost > 0)
+      game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
+    if (bridgeEvac) {
+      const unit = bridgeEvac.kind === 'gas' ? 'SL' : 'L'
+      const fName =
+        bridgeEvac.primaryKey && FLUIDS[bridgeEvac.primaryKey] ? FLUIDS[bridgeEvac.primaryKey].name : '流体'
+      const fmtAmt = (v) => (bridgeEvac.kind === 'gas' ? Math.round(v) + unit : v.toFixed(1) + unit)
+      if (bridgeEvac.lost > 0.05) {
+        game.emit({
+          type: 'float',
+          x: x + 0.5,
+          y: y + 0.1,
+          text: `弃掉 ${fmtAmt(bridgeEvac.lost)} ${fName}`,
+          color: '#fb923c',
+        })
+        if (!silentCostToast)
+          game.emit({
+            type: 'toast',
+            message: `覆盖运输桥：已回挤 ${fmtAmt(bridgeEvac.moved)}，余量 ${fmtAmt(bridgeEvac.lost)} ${fName} 无法容纳已弃掉`,
+          })
+      } else if (bridgeEvac.moved > 0.05) {
+        game.emit({
+          type: 'float',
+          x: x + 0.5,
+          y: y + 0.1,
+          text: `已回挤 ${fmtAmt(bridgeEvac.moved)}`,
+          color: '#38bdf8',
+        })
+      }
+    } else if (bridgeLostItem) {
+      const iName = (ITEMS[bridgeLostItem] && ITEMS[bridgeLostItem].name) || '物品'
+      game.emit({ type: 'float', x: x + 0.5, y: y + 0.1, text: `弃掉 ${iName}`, color: '#fb923c' })
+    }
+  }
+  recomputePowerGrid(game)
+  game.emit({ type: 'place' })
+  game.emit({ type: 'save' })
+  game.emit({ type: 'hud' })
+  return true
+}
+
+export function demolishAt(game, x, y) {
+  if (!inBounds(x, y) || isHub(game, x, y)) return false
+  const b = game.world.grid[y][x]
+  if (!b) return false
+  const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0
+  game.economy.coins += refund
+  game.world.grid[y][x] = null
+  game.emit({ type: 'removed', x, y })
+  recomputePowerGrid(game)
+  game.emit({
+    type: 'float',
+    x: x + 0.5,
+    y: y + 0.5,
+    text: game.runtime.creativeMode ? '已拆除' : `+$${refund}`,
+    color: '#34d399',
+  })
+  game.emit({ type: 'demolish' })
+  game.emit({ type: 'save' })
+  game.emit({ type: 'hud' })
+  return true
+}
