@@ -51,7 +51,7 @@ export function syncInspectorTabUI(hasBuilding: boolean, canObs = true, canPorts
     if (canPorts) {
       const selB = ui.selectedCell ? game.world.grid[ui.selectedCell.y]?.[ui.selectedCell.x] : null
       const fCnt = selB ? countBuildingPortFilters(selB) : 0
-      btnPorts.textContent = fCnt > 0 ? `🔌 接口 · ${fCnt}滤` : '🔌 接口'
+      btnPorts.textContent = fCnt > 0 ? `接口 · ${fCnt}滤` : '接口'
     }
   }
   if (btnObs) btnObs.style.display = canObs ? '' : 'none'

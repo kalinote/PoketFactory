@@ -105,7 +105,7 @@ export function drawPipeView(
     )
   }
   setFooter(
-    `<strong>${isHP ? '高压管' : b.type === 'insulated_pipe' ? '🧱 隔热管(散热1/18)' : b.type === 'valve' ? '管道阀' : '低压管'}：</strong>${(fill * 100).toFixed(1)}% 满`,
+    `<strong>${isHP ? '高压管' : b.type === 'insulated_pipe' ? '隔热管(散热1/18)' : b.type === 'valve' ? '管道阀' : '低压管'}：</strong>${(fill * 100).toFixed(1)}% 满`,
     `压力 ${(b.pressure || 0).toFixed(2)} bar`,
     `${(b.temp ?? AMBIENT_TEMP).toFixed(1)}°C`,
   )

@@ -37,7 +37,7 @@ export function drawCell(b: Building<'cell'>, { px, py, cx, cy }: TileFrame) {
     ctx.font = `700 ${Math.max(10, Math.round(ui.tileSize * 0.3))}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(chKW > 0 ? '🔌' : '⚡', cx, cy + ui.tileSize * 0.02)
+    ctx.fillText(chKW > 0 ? '+' : 'ϟ', cx, cy + ui.tileSize * 0.02)
     ctx.restore()
   }
   drawArrow(
@@ -156,7 +156,7 @@ export function drawCoalGen(b: Building<'coal_gen'>, { px, py, cx, cy }: TileFra
   ctx.font = `800 ${Math.round(ui.tileSize * 0.28)}px sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('⚡', cx, cy + 0.5)
+  ctx.fillText('ϟ', cx, cy + 0.5)
   if (b.burning) {
     ctx.fillStyle = '#fbbf24'
     ctx.fillRect(
@@ -187,5 +187,5 @@ export function drawTerminal({ px, py, cx, cy }: TileFrame) {
   ctx.font = `800 ${Math.round(ui.tileSize * 0.38)}px sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('⚡', cx, cy + 1)
+  ctx.fillText('ϟ', cx, cy + 1)
 }

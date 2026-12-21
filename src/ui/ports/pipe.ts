@@ -46,7 +46,7 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',
@@ -144,7 +144,7 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
       : nbClosed
         ? '邻侧断开'
         : isCompatible
-          ? '🔥导热'
+          ? '⇄导热'
           : isIncompatibleNb
             ? '不导热'
             : '待接'
@@ -267,7 +267,7 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
       arrow = getPortDirArrow(d, 'closed')
       title = '相邻设备已断开该方向，点击可切换本侧模式'
     } else if (selfFluidClosed) {
-      role = isCompatible ? '🔥仅导热' : isIncompatibleNb ? '仅导热(不兼容)' : '🌬️空气换热'
+      role = isCompatible ? '仅导热' : isIncompatibleNb ? '仅导热(不兼容)' : '空气换热'
       cls = isCompatible ? 'is-conn' : ''
       style = isCompatible
         ? 'background:rgba(245,158,11,0.22);border-color:#f59e0b;'
@@ -280,14 +280,14 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
     } else {
       role =
         isCompatible && canFluidNb
-          ? '🔥导热·通流'
+          ? '⇄导热·通流'
           : canFluidNb
-            ? '💧通流'
+            ? '通流'
             : isCompatible
-              ? '🔥导热'
+              ? '⇄导热'
               : isIncompatibleNb
                 ? '不导热'
-                : '🌬️空气换热'
+                : '空气换热'
       cls = isCompatible || canFluidNb ? 'is-conn' : ''
       style =
         isCompatible && canFluidNb
@@ -330,7 +330,7 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
           // Closed -> Heat + Fluid open
           b.closedMask = cm & ~bit
           b.fluidClosedMask = fcm & ~bit
-          showToast(`${DIR_NAMES[d]}侧已切换为「🔥导热·通流」`)
+          showToast(`${DIR_NAMES[d]}侧已切换为「⇄导热·通流」`)
         } else if (fcm & bit) {
           // Heat only -> All closed
           b.closedMask = cm | bit
@@ -340,7 +340,7 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
           // Heat + Fluid open -> Heat only
           b.closedMask = cm & ~bit
           b.fluidClosedMask = fcm | bit
-          showToast(`${DIR_NAMES[d]}侧已切换为「🔥仅导热」（已断开流体连接）`)
+          showToast(`${DIR_NAMES[d]}侧已切换为「仅导热」（已断开流体连接）`)
         }
         sfxRotate()
         saveGame(game)
@@ -355,6 +355,6 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
     y,
     b,
     ports,
-    '点击方向循环切换：🔥导热·通流 ↔ 🔥仅导热（隔断流体） ↔ ✕已断开；管内气/液持续与周围空气换热',
+    '点击方向循环切换：⇄导热·通流 ↔ 仅导热（隔断流体） ↔ ✕已断开；管内气/液持续与周围空气换热',
   )
 }

@@ -42,12 +42,12 @@ export function renderGoalProgress() {
         g.kind === 'delivery_rate'
           ? '稳产'
           : g.kind.startsWith('steady')
-            ? '⚡ 稳态'
+            ? '稳态'
             : g.kind.startsWith('fluid')
-              ? '🧪 流体直输'
+              ? '流体直输'
               : g.kind === 'entity_match'
-                ? '⚙️ 物性条件'
-                : '📦 交付'
+                ? '物性条件'
+                : '交付'
       return `
             <div style="padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid ${done ? 'rgba(52,211,153,0.5)' : '#263552'};margin-top:6px;">
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12px;">
@@ -139,7 +139,7 @@ export function renderGoalsTab() {
         card.className = 'contract-card' + (isAct ? ' active' : '')
         card.innerHTML = `
                 <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
-                  <span style="font-weight:800;color:${isAct ? '#38bdf8' : '#93a4c3'};">${isAct ? '🎯 追踪中' : '点击接取'}</span>
+                  <span style="font-weight:800;color:${isAct ? '#38bdf8' : '#93a4c3'};">${isAct ? '追踪中' : '点击接取'}</span>
                   <span style="font-weight:800;color:#fbbf24;">+$${rew}</span>
                 </div>
                 <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${ct.label}</div>

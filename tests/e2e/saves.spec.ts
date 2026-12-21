@@ -1,3 +1,4 @@
+import { menuAction } from './game'
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -27,7 +28,7 @@ for (const kind of ['disabled', 'full', 'invalid'] as const) {
     await page.goto(kind === 'disabled' ? offlineURL : '/')
     const notice = page.locator('#storageNotice')
     await expect(notice).toContainText(kind === 'full' ? '进度未保存' : '已暂停自动保存')
-    await page.locator('#btnCreative').click()
+    await menuAction(page, 'btnCreative')
     await expect(notice).toBeVisible()
     if (kind === 'invalid')
       expect(await page.evaluate(() => localStorage.getItem('pocket_factory_v1'))).toBe('{broken')
@@ -50,20 +51,20 @@ test('离线导入 24 个汉字的 v1 种子，再以 PF 存档跨来源迁移�
   const code = readFileSync('tests/fixtures/v1/seed-24.txt', 'utf8')
   await context.setOffline(true)
   await page.goto(offlineURL)
-  await page.locator('#btnSave').click()
+  await menuAction(page, 'btnSave')
   await page.locator('#importBox').fill(code)
   await page.locator('#btnImportSave').click()
   await expect(page.locator('#saveModal')).toBeHidden()
-  await page.locator('#btnSave').click()
+  await menuAction(page, 'btnSave')
   await expect(page.locator('#exportBox')).toHaveValue(/^PF/)
   const saved = await page.locator('#exportBox').inputValue()
   await context.setOffline(false)
   await page.goto('/')
-  await page.locator('#btnSave').click()
+  await menuAction(page, 'btnSave')
   await page.locator('#importBox').fill(saved)
   await page.locator('#btnImportSave').click()
   await expect(page.locator('#saveModal')).toBeHidden()
   await page.reload()
-  await page.locator('#btnSeed').click()
+  await menuAction(page, 'btnSeed')
   await expect(page.locator('#currentSeedLabel')).toHaveText('铁'.repeat(24))
 })

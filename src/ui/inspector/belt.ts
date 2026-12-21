@@ -53,7 +53,7 @@ export function renderBeltItemBox(b: Belt, refresh: () => void) {
 
   const delBtn = document.createElement('button')
   delBtn.className = 'inv-del-btn'
-  delBtn.textContent = '🗑️ 删除物品'
+  delBtn.textContent = '删除物品'
   delBtn.addEventListener('click', () => {
     ensureAudio()
     if (!b.item) return

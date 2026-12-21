@@ -1,3 +1,4 @@
+import { frameStarter } from '@/ui/guidance'
 import { createFrameClock, FIXED_SIM_DT } from '@/app/clock'
 import { game } from '@/app/session'
 import { randomSeedString } from '@/core/random'
@@ -18,13 +19,15 @@ function resize() {
 }
 
 export function startGame() {
-  if (!loadGame(game)) {
+  const fresh = !loadGame(game)
+  if (fresh) {
     setupStarterFactory(game, randomSeedString(game))
     saveGame(game)
   }
   selectTool('pan')
   updateHUD()
   resize()
+  if (fresh) frameStarter()
   window.addEventListener('resize', resize)
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
   observer?.observe(stageWrap)

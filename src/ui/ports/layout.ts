@@ -21,21 +21,21 @@ export function getMachineForcedInMask(x: number, y: number, includePipeIn = fal
   return forced
 }
 
-export const PORT_MACHINE_META: Partial<Record<BuildingId, { icon: string; name: string; sub: string }>> = {
-  smelter: { icon: '⚡', name: '电热反应腔', sub: '4向可配接口' },
-  furnace: { icon: '🔥', name: '火炉', sub: '含独立燃料口' },
-  chamber_ext: { icon: '🧱', name: '扩展腔体', sub: '共享主腔接口' },
-  tank: { icon: '🛢️', name: '普通储罐', sub: '顶/底分层口' },
-  hp_tank: { icon: '🧪', name: '高压储罐', sub: '顶/底分层口' },
-  tank_ext: { icon: '🧩', name: '储罐扩展', sub: '共享储罐接口' },
-  gas_sep: { icon: '🌬️', name: '气体分离阀', sub: '纯气/余气分流' },
-  electrolyzer: { icon: '⚗️', name: '电解槽', sub: '水入 · H₂/O₂出' },
-  storage: { icon: '📦', name: '缓存箱', sub: '4向收发配置' },
-  pipe: { icon: '🧪', name: '低压管道', sub: '4向通断配置' },
-  hp_pipe: { icon: '🟨', name: '高压管道', sub: '4向通断配置' },
-  insulated_pipe: { icon: '🟧', name: '隔热管道', sub: '4向通断配置' },
-  heat_pipe: { icon: '🔥', name: '导热管', sub: '4向导热通断' },
-  heat_exchanger: { icon: '🌡️', name: '换热器', sub: '4向导热/通流配置' },
+export const PORT_MACHINE_META: Partial<Record<BuildingId, { name: string; sub: string }>> = {
+  smelter: { name: '电热反应腔', sub: '4向可配接口' },
+  furnace: { name: '火炉', sub: '含独立燃料口' },
+  chamber_ext: { name: '扩展腔体', sub: '共享主腔接口' },
+  tank: { name: '普通储罐', sub: '顶/底分层口' },
+  hp_tank: { name: '高压储罐', sub: '顶/底分层口' },
+  tank_ext: { name: '储罐扩展', sub: '共享储罐接口' },
+  gas_sep: { name: '气体分离阀', sub: '纯气/余气分流' },
+  electrolyzer: { name: '电解槽', sub: '水入 · H₂/O₂出' },
+  storage: { name: '缓存箱', sub: '4向收发配置' },
+  pipe: { name: '低压管道', sub: '4向通断配置' },
+  hp_pipe: { name: '高压管道', sub: '4向通断配置' },
+  insulated_pipe: { name: '隔热管道', sub: '4向通断配置' },
+  heat_pipe: { name: '导热管', sub: '4向导热通断' },
+  heat_exchanger: { name: '换热器', sub: '4向导热/通流配置' },
 }
 
 export const PORT_NB_SHORT: Partial<Record<BuildingId, string>> = {

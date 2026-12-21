@@ -96,7 +96,7 @@ export function drawElectrolyzer(b: Building<'electrolyzer'>, { px, py, cx, cy, 
   ctx.font = '800 9px sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('H₂O⚡', cx, cy)
+  ctx.fillText('H₂Oϟ', cx, cy)
 }
 
 export function drawMiner(b: Building<'miner'>, { px, py, cx, cy }: TileFrame) {

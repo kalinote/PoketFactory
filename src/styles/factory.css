@@ -1,0 +1,712 @@
+/* The map owns the viewport. Opening a tray never resizes the camera. */
+:root {
+  --bg: #101a1c;
+  --panel: #1c2a2e;
+  --panel-2: #2b3b40;
+  --border: #44565b;
+  --text: #f5f2e6;
+  --muted: #b6c7c8;
+  --accent: #85e5ec;
+  --accent-2: #ffc560;
+  --danger: #ff9283;
+  --success: #8de3bf;
+  --edge: 16px;
+  --top: calc(env(safe-area-inset-top, 0px) + var(--edge));
+  --btm: calc(env(safe-area-inset-bottom, 0px) + var(--edge));
+  --left: max(var(--edge), env(safe-area-inset-left, 0px));
+  --right: max(var(--edge), env(safe-area-inset-right, 0px));
+}
+body {
+  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+button {
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: none;
+  touch-action: manipulation;
+}
+button:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -3px;
+}
+[hidden] {
+  display: none !important;
+}
+.app {
+  padding: 0;
+}
+.stage-wrap {
+  position: absolute;
+  inset: 0;
+  background: #142124;
+}
+.plate,
+.inspector-bar,
+.modal-card {
+  border: 1px solid #526568;
+  border-bottom: 3px solid #101b1e;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #304147 0%, #1f2d31 60%, #1a282c);
+  box-shadow:
+    0 3px 0 #060f134f,
+    0 8px 20px #02080b4f,
+    inset 0 1px #ffffff17;
+}
+.hud-top > *,
+.dock {
+  position: absolute;
+  z-index: 11;
+}
+.hud-top button,
+.dock button,
+.actions button,
+.zoom,
+.balance,
+.resources,
+.clock,
+.mission,
+.catalog-head,
+.actions,
+[data-glyph] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hud-top button,
+.dock button,
+.actions button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 10px;
+  gap: 6px;
+  border-radius: 8px;
+  transition:
+    background 0.14s,
+    box-shadow 0.14s;
+}
+.hud-top button:active,
+.dock button:active,
+.actions button:active {
+  transform: translateY(1px);
+}
+.hud-top .active,
+.dock .active,
+#allTools[aria-expanded='true'],
+#menuToggle[aria-expanded='true'],
+.hud-top button.warn {
+  color: #ffda8f;
+  background: #58432b;
+  box-shadow: inset 0 0 0 1.5px var(--accent-2);
+}
+@media (hover: hover) {
+  .app button:hover {
+    background-color: #ffffff18;
+    filter: brightness(1.13);
+  }
+}
+.resources,
+.clock,
+#menuToggle {
+  top: var(--top);
+  padding: 3px;
+}
+.resources {
+  left: var(--left);
+  font-weight: 700;
+  gap: 6px;
+}
+.balance {
+  color: #ffd079;
+  gap: 7px;
+  padding: 0 10px;
+  font-size: 17px;
+}
+#rateDisplay {
+  font-weight: 600;
+  color: var(--success);
+  font-size: 12px;
+}
+#btnPowerView {
+  color: var(--accent);
+  box-shadow: inset 1px 0 #ffffff21;
+  border-radius: 0 7px 7px 0;
+}
+.power-pill.warn,
+.power-pill.bad {
+  color: var(--danger);
+}
+.clock {
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 2px;
+}
+#btnPause:not(.warn) [data-glyph='play'],
+#btnPause.warn [data-glyph='pause'] {
+  display: none;
+}
+#menuToggle {
+  right: var(--right);
+  width: 52px;
+  height: 54px;
+}
+#systemMenu {
+  top: calc(var(--top) + 62px);
+  right: var(--right);
+  width: 234px;
+  max-height: calc(100dvh - var(--top) - var(--btm) - 66px);
+  overflow: auto;
+  padding: 10px;
+  z-index: 32;
+}
+#systemMenu strong,
+.catalog-head strong {
+  color: var(--accent-2);
+  padding: 6px 10px;
+  display: block;
+  letter-spacing: 2px;
+}
+#systemMenu > button {
+  width: 100%;
+  justify-content: start;
+  gap: 14px;
+}
+#systemMenu svg {
+  color: var(--muted);
+  width: 19px;
+}
+#soundState {
+  margin-left: auto;
+  color: var(--accent);
+}
+.zoom {
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+  justify-content: space-around;
+  font-size: 20px;
+}
+#btnRecenter {
+  font-size: 14px;
+}
+.mission {
+  top: var(--top);
+  right: calc(var(--right) + 65px);
+  width: 320px;
+  align-items: center;
+  padding: 5px;
+  gap: 3px;
+}
+#orderBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  flex: 1;
+  font-size: 14px;
+  gap: 5px;
+  line-height: 1.4;
+}
+.mission-meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  gap: 4px;
+}
+#orderReward {
+  color: var(--accent-2);
+  white-space: nowrap;
+}
+.progress-track,
+.progress-fill {
+  display: block;
+}
+.progress-track {
+  height: 4px;
+  background: #101b1e;
+}
+.progress-fill {
+  background: linear-gradient(90deg, #e89b43, #ffd77a);
+}
+#track,
+.actions #fixIssue,
+.modal-card .btn-primary {
+  background: linear-gradient(#ffda88, #efac50);
+  color: #29231a;
+  box-shadow:
+    0 2px #875228,
+    inset 0 1px #fff9;
+}
+#track {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.dock {
+  bottom: var(--btm);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(522px, calc(100% - var(--left) - var(--right)));
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+#toolGrid,
+#favorites {
+  display: flex;
+  gap: 4px;
+}
+#toolGrid {
+  width: 100%;
+  padding: 6px;
+}
+#toolGrid button,
+#subMenu button {
+  flex: 1;
+  flex-direction: column;
+  padding: 6px 1px;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+#favorites {
+  flex: 4;
+}
+#favorites button {
+  min-width: 0;
+}
+#toolGrid [data-glyph] {
+  height: 36px;
+}
+#toolGrid [data-glyph] svg {
+  width: 26px;
+  height: 26px;
+}
+#toolGrid [data-cat='demolish'] {
+  color: #ffa390;
+}
+#dock[data-mode='demolish'] [data-cat='demolish'] {
+  background: #5e2c27;
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.machine-icon {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  color: var(--accent);
+  filter: drop-shadow(0 2px 1px #0007);
+  vertical-align: middle;
+}
+.machine-icon:is(.belt, .heat_pipe, .hp_pipe) {
+  color: var(--accent-2);
+}
+#toolContext {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 3px 2px 14px;
+  font-size: 13px;
+  gap: 3px;
+}
+#toolContext button {
+  padding: 4px;
+}
+#dirChip {
+  font-size: 19px;
+  color: var(--accent-2);
+}
+#dockHint {
+  margin-right: 6px;
+}
+#dock[data-mode='pan'] #toolContext,
+.app:has(.inspector-bar.show) .dock,
+.app:has(#systemMenu:not([hidden])) .mission {
+  display: none;
+}
+#catalog {
+  width: 100%;
+  padding: 8px;
+  max-height: calc(100dvh - var(--btm) - var(--top) - 172px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.catalog-head {
+  justify-content: space-between;
+}
+#categories {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: #142124;
+  border-radius: 8px;
+}
+#categories button {
+  padding: 2px;
+  font-size: 13px;
+}
+#subMenu {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 6px 0 0;
+  gap: 5px;
+}
+#subMenu button {
+  background-color: #101c1e7a;
+}
+#subMenu small {
+  color: #ffd078;
+  font-size: 12px;
+}
+#subMenu button.active {
+  background: #58432b;
+}
+.inspector-bar {
+  bottom: var(--btm);
+  right: var(--right);
+  left: auto;
+  transform: none;
+  max-height: calc(100% - 124px - var(--btm));
+  width: min(420px, calc(100% - var(--left) - var(--right)));
+  padding: 12px;
+}
+#inspectorBar.compact {
+  max-width: 326px;
+}
+#inspectorBar.compact :is(.insp-tabs, #reactionBox, #storageInvBox, #inspControls, #inspCoord) {
+  display: none;
+}
+#inspectorBar:not(.machine) #quickStatus {
+  display: none;
+}
+#inspectorBar:not(.compact) #advice {
+  display: none;
+}
+#inspectorBar:not(.compact) #fixIssue {
+  display: none;
+}
+#inspectorBar .inspector-title {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+}
+#inspName {
+  font-size: 17px;
+}
+#inspStatus {
+  white-space: normal;
+  line-height: 1.45;
+  color: var(--muted);
+  font-size: 13px;
+}
+#quickStatus {
+  order: 5;
+  flex: none;
+}
+.actions {
+  justify-content: start;
+  gap: 6px;
+}
+.actions button {
+  box-shadow: inset 0 0 0 1px #526568;
+  font-size: 13px;
+}
+#copyTool {
+  margin-left: auto;
+}
+#advice:not(:empty) {
+  font-size: 14px;
+  color: #ffcf7a;
+  margin: 2px 0 9px;
+}
+#inspClose,
+.close-btn,
+.insp-tab-btn,
+.guide-tab,
+.mini-btn {
+  min-height: 40px;
+  min-width: 40px;
+}
+.inspector-metrics,
+.insp-tabs {
+  background: #121e22;
+}
+.inspector-bar .insp-tab-btn.active,
+.modal-card .guide-tab.active {
+  background: #504330;
+  color: #ffda88;
+  box-shadow: inset 0 0 0 1px #b78c4c;
+}
+#pauseBanner {
+  top: calc(var(--top) + 62px);
+  font-size: 12px;
+}
+#toast {
+  top: 32%;
+  white-space: normal;
+  border-radius: 10px;
+}
+#storageNotice {
+  bottom: calc(var(--btm) + 152px);
+  z-index: 26;
+}
+.modal-card .machine-icon {
+  width: 28px;
+  height: 28px;
+  margin-right: 6px;
+}
+.modal-card .modal-title {
+  color: var(--text);
+}
+.modal-card .goal-hero {
+  border-color: #597274;
+  background: #162327;
+}
+.mission-tip {
+  border-color: #eda74f;
+}
+.modal-card .order-badge {
+  color: #ffcf7a;
+  font-weight: bold;
+}
+@media (max-width: 1000px) {
+  .clock {
+    left: auto;
+    right: calc(var(--right) + 60px);
+    transform: none;
+  }
+  .mission {
+    top: calc(var(--top) + 62px);
+    right: auto;
+    left: var(--left);
+  }
+  #pauseBanner {
+    left: auto;
+    right: var(--right);
+    transform: none;
+  }
+}
+@media (max-width: 650px), (max-height: 520px) {
+  :root {
+    --edge: 8px;
+  }
+  #rateDisplay {
+    display: none;
+  }
+  .clock,
+  .resources {
+    padding: 0;
+    gap: 0;
+  }
+  .balance,
+  #btnPowerView {
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  #btnPowerView {
+    font-size: 12px;
+  }
+  .resources svg {
+    width: 17px;
+  }
+  #menuToggle {
+    width: 46px;
+    height: 48px;
+  }
+  .clock {
+    right: calc(var(--right) + 52px);
+  }
+  #systemMenu {
+    top: calc(var(--top) + 52px);
+  }
+  #toolGrid {
+    padding: 4px;
+  }
+  #toolGrid,
+  #favorites {
+    gap: 1px;
+  }
+  #toolGrid button {
+    font-size: 12px;
+    min-width: 0;
+  }
+  #toolGrid .machine-icon,
+  #toolGrid [data-glyph] {
+    height: 30px;
+    width: 30px;
+  }
+  #toolContext {
+    font-size: 12px;
+  }
+  .dock {
+    width: min(406px, calc(100% - var(--left) - var(--right)));
+  }
+  .inspector-bar {
+    padding: 9px;
+    max-height: 66dvh;
+  }
+  .inspector-bar :is(.close-btn, .mini-btn, .insp-tab-btn, .port-chip),
+  .modal-card :is(.close-btn, .guide-tab, .filter-pill) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .modal-backdrop {
+    padding: var(--top) var(--right) var(--btm) var(--left);
+  }
+  .modal-card {
+    max-height: calc(100dvh - var(--top) - var(--btm));
+    padding: 12px;
+  }
+}
+@media (max-width: 650px) {
+  .resources {
+    max-width: calc(100% - 166px);
+  }
+  #powerDisplay {
+    max-width: 94px;
+    line-height: 1.2;
+  }
+  .balance {
+    min-width: 0;
+  }
+  #coinDisplay {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #btnPowerView {
+    flex-shrink: 0;
+  }
+  .mission {
+    width: min(370px, calc(100% - 16px));
+    padding: 3px;
+    top: calc(var(--top) + 54px);
+  }
+  #orderBar {
+    font-size: 13px;
+    gap: 3px;
+    padding: 4px 7px;
+  }
+  #pauseBanner {
+    top: auto;
+    bottom: calc(var(--btm) + 140px);
+  }
+  .app:has(.inspector-bar.show, #catalog:not([hidden])) :is(.mission, #pauseBanner) {
+    display: none;
+  }
+  .inspector-bar,
+  #inspectorBar.compact {
+    width: calc(100% - 16px);
+    max-width: none;
+  }
+  #categories button {
+    font-size: 12px;
+    min-width: 0;
+  }
+  #subMenu button {
+    font-size: 12px;
+  }
+  .goal-row > div:first-child {
+    flex-wrap: wrap;
+  }
+  .goal-row > div:first-child span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .resources [data-glyph='coin'] {
+    display: none;
+  }
+  .resources #btnPowerView,
+  .resources .balance {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  #powerDisplay {
+    max-width: 70px;
+  }
+}
+@media (max-height: 520px) and (min-width: 521px) {
+  .dock {
+    left: var(--left);
+    transform: none;
+    justify-items: start;
+  }
+  #inspectorBar:not(.compact) :is(#inspCoord, #inspStatus) {
+    display: none;
+  }
+  #inspectorBar:not(.compact) {
+    gap: 4px;
+  }
+  #subMenu .machine-icon {
+    width: 26px;
+    height: 26px;
+  }
+  #subMenu button {
+    gap: 1px;
+    padding: 2px;
+  }
+  .app:has(#catalog:not([hidden])) .mission {
+    display: none;
+  }
+  #inspectorBar.compact,
+  .inspector-bar {
+    width: min(390px, 49vw);
+  }
+  .mission {
+    left: auto;
+    right: var(--right);
+    width: 278px;
+    top: calc(var(--top) + 55px);
+  }
+  .app:has(.inspector-bar.show) .mission,
+  #pauseBanner,
+  .catalog-head {
+    display: none;
+  }
+  #catalog {
+    max-height: calc(100dvh - 146px - var(--btm));
+  }
+  .inspector-bar {
+    width: min(390px, 49vw);
+    max-height: calc(100dvh - var(--top) - 58px - var(--btm));
+  }
+}
+.mission:has(#taskDrawer:not([hidden])) {
+  z-index: 28;
+}
+#taskDrawer {
+  position: absolute;
+  top: calc(100% + 6px);
+  width: 100%;
+  max-height: calc(100dvh - var(--top) - var(--btm) - 136px);
+  overflow: auto;
+  padding: 5px 12px;
+}
+#taskSteps > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+#taskSteps strong {
+  color: var(--success);
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 50%;
+}
+#showGoals,
+#toolContext #undoRoute {
+  color: var(--accent-2);
+}
+#showGoals {
+  width: 100%;
+}
+#toolContext:has(#undoRoute:not([hidden])) #dockHint {
+  display: none;
+}

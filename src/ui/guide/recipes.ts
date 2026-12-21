@@ -97,7 +97,7 @@ export function renderRecipesTab() {
                   <div class="recipe-left">
                     <div class="recipe-meta-row">
                       <span class="machine-tag">${r.tagLabel}</span>
-                      <span>⏱ ${r.time}s</span>
+                      <span>${r.time}s</span>
                       <span>${isExp ? '▾ 收起' : '▸ 详情'}</span>
                     </div>
                     <div class="recipe-formula">${r.customFormula}</div>
@@ -167,9 +167,9 @@ export function renderRecipesTab() {
                 <div class="recipe-left">
                   <div class="recipe-meta-row">
                     <span class="machine-tag">${r.tagLabel}</span>
-                    <span>⏱ ${r.time}s</span>
-                    <span style="color:#34d399;font-weight:700;">⚖️ ${formatMass(outDef.massG)}</span>
-                    <span style="color:#a78bfa;font-weight:700;">🧊 ${formatVolume(getItemVolumeCm3(r.output))}</span>
+                    <span>${r.time}s</span>
+                    <span style="color:#34d399;font-weight:700;">${formatMass(outDef.massG)}</span>
+                    <span style="color:#a78bfa;font-weight:700;">${formatVolume(getItemVolumeCm3(r.output))}</span>
                     <span>ρ${outDef.density}</span>
                     <span>${isExp ? '▾ 收起' : '▸ 合成链'}</span>
                   </div>

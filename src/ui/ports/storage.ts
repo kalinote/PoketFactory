@@ -42,7 +42,7 @@ export function renderStoragePortBar(x: number, y: number, b: Building<'storage'
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',
@@ -61,7 +61,7 @@ export function renderStoragePortBar(x: number, y: number, b: Building<'storage'
     const isForcedIn = !isClosed && (forced & (1 << d)) !== 0
     const isOut = !isClosed && (effOut & (1 << d)) !== 0
     const mode = isClosed ? 'closed' : isOut ? 'out' : 'in'
-    const role = isClosed ? '关' : isForcedIn ? '入🔒' : isOut ? '出' : '入'
+    const role = isClosed ? '关' : isForcedIn ? '入·固定' : isOut ? '出' : '入'
     const cls = isClosed ? 'is-closed' : isForcedIn ? 'is-locked' : isOut ? 'is-out' : ''
     ports.push({
       arrow: getPortDirArrow(d, mode),
@@ -95,7 +95,7 @@ export function renderStoragePortBar(x: number, y: number, b: Building<'storage'
     redraw: () => renderStoragePortBar(x, y, b),
     roles: [
       {
-        label: isForcedIn ? '输入🔒' : '输入',
+        label: isForcedIn ? '输入·固定' : '输入',
         active: isIn,
         onSelect: () => {
           b.closedMask = (b.closedMask || 0) & ~bit

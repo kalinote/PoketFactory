@@ -77,7 +77,7 @@ export function renderTankPortBar(x: number, y: number, b: TankTile) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',

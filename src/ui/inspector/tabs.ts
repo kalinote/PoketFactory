@@ -1,3 +1,5 @@
+import { selectTool } from '@/ui/toolbar'
+import { updateHUD } from '@/ui/hud'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
@@ -10,6 +12,31 @@ import { ui } from '@/ui/state'
 import { hasObserveView, hasPortConfig, syncInspectorTabUI } from '@/ui/inspector/tabState'
 import { getBuildingAt } from '@/world/grid'
 export function bindUiInspectorTabs() {
+  const bar = element('inspectorBar')
+  const params = element('params')
+  function expand(tab: 'info' | 'ports' = 'info') {
+    bar.classList.remove('compact')
+    params.textContent = '收起参数'
+    tabs[tab].click()
+  }
+  params.onclick = () => {
+    if (bar.classList.contains('compact')) expand()
+    else {
+      tabs.info.click()
+      bar.classList.add('compact')
+      params.textContent = '设备参数'
+    }
+  }
+  element('fixIssue').onclick = () => {
+    const action = element('fixIssue').dataset.action
+    if (action === 'terminal' || action === 'solar') {
+      const pos = ui.selectedCell
+      selectTool(action)
+      ui.targetTile = pos
+      updateHUD()
+    } else if (action === 'belt' || action === 'pipe') selectTool(action)
+    else if (action === 'info' || action === 'ports') expand(action)
+  }
   const tabs = {
     info: element('inspTabInfo', 'button'),
     ports: element('inspTabPorts', 'button'),

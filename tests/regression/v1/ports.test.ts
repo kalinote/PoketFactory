@@ -155,7 +155,7 @@ test('6. 端口面板', () => {
   // 6. UI rendering check
   selectCell(10, 10)
   syncInspectorTabUI(true, true, true)
-  assert.strictEqual(getNode('inspTabPorts').textContent, '🔌 接口 · 4滤', 'Ports tab badge')
+  assert.strictEqual(getNode('inspTabPorts').textContent, '接口 · 4滤', 'Ports tab badge')
   renderPortsTabView(10, 10, sm, true)
   assert.ok(getNode('portConfigDrawer').classList.contains('show'), 'portConfigDrawer visible')
 })

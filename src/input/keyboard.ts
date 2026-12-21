@@ -2,18 +2,21 @@ import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { handleRightClickCancel } from '@/input/secondary'
-import { openPrimaryMenuCat } from '@/input/toolbar'
+import { openPrimaryMenuCat, closeMenus, copyBuilding } from '@/input/toolbar'
 import { render } from '@/rendering/renderer'
 import { updateHUD } from '@/ui/hud'
 import { ui } from '@/ui/state'
 
 export function bindInputKeyboard() {
-  // Keyboard shortcuts for PC: 1-6 match Level 1 dock menus (视角/生产/制造/物流/电力/拆除), E/R rotate
   window.addEventListener('keydown', (e) => {
     const tag = e.target instanceof Element ? e.target.tagName : ''
     if (tag === 'INPUT' || tag === 'TEXTAREA') return
 
-    if (e.key === 'p' || e.key === 'P') {
+    if (document.querySelector('.modal-backdrop.show')) return
+    if (e.key === 'Escape' && closeMenus()) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key.toLowerCase() === 'q') copyBuilding()
+    else if (e.key === 'p' || e.key === 'P') {
       ui.showPowerOverlay = !ui.showPowerOverlay
       sfxRotate()
       updateHUD()

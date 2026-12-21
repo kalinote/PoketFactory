@@ -10,7 +10,7 @@ import { showToast, updateHUD } from '@/ui/hud'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { ui } from '@/ui/state'
-import { renderSubMenu } from '@/ui/toolbar'
+import { syncMenuUI } from '@/ui/toolbar'
 
 const hubModal = element('hubModal')
 export function bindInputControls() {
@@ -70,7 +70,7 @@ export function bindInputControls() {
     sfxRotate()
     updateHUD()
     render()
-    showToast(ui.showPowerOverlay ? '⚡ 已开启全图电力视图' : '已关闭全图电力视图')
+    showToast(ui.showPowerOverlay ? '已开启全图电力视图' : '已关闭全图电力视图')
   })
 
   element('btnThermalView', 'button').addEventListener('click', () => {
@@ -79,7 +79,7 @@ export function bindInputControls() {
     sfxRotate()
     updateHUD()
     render()
-    showToast(ui.showThermalOverlay ? '🌡️ 已开启全图环境温度视图' : '已关闭环境温度视图')
+    showToast(ui.showThermalOverlay ? '已开启全图环境温度视图' : '已关闭环境温度视图')
   })
 
   element('btnPause', 'button').addEventListener('click', () => {
@@ -107,10 +107,10 @@ export function bindInputControls() {
     sfxRotate()
     saveGame(game)
     updateHUD()
-    renderSubMenu(ui.activeMenuCat)
+    syncMenuUI()
     updateBatchDemolishBar()
     showToast(
-      game.runtime.creativeMode ? '♾️ 已开启创造模式：所有建筑免费建造' : '已关闭创造模式：恢复常规金币成本',
+      game.runtime.creativeMode ? '已开启创造模式：所有建筑免费建造' : '已关闭创造模式：恢复常规金币成本',
     )
   })
 }

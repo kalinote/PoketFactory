@@ -14,7 +14,7 @@ export function openPerkChoiceModal(choices: string[], stageNum: number) {
   const titleEl = element('perkModalTitle')
   if (!modal || !gridEl) return
   if (titleEl)
-    titleEl.textContent = stageNum ? `🏆 阶段 ${stageNum} 突破 · 选择 1 项工程专精` : '🏆 选择 1 项工程专精'
+    titleEl.textContent = stageNum ? `阶段 ${stageNum} 突破 · 选择 1 项工程专精` : '选择 1 项工程专精'
   gridEl.innerHTML = ''
   choices.forEach((pid) => {
     const p = ENG_PERKS.find((x) => x.id === pid)
@@ -31,7 +31,7 @@ export function openPerkChoiceModal(choices: string[], stageNum: number) {
       game.progress.pendingPerkChoices = []
       modal.classList.remove('show')
       sfxOrder()
-      showToast(`🛠️ 已激活专精：${p.icon} ${p.name}`)
+      showToast(`已激活专精：${p.icon} ${p.name}`)
       saveGame(game)
       updateHUD()
       if (element('recipesModal')?.classList.contains('show')) renderGoalsTab()

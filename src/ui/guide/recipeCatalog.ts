@@ -88,7 +88,7 @@ function createRecipeList() {
     const dT = rule.deltaTempC || 0
     const cat = rule.isPhysical ? 'phase' : dT >= 0 ? 'exothermic' : 'endothermic'
     const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : `T≥${rule.minTempC}°C`
-    const tagPrefix = rule.isPhysical ? '🌡️ 物理相变' : dT >= 0 ? '🔥 放热' : '❄️ 吸热'
+    const tagPrefix = rule.isPhysical ? '物理相变' : dT >= 0 ? '放热' : '吸热'
     const badgeText = `${dT >= 0 ? '+' : ''}${dT}°C`
     const badgeColor = rule.isPhysical ? '#7dd3fc' : dT >= 0 ? '#fb923c' : '#38bdf8'
 
@@ -132,7 +132,7 @@ function createRecipeList() {
     {
       id: 'rxn_water_cond',
       category: 'phase',
-      tagLabel: '🌡️ 冷凝相变 · T<沸点(P)',
+      tagLabel: '冷凝相变 · T<沸点(P)',
       badgeText: '放热冷凝',
       badgeColor: '#7dd3fc',
       time: 1.0,
@@ -145,7 +145,7 @@ function createRecipeList() {
     {
       id: 'rxn_co2_liq',
       category: 'phase',
-      tagLabel: `🌡️ 高压液化 · P>${co2Def.liqPress25Bar}bar`,
+      tagLabel: `高压液化 · P>${co2Def.liqPress25Bar}bar`,
       badgeText: `T≤${co2Def.critTempC}°C`,
       badgeColor: '#c084fc',
       time: 1.0,
@@ -158,7 +158,7 @@ function createRecipeList() {
     {
       id: 'rxn_thermal_exp',
       category: 'phase',
-      tagLabel: '🌡️ 膨胀做功 · 高温/高压',
+      tagLabel: '膨胀做功 · 高温/高压',
       badgeText: `最高 +${formatPower(TURBINE_MAX_KW)}`,
       badgeColor: '#34d399',
       time: 1.0,
@@ -171,7 +171,7 @@ function createRecipeList() {
     {
       id: 'rxn_gas_sep',
       category: 'phase',
-      tagLabel: '🌡️ 物理分离 · 混合气',
+      tagLabel: '物理分离 · 混合气',
       badgeText: `${GAS_SEP_RATE_SLS}SL/s`,
       badgeColor: '#a78bfa',
       time: 1.0,
@@ -184,7 +184,7 @@ function createRecipeList() {
     {
       id: 'rxn_electrolysis',
       category: 'electro',
-      tagLabel: '⚡ 电化学 · 直流电解',
+      tagLabel: '电化学 · 直流电解',
       badgeText: `${ELECTROLYZER_WATER_LS}L/s`,
       badgeColor: '#f472b6',
       time: 1.0,
@@ -197,7 +197,7 @@ function createRecipeList() {
     {
       id: 'ec_h2_o2',
       category: 'electro',
-      tagLabel: '⚡ 电化学槽 · 氢氧燃料电池',
+      tagLabel: '电化学槽 · 氢氧燃料电池',
       badgeText: `${ELECTROCHEM_SYSTEMS.h2_o2_fuel_cell.voltageV}V · +${ELECTROCHEM_SYSTEMS.h2_o2_fuel_cell.maxKW}kW`,
       badgeColor: '#38bdf8',
       time: 1.0,
@@ -210,7 +210,7 @@ function createRecipeList() {
     {
       id: 'ec_dmfc',
       category: 'electro',
-      tagLabel: '⚡ 电化学槽 · 直接甲醇燃料电池',
+      tagLabel: '电化学槽 · 直接甲醇燃料电池',
       badgeText: `${ELECTROCHEM_SYSTEMS.dmfc_methanol.voltageV}V · +${ELECTROCHEM_SYSTEMS.dmfc_methanol.maxKW}kW`,
       badgeColor: '#2dd4bf',
       time: 1.0,
@@ -223,7 +223,7 @@ function createRecipeList() {
     {
       id: 'ec_lead_acid',
       category: 'electro',
-      tagLabel: '⚡ 电化学槽 · 可逆铅酸蓄电池',
+      tagLabel: '电化学槽 · 可逆铅酸蓄电池',
       badgeText: `${ELECTROCHEM_SYSTEMS.lead_acid_battery.voltageV}V · +140/-120kW`,
       badgeColor: '#a3e635',
       time: 1.0,
@@ -236,7 +236,7 @@ function createRecipeList() {
     {
       id: 'ec_fe_cu',
       category: 'electro',
-      tagLabel: '⚡ 电化学槽 · 铁-铜伏打原电池',
+      tagLabel: '电化学槽 · 铁-铜伏打原电池',
       badgeText: `${ELECTROCHEM_SYSTEMS.fe_cu_voltaic.voltageV}V · +${ELECTROCHEM_SYSTEMS.fe_cu_voltaic.maxKW}kW`,
       badgeColor: '#fb923c',
       time: 1.0,
@@ -249,7 +249,7 @@ function createRecipeList() {
     {
       id: 'iron_ore',
       category: 'mech',
-      tagLabel: '⛏️ 自然资源 · 矿脉',
+      tagLabel: '自然资源 · 矿脉',
       time: MINER_TIME,
       inputs: {},
       output: 'iron_ore',
@@ -258,7 +258,7 @@ function createRecipeList() {
     {
       id: 'copper_ore',
       category: 'mech',
-      tagLabel: '⛏️ 自然资源 · 矿脉',
+      tagLabel: '自然资源 · 矿脉',
       time: MINER_TIME,
       inputs: {},
       output: 'copper_ore',
@@ -267,7 +267,7 @@ function createRecipeList() {
     {
       id: 'coal',
       category: 'mech',
-      tagLabel: '⛏️ 自然资源 · 矿脉',
+      tagLabel: '自然资源 · 矿脉',
       time: MINER_TIME,
       inputs: {},
       output: 'coal',
@@ -276,7 +276,7 @@ function createRecipeList() {
     {
       id: 'galena_ore',
       category: 'mech',
-      tagLabel: '⛏️ 自然资源 · 矿脉',
+      tagLabel: '自然资源 · 矿脉',
       time: MINER_TIME,
       inputs: {},
       output: 'galena_ore',
@@ -285,7 +285,7 @@ function createRecipeList() {
     {
       id: 'fluid_water',
       category: 'mech',
-      tagLabel: '💧 自然资源 · 水域',
+      tagLabel: '自然资源 · 水域',
       badgeText: `${wDef.defaultTemp}°C · ${PUMP_RATE_LS}L/s`,
       badgeColor: wDef.color,
       time: 1.0,
@@ -298,7 +298,7 @@ function createRecipeList() {
     {
       id: 'fluid_o2',
       category: 'mech',
-      tagLabel: '🌬️ 自然资源 · 大气',
+      tagLabel: '自然资源 · 大气',
       badgeText: `${o2Def.defaultTemp}°C · ${INTAKE_RATE_LS}SL/s`,
       badgeColor: o2Def.color,
       time: 1.0,
@@ -315,7 +315,7 @@ function createRecipeList() {
     list.push({
       id: rec.id,
       category: 'mech',
-      tagLabel: '🔩 机械装配 · 加工合成',
+      tagLabel: '机械装配 · 加工合成',
       isMechCraft: true,
       time: rec.time,
       inputs: rec.inputs,

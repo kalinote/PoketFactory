@@ -43,7 +43,7 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
     rateEl.textContent = `${envT.toFixed(1)}°C`
     const minerBtn = document.createElement('button')
     minerBtn.className = 'mini-btn selected'
-    minerBtn.textContent = '⛏️ 切换采矿机建造'
+    minerBtn.textContent = '切换采矿机建造'
     minerBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
       refresh()
@@ -62,7 +62,7 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
     rateEl.textContent = '无限水源'
     const pumpBtn = document.createElement('button')
     pumpBtn.className = 'mini-btn selected'
-    pumpBtn.textContent = '💧 切换液体泵建造'
+    pumpBtn.textContent = '切换液体泵建造'
     pumpBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
       refresh()
@@ -91,7 +91,7 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
     rateEl.textContent = `${envT.toFixed(1)}°C`
     const beltBtn = document.createElement('button')
     beltBtn.className = 'mini-btn'
-    beltBtn.textContent = '➡️ 铺设传送带'
+    beltBtn.textContent = '铺设传送带'
     beltBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
       refresh()

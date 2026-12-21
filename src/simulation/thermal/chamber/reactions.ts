@@ -103,12 +103,12 @@ export function startReaction(
         const needGasKinds = rule.gasOutputs ? Object.keys(rule.gasOutputs).length : 0
         if (needSolidKinds > openSolidPorts.length) {
           b.pendingRuleId = rule.id
-          b.portWarn = `需 ${needSolidKinds} 个固出口（当前 ${openSolidPorts.length} 个），可在「🔌 接口」多开固出口或拼接扩展腔体`
+          b.portWarn = `需 ${needSolidKinds} 个固出口（当前 ${openSolidPorts.length} 个），可在「接口」多开固出口或拼接扩展腔体`
           continue
         }
         if (needGasKinds > 0 && openGasCount === 0) {
           b.pendingRuleId = rule.id
-          b.portWarn = '反应产气但无可用气出口，请配置流出端口或「➕ 扩展腔体」'
+          b.portWarn = '反应产气但无可用气出口，请配置流出端口或「+ 扩展腔体」'
           continue
         }
         // Consume reactants (gases drawn from gasesIn first, then gasOutBuf for in-chamber chaining)

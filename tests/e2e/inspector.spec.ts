@@ -2,10 +2,12 @@ import { test, expect, type Page } from '@playwright/test'
 import { openEmptyFactory, locateTiles } from './game'
 
 async function inspectStorage(page: Page) {
-  await page.locator('[data-cat="pan"]').click()
+  const cancel = page.locator('[data-cat="pan"]')
+  if (await cancel.isVisible()) await cancel.click()
   const target = (await locateTiles(page))(2.5, -0.5)
   await page.mouse.click(target.x, target.y)
   await expect(page.locator('#inspName')).toContainText('缓存箱')
+  await page.locator('#params').click()
   await page.locator('#inspTabPorts').click()
   await expect(page.locator('#portsCrossGrid .port-node')).toHaveCount(4)
   await page.locator('#portsCrossGrid .dir-1').click()
@@ -15,7 +17,8 @@ async function inspectStorage(page: Page) {
 
 test('缓存箱的接口角色、物品白名单与观察统计在刷新后可用', async ({ page }) => {
   const errors = await openEmptyFactory(page)
-  await page.locator('[data-cat="logistics"]').click()
+  await page.locator('#allTools').click()
+  await page.locator('[data-cat="storage"]').click()
   await page.locator('[data-tool="storage"]').click()
   const point = (await locateTiles(page))(2.5, -0.5)
   await page.mouse.click(point.x, point.y)

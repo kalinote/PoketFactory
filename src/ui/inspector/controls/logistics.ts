@@ -13,7 +13,7 @@ import type { ControlContext } from './context'
 export function addStorageControls(b: Building<'storage'>, { controls, refresh }: ControlContext) {
   const pauseBtn = document.createElement('button')
   pauseBtn.className = 'mini-btn' + (b.outPaused ? ' selected' : '')
-  pauseBtn.textContent = b.outPaused ? '▶ 恢复输出' : '⏸ 暂停输出'
+  pauseBtn.textContent = b.outPaused ? '恢复输出' : '暂停输出'
   pauseBtn.addEventListener('click', () => {
     b.outPaused = !b.outPaused
     sfxRotate()
@@ -25,7 +25,7 @@ export function addStorageControls(b: Building<'storage'>, { controls, refresh }
   const clearBtn = document.createElement('button')
   clearBtn.className = 'mini-btn danger'
   clearBtn.style.marginLeft = '0'
-  clearBtn.textContent = '🗑️ 一键清空全部'
+  clearBtn.textContent = '一键清空全部'
   clearBtn.addEventListener('click', () => {
     if (b.items.length === 0) {
       showToast('缓存箱当前为空')
@@ -47,7 +47,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
   const isUnpack = b.mode === 'unpack'
   const modeBtn = document.createElement('button')
   modeBtn.className = 'mini-btn selected'
-  modeBtn.textContent = isUnpack ? '📂 当前: 解包模式 (点切换打包)' : '📦 当前: 打包模式 (点切换解包)'
+  modeBtn.textContent = isUnpack ? '当前: 解包模式 (点切换打包)' : '当前: 打包模式 (点切换解包)'
   modeBtn.addEventListener('click', () => {
     b.mode = isUnpack ? 'pack' : 'unpack'
     b.packTimer = 0
@@ -61,7 +61,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
     const isTimer = b.packPolicy === 'timer'
     const polCountBtn = document.createElement('button')
     polCountBtn.className = 'mini-btn' + (!isTimer ? ' selected' : '')
-    polCountBtn.textContent = '🔢 定量发包'
+    polCountBtn.textContent = '定量发包'
     polCountBtn.addEventListener('click', () => {
       b.packPolicy = 'count'
       b.packTimer = 0
@@ -73,7 +73,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
 
     const polTimerBtn = document.createElement('button')
     polTimerBtn.className = 'mini-btn' + (isTimer ? ' selected' : '')
-    polTimerBtn.textContent = '⏱️ 定时发包'
+    polTimerBtn.textContent = '定时发包'
     polTimerBtn.addEventListener('click', () => {
       b.packPolicy = 'timer'
       b.packTimer = 0
@@ -87,7 +87,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
       const curIv = Number(b.packIntervalSec) || PACKER_DEFAULT_INTERVAL
       controls.appendChild(
         createSliderInputControl({
-          label: '⏱️ 发包周期',
+          label: '发包周期',
           unit: 's',
           min: 0.5,
           max: 30,
@@ -116,7 +116,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
       )
       controls.appendChild(
         createSliderInputControl({
-          label: '🔢 定量数量',
+          label: '定量数量',
           unit: '个',
           min: 1,
           max: PACKER_MAX_ITEMS,
@@ -138,7 +138,7 @@ export function addPackerControls(b: Building<'packer'>, { controls, refresh }: 
 
   const clrP = document.createElement('button')
   clrP.className = 'mini-btn'
-  clrP.textContent = '🗑️ 清空缓存'
+  clrP.textContent = '清空缓存'
   clrP.addEventListener('click', () => {
     b.buf = []
     b.outQueue = []
@@ -154,7 +154,7 @@ export function addBottlerControls(b: Building<'bottler'>, { controls, refresh }
   const isEmpty = b.mode === 'empty'
   const modeBtn = document.createElement('button')
   modeBtn.className = 'mini-btn selected'
-  modeBtn.textContent = isEmpty ? '💧 当前: 卸罐模式 (罐→管道)' : '🧴 当前: 灌装模式 (管道→罐)'
+  modeBtn.textContent = isEmpty ? '当前: 卸罐模式 (罐→管道)' : '当前: 灌装模式 (管道→罐)'
   modeBtn.addEventListener('click', () => {
     b.mode = isEmpty ? 'fill' : 'empty'
     sfxRotate()
@@ -165,7 +165,7 @@ export function addBottlerControls(b: Building<'bottler'>, { controls, refresh }
 
   const clrB = document.createElement('button')
   clrB.className = 'mini-btn'
-  clrB.textContent = '🗑️ 清空缓存'
+  clrB.textContent = '清空缓存'
   clrB.addEventListener('click', () => {
     b.fluids = {}
     b.outQueue = []

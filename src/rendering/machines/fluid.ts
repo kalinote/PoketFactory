@@ -293,7 +293,7 @@ export function drawRegulator(b: Building<'regulator'>, { px, py, cx, cy }: Tile
   ctx.font = '800 11px sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('⚡', cx, cy)
+  ctx.fillText('ϟ', cx, cy)
 }
 
 export function drawSteamTrap(b: Building<'steam_trap'>, { px, py, cx, cy }: TileFrame) {

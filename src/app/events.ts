@@ -13,6 +13,7 @@ import { renderBuildingStatsChart } from '@/ui/inspector/chart'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { updateTerrainInspectorStatusOnly } from '@/ui/inspector/terrain'
+import { selectTool } from '@/ui/toolbar'
 import { ui } from '@/ui/state'
 
 export function handleEvent(event: GameEvent) {
@@ -59,6 +60,7 @@ export function handleEvent(event: GameEvent) {
       sfxOrder()
       break
     case 'place':
+      ui.targetTile = null
       sfxPlace()
       break
     case 'demolish':
@@ -81,8 +83,7 @@ export function handleEvent(event: GameEvent) {
         ui.selectedCell = null
       break
     case 'reset-view':
-      ui.selectedCell = null
-      ui.selectedTerrain = null
+      selectTool('pan')
       ui.incomeLog = []
       ui.particles = []
       break

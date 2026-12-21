@@ -44,6 +44,7 @@ export function extendPath(
   start: Position,
   end: Position,
   pending: Crossing | null,
+  deferFinish = false,
 ): Crossing | null {
   if (!inBounds(start.x, start.y) || !inBounds(end.x, end.y)) return null
   const pipe = isDragPipeTool(tool)
@@ -100,6 +101,7 @@ export function extendPath(
   }
 
   // 掩码与最后一次转向完成后再保存，避免刷新时恢复到半连接状态。
+  if (deferFinish) return pending
   if (placed) finishPlacement(game)
   else game.emit({ type: 'save' })
   return pending

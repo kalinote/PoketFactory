@@ -1,60 +1,61 @@
 import { game } from '@/app/session'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import type { Position } from '@/core/types/building'
-import { COSTS, isBuildingId } from '@/data/buildings'
-import { MENU_CATEGORIES, TOOL_HINTS, type Tool } from '@/data/tools'
+import { BUILDING_NAMES, COSTS, type BuildingId } from '@/data/buildings'
+import { categories, favorites, hints, shortNames, type Tool } from '@/data/tools'
 import { canvas } from '@/rendering/surface'
 import { clearBoxSelection } from '@/ui/batch'
 import { element } from '@/ui/dom'
+import { buildingIcon } from '@/ui/icons'
 import { ui } from '@/ui/state'
 import { getBuildingAt, inBounds } from '@/world/grid'
 import { evaluatePlacement, hasHoverPreview } from '@/world/placement'
 
-function findCatForTool(tool: Tool) {
-  if (tool === 'pan') return 'pan'
-  for (const [cat, items] of Object.entries(MENU_CATEGORIES)) {
-    if (items.some((it) => it.tool === tool)) return cat
-  }
-  return null
+function tile(tool: BuildingId, quick = false) {
+  const name = shortNames[tool] ?? BUILDING_NAMES[tool]
+  return `<button data-tool="${tool}" title="${BUILDING_NAMES[tool]} · ${hints[tool] ?? '放置设备'}" class="${ui.activeTool === tool ? 'active' : ''}">${buildingIcon(tool)}<span>${name}</span>${quick ? '' : `<small>${game.runtime.creativeMode ? '免费' : '$' + COSTS[tool]}</small>`}</button>`
 }
-
 export function renderSubMenu(cat: string) {
-  const sub = element('subMenu')
-  const items = MENU_CATEGORIES[cat]
-  if (!items?.[0]) {
-    sub.classList.remove('show')
-    sub.innerHTML = ''
-    return
-  }
-  sub.innerHTML = items
-    .map(
-      (it) => `
-          <button class="sub-btn ${ui.activeTool === it.tool ? 'active' : ''}" data-tool="${it.tool}">
-            <span class="tool-icon">${it.icon}</span>
-            <span class="tool-name">${it.name}</span>
-            <span class="tool-cost">${game.runtime.creativeMode ? '免费' : '$' + COSTS[it.tool]}</span>
-          </button>
-        `,
-    )
+  const group = categories[cat] ?? categories.prod
+  if (!group) return
+  element('categories').innerHTML = Object.entries(categories)
+    .map(([id, c]) => `<button data-cat="${id}" class="${c === group ? 'active' : ''}">${c.label}</button>`)
     .join('')
-  sub.classList.add('show')
-  sub.querySelectorAll<HTMLButtonElement>('.sub-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ensureAudio()
-      const tool = btn.dataset.tool
-      if (tool && isBuildingId(tool)) selectTool(tool)
-      sfxRotate()
-    })
-  })
+  element('subMenu').innerHTML = group.items.map((id) => tile(id)).join('')
 }
-
+export function setCatalog(open: boolean) {
+  element('catalog').hidden = !open
+  element('allTools').setAttribute('aria-expanded', String(open))
+  if (open) renderSubMenu(ui.activeMenuCat)
+}
+export function renderFavorites() {
+  element('favorites').innerHTML = favorites.map((t) => tile(t, true)).join('')
+}
 export function syncMenuUI() {
-  document.querySelectorAll<HTMLButtonElement>('#toolGrid .tool-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.cat === ui.activeMenuCat)
-  })
-  renderSubMenu(ui.activeMenuCat)
+  const tool = ui.activeTool
+  const dock = element('dock')
+  dock.dataset.mode = tool
+  element('favorites')
+    .querySelectorAll('button')
+    .forEach((button) => {
+      const selected = button.dataset.tool === tool
+      button.classList.toggle('active', selected)
+      button.setAttribute('aria-pressed', String(selected))
+    })
+  element('btnQuickRotate').hidden = tool === 'pan' || tool === 'demolish'
+  if (hasHoverPreview(tool)) {
+    const price = game.runtime.creativeMode ? '免费' : '$' + COSTS[tool]
+    element('dockHint').textContent = [shortNames[tool] ?? BUILDING_NAMES[tool], price, hints[tool]]
+      .filter(Boolean)
+      .join(' · ')
+  } else
+    element('dockHint').textContent =
+      tool === 'pan'
+        ? ''
+        : matchMedia('(pointer: coarse)').matches
+          ? '点按拆除 · 长按框选'
+          : '点击拆除 · 拖动框选'
+  if (!element('catalog').hidden) renderSubMenu(ui.activeMenuCat)
 }
-
 export function updateCanvasCursor(tile: Position | null = null) {
   if (!canvas) return
   if (ui.activeTool === 'pan') {
@@ -80,24 +81,27 @@ export function updateCanvasCursor(tile: Position | null = null) {
 }
 
 export function selectTool(tool: Tool) {
-  if (tool !== 'demolish') {
-    clearBoxSelection()
-  }
-  if (tool !== 'pan') {
-    ui.selectedTerrain = null
-  }
-  if (!hasHoverPreview(tool)) {
-    ui.buildPreview = null
-  }
+  if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
+  ui.longPressTimer = null
+  ui.longPressTile = null
+  ui.isPointerDown = false
+  ui.pointerId = null
+  ui.lastDragTile = null
+  clearBoxSelection()
+  ui.selectedTerrain = null
+  ui.selectedCell = null
+  ui.lastVisibleSelection = ''
+  element('inspectorBar').classList.remove('show')
+  ui.buildPreview = null
+  ui.route = null
+  element('undoRoute').hidden = true
+  ui.targetTile = null
   ui.activeTool = tool
-  const cat = findCatForTool(tool)
-  if (cat) {
-    ui.activeMenuCat = cat
-  } else if (tool === 'demolish') {
-    ui.activeMenuCat = 'demolish'
-    ui.selectedCell = null
+  if (hasHoverPreview(tool)) {
+    const entry = Object.entries(categories).find(([, group]) => group.items.includes(tool))
+    if (entry) ui.activeMenuCat = entry[0]
   }
-  element('dockHint').textContent = TOOL_HINTS[tool] || ''
+  setCatalog(false)
   syncMenuUI()
-  updateCanvasCursor(ui.buildPreview)
+  updateCanvasCursor()
 }

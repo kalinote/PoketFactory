@@ -50,6 +50,11 @@ export function updateInspector() {
 
 function updateInspectorImpl() {
   const bar = element('inspectorBar')
+  bar.classList.toggle('machine', !!ui.selectedCell)
+  if (!ui.selectedCell) {
+    bar.classList.remove('compact')
+    ui.lastVisibleSelection = ''
+  }
   if (!ui.selectedCell && ui.selectedTerrain) {
     syncInspectorTabUI(false)
     updateTerrainInspector(ui.selectedTerrain.x, ui.selectedTerrain.y, updateInspector)
@@ -70,15 +75,20 @@ function updateInspectorImpl() {
     return
   }
 
+  ui.buildPreview = null
   bar.classList.add('show')
   const canObs = hasObserveView(b.type)
   const canPorts = hasPortConfig(b.type)
-  syncInspectorTabUI(true, canObs, canPorts)
+
   const curKey = `${ui.selectedCell.x},${ui.selectedCell.y}`
   if (curKey !== ui.lastVisibleSelection) {
     ui.lastVisibleSelection = curKey
+    ui.inspectorTab = 'info'
+    bar.classList.add('compact')
+    element('params').textContent = '设备参数'
     requestAnimationFrame(() => ensureSelectedVisibleAboveInspector())
   }
+  syncInspectorTabUI(true, canObs, canPorts)
   if (canPorts && ui.inspectorTab === 'ports') {
     renderPortsTabView(x, y, b, true)
     requestAnimationFrame(() => ensureSelectedVisibleAboveInspector())

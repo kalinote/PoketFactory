@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { openEmptyFactory } from './game'
+import { openEmptyFactory, menuAction } from './game'
 
 test('指南弹窗中的配方链、相图、蓝图和任务面板', async ({ page }) => {
   const errors = await openEmptyFactory(page)
-  await page.locator('#btnRecipes').click()
+  await menuAction(page, 'btnRecipes')
   await page.locator('#recipeSearch').fill('铁锭')
   const recipe = page.locator('[data-rid="iron_ingot"]')
   await recipe.click()

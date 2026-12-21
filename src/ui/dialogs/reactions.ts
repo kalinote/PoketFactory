@@ -64,7 +64,7 @@ export function renderReactionBox(b: Building) {
 
   if (rxn) {
     box.classList.toggle('idle', !isActive)
-    const kindTag = rxn.isPhysical ? '🌡️ 物理变化' : '⚗️ 化学反应'
+    const kindTag = rxn.isPhysical ? '物理变化' : '化学反应'
     const statusTitle = isActive ? `${kindTag}：${rxn.name}` : `上次触发：${rxn.name}（待机）`
     box.innerHTML = `
             <div class="reaction-head">
@@ -81,7 +81,7 @@ export function renderReactionBox(b: Building) {
         : '按腔温与腔内物质自动触发（点此查看全部物理/化学规则）'
     box.innerHTML = `
             <div class="reaction-head">
-              <span>⚗️ 反应待机</span>
+              <span>反应待机</span>
               ${rightHint}
             </div>
             <div class="reaction-eq" style="color:#93a4c3;font-size:11px;">${hintEq}</div>
@@ -116,7 +116,7 @@ function renderReactionPickerList() {
               <div class="recipe-card-top">
                 <div class="recipe-left">
                   <div class="recipe-meta-row">
-                    <span class="machine-tag">${r.isPhysical ? '🌡️ ' : '⚗️ '}${r.name}</span>
+                    <span class="machine-tag">${r.name}</span>
                     <span class="reaction-cond" style="margin-left:0;">${r.condition}</span>
                     ${badge}
                   </div>

@@ -1,3 +1,4 @@
+import { buildingIcon } from '@/ui/icons'
 import { COSTS } from '@/data/buildings'
 import { element } from '@/ui/dom'
 import { bindGuideBlueprintCanvas, renderBlueprintContainer } from '@/ui/guide/blueprints'
@@ -48,7 +49,7 @@ export function renderGuideTab() {
               <div class="recipe-head">
                 <div class="recipe-name">
                   <span style="font-size:11px;color:#93a4c3;font-weight:600;">[${it.catName}]</span>
-                  <span>${it.icon} ${it.name}</span>
+                  <span>${buildingIcon(it.k)} ${it.name}</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;">
                   <div class="recipe-val" style="color:${badgeColor};font-size:11px;white-space:nowrap;">$${cost} · ${it.pwr}</div>

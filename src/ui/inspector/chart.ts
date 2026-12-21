@@ -27,7 +27,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     ui.statsActiveMetric = metrics[0].id
     rebuildPills = true
   }
-  const chartIcon = { line: '📈', bar: '📊', pie: '🥧' }
+  const chartIcon = { line: '∿', bar: '▥', pie: '◔' }
   const chartName = { line: '折线图', bar: '柱状图', pie: '饼状图' }
 
   const pillsEl = element('statsMetricPills')
@@ -97,7 +97,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
       ctx.font = '600 12px sans-serif'
       ctx.textAlign = 'center'
       ctx.fillText('当前暂无占比数据', W / 2, H / 2)
-      if (footer) footer.innerHTML = `<span>暂无数据</span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
+      if (footer) footer.innerHTML = `<span>暂无数据</span><span>每秒更新 · ${hist.length}s</span>`
     } else {
       const cx = Math.round(Math.min(W * 0.3, 106))
       const cy = Math.round(H * 0.54)
@@ -147,7 +147,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
         ly += rowH
       }
       if (footer) {
-        footer.innerHTML = `<span>共 <strong>${slices.length}</strong> 项 · 总计 <strong>${fmtVal(total)}${slices[0]?.unit || unit || ''}</strong></span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
+        footer.innerHTML = `<span>共 <strong>${slices.length}</strong> 项 · 总计 <strong>${fmtVal(total)}${slices[0]?.unit || unit || ''}</strong></span><span>每秒更新 · ${hist.length}s</span>`
       }
     }
     ctx.restore()
@@ -167,7 +167,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
       ctx.font = '600 12px sans-serif'
       ctx.textAlign = 'center'
       ctx.fillText('当前暂无对比数据', W / 2, H / 2)
-      if (footer) footer.innerHTML = `<span>暂无数据</span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
+      if (footer) footer.innerHTML = `<span>暂无数据</span><span>每秒更新 · ${hist.length}s</span>`
     } else {
       const padL = 44,
         padR = 14,
@@ -211,7 +211,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
       })
       const peak = show.reduce((best, it) => (it.value > best.value ? it : best))
       if (footer) {
-        footer.innerHTML = `<span>最高项：<strong>${peak.label} ${fmtVal(peak.value)}${peak.unit || ''}</strong></span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
+        footer.innerHTML = `<span>最高项：<strong>${peak.label} ${fmtVal(peak.value)}${peak.unit || ''}</strong></span><span>每秒更新 · ${hist.length}s</span>`
       }
     }
     ctx.restore()
@@ -308,7 +308,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.fillText('现在', W - padR, H - 9)
 
   if (footer) {
-    footer.innerHTML = `<span>最小 <strong>${fmtVal(minV)}</strong> · 均值 <strong>${fmtVal(avgV)}</strong> · 最大 <strong>${fmtVal(maxV)}</strong> ${metric.unit}</span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
+    footer.innerHTML = `<span>最小 <strong>${fmtVal(minV)}</strong> · 均值 <strong>${fmtVal(avgV)}</strong> · 最大 <strong>${fmtVal(maxV)}</strong> ${metric.unit}</span><span>每秒更新 · ${hist.length}s</span>`
   }
   ctx.restore()
 }

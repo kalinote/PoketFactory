@@ -36,7 +36,7 @@ export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',
@@ -58,7 +58,7 @@ export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>
     const role = isClosed
       ? '关'
       : isForced
-        ? '进气🔒'
+        ? '进气·固定'
         : isOut
           ? flt.length > 0
             ? '滤气出'
@@ -116,7 +116,7 @@ export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>
       redraw: () => renderGasSepPortBar(x, y, b),
       roles: [
         {
-          label: isForced ? '进气🔒' : '进气',
+          label: isForced ? '进气·固定' : '进气',
           active: isIn,
           onSelect: () => {
             b.closedMask = (b.closedMask || 0) & ~(1 << selDir)

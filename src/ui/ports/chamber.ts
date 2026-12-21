@@ -71,7 +71,7 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
     if (isHeat) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',
@@ -97,9 +97,9 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
       : isClosed
         ? '关'
         : isFuel
-          ? '🔥燃入'
+          ? '燃入'
           : isForced
-            ? '入🔒'
+            ? '入·固定'
             : isSolid
               ? '固出'
               : isGas
@@ -152,7 +152,7 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
     const isAutoIn = !isClosed && !isFuel && !isSolid && !isGas
     const roles: PortRole[] = [
       {
-        label: isForced ? '入🔒' : '自动进',
+        label: isForced ? '入·固定' : '自动进',
         active: isAutoIn,
         onSelect: () => setChamberPortRole(b, selDir, 'in'),
       },
@@ -175,7 +175,7 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
     ]
     if (isFurn) {
       roles.push({
-        label: '🔥燃入',
+        label: '燃入',
         active: isFuel,
         activeCls: 'role-fuel',
         title: '独立燃料注入口（仅烧燃料，不参与腔内反应）',

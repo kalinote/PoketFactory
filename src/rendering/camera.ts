@@ -23,29 +23,35 @@ export function clampCamera() {
   const mapW = COLS * ui.tileSize * cam.zoom
   const mapH = ROWS * ui.tileSize * cam.zoom
   const margin = 80
+  const side = element('inspectorBar')
+  const inset =
+    side.classList.contains('show') && side.offsetWidth < ui.viewW * 0.8 ? side.offsetWidth + 36 : 0
   const bottomMargin = Math.max(110, getActiveInspectorBottomOcclusion() + 44)
-  if (mapW <= ui.viewW) {
-    cam.x = (ui.viewW - mapW) / 2
+  if (mapW <= ui.viewW - inset) {
+    cam.x = (ui.viewW - inset - mapW) / 2
   } else {
-    cam.x = Math.min(margin, Math.max(ui.viewW - mapW - margin, cam.x))
+    cam.x = Math.min(margin, Math.max(ui.viewW - inset - mapW - margin, cam.x))
   }
   if (mapH + bottomMargin <= ui.viewH) {
     const idealY = Math.min(margin, (ui.viewH - bottomMargin - mapH) / 2)
     cam.y = idealY
   } else {
-    cam.y = Math.min(margin, Math.max(ui.viewH - mapH - bottomMargin, cam.y))
+    cam.y = Math.min(148, Math.max(ui.viewH - mapH - bottomMargin, cam.y))
   }
 }
 
 export function ensureSelectedVisibleAboveInspector() {
   const target = ui.selectedCell || ui.selectedTerrain
   if (!target) return
-  const occ = getActiveInspectorBottomOcclusion()
-  if (occ <= 0) return
-  const tileBottomY = cam.y + (target.y + 1) * ui.tileSize * cam.zoom
-  const safeBottomY = ui.viewH - occ - 26
-  if (tileBottomY > safeBottomY) {
-    cam.y -= tileBottomY - safeBottomY
+  const bar = element('inspectorBar')
+  if (!bar.classList.contains('show')) return
+  const rect = bar.getBoundingClientRect()
+  const size = ui.tileSize * cam.zoom
+  const right = cam.x + (target.x + 1) * size
+  const bottom = cam.y + (target.y + 1) * size
+  if (bottom > rect.top - 16 && right > rect.left - 16) {
+    if (rect.left > size + 48) cam.x -= right - rect.left + 20
+    else cam.y -= bottom - rect.top + 16
     clampCamera()
   }
 }
@@ -84,6 +90,7 @@ export function updateZoomLabel() {
 
 export function resizeCanvas() {
   const rect = stageWrap.getBoundingClientRect()
+  const { viewW, viewH } = ui
   ui.viewW = Math.max(200, Math.floor(rect.width))
   ui.viewH = Math.max(200, Math.floor(rect.height))
   ui.tileSize = BASE_TILE
@@ -99,6 +106,14 @@ export function resizeCanvas() {
     ui.cameraInitialized = true
     centerCamera(1)
   } else {
+    cam.x += (ui.viewW - viewW) / 2
+    cam.y += (ui.viewH - viewH) / 2
+    const target = ui.selectedCell ?? ui.selectedTerrain ?? ui.targetTile
+    if (target) {
+      cam.x = ui.viewW / 2 - (target.x + 0.5) * ui.tileSize * cam.zoom
+      cam.y = ui.viewH / 2 - (target.y + 0.5) * ui.tileSize * cam.zoom
+    }
     clampCamera()
+    ensureSelectedVisibleAboveInspector()
   }
 }

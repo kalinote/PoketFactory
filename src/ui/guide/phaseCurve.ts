@@ -149,7 +149,7 @@ export function renderPhaseCurveSvg(kind: 'fluid' | 'solid', key: string, def: P
   return `
           <div class="phase-chart-box">
             <div class="phase-chart-head">
-              <span style="font-weight:700;color:#cbd5e1;">📈 压力-相变温度曲线 (0~80 bar 表压)</span>
+              <span style="font-weight:700;color:#cbd5e1;">压力-相变温度曲线 (0~80 bar 表压)</span>
               <div class="phase-legend">${legendItems.join('')}</div>
             </div>
             <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">${svgInner}</svg>

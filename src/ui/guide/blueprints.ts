@@ -11,12 +11,12 @@ export function renderBlueprintContainer(bp: Blueprint) {
   return `
           <div class="bp-box" id="guideBpBox">
             <div class="bp-head">
-              <span>📐 推荐结构 · ${bp.title}</span>
+              <span>推荐结构 · ${bp.title}</span>
               <span style="color:#64748b;font-weight:600;font-size:10px;">点击建筑查看名称与状态</span>
             </div>
             <canvas class="bp-canvas" id="guideBpCanvas"></canvas>
             <div class="bp-inspect" id="guideBpInspect">
-              <span style="color:#93a4c3;">👆 点击上方地图示例中的任意建筑，查看建筑名称与推荐配置状态</span>
+              <span style="color:#93a4c3;">点击上方地图示例中的任意建筑，查看建筑名称与推荐配置状态</span>
             </div>
             <div class="bp-cap">${bp.caption}</div>
           </div>
@@ -437,7 +437,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.font = '800 13px sans-serif'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
-      c.fillText(t.type === 'terminal' ? '⚡' : '📡', cx, cy + 1)
+      c.fillText(t.type === 'terminal' ? 'ϟ' : '◎', cx, cy + 1)
     } else {
       // Generic authentic tile (assembler, splitter, merger, storage, compressor, regulator, gas_sep, electrolyzer, heat_exchanger, steam_trap, vent)
       const styles: Record<string, { bg: string; bd: string; col: string; ch: string }> = {

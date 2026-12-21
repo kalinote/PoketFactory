@@ -10,6 +10,11 @@ class StubElement {
   textContent = ''
   title = ''
   disabled = false
+  hidden = false
+  private attributes = new Map<string, string>()
+  setAttribute(key: string, value: string) {
+    this.attributes.set(key, value)
+  }
   dataset = {}
   children: StubElement[] = []
   drawnTexts: string[] = []
@@ -20,6 +25,7 @@ class StubElement {
   constructor(tag = 'div', id = '') {
     this.tagName = tag.toUpperCase()
     this.id = id
+    this.hidden = id === 'taskDrawer'
   }
 
   get innerHTML() {
@@ -83,6 +89,7 @@ class StubElement {
     this.innerHTML = ''
     this.textContent = ''
     this.classes.clear()
+    this.attributes.clear()
     this.drawnTexts.length = 0
     this.listeners.clear()
   }

@@ -52,11 +52,18 @@ export function readFactory(page: Page) {
 
 // 视图以 4×4 枢纽的中心为原点，右边第一列的中心在 +2.5 格处。
 export async function locateTiles(page: Page) {
-  await page.locator('#btnRecenter').click()
+  await menuAction(page, 'btnRecenter')
   const box = await page.locator('#gameCanvas').boundingBox()
   if (!box) throw new Error('画布未显示')
   return (dx: number, dy: number) => ({
     x: box.x + box.width / 2 + dx * 38,
     y: box.y + box.height / 2 + dy * 38,
   })
+}
+
+export async function menuAction(page: Page, id: string) {
+  const menu = page.locator('#systemMenu')
+  if (await menu.isHidden()) await page.locator('#menuToggle').click()
+  await page.locator('#' + id).click()
+  if (await menu.isVisible()) await page.locator('#menuToggle').click()
 }

@@ -2,7 +2,7 @@ import { game } from '@/app/session'
 import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
 import { saveGame } from '@/persistence/local'
-import { centerCamera } from '@/rendering/camera'
+import { frameStarter } from '@/ui/guidance'
 import { render } from '@/rendering/renderer'
 import { fallbackCopy } from '@/ui/controls/clipboard'
 import { element } from '@/ui/dom'
@@ -72,13 +72,13 @@ export function bindUiDialogsSeed() {
       return
     }
     setupStarterFactory(game, chosen)
-    centerCamera(1)
+    frameStarter()
     saveGame(game, true)
     updateHUD()
     updateInspector()
     render()
     seedModal.classList.remove('show')
     sfxOrder()
-    showToast(`🗺️ 已生成新地图（${game.world.mapSeed} · ${game.world.currentBiome.name}）`)
+    showToast(`已生成新地图（${game.world.mapSeed} · ${game.world.currentBiome.name}）`)
   })
 }

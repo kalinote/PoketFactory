@@ -29,7 +29,7 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
-        role: '🔥导热',
+        role: '⇄导热',
         cls: 'is-conn',
         style: 'background:rgba(249,115,22,0.20);border-color:#fb923c;',
         roleStyle: 'background:rgba(249,115,22,0.34);color:#ffedd5;',
@@ -47,7 +47,7 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
     const isH2 = !isClosed && !isForced && d === hDir
     const isO2 = !isClosed && !isForced && d === oDir
     const mode = isClosed ? 'closed' : isH2 || isO2 ? 'out' : 'in'
-    const role = isClosed ? '关' : isForced ? '入🔒' : isH2 ? 'H₂出' : isO2 ? 'O₂出' : '水入'
+    const role = isClosed ? '关' : isForced ? '入·固定' : isH2 ? 'H₂出' : isO2 ? 'O₂出' : '水入'
     const cls = isClosed ? 'is-closed' : isForced ? 'is-locked' : isH2 || isO2 ? 'is-out' : ''
     let style = ''
     let roleStyle = ''

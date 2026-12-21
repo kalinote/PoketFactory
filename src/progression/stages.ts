@@ -117,7 +117,7 @@ function advanceStageIfComplete(game: GameState) {
       game.emit({ type: 'order' })
       game.emit({
         type: 'toast',
-        message: `📜 合同完成「${requiredAt(st.goals, 0).label}」！奖励 +$${reward}`,
+        message: `合同完成「${requiredAt(st.goals, 0).label}」！奖励 +$${reward}`,
       })
       const used = new Set(game.progress.freeContracts.map((c) => c.label))
       game.progress.freeContracts[game.progress.selectedContractIdx] = pickContractTemplate(game, used)
@@ -130,7 +130,7 @@ function advanceStageIfComplete(game: GameState) {
     const reward = Math.round(st.reward * (hasPerk(game, 'trade_protocol') ? 1.35 : 1.0))
     game.economy.coins += reward
     game.emit({ type: 'order' })
-    game.emit({ type: 'toast', message: `🏆 阶段 ${st.num}「${st.title}」完成！奖励 +$${reward}` })
+    game.emit({ type: 'toast', message: `阶段 ${st.num}「${st.title}」完成！奖励 +$${reward}` })
     const completedStageNum = st.num
     game.progress.stageIndex += 1
     game.progress.stageProg = {}

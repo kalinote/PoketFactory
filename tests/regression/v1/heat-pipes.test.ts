@@ -128,7 +128,7 @@ test('13. 热管与换热器', async () => {
   renderPortsTabView(4, 34, hxHot, true)
   const hxCross = getNode('portsCrossGrid')
   const hxAirNodes = hxCross.children.filter(
-    (c) => (c.innerHTML || '').includes('🌬️空气换热') || (c.innerHTML || '').includes('🔥导热'),
+    (c) => (c.innerHTML || '').includes('空气换热') || (c.innerHTML || '').includes('⇄导热'),
   )
   assert.strictEqual(
     hxAirNodes.length,
@@ -141,8 +141,8 @@ test('13. 热管与换热器', async () => {
   selectCell(3, 28)
   renderPortsTabView(3, 28, smShort, true)
   const smCross = getNode('portsCrossGrid')
-  const smThermalNodes = smCross.children.filter((c) => (c.innerHTML || '').includes('🔥导热'))
-  assert.strictEqual(smThermalNodes.length, 1, 'v43: Machine port connected to heat_pipe is fixed as 🔥导热')
+  const smThermalNodes = smCross.children.filter((c) => (c.innerHTML || '').includes('⇄导热'))
+  assert.strictEqual(smThermalNodes.length, 1, 'v43: Machine port connected to heat_pipe is fixed as ⇄导热')
 
   // 13d. Heat exchanger air heat exchange (hot cools & warms air; cold warms toward ambient)
   const envBeforeHot = getEnvTemp(game, 4, 34)
@@ -232,7 +232,7 @@ test('14. 跨桥导热', () => {
   selectCell(24, 25)
   renderPortsTabView(24, 25, elTest, true)
   assert.strictEqual(
-    getNode('portsCrossGrid').children.filter((c) => (c.innerHTML || '').includes('🔥导热')).length,
+    getNode('portsCrossGrid').children.filter((c) => (c.innerHTML || '').includes('⇄导热')).length,
     0,
     'v44 #1: Electrolyzer UI shows 0 thermal-locked ports',
   )
@@ -240,7 +240,7 @@ test('14. 跨桥导热', () => {
   selectCell(26, 25)
   renderPortsTabView(26, 25, gsTest, true)
   assert.strictEqual(
-    getNode('portsCrossGrid').children.filter((c) => (c.innerHTML || '').includes('🔥导热')).length,
+    getNode('portsCrossGrid').children.filter((c) => (c.innerHTML || '').includes('⇄导热')).length,
     0,
     'v44 #1: Gas separator UI shows 0 thermal-locked ports',
   )
@@ -360,7 +360,7 @@ test('16. 覆盖管道排液', () => {
   // 16. v46 Heat Pipe UI Compat Distinction + Plan A Bridge Fluid Evacuation & Preview Warning
   clearArea(22, 36, 12, 8)
 
-  // 16a. Heat pipe port bar separates switch-open from actual thermal connection (🔥导热 / 不导热 / 待接)
+  // 16a. Heat pipe port bar separates switch-open from actual thermal connection (⇄导热 / 不导热 / 待接)
   const elNb = createBuilding('electrolyzer', 0)
   const hpMid = createBuilding('heat_pipe', 0)
   const tkNb = createBuilding('tank', 0)
@@ -376,10 +376,10 @@ test('16. 覆盖管道排液', () => {
   const hpE = hpNodes.find((c) => (c.className || '').includes('dir-1'))
   const hpN = hpNodes.find((c) => (c.className || '').includes('dir-0'))
   assert.ok(
-    hpW && (hpW.innerHTML || '').includes('不导热') && !(hpW.innerHTML || '').includes('🔥导热'),
+    hpW && (hpW.innerHTML || '').includes('不导热') && !(hpW.innerHTML || '').includes('⇄导热'),
     'v46 #1: Heat pipe facing electrolyzer shows 不导热',
   )
-  assert.ok(hpE && (hpE.innerHTML || '').includes('🔥导热'), 'v46 #1: Heat pipe facing tank shows 🔥导热')
+  assert.ok(hpE && (hpE.innerHTML || '').includes('⇄导热'), 'v46 #1: Heat pipe facing tank shows ⇄导热')
   assert.ok(hpN && (hpN.innerHTML || '').includes('待接'), 'v46 #1: Heat pipe facing empty tile shows 待接')
 
   // 16b. Bridge replacing a pipe with 7L water: preview warns + Plan A evacuates water into adjacent connected pipe

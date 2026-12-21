@@ -16,9 +16,9 @@ import type { ControlContext } from './context'
 
 export function addCellControls(b: Building<'cell'>, { controls, refresh }: ControlContext) {
   const modes = [
-    { id: 'auto', label: '⚡ 自动调峰' },
-    { id: 'discharge', label: '🔋 强制放电' },
-    { id: 'charge', label: '🔌 强制充电' },
+    { id: 'auto', label: '自动调峰' },
+    { id: 'discharge', label: '强制放电' },
+    { id: 'charge', label: '强制充电' },
   ]
   const curMode = b.cellMode || 'auto'
   for (const m of modes) {
@@ -35,7 +35,7 @@ export function addCellControls(b: Building<'cell'>, { controls, refresh }: Cont
   }
   const clrBtn = document.createElement('button')
   clrBtn.className = 'mini-btn'
-  clrBtn.textContent = '🧹 清空槽体'
+  clrBtn.textContent = '清空槽体'
   clrBtn.addEventListener('click', () => {
     b.anode = []
     b.cathode = []
@@ -63,7 +63,7 @@ export function addIntakeControls(b: Building<'intake'>, { controls, refresh }: 
   const curMode = b.blowMode || 'auto'
   const modeBtn = document.createElement('button')
   modeBtn.className = 'mini-btn' + (curMode === 'env' ? ' selected' : '')
-  modeBtn.textContent = curMode === 'env' ? '🌬️ 模式: 纯环境鼓风' : '🌬️ 模式: 自动(满管转环境)'
+  modeBtn.textContent = curMode === 'env' ? '模式: 纯环境鼓风' : '模式: 自动(满管转环境)'
   modeBtn.title =
     '自动：优先向管道/炉膛供氧，出口无容器或已满时自动向地面吹风加速散热；纯环境鼓风：直接向地面吹风加速温度扩散'
   modeBtn.addEventListener('click', () => {
@@ -80,7 +80,7 @@ export function addIntakeControls(b: Building<'intake'>, { controls, refresh }: 
   const actRpm = Math.round(b.actualRpm || 0)
   controls.appendChild(
     createSliderInputControl({
-      label: '🌀 目标转速',
+      label: '目标转速',
       unit: 'RPM',
       min: INTAKE_MIN_RPM,
       max: INTAKE_MAX_RPM,
@@ -107,7 +107,7 @@ export function addIntakeControls(b: Building<'intake'>, { controls, refresh }: 
 export function addGasSepControls(b: Building<'gas_sep'>, { x, y, controls }: ControlContext) {
   const goPortsBtn = document.createElement('button')
   goPortsBtn.className = 'mini-btn selected'
-  goPortsBtn.textContent = '🔌 在「接口」页配置气体过滤'
+  goPortsBtn.textContent = '在「接口」页配置气体过滤'
   goPortsBtn.addEventListener('click', () => {
     ui.inspectorTab = 'ports'
     sfxRotate()
@@ -132,7 +132,7 @@ export function addCasterControls(b: Building<'caster'>, { controls, refresh }: 
   })
   const clrC = document.createElement('button')
   clrC.className = 'mini-btn danger'
-  clrC.textContent = '🧹 清空坩埚'
+  clrC.textContent = '清空坩埚'
   clrC.addEventListener('click', () => {
     b.inFluids = {}
     b.crafting = false

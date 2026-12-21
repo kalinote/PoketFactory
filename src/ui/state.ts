@@ -1,6 +1,6 @@
 import type { Box, Chamber, Direction, Position } from '@/core/types/building'
 import type { Tool } from '@/data/tools'
-import type { Crossing } from '@/world/drag'
+import type { RoutePlan } from '@/world/plan'
 
 export const BASE_TILE = 38
 type WaterTile = Position & { wT: boolean; wR: boolean; wB: boolean; wL: boolean }
@@ -21,12 +21,14 @@ export interface UIState {
   selectedTerrain: Position | null
   incomeLog: { time: number; amount: number }[]
   particles: Particle[]
+  hoverTile: Position | null
+  targetTile: Position | null
   buildPreview: Position | null
   isPointerDown: boolean
   pointerId: number | null
   dragMoved: boolean
   lastDragTile: Position | null
-  pendingCrossTile: Crossing | null
+  route: RoutePlan | null
   downTile: Position | null
   downClientX: number
   downClientY: number
@@ -94,12 +96,14 @@ export const ui: UIState = {
   selectedTerrain: null,
   incomeLog: [],
   particles: [],
+  hoverTile: null,
+  targetTile: null,
   buildPreview: null,
   isPointerDown: false,
   pointerId: null,
   dragMoved: false,
   lastDragTile: null,
-  pendingCrossTile: null,
+  route: null,
   downTile: null,
   downClientX: 0,
   downClientY: 0,

@@ -1,3 +1,4 @@
+import { updateAdvice } from './advice'
 import { game } from '@/app/session'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { getBridgeAxisInfo } from '@/buildings/connections'
@@ -45,6 +46,7 @@ export function updateInspectorStatusOnly() {
   const { x, y } = ui.selectedCell
   const b = getBuildingAt(game, x, y)
   if (!b) return
+  updateAdvice(b)
   const el = element('inspStatus')
   const effEl = element('inspEff')
   const tagEl = element('inspStateTag')
@@ -56,10 +58,10 @@ export function updateInspectorStatusOnly() {
   const pwrText =
     demand > 0
       ? !b.powered
-        ? '⚡未接电'
+        ? '未接电'
         : b.powerRatio < 1
-          ? `⚡缺电${Math.round(b.powerRatio * 100)}%`
-          : `⚡${formatPower(demand)}`
+          ? `缺电${Math.round(b.powerRatio * 100)}%`
+          : `${formatPower(demand)}`
       : ''
 
   const view = { x, y, el, effEl, tagEl, rateEl, pwrText }
@@ -102,7 +104,7 @@ export function updateInspectorStatusOnly() {
             ? '点火关'
             : '无电燃煤'
         : `设${tSet > 0 ? tSet + '°C' : '关'}`
-    el.textContent = b.portWarn ? `⚠️ ${b.portWarn}` : `${tNow}°C/${pNow}bar(${heatLbl})${extTag} · ${matStr}`
+    el.textContent = b.portWarn ? `! ${b.portWarn}` : `${tNow}°C/${pNow}bar(${heatLbl})${extTag} · ${matStr}`
     if (b.type === 'smelter') {
       const actTEl = document.getElementById('inspActualTargetTemp')
       if (actTEl) {

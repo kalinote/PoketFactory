@@ -5,7 +5,7 @@ export const MAIN_STAGES: Stage[] = [
     num: 1,
     title: '机械启蒙',
     subtitle: '从示范铁矿线到独立铜矿线',
-    hint: '① 观察铁矿线通向枢纽的箭头。② 在铜矿上放采矿机，旋转出口，用传送带接到枢纽边缘。③ 按 P 查看电网，用无线输电端覆盖采矿机，再接入一台太阳能。无需冶炼。',
+    hint: '在铜矿上放采矿机，出口朝向交易中心。用传送带连接，再放输电端和太阳能。',
     reqCount: 3,
     reward: 200,
     goals: [
@@ -198,25 +198,30 @@ export const MAIN_STAGES: Stage[] = [
 
 // Engineering Perks (strictly equipment-level engineering upgrades; never alters substance constants)
 export const ENG_PERKS = [
-  { id: 'hp_casing', icon: '🛡️', name: '高强承压外壳', desc: '所有热化学腔体与储罐耐压上限 +5 bar' },
-  { id: 'turbine_impeller', icon: '🌀', name: '高效汽轮叶轮', desc: '汽轮机与水轮机发电功率及上限 +25%' },
-  { id: 'precision_mold', icon: '⚙️', name: '精密铸造模具', desc: '铸造机铸造速度 +35%，铸件交付售价 +30%' },
+  { id: 'hp_casing', icon: '耐压', name: '高强承压外壳', desc: '所有热化学腔体与储罐耐压上限 +5 bar' },
+  { id: 'turbine_impeller', icon: '动力', name: '高效汽轮叶轮', desc: '汽轮机与水轮机发电功率及上限 +25%' },
+  {
+    id: 'precision_mold',
+    icon: '铸造',
+    name: '精密铸造模具',
+    desc: '铸造机铸造速度 +35%，铸件交付售价 +30%',
+  },
   {
     id: 'hx_fins',
-    icon: '❄️',
+    icon: '传热',
     name: '强化换热翅片',
     desc: '换热器与导热管导热速率 +40%，普通管道自然散热减半',
   },
   {
     id: 'catalyst_bed',
-    icon: '⚗️',
+    icon: '催化',
     name: '流化床催化器',
     desc: '全化学反应速率 +30%（严格保持反应温度不变）',
   },
-  { id: 'trade_protocol', icon: '💹', name: '大宗贸易协议', desc: '高纯气体直输与阶段/合同奖励 +35%' },
+  { id: 'trade_protocol', icon: '贸易', name: '大宗贸易协议', desc: '高纯气体直输与阶段/合同奖励 +35%' },
   {
     id: 'electrochem_catalyst',
-    icon: '🔋',
+    icon: '储能',
     name: '电化学催化电极',
     desc: '电化学槽各类电池与燃料电池充放电功率 +25%',
   },

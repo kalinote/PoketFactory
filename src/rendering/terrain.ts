@@ -1,6 +1,6 @@
 import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { ctx } from '@/rendering/surface'
 import { canvasContext } from '@/ui/dom'
 import { ui } from '@/ui/state'
 import { getObstacle, getOre } from '@/world/grid'
@@ -274,39 +274,65 @@ export function drawTerrain(
   const hx = game.world.hubOrigin.x * ui.tileSize
   const hy = game.world.hubOrigin.y * ui.tileSize
   const hs = ui.tileSize * HUB_SIZE
-  drawRoundedRect(hx + 2, hy + 2, hs - 4, hs - 4, 10)
-  ctx.fillStyle = '#1e293b'
-  ctx.fill()
-  ctx.strokeStyle = '#38bdf8'
-  ctx.lineWidth = 2.4
-  ctx.stroke()
-
-  // Perimeter intake port indicators along all 4 sides
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.45)'
-  const portW = Math.max(6, ui.tileSize * 0.32)
-  const portH = Math.max(3, ui.tileSize * 0.11)
-  for (let i = 0; i < HUB_SIZE; i++) {
-    const off = (i + 0.5) * ui.tileSize
-    ctx.fillRect(hx + off - portW / 2, hy + 3, portW, portH)
-    ctx.fillRect(hx + off - portW / 2, hy + hs - 3 - portH, portW, portH)
-    ctx.fillRect(hx + 3, hy + off - portW / 2, portH, portW)
-    ctx.fillRect(hx + hs - 3 - portH, hy + off - portW / 2, portH, portW)
+  // Draw in a fixed local coordinate system, with one illuminated intake per tile.
+  ctx.save()
+  ctx.translate(hx + hs / 2, hy + hs / 2)
+  ctx.scale(hs / 152, hs / 152)
+  const casing = (r: number, fill: string, stroke: string) => {
+    ctx.beginPath()
+    for (let i = 0; i < 4; i++) {
+      ctx.lineTo(-r + 12, -r)
+      ctx.lineTo(r - 12, -r)
+      ctx.rotate(Math.PI / 2)
+    }
+    ctx.closePath()
+    ctx.fillStyle = fill
+    ctx.fill()
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = 2
+    ctx.stroke()
   }
-
-  // Hub inner glowing core
-  const corePad = Math.max(12, Math.round(ui.tileSize * 0.38))
-  drawRoundedRect(hx + corePad, hy + corePad, hs - corePad * 2, hs - corePad * 2, 8)
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.14)'
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)'
-  ctx.lineWidth = 1.2
-  ctx.stroke()
-  ctx.fillStyle = '#e0f2fe'
-  ctx.font = `700 ${Math.max(13, Math.round(ui.tileSize * 0.52))}px sans-serif`
+  casing(74, '#203339', '#65b6b9')
+  casing(60, '#101e24', '#0c1619')
+  casing(55, '#273c40', '#496267')
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i < HUB_SIZE; i++) {
+      const center = (i + 0.5) * 38 - 76
+      ctx.fillStyle = '#0e191d'
+      ctx.fillRect(center - 10, -74, 20, 12)
+      ctx.fillStyle = '#78e5de'
+      ctx.fillRect(center - 7, -72, 14, 3)
+      ctx.fillStyle = '#345258'
+      ctx.fillRect(center - 6, -67, 12, 2)
+    }
+    ctx.fillStyle = '#ffbd58'
+    ctx.fillRect(-42, -50, 9, 3)
+    ctx.fillRect(-30, -50, 4, 3)
+    ctx.fillStyle = '#111f22'
+    ctx.fillRect(37, -45, 6, 6)
+    ctx.fillStyle = '#99aeb0'
+    ctx.fillRect(38, -44, 4, 3)
+    ctx.rotate(Math.PI / 2)
+  }
+  // Three faces of a cargo crate.
+  ctx.translate(0, -13)
+  for (const color of ['#ffe2a0', '#f7b451', '#cd803b']) {
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(-20, -11.5)
+    ctx.lineTo(0, -23)
+    ctx.lineTo(20, -11.5)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.strokeStyle = '#192629'
+    ctx.stroke()
+    ctx.rotate((2 * Math.PI) / 3)
+  }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('交易中心', hx + hs / 2, hy + hs * 0.43)
-  ctx.fillStyle = '#fbbf24'
-  ctx.font = `700 ${Math.max(11, Math.round(ui.tileSize * 0.38))}px sans-serif`
-  ctx.fillText('HUB 4×4', hx + hs / 2, hy + hs * 0.63)
+  ctx.font = '700 18px system-ui'
+  ctx.fillStyle = '#f5f2e6'
+  ctx.fillText('交易中心', 0, 41)
+  ctx.restore()
 }

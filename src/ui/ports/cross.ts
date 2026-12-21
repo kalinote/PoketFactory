@@ -29,12 +29,12 @@ export function renderPortCrossDiagram(
   if (hintEl && hintText) hintEl.textContent = hintText
 
   gridEl.innerHTML = ''
-  const meta = PORT_MACHINE_META[b.type] || { icon: '⚙️', name: b.type, sub: '4向接口' }
+  const meta = PORT_MACHINE_META[b.type] || { name: b.type, sub: '4向接口' }
 
   const center = document.createElement('div')
   center.className = 'port-center-card'
   center.innerHTML = `
-          <div class="port-center-icon">${meta.icon}</div>
+
           <div class="port-center-name">${meta.name}</div>
           <div class="port-center-sub">(${x + 1}, ${y + 1}) · ${meta.sub}</div>
         `

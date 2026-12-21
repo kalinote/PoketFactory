@@ -214,6 +214,6 @@ export function drawMachineTile(x: number, y: number, b: Building, isPreview = f
     ctx.font = '800 8px sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('⚡', px + ui.tileSize - 7, py + 7.5)
+    ctx.fillText('ϟ', px + ui.tileSize - 7, py + 7.5)
   }
 }

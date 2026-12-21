@@ -26,7 +26,7 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
           : Math.round(AMBIENT_TEMP + (curT - AMBIENT_TEMP) * (b.powered ? b.powerRatio || 0 : 0))
     controls.appendChild(
       createSliderInputControl({
-        label: '🌡️ 设定温度',
+        label: '设定温度',
         unit: '°C',
         min: 0,
         max: SMELTER_MAX_TEMP_C,
@@ -48,7 +48,7 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
   } else {
     const burnBtn = document.createElement('button')
     burnBtn.className = 'mini-btn' + (b.burnEnabled !== false ? ' selected' : '')
-    burnBtn.textContent = b.burnEnabled !== false ? '🔥 燃煤点火:开' : '燃煤点火:关'
+    burnBtn.textContent = b.burnEnabled !== false ? '燃煤点火:开' : '燃煤点火:关'
     burnBtn.addEventListener('click', () => {
       b.burnEnabled = b.burnEnabled === false
       sfxRotate()
@@ -61,7 +61,7 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
   const extBtn = document.createElement('button')
   extBtn.className = 'mini-btn'
   extBtn.style.cssText = 'border-color:#38bdf8;color:#38bdf8;'
-  extBtn.textContent = game.runtime.creativeMode ? '➕ 扩展腔体(免费)' : `➕ 扩展腔体($${COSTS.chamber_ext})`
+  extBtn.textContent = game.runtime.creativeMode ? '+ 扩展腔体(免费)' : `+ 扩展腔体($${COSTS.chamber_ext})`
   extBtn.addEventListener('click', () => {
     selectTool('chamber_ext')
     sfxRotate()
@@ -72,7 +72,7 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
   const clearChBtn = document.createElement('button')
   clearChBtn.className = 'mini-btn danger'
   clearChBtn.style.marginLeft = '0'
-  clearChBtn.textContent = '🧹 清空腔体'
+  clearChBtn.textContent = '清空腔体'
   clearChBtn.addEventListener('click', () => {
     b.solids = []
     b.gasesIn = {}
@@ -101,7 +101,7 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
   const effBp = typeof b.effectiveBackPressBar === 'number' ? b.effectiveBackPressBar : curBp
   controls.appendChild(
     createSliderInputControl({
-      label: '🎚️ 背压设定',
+      label: '背压设定',
       unit: 'bar',
       min: 0,
       max: bpMax,
@@ -140,7 +140,7 @@ export function addChamberExtControls(b: Building<'chamber_ext'>, { controls, re
   const extBtn = document.createElement('button')
   extBtn.className = 'mini-btn'
   extBtn.style.cssText = 'border-color:#38bdf8;color:#38bdf8;'
-  extBtn.textContent = '➕ 继续扩展'
+  extBtn.textContent = '+ 继续扩展'
   extBtn.addEventListener('click', () => {
     selectTool('chamber_ext')
     sfxRotate()

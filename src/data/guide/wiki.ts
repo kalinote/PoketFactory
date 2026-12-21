@@ -105,7 +105,6 @@ export const WIKI_ELEMENTS = [
 export const MACHINE_SPECS: {
   k: BuildingId
   cat: string
-  icon: string
   name: string
   pwr: string
   spec: string
@@ -113,7 +112,6 @@ export const MACHINE_SPECS: {
 }[] = [
   {
     k: 'miner',
-    icon: '⛏️',
     name: '采矿机',
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.miner)}`,
@@ -122,7 +120,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'pump',
-    icon: '💧',
     name: '液体泵',
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
@@ -131,7 +128,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'intake',
-    icon: '🌬️',
     name: '鼓风机',
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
@@ -140,7 +136,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'furnace',
-    icon: '🧱',
     name: '火炉',
     cat: '制造',
     pwr: '0kW (燃煤升温)',
@@ -149,7 +144,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'smelter',
-    icon: '🔥',
     name: '电热反应腔',
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.smelter)}`,
@@ -158,7 +152,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'chamber_ext',
-    icon: '🧩',
     name: '扩展腔体模块',
     cat: '制造(附属)',
     pwr: '0kW (无源)',
@@ -167,7 +160,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'electrolyzer',
-    icon: '⚗️',
     name: '电解槽',
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.electrolyzer)}`,
@@ -176,7 +168,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'gas_sep',
-    icon: '🔬',
     name: '气体分离阀',
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.gas_sep)}`,
@@ -185,7 +176,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'caster',
-    icon: '🏗️',
     name: '铸造机',
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.caster)}`,
@@ -194,7 +184,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'assembler',
-    icon: '⚙️',
     name: '组装机',
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.assembler)}`,
@@ -203,7 +192,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'belt',
-    icon: '➡️',
     name: '传送带',
     cat: '物流',
     pwr: '0kW',
@@ -212,7 +200,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'insulated_belt',
-    icon: '🚇',
     name: '隧道传送带',
     cat: '物流',
     pwr: '0kW',
@@ -221,7 +208,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'splitter',
-    icon: '🔀',
     name: '分流器',
     cat: '物流',
     pwr: '0kW',
@@ -230,7 +216,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'merger',
-    icon: '🔗',
     name: '合流器',
     cat: '物流',
     pwr: '0kW',
@@ -239,7 +224,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'storage',
-    icon: '📦',
     name: '缓存箱',
     cat: '物流',
     pwr: '0kW',
@@ -248,7 +232,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'packer',
-    icon: '🎁',
     name: '打包机',
     cat: '物流',
     pwr: '0kW',
@@ -257,7 +240,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'bottler',
-    icon: '🧴',
     name: '灌装机',
     cat: '物流',
     pwr: '0kW',
@@ -266,7 +248,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'pipe',
-    icon: '🧪',
     name: '低压管道',
     cat: '物流',
     pwr: '0kW',
@@ -275,7 +256,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'insulated_pipe',
-    icon: '🧱',
     name: '隔热管道',
     cat: '物流',
     pwr: '0kW',
@@ -284,7 +264,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'hp_pipe',
-    icon: '🟨',
     name: '高压管道',
     cat: '物流',
     pwr: '0kW',
@@ -293,7 +272,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'valve',
-    icon: '🎛️',
     name: '管道阀',
     cat: '物流',
     pwr: '0kW',
@@ -302,7 +280,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'steam_trap',
-    icon: '🚰',
     name: '疏水阀',
     cat: '物流',
     pwr: '0kW',
@@ -311,7 +288,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'bridge',
-    icon: '🌉',
     name: '通用运输桥',
     cat: '物流',
     pwr: '0kW',
@@ -320,7 +296,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'tank',
-    icon: '🛢️',
     name: '普通储罐',
     cat: '物流',
     pwr: '0kW',
@@ -329,7 +304,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'hp_tank',
-    icon: '🔋',
     name: '高压储罐',
     cat: '物流',
     pwr: '0kW',
@@ -338,7 +312,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'tank_ext',
-    icon: '🧱',
     name: '储罐扩展模块',
     cat: '物流(附属)',
     pwr: '0kW (无源)',
@@ -347,7 +320,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'compressor',
-    icon: '🗜️',
     name: '压缩机',
     cat: '物流',
     pwr: `-${formatPower(POWER_DEMAND.compressor)}`,
@@ -356,7 +328,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'regulator',
-    icon: '🌀',
     name: '减压阀',
     cat: '物流/电力',
     pwr: `最高 +${formatPower(REGULATOR_MAX_KW)}`,
@@ -365,7 +336,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'heat_pipe',
-    icon: '🔥',
     name: '导热管',
     cat: '物流',
     pwr: '0kW',
@@ -374,7 +344,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'heat_exchanger',
-    icon: '🌡️',
     name: '换热器',
     cat: '物流',
     pwr: '0kW',
@@ -383,7 +352,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'vent',
-    icon: '💨',
     name: '排气口',
     cat: '物流',
     pwr: '0kW',
@@ -392,7 +360,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'solar',
-    icon: '☀️',
     name: '太阳能发电机',
     cat: '电力',
     pwr: `+${formatPower(SOLAR_OUTPUT)}`,
@@ -401,7 +368,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'cell',
-    icon: '🔋',
     name: '电化学槽',
     cat: '电力',
     pwr: `最高 +${formatPower(CELL_MAX_KW)} / 充 -120kW`,
@@ -410,7 +376,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'turbine',
-    icon: '🌀',
     name: '气轮发电机',
     cat: '电力',
     pwr: `最高 +${formatPower(TURBINE_MAX_KW)}`,
@@ -419,7 +384,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'hydro_turbine',
-    icon: '🌊',
     name: '水轮发电机',
     cat: '电力',
     pwr: `最高 +${formatPower(HYDRO_MAX_KW)}`,
@@ -428,7 +392,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'relay',
-    icon: '📡',
     name: '无线中继器',
     cat: '电力',
     pwr: '0kW',
@@ -437,7 +400,6 @@ export const MACHINE_SPECS: {
   },
   {
     k: 'terminal',
-    icon: '⚡',
     name: '无线输电端',
     cat: '电力',
     pwr: '0kW',

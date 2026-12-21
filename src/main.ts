@@ -1,6 +1,7 @@
 import './styles/layout.css'
 import './styles/inspector.css'
 import './styles/modals.css'
+import './styles/factory.css'
 import { game } from '@/app/session'
 import { startGame } from '@/app/loop'
 import { handleEvent } from '@/app/events'

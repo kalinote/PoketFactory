@@ -1,3 +1,4 @@
+import { drawConstruction, constructionLabel } from './construction'
 import { game } from '@/app/session'
 import { getChamberHost } from '@/buildings/chambers'
 import { inferPipeDir } from '@/buildings/connections'
@@ -23,7 +24,8 @@ export function drawOverlays(w: number) {
   drawThermalOverlay()
   drawPowerAndSelection()
   drawDemolitionOverlay(w)
-  drawPlacementPreview(w)
+  drawConstruction()
+  if (!ui.route) drawPlacementPreview()
 }
 
 function drawThermalOverlay() {
@@ -141,7 +143,12 @@ function drawThermalOverlay() {
 
 function drawPowerAndSelection() {
   // 5. Power Grid Visualization (Global Power View OR Selected Relay/Terminal) + Selection highlight
-  if (ui.showPowerOverlay) {
+  if (
+    ui.showPowerOverlay ||
+    ui.activeTool === 'terminal' ||
+    ui.activeTool === 'relay' ||
+    ui.activeTool === 'solar'
+  ) {
     // Draw all terminal supply circles across the map
     ctx.save()
     const radPx = TERMINAL_SUPPLY_RADIUS * ui.tileSize
@@ -333,7 +340,7 @@ function drawDemolitionOverlay(w: number) {
   }
 }
 
-function drawPlacementPreview(w: number) {
+function drawPlacementPreview() {
   // 5b. Building placement preview (touch press-drag or desktop mouse hover)
   if (ui.buildPreview && hasHoverPreview(ui.activeTool)) {
     const { x, y } = ui.buildPreview
@@ -344,7 +351,7 @@ function drawPlacementPreview(w: number) {
     const cy = py + ui.tileSize / 2
 
     // Preview wireless range circle & power links when placing terminal or relay
-    if (ev.ok && (ui.activeTool === 'terminal' || ui.activeTool === 'relay')) {
+    if (ev.ok && (ui.activeTool === 'terminal' || ui.activeTool === 'relay' || ui.activeTool === 'solar')) {
       ctx.save()
       if (ui.activeTool === 'terminal') {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.14)'
@@ -364,6 +371,7 @@ function drawPlacementPreview(w: number) {
         for (let nx = 0; nx < COLS; nx++) {
           const nb = getBuildingAt(game, nx, ny)
           if (!nb || !isPowerFacility(nb.type)) continue
+          if (ui.activeTool === 'solar' && nb.type !== 'terminal' && nb.type !== 'relay') continue
           const r = ui.activeTool === 'relay' || nb.type === 'relay' ? RELAY_RANGE : linkRange
           if (Math.hypot(x - nx, y - ny) <= r + 1e-6) {
             ctx.beginPath()
@@ -445,22 +453,9 @@ function drawPlacementPreview(w: number) {
     drawRoundedRect(px + 1, py + 1, ui.tileSize - 2, ui.tileSize - 2, 6)
     ctx.stroke()
 
-    // Status badge positioned above tile so fingertip doesn't obscure it
-    const badgeText = (ev.ok ? '✓ ' : '✕ ') + ev.reason
-    ctx.font = '700 11px sans-serif'
-    const tw = ctx.measureText(badgeText).width + 14
-    const bx = Math.max(2, Math.min(w - tw - 2, cx - tw / 2))
-    const by = py >= 44 ? py - 40 : py + ui.tileSize + 10
-    drawRoundedRect(bx, by, tw, 20, 10)
-    ctx.fillStyle = ev.ok ? 'rgba(6, 95, 70, 0.94)' : 'rgba(153, 27, 27, 0.94)'
-    ctx.fill()
-    ctx.strokeStyle = ev.ok ? '#34d399' : '#f87171'
-    ctx.lineWidth = 1.2
-    ctx.stroke()
-    ctx.fillStyle = '#fff'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(badgeText, bx + tw / 2, by + 10.5)
     ctx.restore()
+    const turn = isBelt(existingUnder) && existingUnder.type === ui.activeTool
+    const badge = turn ? '点按转向' : ev.reason
+    constructionLabel(badge, cx, cy, ev.ok || turn ? '#8de3bf' : '#ff9178')
   }
 }

@@ -37,7 +37,9 @@ export function bindUiGuideTabs() {
     openGuideModal('recipes')
   })
 
-  element('orderBar').addEventListener('click', () => {
+  element('showGoals').addEventListener('click', () => {
+    element('taskDrawer').hidden = true
+    element('orderBar').setAttribute('aria-expanded', 'false')
     ensureAudio()
     openGuideModal('goals')
   })

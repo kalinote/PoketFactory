@@ -1,3 +1,4 @@
+import { buildingIcon } from '@/ui/icons'
 import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
 import { COSTS } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
@@ -14,7 +15,7 @@ function getWikiEntries() {
     list.push({
       id: el.id,
       category: 'element',
-      tag: `⚛️ 元素 · 原子序数 ${el.z}`,
+      tag: `元素 · 原子序数 ${el.z}`,
       title: `${el.name} (${el.symbol})`,
       badge: el.mass,
       badgeColor: el.color,
@@ -40,7 +41,7 @@ function getWikiEntries() {
     list.push({
       id: 'fl_' + k,
       category: 'fluid',
-      tag: `🧪 ${kindName}`,
+      tag: `${kindName}`,
       title: `${def.name} (${def.formula})`,
       badge: `ρ ${def.density >= 0.01 ? def.density.toFixed(2) : def.density}`,
       badgeColor: def.color,
@@ -71,7 +72,7 @@ function getWikiEntries() {
     list.push({
       id: 'it_' + k,
       category: 'solid',
-      tag: '🪨 固态物质',
+      tag: '固态物质',
       title: def.formula ? `${def.name} (${def.formula})` : def.name,
       badge: `$${def.value} · ${formatMass(def.massG)}`,
       badgeColor: def.color,
@@ -101,8 +102,9 @@ function getWikiEntries() {
     list.push({
       id: 'mc_' + m.k,
       category: 'machine',
-      tag: `🏭 ${m.cat}`,
-      title: `${m.icon} ${m.name}`,
+      tag: `${m.cat}`,
+      title: m.name,
+      icon: buildingIcon(m.k),
       badge: `$${cost} · ${m.pwr}`,
       badgeColor: m.pwr.includes('+') ? '#34d399' : m.pwr.includes('-') ? '#fbbf24' : '#94a3b8',
       sub: m.spec,
@@ -150,7 +152,7 @@ export function renderWikiTab() {
                     <span class="machine-tag">${it.tag}</span>
                     <span>${isExp ? '▾ 收起' : '▸ 展开属性' + (it.category === 'fluid' || it.category === 'solid' ? '/曲线' : '')}</span>
                   </div>
-                  <div class="recipe-formula" style="font-weight:800;">${it.title}</div>
+                  <div class="recipe-formula" style="font-weight:800;">${'icon' in it ? it.icon : ''}${it.title}</div>
                   <div style="font-size:11px;color:#93a4c3;margin-top:2px;">${it.sub}</div>
                 </div>
                 <div class="recipe-val" style="color:${it.badgeColor};font-size:11px;white-space:nowrap;">${it.badge}</div>

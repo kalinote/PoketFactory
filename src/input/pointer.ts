@@ -9,11 +9,12 @@ import { cam, clampCamera, updateZoomLabel, zoomAround } from '@/rendering/camer
 import { canvas } from '@/rendering/surface'
 import { clearBoxSelection, updateBatchDemolishBar } from '@/ui/batch'
 import { openHubStatsModal } from '@/ui/dialogs/hub'
+import { element } from '@/ui/dom'
 import { showToast, updateHUD } from '@/ui/hud'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { ui } from '@/ui/state'
 import { updateCanvasCursor } from '@/ui/toolbar'
-import { extendPath } from '@/world/drag'
+import { RoutePlan } from '@/world/plan'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 import {
   demolishAt,
@@ -24,6 +25,26 @@ import {
 } from '@/world/placement'
 import { getBuildingsInBox } from '@/world/selection'
 
+let middlePan = false
+let undoTimer: number | undefined
+function finishRoute(route: RoutePlan) {
+  const reason = route.reason(game)
+  if (reason) return showToast(reason)
+  const undo = route.commitWithUndo(game)
+  if (!undo) return
+  const button = element('undoRoute')
+  button.hidden = false
+  const dismiss = () => {
+    button.hidden = true
+    button.onclick = null
+  }
+  button.onclick = () => {
+    dismiss()
+    showToast(undo() ? '已撤销铺设' : '线路已投入使用，无法撤销')
+  }
+  clearTimeout(undoTimer)
+  undoTimer = window.setTimeout(dismiss, 6000)
+}
 const activePointers = new Map<number, Position>()
 
 // ===== Pointer Input (Touch + Mouse + Pan/Pinch Zoom) =====
@@ -52,15 +73,20 @@ function endPointer(e: PointerEvent) {
   }
   ui.longPressTile = null
 
-  if (e.type === 'pointercancel') {
+  if (e.type === 'pointercancel' || middlePan) {
     ui.buildPreview = null
-    ui.pendingCrossTile = null
+    ui.route = null
     ui.pointerId = null
     ui.lastDragTile = null
     if (ui.boxSelecting) clearBoxSelection()
     return
   }
-  if (ui.activeTool === 'pan') {
+  if (ui.route) {
+    const route = ui.route
+    ui.route = null
+    ui.buildPreview = null
+    finishRoute(route)
+  } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
       if (isHub(game, tile.x, tile.y)) {
         ui.selectedCell = null
@@ -121,15 +147,13 @@ function endPointer(e: PointerEvent) {
         showToast(ev.reason)
       }
     }
-    if (e.pointerType !== 'mouse') {
-      ui.buildPreview = null
-    }
+    ui.buildPreview = null
   } else if (!ui.dragMoved && tile) {
     handleSingleTap(tile.x, tile.y)
   }
 
   ui.lastDragTile = null
-  ui.pendingCrossTile = null
+  ui.route = null
   ui.pointerId = null
 }
 
@@ -179,6 +203,7 @@ export function bindInputPointer() {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return
     ensureAudio()
+    element('undoRoute').hidden = true
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     try {
       canvas.setPointerCapture(e.pointerId)
@@ -187,6 +212,7 @@ export function bindInputPointer() {
     }
 
     if (activePointers.size === 2) {
+      ui.route = null
       ui.isPointerDown = false
       ui.pointerId = null
       ui.buildPreview = null
@@ -213,6 +239,7 @@ export function bindInputPointer() {
 
     if (activePointers.size > 2 || ui.isPointerDown) return
 
+    middlePan = e.button === 1
     ui.isPointerDown = true
     ui.pointerId = e.pointerId
     ui.dragMoved = false
@@ -224,7 +251,7 @@ export function bindInputPointer() {
     const tile = getTileFromEvent(e)
     ui.lastDragTile = tile
     ui.downTile = tile
-    ui.pendingCrossTile = null
+    ui.route = null
 
     if (isPlaceableBuildingTool(ui.activeTool) && tile) {
       ui.buildPreview = { x: tile.x, y: tile.y }
@@ -280,17 +307,23 @@ export function bindInputPointer() {
     }
 
     const hoverTile = getTileFromEvent(e)
+    ui.hoverTile = hoverTile
     updateCanvasCursor(hoverTile)
 
     // Desktop mouse hover preview (without holding mouse button) for belts, pipes, and all buildings
-    if (!ui.isPointerDown && e.pointerType === 'mouse' && hasHoverPreview(ui.activeTool)) {
+    if (
+      !ui.isPointerDown &&
+      e.pointerType === 'mouse' &&
+      !ui.selectedCell &&
+      hasHoverPreview(ui.activeTool)
+    ) {
       ui.buildPreview = hoverTile ? { x: hoverTile.x, y: hoverTile.y } : null
       return
     }
 
     if (!ui.isPointerDown || e.pointerId !== ui.pointerId) return
 
-    if (ui.activeTool === 'pan') {
+    if (ui.activeTool === 'pan' || middlePan) {
       const dx = e.clientX - ui.panLastX
       const dy = e.clientY - ui.panLastY
       if (!ui.dragMoved && Math.hypot(e.clientX - ui.downClientX, e.clientY - ui.downClientY) > 6) {
@@ -357,9 +390,10 @@ export function bindInputPointer() {
     ui.dragMoved = true
 
     if (isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) {
-      ui.pendingCrossTile = extendPath(game, ui.activeTool, ui.lastDragTile, tile, ui.pendingCrossTile)
+      ui.route ??= new RoutePlan(game, ui.activeTool)
+      ui.route.add(ui.lastDragTile, tile)
+      ui.buildPreview = null
       ui.selectedCell = null
-      updateHUD()
       updateInspector()
       ui.lastDragTile = tile
     }
@@ -370,6 +404,7 @@ export function bindInputPointer() {
   canvas.addEventListener('pointercancel', endPointer)
 
   canvas.addEventListener('pointerleave', (e) => {
+    ui.hoverTile = null
     if (e.pointerType === 'mouse' && !ui.isPointerDown) {
       ui.buildPreview = null
     }

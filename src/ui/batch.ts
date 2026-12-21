@@ -46,8 +46,8 @@ export function executeBatchDemolish() {
   ui.selectedCell = null
   showToast(
     game.runtime.creativeMode
-      ? `🗑️ 已批量拆除 ${count} 座建筑`
-      : `🗑️ 已批量拆除 ${count} 座建筑，退还 +$${totalRefund}`,
+      ? `已批量拆除 ${count} 座建筑`
+      : `已批量拆除 ${count} 座建筑，退还 +$${totalRefund}`,
   )
   return true
 }

@@ -106,7 +106,7 @@ export function bindUiDialogsSave() {
       sfxOrder()
       showToast(
         info.saved
-          ? `✅ 导入成功（v${info.version} · 种子 ${info.seed}）`
+          ? `导入成功（v${info.version} · 种子 ${info.seed}）`
           : '已恢复工厂，进度未保存，请导出备份',
       )
     } catch (err) {
@@ -141,6 +141,6 @@ export function bindUiDialogsSave() {
     updateHUD()
     updateInspector()
     resetModal.classList.remove('show')
-    showToast(`🗺️ 已开启新随机地图（${game.world.mapSeed} · ${game.world.currentBiome.name}）`)
+    showToast(`已开启新随机地图（${game.world.mapSeed} · ${game.world.currentBiome.name}）`)
   })
 }

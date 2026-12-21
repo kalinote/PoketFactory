@@ -1,3 +1,4 @@
+import { menuAction } from './game'
 import { test, expect } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
@@ -38,21 +39,21 @@ for (const offline of [false, true]) {
       await expect(page.locator('#btnSpeed')).toHaveText('2x')
       await click('btnPause')
       await expect(page.locator('#pauseBanner')).toHaveClass(/show/)
-      await click('btnCreative')
+      await menuAction(page, 'btnCreative')
       expect((await saved()).creativeMode).toBe(true)
-      await click('btnSave')
+      await menuAction(page, 'btnSave')
       await expect(page.locator('#exportBox')).toHaveValue(/^PF/)
       const code = await page.locator('#exportBox').inputValue()
       await click('closeSave')
-      await click('btnCreative')
+      await menuAction(page, 'btnCreative')
       expect((await saved()).creativeMode).toBe(false)
-      await click('btnSave')
+      await menuAction(page, 'btnSave')
       await page.locator('#importBox').fill(code)
       await click('btnImportSave')
       await expect(page.locator('#saveModal')).toBeHidden()
       expect((await saved()).creativeMode).toBe(true)
       await page.reload()
-      await click('btnSeed')
+      await menuAction(page, 'btnSeed')
       await expect(page.locator('#currentSeedLabel')).toHaveText(initial.mapSeed)
       await expect(page.locator('#btnCreative')).toHaveClass(/active/)
       expect(errors).toEqual([])
