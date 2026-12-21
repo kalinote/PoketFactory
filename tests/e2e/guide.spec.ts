@@ -23,6 +23,8 @@ test('指南弹窗中的配方链、相图、蓝图和任务面板', async ({ pa
   await expect(page.locator('#guideBpInspect')).toContainText('缓存箱')
   await page.locator('#guideTabs [data-tab=goals]').click()
   await expect(page.locator('#panelGoals')).toBeVisible()
+  await expect(page.locator('#goalHero')).toContainText('在铜矿上放采矿机')
+  await expect(page.locator('#goalHero')).toContainText('全部完成')
   await page.locator('#closeRecipes').click()
   await expect(page.locator('#recipesModal')).toBeHidden()
   expect(errors).toEqual([])

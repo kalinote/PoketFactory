@@ -56,7 +56,7 @@ export function updateHUD() {
   const { stage: st, doneCount, pct, focusGoal } = getStageSummary(game)
   element('orderBadge').textContent = st.isEndless
     ? `📜 自由合同`
-    : `阶段 ${st.num}/${MAIN_STAGES.length} · ${st.title}`
+    : `阶段 ${st.num}/${MAIN_STAGES.length} · ${st.title}${st.num === 1 ? ' · 点此看步骤' : ''}`
   element('orderTitle').textContent = st.isEndless
     ? `${focusGoal.label} (${formatGoalProgressText(game, focusGoal)})`
     : `[${doneCount}/${st.reqCount}] ${focusGoal.label} (${formatGoalProgressText(game, focusGoal)})`

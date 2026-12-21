@@ -124,27 +124,23 @@ test('24. 统一物性与合金存档', async () => {
   // Delivering SO2 gear satisfies "any gear" but NOT "high-strength refractory gear"
   recordStageSolidDelivery(game, 'gear', so2GearMat)
   assert.strictEqual(
-    game.progress.stageProg.s4_gear_any,
+    game.progress.stageProg.s4_cast,
     1,
-    'Suite 24d: SO2 gear counts toward generic gear goal',
+    'Suite 24d: SO2 gear counts toward non-alloy casting goal',
   )
-  assert.ok(
-    !game.progress.stageProg.s4_gear_high,
-    'Suite 24d: SO2 gear does NOT satisfy meltC>=1000 & strength>=70 goal',
-  )
-  // Delivering Fe gear satisfies BOTH
+  assert.ok(!game.progress.stageProg.s4_alloy, 'Suite 24d: SO2 gear does NOT satisfy alloy goal')
+  // Pure iron counts only toward non-alloy castings
   const feGearMat = buildCastMaterial({ fe: 1 }, 'gear')
   recordStageSolidDelivery(game, 'gear', feGearMat)
   assert.strictEqual(
-    game.progress.stageProg.s4_gear_any,
+    game.progress.stageProg.s4_cast,
     2,
-    'Suite 24d: Fe gear counts toward generic gear goal',
+    'Suite 24d: Fe gear counts toward non-alloy casting goal',
   )
-  assert.strictEqual(
-    game.progress.stageProg.s4_gear_high,
-    1,
-    'Suite 24d: Fe gear (meltC=1538, strength=78) satisfies refractory high-strength goal',
-  )
+  assert.ok(!game.progress.stageProg.s4_alloy, 'Suite 24d: Pure iron cannot satisfy the alloy goal')
+  recordStageSolidDelivery(game, 'gear', buildCastMaterial({ fe: 0.6, cu: 0.4 }, 'gear'))
+  assert.strictEqual(game.progress.stageProg.s4_alloy, 1)
+  assert.strictEqual(game.progress.stageProg.s4_cast, 2)
 
   // 24e. Full v1 binary save string round-trip with compPalette deduplication
   const hxSave = createBuilding('heat_exchanger', 0)

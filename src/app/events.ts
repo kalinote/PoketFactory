@@ -7,7 +7,7 @@ import { spawnFloatText, spawnSpark } from '@/rendering/particles'
 import { render } from '@/rendering/renderer'
 import { openPerkChoiceModal } from '@/ui/dialogs/perks'
 import { element } from '@/ui/dom'
-import { renderGoalsTab } from '@/ui/guide/goals'
+import { renderGoalProgress, renderGoalsTab } from '@/ui/guide/goals'
 import { showToast, updateHUD } from '@/ui/hud'
 import { renderBuildingStatsChart } from '@/ui/inspector/chart'
 import { updateInspector } from '@/ui/inspector/inspector'
@@ -38,6 +38,9 @@ export function handleEvent(event: GameEvent) {
       else if (ui.selectedTerrain) updateTerrainInspectorStatusOnly()
       break
     case 'telemetry':
+      updateHUD()
+      if (ui.activeGuideTab === 'goals' && element('recipesModal').classList.contains('show'))
+        renderGoalProgress()
       if (ui.selectedCell && ui.inspectorTab === 'stats') renderBuildingStatsChart(false)
       break
     case 'perk':

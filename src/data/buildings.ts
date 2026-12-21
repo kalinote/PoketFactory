@@ -29,7 +29,7 @@ export const COSTS = {
   vent: 15,
   heat_pipe: 28,
   heat_exchanger: 45,
-  solar: 35,
+  solar: 60,
   coal_gen: 75,
   turbine: 85,
   hydro_turbine: 70,

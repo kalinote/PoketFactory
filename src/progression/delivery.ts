@@ -20,7 +20,7 @@ export function deliverItem(
   }
   if (itemType === 'canister' && mat && mat.kind === 'canister' && mat.fluids) {
     const tot = getFluidTotal(mat.fluids)
-    if (tot > 1e-4) deliverFluidToHub(game, mat.fluids, tot, tx, ty)
+    if (tot > 1e-4) deliverFluidToHub(game, mat.fluids, tot, tx, ty, false)
     return
   }
   const def = ITEMS[itemType]

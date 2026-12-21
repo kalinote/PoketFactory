@@ -46,11 +46,16 @@ export type GoalTemplate = EntityPredicate & {
   reward?: number
   unit?: string
 } & (
+    | { kind: 'delivery_rate'; item: ItemId; seconds: number; quota: number }
     | { kind: 'solid'; item: string }
-    | { kind: 'entity_match' }
+    | { kind: 'entity_match'; castOnly?: boolean }
     | { kind: 'fluid'; fluid: string }
     | { kind: 'fluid_pair'; fluids: [string, string] }
-    | { kind: 'steady_power' | 'steady_cell' | 'steady_press' | 'steady_turbine'; threshold: number }
+    | {
+        kind: 'steady_power' | 'steady_cell' | 'steady_press' | 'steady_turbine'
+        threshold: number
+        minLoad?: number
+      }
   )
 export type Goal = GoalTemplate & { id: string }
 export interface Stage {
@@ -60,6 +65,8 @@ export interface Stage {
   subtitle: string
   reqCount: number
   reward: number
+  hint?: string
+  requiredGoal?: string
   goals: Goal[]
   isEndless?: boolean
 }

@@ -402,6 +402,14 @@
   padding: 11px 12px;
   margin-bottom: 10px;
 }
+.mission-tip {
+  margin-top: 8px;
+  padding-left: 9px;
+  border-left: 2px solid #38bdf8;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.55;
+}
 .goal-hero-top {
   display: flex;
   align-items: center;

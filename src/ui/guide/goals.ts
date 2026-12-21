@@ -2,6 +2,7 @@ import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { ENG_PERKS, MAIN_STAGES } from '@/data/stages'
 import { saveGame } from '@/persistence/local'
+import { getMissionPower, SOLAR_GOAL_CAP } from '@/progression/power'
 import { ensureFreeContracts, hasPerk } from '@/progression/contracts'
 import {
   formatGoalProgressText,
@@ -12,24 +13,45 @@ import {
 import { element } from '@/ui/dom'
 import { updateHUD } from '@/ui/hud'
 
-export function renderGoalsTab() {
+export function renderGoalProgress() {
   const { stage: st, doneCount, pct } = getStageSummary(game)
   const hero = element('goalHero')
+  const power = getMissionPower(game)
+  const tips = [
+    st.hint,
+    st.goals.some((g) => g.kind === 'delivery_rate') &&
+      '稳产从首件交付开始。每段独立结算，超额不结转，未达标则重新累计连续段数。',
+    st.goals.some((g) => g.kind.startsWith('steady')) && '稳态需连续达标，中断后重新计时。',
+    st.goals.some((g) => ['steady_power', 'steady_cell', 'steady_turbine'].includes(g.kind)) &&
+      `只统计接有用电设备且供电充足的电网。全厂供电目标最多计入 ${SOLAR_GOAL_CAP} kW 太阳能。当前计入 ${power.supply} kW，设备负载 ${power.load} kW。`,
+    st.goals.some((g) => g.kind === 'fluid') && '管道直输任务不计罐装交付。',
+  ].filter(Boolean)
   const branchHtml = st.goals
     .map((g) => {
       const done = isGoalComplete(game, g)
       const gPct = Math.min(100, Math.round((getGoalProgressValue(game, g) / Math.max(1, g.target)) * 100))
-      const typeTag = g.kind.startsWith('steady')
-        ? '⚡ 稳态'
-        : g.kind.startsWith('fluid')
-          ? '🧪 流体直输'
-          : g.kind === 'entity_match'
-            ? '⚙️ 物性条件'
-            : '📦 交付'
+      const detail =
+        g.kind === 'delivery_rate'
+          ? ` · 每 ${g.seconds} 秒 ≥${g.quota} 件`
+          : g.kind === 'steady_turbine'
+            ? ` · 当前 ${Math.floor(power.turbine)} kW`
+            : g.kind === 'steady_cell'
+              ? ` · 当前 ${Math.floor(power.cell)} kW`
+              : ''
+      const typeTag =
+        g.kind === 'delivery_rate'
+          ? '稳产'
+          : g.kind.startsWith('steady')
+            ? '⚡ 稳态'
+            : g.kind.startsWith('fluid')
+              ? '🧪 流体直输'
+              : g.kind === 'entity_match'
+                ? '⚙️ 物性条件'
+                : '📦 交付'
       return `
             <div style="padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid ${done ? 'rgba(52,211,153,0.5)' : '#263552'};margin-top:6px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;">
-                <span style="font-weight:700;color:${done ? '#34d399' : '#e2e8f0'};">${done ? '✓ ' : ''}${g.label}</span>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12px;">
+                <span style="font-weight:700;color:${done ? '#34d399' : '#e2e8f0'};">${done ? '✓ ' : ''}${st.requiredGoal === g.id ? '必做 · ' : ''}${g.label}${detail}</span>
                 <span style="font-size:11px;color:#93a4c3;flex-shrink:0;">${typeTag} · <strong style="color:${done ? '#34d399' : '#38bdf8'};">${formatGoalProgressText(game, g)}</strong></span>
               </div>
               <div class="progress-track" style="height:4px;margin-top:5px;">
@@ -45,7 +67,7 @@ export function renderGoalsTab() {
             <div>
               <span class="order-badge">${st.isEndless ? `无尽扩展` : `阶段 ${st.num}/${MAIN_STAGES.length} · ${st.title}`}</span>
               <div style="font-size:13px;font-weight:700;color:#cbd5e1;margin-top:4px;">
-                ${st.subtitle}（完成 ${doneCount}/${st.reqCount} 项即可晋级）
+                ${st.subtitle}（${st.requiredGoal ? '必做及任选两项' : st.reqCount === st.goals.length ? '全部完成' : '任选 ' + st.reqCount + ' 项'} · 已完成 ${doneCount}/${st.reqCount}）
               </div>
             </div>
             <div style="text-align:right;">
@@ -57,8 +79,12 @@ export function renderGoalsTab() {
             <div class="progress-fill" style="width:${pct}%;"></div>
           </div>
           ${branchHtml}
+          ${tips.map((t) => `<div class="mission-tip">${t}</div>`).join('')}
         `
+}
 
+export function renderGoalsTab() {
+  renderGoalProgress()
   const listEl = element('goalList')
   const rows = MAIN_STAGES.map((ms, idx) => {
     const isDone = idx < game.progress.stageIndex

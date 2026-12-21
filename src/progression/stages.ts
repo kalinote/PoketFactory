@@ -8,6 +8,8 @@ import { ITEMS } from '@/data/items'
 import { BASE_ORDERS, FLUID_HUB_VALUE } from '@/data/recipes'
 import { MAIN_STAGES } from '@/data/stages'
 import { ensureFreeContracts, hasPerk, pickContractTemplate, rollPerkChoices } from '@/progression/contracts'
+import { getMissionPower } from '@/progression/power'
+import { countDelivery, rateText, tickRate } from '@/progression/rate'
 import { matchEntityPredicate } from '@/simulation/chemistry/materials'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
@@ -68,6 +70,7 @@ export function isGoalComplete(game: GameState, goal: Goal) {
 
 export function formatGoalProgressText(game: GameState, goal: Goal) {
   const val = getGoalProgressValue(game, goal)
+  if (goal.kind === 'delivery_rate') return rateText(game, goal)
   const tgt = goal.target
   if (goal.kind === 'fluid_pair') {
     const f0 = goal.fluids[0],
@@ -82,7 +85,7 @@ export function formatGoalProgressText(game: GameState, goal: Goal) {
     goal.kind === 'steady_press' ||
     goal.kind === 'steady_cell'
   ) {
-    return `${Math.min(tgt, Math.floor(val))}/${tgt}s`
+    return `${Math.min(tgt, Math.floor(val + 1e-6))}/${tgt}s`
   }
   if (goal.kind === 'fluid') {
     return `${Math.min(tgt, Math.round(val))}/${tgt}${goal.unit || 'SL'}`
@@ -92,36 +95,21 @@ export function formatGoalProgressText(game: GameState, goal: Goal) {
 
 export function getStageSummary(game: GameState) {
   const st = getCurrentStageSpec(game)
-  let doneCount = 0
-  let fracSum = 0
-  let focusGoal = requiredAt(st.goals, 0)
-  let bestIncompleteFrac = -1
-  for (const g of st.goals) {
-    const f = Math.max(0, Math.min(1, getGoalProgressValue(game, g) / Math.max(1, g.target)))
-    if (f >= 1) doneCount++
-    else if (f > bestIncompleteFrac) {
-      bestIncompleteFrac = f
-      focusGoal = g
-    }
-    fracSum += f
-  }
-  const pct =
-    st.reqCount >= st.goals.length
-      ? Math.min(100, Math.round((fracSum / Math.max(1, st.goals.length)) * 100))
-      : Math.min(
-          100,
-          Math.round(
-            (Math.min(st.reqCount, doneCount + Math.max(0, bestIncompleteFrac)) / Math.max(1, st.reqCount)) *
-              100,
-          ),
-        )
+  const required = st.goals.find((g) => g.id === st.requiredGoal)
+  const fraction = (g: Goal) => Math.min(1, getGoalProgressValue(game, g) / g.target)
+  const choices = st.goals.filter((g) => g !== required).sort((a, b) => fraction(b) - fraction(a))
+  const counted = required ? [required, ...choices.slice(0, st.reqCount - 1)] : choices.slice(0, st.reqCount)
+  const doneCount = counted.filter((g) => isGoalComplete(game, g)).length
+  const focusGoal = counted.find((g) => !isGoalComplete(game, g)) ?? requiredAt(counted, 0)
+  const pct = Math.min(
+    doneCount === st.reqCount ? 100 : 99,
+    Math.round((100 * counted.reduce((sum, g) => sum + fraction(g), 0)) / st.reqCount),
+  )
   return { stage: st, doneCount, pct, focusGoal }
 }
 
 function advanceStageIfComplete(game: GameState) {
-  const st = getCurrentStageSpec(game)
-  let doneCount = 0
-  for (const g of st.goals) if (isGoalComplete(game, g)) doneCount++
+  const { stage: st, doneCount } = getStageSummary(game)
   if (doneCount >= st.reqCount) {
     if (st.isEndless) {
       const reward = st.reward
@@ -169,12 +157,22 @@ export function recordStageSolidDelivery(game: GameState, itemType: string, mat:
   const entityObj = { type: itemType, mat }
   for (const g of st.goals) {
     if (isGoalComplete(game, g)) continue
+    if (g.kind === 'delivery_rate' && g.item === itemType) {
+      countDelivery(game, g)
+      return true
+    }
     if (g.kind === 'solid' && g.item === itemType) {
       game.progress.stageProg[g.id] = Math.min(g.target, (game.progress.stageProg[g.id] || 0) + 1)
       changed = true
-    } else if (g.kind === 'entity_match' && matchEntityPredicate(entityObj, g)) {
+      break
+    } else if (
+      g.kind === 'entity_match' &&
+      (!g.castOnly || mat?.comp) &&
+      matchEntityPredicate(entityObj, g)
+    ) {
       game.progress.stageProg[g.id] = Math.min(g.target, (game.progress.stageProg[g.id] || 0) + 1)
       changed = true
+      break
     }
   }
   if (changed) advanceStageIfComplete(game)
@@ -187,6 +185,7 @@ export function deliverFluidToHub(
   totalSend: number,
   tx: number,
   ty: number,
+  direct = true,
 ) {
   if (!srcMap || totalSend <= 1e-5) return 0
   const srcTot = getFluidTotal(srcMap)
@@ -213,7 +212,7 @@ export function deliverFluidToHub(
 
     for (const g of st.goals) {
       if (isGoalComplete(game, g)) continue
-      if (g.kind === 'fluid' && g.fluid === fk) {
+      if (direct && g.kind === 'fluid' && g.fluid === fk) {
         game.progress.stageProg[g.id] = Math.min(g.target, (game.progress.stageProg[g.id] || 0) + amt)
         goalChanged = true
       } else if (g.kind === 'fluid_pair' && g.fluids.includes(fk)) {
@@ -241,24 +240,13 @@ export function deliverFluidToHub(
 
 export function tickStageSteadyGoals(game: GameState, dt: number) {
   const st = getCurrentStageSpec(game)
-  const needTurb = st.goals.some((g) => g.kind === 'steady_turbine' && !isGoalComplete(game, g))
-  const needPress = st.goals.some((g) => g.kind === 'steady_press' && !isGoalComplete(game, g))
-  const needCell = st.goals.some((g) => g.kind === 'steady_cell' && !isGoalComplete(game, g))
-  let turbKW = 0
-  let cellKW = 0
+  const power = getMissionPower(game)
   let maxChamberBar = 0
-  if (needTurb || needPress || needCell) {
+  if (st.goals.some((g) => g.kind === 'steady_press' && !isGoalComplete(game, g))) {
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const b = getBuildingAt(game, x, y)
-        if (!b) continue
-        if (needTurb && (b.type === 'turbine' || b.type === 'hydro_turbine')) {
-          turbKW += b.genKW || 0
-        }
-        if (needCell && b.type === 'cell') {
-          cellKW += b.genKW || 0
-        }
-        if (needPress && isChamber(b)) {
+        if (b && isChamber(b)) {
           if ((b.chamberPress || 0) > maxChamberBar) maxChamberBar = b.chamberPress || 0
         }
       }
@@ -267,23 +255,23 @@ export function tickStageSteadyGoals(game: GameState, dt: number) {
   let changed = false
   for (const g of st.goals) {
     if (isGoalComplete(game, g)) continue
+    if (g.kind === 'delivery_rate') {
+      if (tickRate(game, g, dt)) changed = true
+      continue
+    }
     let met: boolean
-    if (g.kind === 'steady_power') met = (game.world.powerState.totalSupply || 0) >= g.threshold
-    else if (g.kind === 'steady_turbine') met = turbKW >= g.threshold
-    else if (g.kind === 'steady_cell') met = cellKW >= g.threshold
+    if (g.kind === 'steady_power') met = power.supply >= g.threshold && power.load >= (g.minLoad ?? 0)
+    else if (g.kind === 'steady_turbine') met = power.turbine >= g.threshold
+    else if (g.kind === 'steady_cell') met = power.cell >= g.threshold
     else if (g.kind === 'steady_press') met = maxChamberBar >= g.threshold
     else continue
 
     const cur = game.progress.stageProg[g.id] || 0
-    const next = met ? Math.min(g.target, cur + dt) : Math.max(0, cur - dt * 0.4)
+    const next = met ? Math.min(g.target, cur + dt) : 0
     if (Math.abs(next - cur) > 1e-5) {
       game.progress.stageProg[g.id] = next
       changed = true
     }
   }
-  if (changed) {
-    if (!advanceStageIfComplete(game) && Math.floor(game.runtime.telemetryAccum * 10) % 5 === 0) {
-      game.emit({ type: 'hud' })
-    }
-  }
+  if (changed) advanceStageIfComplete(game)
 }
