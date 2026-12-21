@@ -1,13 +1,13 @@
 import type { GameState } from '@/core/types/game'
 import type { Material } from '@/core/types/material'
-import { ITEMS } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
 import { hasPerk } from '@/progression/contracts'
 import { deliverFluidToHub, recordStageSolidDelivery } from '@/progression/stages'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 
 export function deliverItem(
   game: GameState,
-  itemType: string,
+  itemType: ItemId,
   tx: number,
   ty: number,
   mat: Material | null = null,

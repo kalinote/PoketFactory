@@ -21,7 +21,7 @@ export function getChamberFilterCandidates(host: Chamber | null, portObj: Chambe
       if (rid && CHEMICAL_REACTIONS[rid]) addRuleOutputs(CHEMICAL_REACTIONS[rid])
     }
     // 2. Candidate rules matched by reactants currently inside the chamber
-    const presentSolids = new Set((host.solids || []).map((s) => s.type))
+    const presentSolids = new Set<string>((host.solids || []).map((s) => s.type))
     const presentGases = new Set<string>()
     for (const [gk, amt] of Object.entries(host.gasesIn || {})) if (amt > 0.5) presentGases.add(gk)
     for (const [gk, amt] of Object.entries(host.gasOutBuf || {})) if (amt > 0.5) presentGases.add(gk)

@@ -1,3 +1,4 @@
+import type { ItemId } from '@/data/items'
 import type { Amounts } from '@/core/types/material'
 export interface Reaction {
   id: string
@@ -11,8 +12,8 @@ export interface Reaction {
   solidInputs?: Amounts | null
   liquidInputs?: Amounts | null
   gasInputs?: Amounts | null
-  solidOutputs?: string[]
-  primaryOutput?: string | null
+  solidOutputs?: ItemId[]
+  primaryOutput?: ItemId | null
   gasOutputs?: Amounts | null
   liquidOutputs?: Amounts | null
   useBoilPoint?: string

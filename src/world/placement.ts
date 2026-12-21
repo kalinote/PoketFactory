@@ -415,11 +415,11 @@ export function applyPlacement(
     syncLegacyFluidFields(dst)
   }
   if (canReplaceBelt) {
-    game.runtime.placeDir = finalDir
+    game.runtime.placeDir = dst.dir
     if (replacedCost > 0)
       game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
   } else if (canReplacePipe) {
-    game.runtime.placeDir = finalDir
+    game.runtime.placeDir = dst.dir
     game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${COSTS.pipe} 回收`, color: '#34d399' })
   } else if (canReplaceForBridge) {
     if (replacedCost > 0)

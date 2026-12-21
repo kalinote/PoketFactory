@@ -24,7 +24,7 @@ import {
   STORAGE_CAP,
 } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { deliverItem } from '@/progression/delivery'
 import { cloneSolidMat } from '@/simulation/chemistry/materials'
@@ -41,7 +41,7 @@ export function tryInsertItem(
   game: GameState,
   nx: number,
   ny: number,
-  itemType: string,
+  itemType: ItemId,
   moveDir: number,
   temp = AMBIENT_TEMP,
   mat: Material | null = null,

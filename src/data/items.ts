@@ -227,3 +227,7 @@ const itemsDefinitions = {
 export type ItemId = keyof typeof itemsDefinitions
 export const ITEMS: Readonly<Record<string, ItemDefinition> & Record<ItemId, ItemDefinition>> =
   itemsDefinitions
+
+export function isItemId(value: string): value is ItemId {
+  return Object.hasOwn(ITEMS, value)
+}

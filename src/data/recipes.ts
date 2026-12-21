@@ -1,16 +1,19 @@
+import type { ItemId } from './items'
+import type { FluidId } from './fluids'
+
 interface AssemblyRecipe {
-  id: string
   name: string
-  inputs: Record<string, number>
+  inputs: Partial<Record<ItemId, number>>
   time: number
 }
-export const ASSEMBLER_RECIPES: Readonly<
-  Record<string, AssemblyRecipe> & Record<'circuit' | 'core' | 'gear', AssemblyRecipe>
-> = {
+
+const assemblyRecipes = {
   circuit: { id: 'circuit', name: '电路板', inputs: { iron_ingot: 1, copper_ingot: 1 }, time: 2.0 },
   gear: { id: 'gear', name: '齿轮组', inputs: { iron_ingot: 2 }, time: 1.7 },
   core: { id: 'core', name: '智能核心', inputs: { circuit: 1, gear: 1 }, time: 2.6 },
-}
+} as const satisfies Partial<{ [K in ItemId]: AssemblyRecipe & { id: K } }>
+export type RecipeId = keyof typeof assemblyRecipes
+export const ASSEMBLER_RECIPES: { readonly [K in RecipeId]: AssemblyRecipe & { id: K } } = assemblyRecipes
 
 export const BASE_ORDERS = [
   { item: 'iron_ore', target: 10, reward: 60 },
@@ -19,7 +22,7 @@ export const BASE_ORDERS = [
   { item: 'gear', target: 10, reward: 320 },
   { item: 'circuit', target: 12, reward: 480 },
   { item: 'core', target: 6, reward: 950 },
-]
+] satisfies { item: ItemId; target: number; reward: number }[]
 
 // Hub fluid delivery coin value (gas: per 1000 SL, liquid: per 10 L)
 export const FLUID_HUB_VALUE: Record<string, number> = {
@@ -36,4 +39,8 @@ export const FLUID_HUB_VALUE: Record<string, number> = {
   molten_copper: 26,
   molten_feo: 14,
   molten_lead: 20,
+} satisfies Partial<Record<FluidId, number>>
+
+export function isRecipeId(value: string): value is RecipeId {
+  return Object.hasOwn(ASSEMBLER_RECIPES, value)
 }

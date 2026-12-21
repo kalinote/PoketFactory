@@ -53,7 +53,7 @@ export function getSmartRecommendedKeys(
         matchedAny = true
       }
     }
-    const curS = new Set((ch.solids || []).map((s) => s.type))
+    const curS = new Set<string>((ch.solids || []).map((s) => s.type))
     const curG = new Set<string>()
     for (const [k, v] of Object.entries(ch.gasesIn || {})) if (v > 0.5) curG.add(k)
     for (const [k, v] of Object.entries(ch.gasOutBuf || {})) if (v > 0.05) curG.add(k)
@@ -96,7 +96,7 @@ export function getSmartRecommendedKeys(
         .filter(([, v]) => v > 0.01)
         .map(([k]) => k),
     )
-    const curS = new Set((tk.solids || []).map((s) => s.type))
+    const curS = new Set<string>((tk.solids || []).map((s) => s.type))
     for (const rule of EMERGENT_RULES) {
       const sHit = rule.solidInputs && Object.keys(rule.solidInputs).some((k) => curS.has(k))
       const fHit =

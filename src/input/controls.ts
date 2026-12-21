@@ -1,3 +1,4 @@
+import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { saveGame } from '@/persistence/local'
@@ -44,7 +45,7 @@ export function bindInputControls() {
 
   element('btnQuickRotate', 'button').addEventListener('click', () => {
     ensureAudio()
-    game.runtime.placeDir = (game.runtime.placeDir + 1) % 4
+    game.runtime.placeDir = rotate(game.runtime.placeDir)
     sfxRotate()
     updateHUD()
   })

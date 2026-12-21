@@ -15,16 +15,15 @@ import {
 } from '@/data/balance'
 import { MERGER_MODES } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
-import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import type { ParsedBuilding, ParsedChamber, ParsedSolid } from './schema'
 
 const bit = (dir: number) => (isDirection(dir) ? 1 << dir : 0)
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 const progress = (n?: number) => clamp(n ?? 0, 0, 0.9999)
-const rawItem = (type: string): Item => ({ type, temp: AMBIENT_TEMP })
+const rawItem = (type: ItemId): Item => ({ type, temp: AMBIENT_TEMP })
 const item = (s: ParsedSolid): Item => ({
   type: s.t,
   temp: s.c ?? AMBIENT_TEMP,
@@ -71,7 +70,6 @@ function restoreReactor(b: Chamber | Tank, s: Pick<ParsedChamber, 'sl' | 'oQ' | 
 
 export function restoreBuilding(record: ParsedBuilding): Building {
   const r = record
-  if (r.r && !Object.hasOwn(ASSEMBLER_RECIPES, r.r)) throw new Error('未知的组装配方')
   const b = createBuilding(r.t, r.d ?? 0, r.r)
   if (isBelt(b) || b.type === 'splitter') {
     if (r.bi) b.item = { ...item(r.bi), progress: 0.5, fromDir: (b.dir + 2) % 4, moved: false }

@@ -1,3 +1,4 @@
+import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { handleRightClickCancel } from '@/input/secondary'
@@ -18,7 +19,7 @@ export function bindInputKeyboard() {
       updateHUD()
       render()
     } else if (e.key === 'e' || e.key === 'E' || e.key === 'r' || e.key === 'R') {
-      game.runtime.placeDir = (game.runtime.placeDir + 1) % 4
+      game.runtime.placeDir = rotate(game.runtime.placeDir)
       sfxRotate()
       updateHUD()
       render()

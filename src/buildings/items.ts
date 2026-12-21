@@ -1,13 +1,13 @@
 import type { Item } from '@/core/types/material'
 import { AMBIENT_TEMP } from '@/data/balance'
-import { ITEMS } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
 import { getMatterState } from '@/simulation/chemistry/phase'
 
-export function storageItemKey(entry: Item | string) {
+export function storageItemKey(entry: Item | ItemId) {
   return typeof entry === 'string' ? entry : entry.type
 }
 
-export function storageItemTemp(entry: Item | string) {
+export function storageItemTemp(entry: Item | ItemId) {
   return typeof entry === 'object' && entry && typeof entry.temp === 'number' ? entry.temp : AMBIENT_TEMP
 }
 

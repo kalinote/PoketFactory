@@ -1,3 +1,6 @@
+import type { ItemId } from '@/data/items'
+import type { FluidId } from '@/data/fluids'
+import type { RecipeId } from '@/data/recipes'
 import type { BuildingId } from '@/data/buildings'
 import type { Amounts, BeltItem, Item, Material } from './material'
 
@@ -41,7 +44,7 @@ interface BuildingBase {
 
 export interface FluidVolume {
   fluids: Amounts
-  fluidType: string | null
+  fluidType: FluidId | null
   volL: number
   temp: number
 }
@@ -104,7 +107,7 @@ interface ChamberFields extends ChamberPorts, Reactor {
   gasOutBuf: Amounts
   liqOutBuf: Amounts
   gasOutTemp: number
-  outputItem: string | null
+  outputItem: ItemId | null
   outputTemp: number
   pendingRuleId: string | null
   portWarn: string
@@ -148,7 +151,7 @@ interface Fields {
   belt: { item: BeltItem | null }
   insulated_belt: Fields['belt']
   splitter: Fields['belt'] & { rr: number }
-  miner: { timer: number; outputItem: string | null; _hasOut?: boolean }
+  miner: { timer: number; outputItem: ItemId | null; _hasOut?: boolean }
   smelter: ChamberFields
   furnace: ChamberFields
   chamber_ext: ChamberPorts & { modRole: string }
@@ -162,12 +165,12 @@ interface Fields {
     blowingEnv: boolean
   }
   assembler: {
-    recipe: string
+    recipe: RecipeId
     buffer: Amounts
     bufferTemps: Record<string, number[]>
     progress: number
     crafting: boolean
-    outputItem: string | null
+    outputItem: ItemId | null
     outputTemp: number
   }
   bridge: { nsPulse: number; ewPulse: number; nsColor: string | null; ewColor: string | null }
@@ -196,7 +199,7 @@ interface Fields {
     crafting: boolean
     progress: number
     activeMat: Material | null
-    outputItem: string | null
+    outputItem: ItemId | null
     outputTemp: number
     outputMat: Material | null
   }

@@ -226,3 +226,7 @@ const fluidsDefinitions = {
 export type FluidId = keyof typeof fluidsDefinitions
 export const FLUIDS: Readonly<Record<string, FluidDefinition> & Record<FluidId, FluidDefinition>> =
   fluidsDefinitions
+
+export function isFluidId(value: string): value is FluidId {
+  return Object.hasOwn(FLUIDS, value)
+}

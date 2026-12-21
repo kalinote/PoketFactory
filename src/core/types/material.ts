@@ -1,3 +1,4 @@
+import type { ItemId } from '@/data/items'
 /** Keys in a mixture can refer to substances, fluid entries or v1 aliases. */
 export type Amounts = Record<string, number>
 export type FluidKind = 'liquid' | 'gas'
@@ -51,7 +52,7 @@ export interface EvaluatedMaterial extends Material {
 }
 
 export interface Item {
-  type: string
+  type: ItemId
   temp: number
   mat?: Material | null
   meltProg?: number
@@ -67,7 +68,7 @@ export interface BeltItem extends Item {
   fromDir: number
 }
 
-export type EntityInput = Partial<Item> & Pick<Material, 'form' | 'comp'>
+export type EntityInput = Partial<Omit<Item, 'type'>> & { type?: string } & Pick<Material, 'form' | 'comp'>
 type Limits = { min?: number; max?: number }
 export interface EntityPredicate {
   item?: string

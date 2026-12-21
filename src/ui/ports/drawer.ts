@@ -133,7 +133,7 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
       const info = getSubstanceInfo(k)
       const chip = document.createElement('button')
       chip.type = 'button'
-      const isSel = curFlt.includes(k)
+      const isSel = curFlt.some((key) => key === k)
       chip.className = 'port-chip' + (isSel ? ' selected' : '')
       chip.innerHTML = `<span class="port-filter-dot" style="background:${info.color};"></span><span>${info.name}</span>`
       chip.addEventListener('click', () => {

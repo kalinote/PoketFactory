@@ -1,3 +1,4 @@
+import type { ItemId } from '@/data/items'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import { hashSeed, mulberry32, randomSeedString } from '@/core/random'
@@ -237,7 +238,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
 
   // 5. Tiered & Spaced Ore Vein Generation (Starter Ring + Mid Industrial Ring + Outer Rich Mega-Veins)
   const veinCenters: (Position & { type: string })[] = []
-  const hasForeignOreNeighbor = (x: number, y: number, oreType: string) => {
+  const hasForeignOreNeighbor = (x: number, y: number, oreType: ItemId) => {
     for (const d of DIRECTIONS) {
       const ot = game.world.ores[keyOf(x + DX[d], y + DY[d])]
       if (ot && ot !== oreType) return true
@@ -246,7 +247,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   }
 
   const placeSingleVein = (
-    oreType: string,
+    oreType: ItemId,
     minSize: number,
     maxSize: number,
     opts: {
@@ -310,7 +311,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
 
   // 5a. Starter Ring (dist 6.0..12.0): 1 Iron, 1 Copper, 1 Coal cleanly separated in 3 sectors (120° apart)
   const baseAng = rng() * Math.PI * 2
-  const starterTypes = ['iron_ore', 'copper_ore', 'coal']
+  const starterTypes = ['iron_ore', 'copper_ore', 'coal'] as const
   for (let i = 0; i < 3; i++) {
     placeSingleVein(requiredAt(starterTypes, i), 4, 6, {
       minDist: 6.0,

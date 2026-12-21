@@ -1,5 +1,6 @@
+import type { ItemId } from '@/data/items'
 import type { BIOMES } from '@/data/biomes'
-import type { Box, Grid, Located, Position } from './building'
+import type { Box, Direction, Grid, Located, Position } from './building'
 import type { Amounts, EntityPredicate } from './material'
 
 export interface PowerNode extends Located {
@@ -28,7 +29,7 @@ export interface WorldState {
   currentBiome: (typeof BIOMES)[number]
   hubOrigin: Position
   hubTiles: Set<string>
-  ores: Record<string, string>
+  ores: Record<string, ItemId>
   obstacles: Record<string, string>
   grid: Grid
   powerState: {
@@ -65,7 +66,7 @@ export interface Stage {
 export interface ProgressState {
   orderIndex: number
   orderProgress: number
-  currentOrder: { num: number; item: string; target: number; reward: number } | null
+  currentOrder: { num: number; item: ItemId; target: number; reward: number } | null
   stageIndex: number
   stageProg: Amounts
   activePerks: string[]
@@ -79,7 +80,7 @@ export type SaveStatus = 'ready' | 'protected' | 'failed'
 
 export interface RuntimeState {
   saveStatus: SaveStatus
-  placeDir: number
+  placeDir: Direction
   paused: boolean
   speedMult: 1 | 2
   creativeMode: boolean

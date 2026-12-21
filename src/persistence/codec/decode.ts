@@ -1,3 +1,4 @@
+import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
 import { createBuilding } from '@/buildings/factory'
 import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
@@ -68,7 +69,7 @@ export function decodeBody(body: Uint8Array) {
   const decodedCoins = br.readVarUint()
   const decodedOrderIndex = br.readVarUint()
   const decodedOrderProgress = br.readVarUint()
-  const decodedPlaceDir = br.read(2)
+  const decodedPlaceDir = direction(br.read(2))
   const decodedSpeed = br.read(1) === 1 ? 2 : 1
   const decodedCreative = br.read(1) === 1
 

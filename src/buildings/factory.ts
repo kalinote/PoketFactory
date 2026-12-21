@@ -1,11 +1,12 @@
+import type { RecipeId } from '@/data/recipes'
 import { direction } from '@/core/directions'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM, PACKER_DEFAULT_COUNT, PACKER_DEFAULT_INTERVAL } from '@/data/balance'
 
 import type { Building } from '@/core/types/building'
 import type { BuildingId } from '@/data/buildings'
 
-export function createBuilding<K extends BuildingId>(type: K, dir: number, recipe?: string): Building<K>
-export function createBuilding(type: BuildingId, inputDir: number, recipe = 'circuit'): Building {
+export function createBuilding<K extends BuildingId>(type: K, dir: number, recipe?: RecipeId): Building<K>
+export function createBuilding(type: BuildingId, inputDir: number, recipe: RecipeId = 'circuit'): Building {
   const dir = direction(inputDir)
   const stats = { activeSec: 0, totalSec: 0, stateTag: '待机', powerRatio: 1, powered: false, netId: -1 }
   if (type === 'belt' || type === 'insulated_belt') {

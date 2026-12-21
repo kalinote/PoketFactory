@@ -1,3 +1,4 @@
+import type { RecipeId } from '@/data/recipes'
 import type { BuildingId } from '@/data/buildings'
 import type { FluidId } from '@/data/fluids'
 import type { ItemId } from '@/data/items'
@@ -45,7 +46,7 @@ export const BTYPE_LIST: readonly BuildingId[] = [
   'bottler',
 ]
 
-export const FLUID_LIST: readonly string[] = [
+export const FLUID_LIST: readonly FluidId[] = [
   'water',
   'co',
   'co2',
@@ -59,11 +60,11 @@ export const FLUID_LIST: readonly string[] = [
   'h2so4',
   'molten_lead',
   'ch3oh',
-] satisfies FluidId[]
+]
 
-export const RECIPE_LIST: readonly string[] = ['circuit', 'gear', 'core']
+export const RECIPE_LIST: readonly RecipeId[] = ['circuit', 'gear', 'core']
 
-export const ITEM_LIST: readonly string[] = [
+export const ITEM_LIST: readonly ItemId[] = [
   'iron_ore',
   'copper_ore',
   'iron_ingot',
@@ -79,7 +80,7 @@ export const ITEM_LIST: readonly string[] = [
   'pbso4',
   'package',
   'canister',
-] satisfies ItemId[]
+]
 
 export const SUBSTANCE_LIST: readonly string[] = [
   'h2o',

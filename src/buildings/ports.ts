@@ -6,23 +6,23 @@ import {
 } from '@/buildings/chambers'
 import { isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { getTankStats } from '@/buildings/tanks'
+import { getTankExtensions } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building, ChamberTile } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
-import { FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
+import { FLUIDS, isFluidId } from '@/data/fluids'
+import { ITEMS, isItemId } from '@/data/items'
 
 export function getPortFilterList(b: Building, d: number) {
   if (!b || !b.portFilters || !Array.isArray(b.portFilters[d])) return []
-  return b.portFilters[d].filter((k) => !!(ITEMS[k] || FLUIDS[k]))
+  return b.portFilters[d].filter((k) => isItemId(k) || isFluidId(k))
 }
 
 export function setPortFilterList(b: Building, d: number, arr: string[]) {
   if (!b) return
   if (!b.portFilters || typeof b.portFilters !== 'object') b.portFilters = {}
-  const clean = [...new Set((arr || []).filter((k) => !!(ITEMS[k] || FLUIDS[k])))]
+  const clean = [...new Set((arr || []).filter((k) => isItemId(k) || isFluidId(k)))]
   if (clean.length === 0) delete b.portFilters[d]
   else b.portFilters[d] = clean
   if ('solidFilter' in b && b.solidFilter && b.solidFilter !== 'auto') b.solidFilter = 'auto'
@@ -47,6 +47,7 @@ export function setPortFilterList(b: Building, d: number, arr: string[]) {
 }
 
 export function togglePortFilterKey(b: Building, d: number, key: string) {
+  if (!isItemId(key) && !isFluidId(key)) return
   const cur = getPortFilterList(b, d)
   const idx = cur.indexOf(key)
   if (idx >= 0) cur.splice(idx, 1)
@@ -78,11 +79,7 @@ export function setChamberPortRole(b: ChamberTile, d: number, role: string) {
     )
   } else if (role === 'gas') {
     b.gasOutMask |= bit
-    setPortFilterList(
-      b,
-      d,
-      getPortFilterList(b, d).filter((k) => !!FLUIDS[k]),
-    )
+    setPortFilterList(b, d, getPortFilterList(b, d).filter(isFluidId))
   } else if (role === 'fuel') {
     b.fuelInMask |= bit
     setPortFilterList(b, d, [])
@@ -98,8 +95,7 @@ export function setChamberPortRole(b: ChamberTile, d: number, role: string) {
 function getTankClusterClaimedFluids(game: GameState, tankX: number, tankY: number, tankObj: Building) {
   const claimed = new Set<string>()
   if (!tankObj || !isTankBuilding(tankObj)) return claimed
-  const tSt = getTankStats(game, tankX, tankY)
-  const tiles = [tankObj, ...tSt.exts.map((e) => e.b)]
+  const tiles = [tankObj, ...getTankExtensions(game, tankX, tankY).map((e) => e.b)]
   for (const obj of tiles) {
     for (const d of DIRECTIONS) {
       if (isPortClosed(obj, d)) continue
@@ -122,7 +118,8 @@ export function isTankPortFluidAllowed(
 ) {
   if (!tankObj || !isTankBuilding(tankObj)) return true
   const pObj = portObj || tankObj
-  const flt = getPortFilterList(pObj, outDir).filter((k) => !!FLUIDS[k])
+  const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
+  if (!isFluidId(fluidKey)) return false
   if (flt.length > 0) return flt.includes(fluidKey)
   return !getTankClusterClaimedFluids(game, tankX, tankY, tankObj).has(fluidKey)
 }
@@ -138,11 +135,11 @@ export function filterTankPortFluidMap(
 ) {
   if (!tankObj || !isTankBuilding(tankObj)) return rawMap
   const pObj = portObj || tankObj
-  const flt = getPortFilterList(pObj, outDir).filter((k) => !!FLUIDS[k])
+  const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
   const claimed = flt.length === 0 ? getTankClusterClaimedFluids(game, tankX, tankY, tankObj) : null
   const out: Amounts = {}
   for (const [fk, fv] of Object.entries(rawMap || {})) {
-    if (fv <= 1e-6) continue
+    if (fv <= 1e-6 || !isFluidId(fk)) continue
     if (flt.length > 0 ? flt.includes(fk) : !claimed?.has(fk)) out[fk] = fv
   }
   return out

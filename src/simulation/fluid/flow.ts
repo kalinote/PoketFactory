@@ -7,7 +7,7 @@ import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
+import { FLUIDS, isFluidId } from '@/data/fluids'
 import { deliverFluidToHub } from '@/progression/stages'
 import { getPipeThermalFlowFactor } from '@/simulation/chemistry/remelt'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
@@ -153,7 +153,7 @@ export function transferFluids(game: GameState, dt: number) {
               }
               if (isTankBuilding(a)) {
                 const isTopPort = (('topPortMask' in st.obj ? st.obj.topPortMask : 0) & (1 << d)) !== 0
-                const portFlt = getPortFilterList(st.obj, d).filter((k) => !!FLUIDS[k])
+                const portFlt = getPortFilterList(st.obj, d).filter(isFluidId)
                 let claimedTankFluids = null
                 if (portFlt.length === 0) {
                   claimedTankFluids = new Set<string>()
@@ -174,7 +174,7 @@ export function transferFluids(game: GameState, dt: number) {
                   const filteredMap: Amounts = {}
                   let hasAny = false
                   for (const [fk, fv] of Object.entries(lyr.map)) {
-                    if (fv <= 1e-5) continue
+                    if (fv <= 1e-5 || !isFluidId(fk)) continue
                     if (portFlt.length > 0 ? portFlt.includes(fk) : !claimedTankFluids?.has(fk)) {
                       filteredMap[fk] = fv
                       hasAny = true

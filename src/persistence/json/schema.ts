@@ -2,8 +2,9 @@ import * as v from 'valibot'
 import type { Material } from '@/core/types/material'
 import { COLS, ROWS, PACKER_MAX_ITEMS, STORAGE_CAP } from '@/data/balance'
 import { isBuildingId, type BuildingId } from '@/data/buildings'
-import { ITEMS } from '@/data/items'
-import { FLUIDS } from '@/data/fluids'
+import { isItemId } from '@/data/items'
+import { isFluidId } from '@/data/fluids'
+import { isRecipeId } from '@/data/recipes'
 import { FORMS } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { SAVE_VERSION } from '../version'
@@ -19,14 +20,8 @@ const identifier = v.pipe(
   v.check((s) => !Object.hasOwn(Object.prototype, s)),
 )
 const key = v.optional(identifier)
-const itemKey = v.pipe(
-  identifier,
-  v.check((s) => Object.hasOwn(ITEMS, s)),
-)
-const fluidKey = v.pipe(
-  identifier,
-  v.check((s) => Object.hasOwn(FLUIDS, s)),
-)
+const itemKey = v.pipe(identifier, v.guard(isItemId))
+const fluidKey = v.pipe(identifier, v.guard(isFluidId))
 const amount = v.pipe(number, v.minValue(0))
 const quantities = v.record(identifier, amount)
 const fluids = v.optional(v.record(fluidKey, amount))
@@ -131,7 +126,7 @@ const building = v.object({
   y: v.pipe(count, v.maxValue(ROWS - 1)),
   t: v.custom<BuildingId>((s) => typeof s === 'string' && isBuildingId(s)),
   d: v.optional(v.pipe(count, v.maxValue(3))),
-  r: key,
+  r: v.optional(v.pipe(identifier, v.guard(isRecipeId))),
   m: key,
   bi: v.optional(solid),
   mi: v.optional(v.array(v.object({ ...solidFields, s: v.picklist(['L', 'C', 'R']) }))),

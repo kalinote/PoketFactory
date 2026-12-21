@@ -1,3 +1,5 @@
+import { isFluidId, type FluidId } from '@/data/fluids'
+import { isItemId, type ItemId } from '@/data/items'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
 import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
@@ -138,15 +140,13 @@ export async function encodeSaveString(game: GameState) {
       const flt = getPortFilterList(b, d)
       bw.writeVarUint(flt.length)
       for (const k of flt) {
-        const iIdx = ITEM_LIST.indexOf(k)
-        if (iIdx >= 0) {
+        if (isItemId(k)) {
           bw.write(0, 1)
-          bw.writeVarUint(iIdx)
-        } else {
-          const fIdx = FLUID_LIST.indexOf(k)
+          bw.writeVarUint(ITEM_LIST.indexOf(k))
+        } else if (isFluidId(k)) {
           bw.write(1, 1)
-          bw.writeVarUint(Math.max(0, fIdx))
-        }
+          bw.writeVarUint(FLUID_LIST.indexOf(k))
+        } else throw new Error('未知的端口过滤项')
       }
     }
   }
@@ -157,7 +157,7 @@ export async function encodeSaveString(game: GameState) {
   }
   const writeFluidBufCompact = (map: Amounts | undefined, scale = 100) => {
     const entries = Object.entries(map || {})
-      .filter(([k, v]) => v > 0.005 && FLUID_LIST.indexOf(k) >= 0)
+      .filter((entry): entry is [FluidId, number] => entry[1] > 0.005 && isFluidId(entry[0]))
       .slice(0, 15)
     bw.write(entries.length, 4)
     for (const [k, v] of entries) {
@@ -228,7 +228,7 @@ export async function encodeSaveString(game: GameState) {
       bw.write(b.outPaused ? 1 : 0, 1)
       bw.write((typeof b.outMask === 'number' ? b.outMask : 1 << (b.dir & 3)) & 15, 4)
       bw.write((b.closedMask || 0) & 15, 4)
-      const runs: { sig: string; k: string; tVal: number; mObj: Material | null; cnt: number }[] = []
+      const runs: { sig: string; k: ItemId; tVal: number; mObj: Material | null; cnt: number }[] = []
       for (const it of b.items) {
         const k = storageItemKey(it)
         if (ITEM_LIST.indexOf(k) < 0) continue
@@ -459,7 +459,7 @@ export async function encodeSaveString(game: GameState) {
   }
 
   const delivEntries = Object.entries(game.economy.deliveredCounts || {}).filter(
-    ([k, v]) => v > 0 && ITEM_LIST.indexOf(k) >= 0,
+    (entry): entry is [ItemId, number] => entry[1] > 0 && isItemId(entry[0]),
   )
   bw.write(Math.min(15, delivEntries.length), 4)
   for (const [k, v] of delivEntries.slice(0, 15)) {
@@ -467,7 +467,7 @@ export async function encodeSaveString(game: GameState) {
     bw.writeVarUint(v)
   }
   const delivFluidEntries = Object.entries(game.economy.deliveredFluids || {}).filter(
-    ([k, v]) => v > 0.05 && FLUID_LIST.indexOf(k) >= 0,
+    (entry): entry is [FluidId, number] => entry[1] > 0.05 && isFluidId(entry[0]),
   )
   bw.write(Math.min(15, delivFluidEntries.length), 4)
   for (const [k, v] of delivFluidEntries.slice(0, 15)) {

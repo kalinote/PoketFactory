@@ -2,7 +2,7 @@ import { requiredAt } from '@/core/collections'
 import type { Building, FluidVolume, Tank } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import { AMBIENT_TEMP, HIGH_MAX_BAR, LOW_MAX_BAR, PIPE_CAP_L, P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
+import { FLUIDS, isFluidId } from '@/data/fluids'
 import { P_ATM_ABS, SUBSTANCES, cToK, kToC } from '@/data/substances'
 import {
   getSubstancePhase,
@@ -236,7 +236,7 @@ export function syncLegacyFluidFields(b: FluidVolume) {
   let primary = null,
     bestV = 0
   for (const [k, v] of Object.entries(fMap)) {
-    if (v < 0.005) {
+    if (v < 0.005 || !isFluidId(k)) {
       delete fMap[k]
       continue
     }
