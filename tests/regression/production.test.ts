@@ -6,7 +6,7 @@ import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { stepSimulation } from '@/simulation/step'
 import { createBuilding } from '@/buildings/factory'
 import { buildCastMaterial } from '@/simulation/chemistry/materials'
-import { runProductionLines } from './production-lines.mjs'
+import { runProductionLines } from './production-lines'
 import baseline from '../fixtures/v1/production.json'
 
 // Preserve array order and field names. Fractional measurements (°C, bar,

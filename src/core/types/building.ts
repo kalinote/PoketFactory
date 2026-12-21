@@ -1,0 +1,252 @@
+import type { BuildingId } from '@/data/buildings'
+import type { Amounts, BeltItem, Item, Material } from './material'
+
+export type Direction = 0 | 1 | 2 | 3
+export type PortFilters = Record<number, string[]>
+export interface Position {
+  x: number
+  y: number
+}
+export interface Box {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+export interface Snapshot {
+  s: number
+  t: number | null
+  p: number | null
+  eff: number
+  kw: number | null
+  flow: number | null
+  vol: number | null
+  gas: number | null
+  rpm: number | null
+  work: number
+}
+
+interface BuildingBase {
+  dir: number
+  activeSec: number
+  totalSec: number
+  stateTag: string
+  powerRatio: number
+  powered: boolean
+  netId: number
+  _hist?: Snapshot[]
+  closedMask?: number
+  portFilters?: PortFilters
+}
+
+export interface FluidVolume {
+  fluids: Amounts
+  fluidType: string | null
+  volL: number
+  temp: number
+}
+interface Vessel extends FluidVolume {
+  solidifiedWarn?: boolean
+  pressure: number
+  lastFlowLS: number
+  lastPhaseEvent?: string
+  isDirect?: false
+}
+
+export interface DirectIntake {
+  inFluids?: Amounts
+  inTemp?: number
+  inPress?: number
+}
+
+interface Reactor {
+  solids: Item[]
+  outputQueue: Item[]
+  activeRuleId: string | null
+  lastRuleId: string | null
+  progress: number
+  boilingNow?: boolean
+}
+
+interface TankFields extends Reactor, Vessel {
+  _capL?: number
+  _solidCap?: number
+  _maxBar?: number
+  topPortMask: number
+  gasMix: number
+  gasPress: number
+  liqHead: number
+  ventOpen: boolean
+  ventingNow: boolean
+}
+
+interface ChamberPorts {
+  solidOutDir: number
+  gasOutDir: number
+  fuelInDir: number
+  solidOutMask: number
+  gasOutMask: number
+  fuelInMask: number
+  solidFilter: string
+  gasFilter: string
+}
+interface ChamberFields extends ChamberPorts, Reactor {
+  fuelBuf: Item[]
+  activeFuelId: string | null
+  targetTempC: number
+  backPressBar: number
+  burnEnabled: boolean
+  burnTimer: number
+  chamberTemp: number
+  chamberPress: number
+  gasesIn: Amounts
+  waterInL: number
+  ch3ohInL: number
+  gasOutBuf: Amounts
+  liqOutBuf: Amounts
+  gasOutTemp: number
+  outputItem: string | null
+  outputTemp: number
+  pendingRuleId: string | null
+  portWarn: string
+  effectiveBackPressBar?: number
+  effectiveTargetTempC?: number
+  gasPortRR?: number
+  solidPortRR?: number
+  gasifyCoalRem?: number
+  gasifyingNow?: boolean
+  combustingNow?: boolean
+}
+interface Generator extends DirectIntake {
+  genKW: number
+  lastInPress?: number
+  smoothKW?: number
+  rotorSpeed?: number
+}
+
+interface CellFields {
+  anode: Item[]
+  cathode: Item[]
+  electrolyte: Amounts
+  gasIn: Amounts
+  gasOutBuf: Amounts
+  liqOutBuf: Amounts
+  temp: number
+  genKW: number
+  smoothKW: number
+  chargeKW: number
+  smoothChargeKW: number
+  cellMode: string
+  activeSystemId: string | null
+  voltageV: number
+  socPct: number
+  ironConsFrac: number
+  pbRxnProg: number
+  pbChargeProg: number
+}
+
+interface Fields {
+  belt: { item: BeltItem | null }
+  insulated_belt: Fields['belt']
+  splitter: Fields['belt'] & { rr: number }
+  miner: { timer: number; outputItem: string | null; _hasOut?: boolean }
+  smelter: ChamberFields
+  furnace: ChamberFields
+  chamber_ext: ChamberPorts & { modRole: string }
+  tank_ext: { modRole: string; topPortMask: number }
+  intake: {
+    blowMode: string
+    speedMult: number
+    targetRpm: number
+    actualRpm: number
+    lastFlowSLs: number
+    blowingEnv: boolean
+  }
+  assembler: {
+    recipe: string
+    buffer: Amounts
+    bufferTemps: Record<string, number[]>
+    progress: number
+    crafting: boolean
+    outputItem: string | null
+    outputTemp: number
+  }
+  bridge: { nsPulse: number; ewPulse: number; nsColor: string | null; ewColor: string | null }
+  merger: { mode: string; inSlots: Record<string, Item | null>; rr: number; syncQueue: Item[] }
+  packer: {
+    mode: 'pack' | 'unpack'
+    packPolicy: 'count' | 'timer'
+    packIntervalSec: number
+    packTargetCount: number
+    packTimer: number
+    buf: Item[]
+    outQueue: Item[]
+  }
+  bottler: FluidVolume & { mode: 'fill' | 'empty'; outQueue: Item[] }
+  storage: { outMask: number; rr: number; items: Item[]; outTimer: number; outPaused: boolean }
+  pump: object
+  pipe: Vessel
+  hp_pipe: Vessel
+  insulated_pipe: Vessel
+  caster: {
+    mold: string
+    temp: number
+    inFluids: Amounts
+    inTemp: number
+    castTemp: number
+    crafting: boolean
+    progress: number
+    activeMat: Material | null
+    outputItem: string | null
+    outputTemp: number
+    outputMat: Material | null
+  }
+  valve: Vessel & { open: boolean; flowRate: number }
+  steam_trap: DirectIntake & { draining: boolean; lastDrainLS: number }
+  tank: TankFields
+  hp_tank: TankFields
+  compressor: DirectIntake
+  regulator: Generator
+  turbine: Generator & {
+    lastInTemp: number
+    lastFlowSLs?: number
+    lastPressKW?: number
+    lastThermalKW?: number
+  }
+  hydro_turbine: Generator & { lastFlowLS?: number }
+  gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
+  electrolyzer: { h2OutDir: number; o2OutDir: number; waterInL: number; working: boolean }
+  vent: { venting: boolean; ventRate: number }
+  heat_pipe: { temp: number; lastTransferKW: number; heatFlowDir: number }
+  heat_exchanger: Vessel & { lastTransferKW: number; fluidClosedMask: number }
+  cell: CellFields
+  solar: object
+  coal_gen: { fuelQueue: string[]; burnTimer: number; burning: boolean; activeReactionId?: string | null }
+  relay: object
+  terminal: object
+}
+
+/** Distribute over K so a single type check narrows all device-specific fields. */
+export type Building<K extends BuildingId = BuildingId> = K extends BuildingId
+  ? BuildingBase & { type: K } & Fields[K]
+  : never
+export type Belt = Building<'belt' | 'insulated_belt'>
+export type Chamber = Building<'furnace' | 'smelter'>
+export type ChamberTile = Chamber | Building<'chamber_ext'>
+export type Tank = Building<'tank' | 'hp_tank'>
+export type TankTile = Tank | Building<'tank_ext'>
+export type Pipe = Building<'pipe' | 'hp_pipe' | 'insulated_pipe'>
+export type Container = Pipe | Tank | Building<'valve'>
+export type Conduit = Building<'heat_pipe' | 'heat_exchanger'>
+export type Located<T = Building> = Position & { b: T }
+export type Grid = (Building | null)[][]
+
+export interface DirectSource {
+  isDirect: true
+  fluids: Amounts
+  temp: number
+  pressure: number
+}
+export type IntakeMachine = Building<
+  'turbine' | 'hydro_turbine' | 'compressor' | 'regulator' | 'gas_sep' | 'steam_trap'
+>

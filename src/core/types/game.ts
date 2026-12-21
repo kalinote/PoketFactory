@@ -1,0 +1,115 @@
+import type { BIOMES } from '@/data/biomes'
+import type { Box, Grid, Located, Position } from './building'
+import type { Amounts, EntityPredicate } from './material'
+
+export interface PowerNode extends Located {
+  idx: number
+  links: number[]
+}
+export interface PowerNetwork {
+  id: number
+  nodes: PowerNode[]
+  terminals: PowerNode[]
+  supply: number
+  baseSupply: number
+  batteryDischargeKW: number
+  batteryChargeKW: number
+  batteryCount: number
+  baseDemand: number
+  demand: number
+  ratio: number
+}
+
+export interface WorldState {
+  envTempGrid: number[][]
+  envWindBoost: number[][]
+  envWindDir: number[][]
+  mapSeed: string
+  currentBiome: (typeof BIOMES)[number]
+  hubOrigin: Position
+  hubTiles: Set<string>
+  ores: Record<string, string>
+  obstacles: Record<string, string>
+  grid: Grid
+  powerState: {
+    networks: PowerNetwork[]
+    links: (Box & { aIdx: number; bIdx: number })[]
+    totalSupply: number
+    totalDemand: number
+  }
+}
+
+export type GoalTemplate = EntityPredicate & {
+  target: number
+  label: string
+  reward?: number
+  unit?: string
+} & (
+    | { kind: 'solid'; item: string }
+    | { kind: 'entity_match' }
+    | { kind: 'fluid'; fluid: string }
+    | { kind: 'fluid_pair'; fluids: [string, string] }
+    | { kind: 'steady_power' | 'steady_cell' | 'steady_press' | 'steady_turbine'; threshold: number }
+  )
+export type Goal = GoalTemplate & { id: string }
+export interface Stage {
+  id: string
+  num: number
+  title: string
+  subtitle: string
+  reqCount: number
+  reward: number
+  goals: Goal[]
+  isEndless?: boolean
+}
+export interface ProgressState {
+  orderIndex: number
+  orderProgress: number
+  currentOrder: { num: number; item: string; target: number; reward: number } | null
+  stageIndex: number
+  stageProg: Amounts
+  activePerks: string[]
+  pendingPerkChoices: string[]
+  freeContracts: Goal[]
+  selectedContractIdx: number
+  contractSeq: number
+}
+
+export interface RuntimeState {
+  placeDir: number
+  paused: boolean
+  speedMult: 1 | 2
+  creativeMode: boolean
+  beltAnimTime: number
+  telemetryAccum: number
+  telemetrySec: number
+}
+
+export type GameEvent =
+  | { type: 'save' | 'hud' | 'tick' | 'telemetry' | 'goals' | 'terrain' | 'reset-view' | 'restored' }
+  | { type: 'coin' | 'place' | 'order' | 'demolish' }
+  | { type: 'toast'; message: string }
+  | { type: 'perk'; choices: string[]; stage: number }
+  | { type: 'income'; amount: number }
+  | ({ type: 'removed' } & Position)
+  | ({ type: 'spark'; color: string } & Position)
+  | ({ type: 'float'; color: string; text: string } & Position)
+
+export interface GameServices {
+  random: () => number
+  emit: (event: GameEvent) => void
+  storage: { getItem(key: string): string | null; setItem(key: string, value: string): void } | null
+}
+
+export interface GameState extends GameServices {
+  world: WorldState
+  economy: {
+    coins: number
+    deliveredCounts: Amounts
+    deliveredFluids: Amounts
+    hubFluidCoinFrac: number
+    bailoutTimer: number
+  }
+  progress: ProgressState
+  runtime: RuntimeState
+}

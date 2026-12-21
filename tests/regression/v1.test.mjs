@@ -1247,7 +1247,7 @@ test('21. 精确控制与统计', () => {
     `v51 #1: Intake actualRpm reflects 50% efficiency (~1500 RPM, got ${ik21.actualRpm.toFixed(0)})`,
   )
   assert.ok(ik21.lastFlowSLs > 100, `v51 #1: Intake tracks live airflow SL/s (got ${ik21.lastFlowSLs})`)
-  const ikSnap = captureBuildingSnapshot(game, ik21, 24, 37)
+  const ikSnap = captureBuildingSnapshot(game, ik21)
   assert.ok(
     typeof ikSnap.rpm === 'number' &&
       ikSnap.rpm > 1300 &&

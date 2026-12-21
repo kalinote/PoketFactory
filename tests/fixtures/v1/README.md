@@ -4,6 +4,6 @@
 
 - `factory.json` 与 `factory.txt` 对应 `setupStarterFactory('F-2026')` 后立即执行的 `saveGame()` 和 `encodeSaveString()`。JSON 保留了原始存储格式。
 - `seed-21.txt`、`seed-22.txt`、`seed-24.txt` 来自分别使用 21、22、24 个“铁”字的初始工厂。后两份能在旧版导出，但超过旧解码器的 64 字节上限。
-- `production.json` 由 [六条产线](../../regression/production-lines.mjs) 在同一张 `F-2026` 初始地图上运行 240 步生成。固定随机源 `mulberry32(462)` 和步长 1/30 秒，截取第 1、18、60、120、240 步。离散值精确比较，连续值允许极小浮点误差。旧引擎重复运行两次，所有文件的 SHA-256 校验一致。
+- `production.json` 由 [六条产线](../../regression/production-lines.ts) 在同一张 `F-2026` 初始地图上运行 240 步生成。固定随机源 `mulberry32(462)` 和步长 1/30 秒，截取第 1、18、60、120、240 步。离散值精确比较，连续值允许极小浮点误差。旧引擎重复运行两次，所有文件的 SHA-256 校验一致。
 
 生成环境为 Node.js 24，使用原回归测试的浏览器桩。每条产线的输入、温度、过滤器和端口设置见场景函数。合并场景可以同时覆盖设备遍历顺序和电网供需。
