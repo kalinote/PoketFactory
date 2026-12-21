@@ -9,7 +9,6 @@ export default [
   js.configs.recommended,
   ...ts.configs.recommended,
   { files: ['**/*.{mjs,js}'], languageOptions: { globals: globals.node } },
-  { files: ['tests/**/*.mjs'], languageOptions: { globals: globals.browser } },
   {
     files: ['src/{core,data,buildings,simulation,progression,world,persistence}/**/*.ts'],
     rules: {

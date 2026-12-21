@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
-  "include": ["*.config.ts", "scripts/**/*.ts", "tests/e2e/**/*.ts", "tests/tooling/**/*.ts"]
+  "include": ["*.config.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

@@ -1,4 +1,4 @@
-import './dom.mjs'
+import './dom'
 import { beforeAll, expect, it } from 'vitest'
 import { game } from '@/app/session'
 import { createBuilding } from '@/buildings/factory'
