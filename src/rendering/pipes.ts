@@ -1,36 +1,41 @@
+import { game } from '@/app/session'
+import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
+import { getEndpointTransportKinds, resolveThroughBridge } from '@/buildings/connections'
+import { isChamber } from '@/buildings/guards'
+import { canHeatConductTarget } from '@/buildings/kinds'
+import { isPortClosed } from '@/buildings/masks'
+import { isHxFluidOpen } from '@/buildings/ports'
+import { getTankHost } from '@/buildings/tanks'
+import { DIRECTIONS, rotate } from '@/core/directions'
+import type { Building, Direction, Located, Pipe } from '@/core/types/building'
 import { AMBIENT_TEMP, DX, DY, PIPE_CAP_L } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { canHeatConductTarget, isThermalChamber } from '@/buildings/kinds'
 import { ctx } from '@/rendering/surface'
-import { game } from '@/app/session'
-import { getEndpointTransportKinds, resolveThroughBridge } from '@/buildings/connections'
 import { getFluidMapKind, getGasCapSL, getPressureTier } from '@/simulation/fluid/properties'
-import { getTankHost } from '@/buildings/tanks'
-import { inBounds, isHub } from '@/world/grid'
-import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
-import { isHxFluidOpen } from '@/buildings/ports'
-import { isPortClosed } from '@/buildings/masks'
 import { ui } from '@/ui/state'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
+type PipeCell = Located<Pipe> & { dirs: Direction[] }
+type HeatCell = Located<Building<'heat_pipe'>> & { dirs: Direction[] }
 
-export function drawPipes(visX0, visY0, visX1, visY1) {
+export function drawPipes(visX0: number, visY0: number, visX1: number, visY1: number) {
   // Seamless Low-Pressure & High-Pressure fluid/gas pipes pass
-  const pipeConnected = (x, y, tier, d) => {
-    const selfB = game.world.grid[y] && game.world.grid[y][x]
+  const pipeConnected = (x: number, y: number, tier: 'low' | 'high', d: Direction) => {
+    const selfB = getBuildingAt(game, x, y)
     if (selfB && isPortClosed(selfB, d)) return false
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) return false
     if (isHub(game, nx, ny)) return true
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) return false
     if (nb.type === 'bridge') {
       const far = resolveThroughBridge(game, nx, ny, d)
       if (!far.b || !inBounds(far.x, far.y)) return false
-      const farKinds = getEndpointTransportKinds(game, far.x, far.y, (d + 2) % 4)
+      const farKinds = getEndpointTransportKinds(game, far.x, far.y, rotate(d, 2))
       return farKinds.has(tier)
     }
     const intoNeighbor = d
-    const fromNeighbor = (d + 2) % 4
+    const fromNeighbor = rotate(d, 2)
     if (isPortClosed(nb, fromNeighbor)) return false
     if (nb.type === 'vent') return true
     if (nb.type === 'tank_ext') {
@@ -49,9 +54,9 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
         return true
       if (nb.type === 'heat_exchanger') return isHxFluidOpen(nb, fromNeighbor)
       if (nb.type === 'caster') return fromNeighbor !== nb.dir
-      if (nb.type === 'valve') return d === nb.dir || d === (nb.dir + 2) % 4
+      if (nb.type === 'valve') return d === nb.dir || d === rotate(nb.dir, 2)
       if (nb.type === 'pump' || nb.type === 'intake') return nb.dir === fromNeighbor
-      if (isThermalChamber(nb.type) || nb.type === 'chamber_ext')
+      if (isChamber(nb) || nb.type === 'chamber_ext')
         return !isChamberDirSolidOut(nb, fromNeighbor) && !isChamberDirFuelIn(nb, fromNeighbor)
       if (nb.type === 'compressor') return nb.dir === intoNeighbor // back of compressor is low-P intake
       if (nb.type === 'regulator') return nb.dir === fromNeighbor // front of regulator is low-P outlet
@@ -61,7 +66,7 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
       return false
     } else {
       if (nb.type === 'hp_pipe' || nb.type === 'hp_tank') return true
-      if (isThermalChamber(nb.type) || nb.type === 'chamber_ext')
+      if (isChamber(nb) || nb.type === 'chamber_ext')
         return !isChamberDirSolidOut(nb, fromNeighbor) && !isChamberDirFuelIn(nb, fromNeighbor)
       if (nb.type === 'compressor') return nb.dir === fromNeighbor // front of compressor is high-P outlet
       if (nb.type === 'regulator' || nb.type === 'turbine' || nb.type === 'hydro_turbine')
@@ -75,24 +80,28 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
   const hpPipes = []
   for (let y = visY0; y <= visY1; y++) {
     for (let x = visX0; x <= visX1; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b || (b.type !== 'pipe' && b.type !== 'insulated_pipe' && b.type !== 'hp_pipe')) continue
       const tier = b.type === 'hp_pipe' ? 'high' : 'low'
-      const dirs = []
-      for (let d = 0; d < 4; d++) if (pipeConnected(x, y, tier, d)) dirs.push(d)
+      const dirs: Direction[] = []
+      for (const d of DIRECTIONS) if (pipeConnected(x, y, tier, d)) dirs.push(d)
       if (b.type === 'hp_pipe') hpPipes.push({ x, y, b, dirs })
       else if (b.type === 'insulated_pipe') insPipes.push({ x, y, b, dirs })
       else lpPipes.push({ x, y, b, dirs })
     }
   }
 
-  const renderPipeGroup = (cells, outerColor, outerScale) => {
+  const renderPipeGroup = (cells: PipeCell[], outerColor: string, outerScale: number) => {
     if (cells.length === 0) return
     const half = ui.tileSize / 2
     const outerW = ui.tileSize * outerScale
     const innerW = ui.tileSize * 0.22
 
-    const drawPipeLayer = (width, colorFn, alphaFn) => {
+    const drawPipeLayer = (
+      width: number | ((c: PipeCell) => number),
+      colorFn: (c: PipeCell) => string | null,
+      alphaFn?: (c: PipeCell) => number,
+    ) => {
       ctx.save()
       ctx.lineCap = 'butt'
       ctx.lineJoin = 'round'
@@ -154,7 +163,7 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
         ctx.strokeStyle = '#f87171'
         ctx.globalAlpha = 0.85
         ctx.lineWidth = 2
-        for (let d = 0; d < 4; d++) {
+        for (const d of DIRECTIONS) {
           if (!isPortClosed(c.b, d)) continue
           const ex = cx + DX[d] * (outerW * 0.52)
           const ey = cy + DY[d] * (outerW * 0.52)
@@ -184,20 +193,20 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
   renderPipeGroup(hpPipes, '#d97706', 0.44)
 
   // Dedicated Heat Pipe layer (copper sheath + temperature-reactive glowing core)
-  const heatPipes = []
+  const heatPipes: HeatCell[] = []
   for (let y = visY0; y <= visY1; y++) {
     for (let x = visX0; x <= visX1; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (!b || b.type !== 'heat_pipe') continue
-      const dirs = []
-      for (let d = 0; d < 4; d++) {
+      const dirs: Direction[] = []
+      for (const d of DIRECTIONS) {
         if (isPortClosed(b, d)) continue
         const nx = x + DX[d],
           ny = y + DY[d]
         if (!inBounds(nx, ny)) continue
-        const nb = game.world.grid[ny][nx]
+        const nb = getBuildingAt(game, nx, ny)
         if (!nb) continue
-        const opp = (d + 2) % 4
+        const opp = rotate(d, 2)
         if (nb.type === 'heat_pipe') {
           if (!isPortClosed(nb, opp)) dirs.push(d)
         } else if (nb.type === 'bridge' || canHeatConductTarget(nb.type)) {
@@ -211,14 +220,14 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
     const half = ui.tileSize / 2
     const outerW = ui.tileSize * 0.4
     const coreW = ui.tileSize * 0.18
-    const heatCoreColor = (tC) => {
+    const heatCoreColor = (tC: number) => {
       if (tC >= 700) return '#fde047'
       if (tC >= 400) return '#fb923c'
       if (tC >= 150) return '#f59e0b'
       if (tC >= 60) return '#ea580c'
       return '#94a3b8'
     }
-    const drawHeatLayer = (width, colorFn) => {
+    const drawHeatLayer = (width: number, colorFn: (cell: HeatCell) => string) => {
       ctx.save()
       ctx.lineCap = 'butt'
       ctx.lineJoin = 'round'
@@ -260,7 +269,7 @@ export function drawPipes(visX0, visY0, visX1, visY1) {
         ctx.strokeStyle = '#f87171'
         ctx.globalAlpha = 0.85
         ctx.lineWidth = 2
-        for (let d = 0; d < 4; d++) {
+        for (const d of DIRECTIONS) {
           if (!isPortClosed(c.b, d)) continue
           const ex = cx + DX[d] * (outerW * 0.52)
           const ey = cy + DY[d] * (outerW * 0.52)

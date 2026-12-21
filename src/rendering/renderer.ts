@@ -1,17 +1,19 @@
+import { game } from '@/app/session'
+import { isBelt } from '@/buildings/guards'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
-import { cam } from '@/rendering/camera'
-import { ctx } from '@/rendering/surface'
 import { drawBelts, drawTunnelCovers } from '@/rendering/belts'
+import { cam } from '@/rendering/camera'
 import { drawItem } from '@/rendering/items'
 import { drawMachineTile } from '@/rendering/machines'
 import { drawOverlays } from '@/rendering/overlays'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
+import { ctx } from '@/rendering/surface'
 import { drawTerrain } from '@/rendering/terrain'
-import { game } from '@/app/session'
-import { isBeltType } from '@/buildings/kinds'
 import { ui } from '@/ui/state'
+import { getBuildingAt } from '@/world/grid'
 
+import { direction } from '@/core/directions'
 export function render() {
   if (!game.world.grid || game.world.grid.length < ROWS) return
   const w = ui.tileSize * COLS
@@ -36,10 +38,10 @@ export function render() {
   drawPipes(visX0, visY0, visX1, visY1)
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (
         !b ||
-        isBeltType(b.type) ||
+        isBelt(b) ||
         b.type === 'pipe' ||
         b.type === 'insulated_pipe' ||
         b.type === 'hp_pipe' ||
@@ -53,14 +55,15 @@ export function render() {
   // 4. Items moving on belts & splitters
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
-      if (!b || !b.item) continue
+      const b = getBuildingAt(game, x, y)
+      if (!(isBelt(b) || b?.type === 'splitter') || !b.item) continue
       const p = b.item.progress
       let fx, fy
       if (p < 0.5) {
         const t = p * 2
-        const sx = 0.5 + DX[b.item.fromDir] * 0.5
-        const sy = 0.5 + DY[b.item.fromDir] * 0.5
+        const fromDir = direction(b.item.fromDir)
+        const sx = 0.5 + DX[fromDir] * 0.5
+        const sy = 0.5 + DY[fromDir] * 0.5
         fx = sx + (0.5 - sx) * t
         fy = sy + (0.5 - sy) * t
       } else {

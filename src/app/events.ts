@@ -1,22 +1,24 @@
-import { centerCamera } from '@/rendering/camera'
 import { game } from '@/app/session'
-import { openPerkChoiceModal } from '@/ui/dialogs/perks'
-import { renderBuildingStatsChart } from '@/ui/inspector/chart'
-import { renderGoalsTab } from '@/ui/guide/goals'
-import { render } from '@/rendering/renderer'
-import { saveGame } from '@/persistence/local'
 import { sfxCoin, sfxDemolish, sfxOrder, sfxPlace } from '@/audio/effects'
-import { showToast, updateHUD } from '@/ui/hud'
+import type { GameEvent } from '@/core/types/game'
+import { saveGame } from '@/persistence/local'
+import { centerCamera } from '@/rendering/camera'
 import { spawnFloatText, spawnSpark } from '@/rendering/particles'
-import { ui } from '@/ui/state'
-import { updateInspectorStatusOnly } from '@/ui/inspector/status'
+import { render } from '@/rendering/renderer'
+import { openPerkChoiceModal } from '@/ui/dialogs/perks'
+import { element } from '@/ui/dom'
+import { renderGoalsTab } from '@/ui/guide/goals'
+import { showToast, updateHUD } from '@/ui/hud'
+import { renderBuildingStatsChart } from '@/ui/inspector/chart'
 import { updateInspector } from '@/ui/inspector/inspector'
+import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { updateTerrainInspectorStatusOnly } from '@/ui/inspector/terrain'
+import { ui } from '@/ui/state'
 
-export function handleEvent(event) {
+export function handleEvent(event: GameEvent) {
   switch (event.type) {
     case 'storage': {
-      const notice = document.getElementById('storageNotice')
+      const notice = element('storageNotice', 'button')
       notice.hidden = event.status === 'ready'
       if (!notice.hidden)
         notice.textContent =
@@ -42,7 +44,7 @@ export function handleEvent(event) {
       openPerkChoiceModal(event.choices, event.stage)
       break
     case 'goals':
-      if (document.getElementById('recipesModal')?.classList.contains('show')) renderGoalsTab()
+      if (element('recipesModal')?.classList.contains('show')) renderGoalsTab()
       break
     case 'toast':
       showToast(event.message)

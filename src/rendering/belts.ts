@@ -1,11 +1,23 @@
+import { game } from '@/app/session'
+import { isBelt } from '@/buildings/guards'
+import { getBeltInputs } from '@/buildings/routing'
+import { requiredAt } from '@/core/collections'
+import { rotate } from '@/core/directions'
+import type { Belt, Direction } from '@/core/types/building'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
 import { ctx } from '@/rendering/surface'
-import { game } from '@/app/session'
-import { getBeltInputs } from '@/buildings/routing'
-import { isBeltType } from '@/buildings/kinds'
 import { ui } from '@/ui/state'
+import { getBuildingAt } from '@/world/grid'
 
-export function strokeBeltGeometry(x, y, b, inputs, lineWidth, color, capStyle = 'butt') {
+export function strokeBeltGeometry(
+  x: number,
+  y: number,
+  b: Belt,
+  inputs: Direction[],
+  lineWidth: number,
+  color: string,
+  capStyle: CanvasLineCap = 'butt',
+) {
   const px = x * ui.tileSize
   const py = y * ui.tileSize
   const cx = px + ui.tileSize / 2
@@ -20,7 +32,7 @@ export function strokeBeltGeometry(x, y, b, inputs, lineWidth, color, capStyle =
   ctx.lineJoin = 'round'
 
   if (inputs.length === 1) {
-    const inDir = inputs[0]
+    const inDir = requiredAt(inputs, 0)
     const ix = cx + DX[inDir] * half
     const iy = cy + DY[inDir] * half
     ctx.beginPath()
@@ -33,7 +45,7 @@ export function strokeBeltGeometry(x, y, b, inputs, lineWidth, color, capStyle =
     ctx.stroke()
   } else if (inputs.length === 0) {
     // Standalone or start belt: straight from back-inset to front edge
-    const backDir = (b.dir + 2) % 4
+    const backDir = rotate(b.dir, 2)
     const sx = cx + DX[backDir] * (half * 0.62)
     const sy = cy + DY[backDir] * (half * 0.62)
     ctx.beginPath()
@@ -57,7 +69,7 @@ export function strokeBeltGeometry(x, y, b, inputs, lineWidth, color, capStyle =
   }
 }
 
-export function drawBeltChevrons(x, y, b, inputs) {
+export function drawBeltChevrons(x: number, y: number, b: Belt, inputs: Direction[]) {
   const px = x * ui.tileSize
   const py = y * ui.tileSize
   const cx = px + ui.tileSize / 2
@@ -70,10 +82,10 @@ export function drawBeltChevrons(x, y, b, inputs) {
   // Draw 2 moving chevrons along the belt path so motion feels continuous
   for (let k = 0; k < 2; k++) {
     const t = (phase + k * 0.5) % 1
-    let ax, ay, dir
-    if (inputs.length === 1 && (inputs[0] + 2) % 4 !== b.dir) {
+    let ax, ay
+    if (inputs.length === 1 && (requiredAt(inputs, 0) + 2) % 4 !== b.dir) {
       // Smoothly follow quadratic curve on turns
-      const inDir = inputs[0]
+      const inDir = requiredAt(inputs, 0)
       const ix = cx + DX[inDir] * half
       const iy = cy + DY[inDir] * half
       const mt = 1 - t
@@ -101,7 +113,7 @@ export function drawBeltChevrons(x, y, b, inputs) {
     const off = (t - 0.5) * ui.tileSize * 0.85
     ax = cx + DX[b.dir] * off
     ay = cy + DY[b.dir] * off
-    dir = b.dir
+    const dir = b.dir
     ctx.save()
     ctx.translate(ax, ay)
     ctx.rotate(((dir - 1) * Math.PI) / 2)
@@ -124,8 +136,8 @@ export function drawBelts() {
   const beltCells = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
-      if (b && isBeltType(b.type)) {
+      const b = getBuildingAt(game, x, y)
+      if (b && isBelt(b)) {
         beltCells.push({ x, y, b, inputs: getBeltInputs(game, x, y) })
       }
     }
@@ -171,12 +183,12 @@ export function drawBelts() {
   return beltCells
 }
 
-export function drawTunnelCovers(beltCells) {
+export function drawTunnelCovers(beltCells: ReturnType<typeof drawBelts>) {
   // 4a. Insulated Tunnel Belt Glass Canopy & Geometry-Aware Ceramic Collar Ribs
   if (beltCells.length > 0) {
     const hoodW = ui.tileSize * 0.76
     const glassW = ui.tileSize * 0.46
-    const drawCollarAtDir = (cx, cy, dir, distFrac) => {
+    const drawCollarAtDir = (cx: number, cy: number, dir: Direction, distFrac: number) => {
       const rx = cx + DX[dir] * ui.tileSize * distFrac
       const ry = cy + DY[dir] * ui.tileSize * distFrac
       const perpX = -DY[dir] * (hoodW * 0.5)
@@ -198,9 +210,9 @@ export function drawTunnelCovers(beltCells) {
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)'
       ctx.lineWidth = Math.max(1.5, ui.tileSize * 0.055)
       ctx.lineCap = 'butt'
-      const isCorner = c.inputs.length === 1 && (c.inputs[0] + 2) % 4 !== c.b.dir
+      const isCorner = c.inputs.length === 1 && (requiredAt(c.inputs, 0) + 2) % 4 !== c.b.dir
       if (isCorner) {
-        drawCollarAtDir(cx, cy, c.inputs[0], 0.36)
+        drawCollarAtDir(cx, cy, requiredAt(c.inputs, 0), 0.36)
         drawCollarAtDir(cx, cy, c.b.dir, 0.36)
       } else if (c.inputs.length === 0) {
         // Start tile: single collar near exit edge so it doesn't slice the rounded start cap

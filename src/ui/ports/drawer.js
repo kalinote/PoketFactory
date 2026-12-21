@@ -1,3 +1,4 @@
+import { getSubstanceInfo } from '@/data/materials'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { CHEMICAL_REACTIONS, ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/reactions'
 import { DX, DY } from '@/data/balance'
@@ -19,17 +20,6 @@ import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { saveGame } from '@/persistence/local'
 import { storageItemKey } from '@/buildings/items'
 import { ui } from '@/ui/state'
-
-export function getSubstanceInfo(key) {
-  if (ITEMS[key]) return { name: ITEMS[key].name, color: ITEMS[key].color || '#fbbf24', phase: 'solid' }
-  if (FLUIDS[key])
-    return {
-      name: FLUIDS[key].name,
-      color: FLUIDS[key].color || '#38bdf8',
-      phase: FLUIDS[key].kind || 'fluid',
-    }
-  return { name: key, color: '#94a3b8', phase: 'other' }
-}
 
 export function buildPortFilterBadgeHTML(b, d) {
   const flt = getPortFilterList(b, d)

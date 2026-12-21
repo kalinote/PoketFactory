@@ -1,10 +1,11 @@
+import type { Material } from '@/core/types/material'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { ITEMS } from '@/data/items'
 import { ctx, drawRoundedRect } from '@/rendering/surface'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { ui } from '@/ui/state'
 
-export function drawArrow(cx, cy, dir, size, color) {
+export function drawArrow(cx: number, cy: number, dir: number, size: number, color: string) {
   ctx.save()
   ctx.translate(cx, cy)
   ctx.rotate(((dir - 1) * Math.PI) / 2)
@@ -19,7 +20,14 @@ export function drawArrow(cx, cy, dir, size, color) {
   ctx.restore()
 }
 
-export function drawItem(cx, cy, itemType, scale = 1, tempC = AMBIENT_TEMP, mat = null) {
+export function drawItem(
+  cx: number,
+  cy: number,
+  itemType: string,
+  scale = 1,
+  tempC = AMBIENT_TEMP,
+  mat: Material | null = null,
+) {
   const def = ITEMS[itemType]
   if (!def) return
   const r = ui.tileSize * 0.23 * scale

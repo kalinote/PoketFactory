@@ -1,6 +1,6 @@
 import { canBuildingOutputSolidToDir, resolveThroughBridge } from '@/buildings/connections'
 import { DIRECTIONS, rotate } from '@/core/directions'
-import type { Building } from '@/core/types/building'
+import type { Building, Direction } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
 import { getBuildingAt, inBounds } from '@/world/grid'
@@ -41,7 +41,7 @@ export function getConnectedMergerSides(game: GameState, x: number, y: number, m
 }
 
 export function getBeltInputs(game: GameState, x: number, y: number) {
-  const inputs = []
+  const inputs: Direction[] = []
   for (const d of DIRECTIONS) {
     const nx = x + DX[d]
     const ny = y + DY[d]

@@ -1,9 +1,18 @@
+import type { BuildingId } from '@/data/buildings'
+import { canvasContext } from '@/ui/dom'
 // ===== Phase 1: Offscreen SpriteBank (128x128 HiDPI) & Static Terrain Chunk Baking =====
 const SPRITE_SIZE = 128
 
-const spriteCache = new Map()
+const spriteCache = new Map<string, HTMLCanvasElement>()
 
-function bakeChassisBase(c, S, borderCol, topBg, botBg, radius = 18) {
+function bakeChassisBase(
+  c: CanvasRenderingContext2D,
+  S: number,
+  borderCol: string,
+  topBg: string,
+  botBg: string,
+  radius = 18,
+) {
   const p = 7,
     w = S - p * 2,
     h = S - p * 2
@@ -44,7 +53,7 @@ function bakeChassisBase(c, S, borderCol, topBg, botBg, radius = 18) {
     [p + w - 13, p + 13],
     [p + 13, p + h - 13],
     [p + w - 13, p + h - 13],
-  ]) {
+  ] as const) {
     c.beginPath()
     c.arc(rx, ry, 3.2, 0, Math.PI * 2)
     c.fill()
@@ -52,14 +61,15 @@ function bakeChassisBase(c, S, borderCol, topBg, botBg, radius = 18) {
   c.restore()
 }
 
-export function getBuildingSprite(type, variant = '') {
+export function getBuildingSprite(type: BuildingId, variant = '') {
   const key = variant ? `${type}:${variant}` : type
-  if (spriteCache.has(key)) return spriteCache.get(key)
+  const cached = spriteCache.get(key)
+  if (cached) return cached
 
   const cv = document.createElement('canvas')
   cv.width = SPRITE_SIZE
   cv.height = SPRITE_SIZE
-  const c = cv.getContext('2d')
+  const c = canvasContext(cv)
   const S = SPRITE_SIZE,
     cx = S / 2,
     cy = S / 2
@@ -102,7 +112,7 @@ export function getBuildingSprite(type, variant = '') {
       [S - 36, 24],
       [24, S - 36],
       [S - 36, S - 36],
-    ]) {
+    ] as const) {
       c.fillRect(bx, by, 12, 12)
     }
     // Ceramic crucible ring

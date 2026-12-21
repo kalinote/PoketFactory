@@ -1,0 +1,52 @@
+import { createFrameClock, FIXED_SIM_DT } from '@/app/clock'
+import { game } from '@/app/session'
+import { randomSeedString } from '@/core/random'
+import { loadGame, saveGame } from '@/persistence/local'
+import { resizeCanvas } from '@/rendering/camera'
+import { stepParticles } from '@/rendering/particles'
+import { render } from '@/rendering/renderer'
+import { stageWrap } from '@/rendering/surface'
+import { stepSimulation } from '@/simulation/step'
+import { updateHUD } from '@/ui/hud'
+import { renderTankObserveView } from '@/ui/inspector/observeTank'
+import { selectTool } from '@/ui/toolbar'
+import { setupStarterFactory } from '@/world/starter'
+
+function resize() {
+  resizeCanvas()
+  render()
+}
+
+export function startGame() {
+  if (!loadGame(game)) {
+    setupStarterFactory(game, randomSeedString(game))
+    saveGame(game)
+  }
+  selectTool('pan')
+  updateHUD()
+  resize()
+  window.addEventListener('resize', resize)
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
+  observer?.observe(stageWrap)
+
+  const advance = createFrameClock()
+  function frame(timestamp: number) {
+    try {
+      const { steps, visualDt } = advance(timestamp, game.runtime)
+      for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
+      stepParticles(visualDt)
+      render()
+      renderTankObserveView(visualDt)
+    } catch (error) {
+      console.error('[loop]', error)
+    } finally {
+      frameId = requestAnimationFrame(frame)
+    }
+  }
+  let frameId = requestAnimationFrame(frame)
+  return () => {
+    cancelAnimationFrame(frameId)
+    observer?.disconnect()
+    window.removeEventListener('resize', resize)
+  }
+}

@@ -1,8 +1,9 @@
+import { requiredAt } from '@/core/collections'
 import { ctx } from '@/rendering/surface'
 import { ui } from '@/ui/state'
 
 // ===== Simulation Logic =====
-export function spawnFloatText(gx, gy, text, color) {
+export function spawnFloatText(gx: number, gy: number, text: string, color: string) {
   ui.particles.push({
     kind: 'text',
     x: gx,
@@ -15,7 +16,7 @@ export function spawnFloatText(gx, gy, text, color) {
   })
 }
 
-export function spawnSpark(gx, gy, color) {
+export function spawnSpark(gx: number, gy: number, color: string) {
   for (let i = 0; i < 6; i++) {
     const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4
     const spd = 0.8 + Math.random() * 1.1
@@ -32,9 +33,9 @@ export function spawnSpark(gx, gy, color) {
   }
 }
 
-export function stepParticles(dt) {
+export function stepParticles(dt: number) {
   for (let i = ui.particles.length - 1; i >= 0; i--) {
-    const p = ui.particles[i]
+    const p = requiredAt(ui.particles, i)
     p.life -= dt
     if (p.life <= 0) {
       ui.particles.splice(i, 1)

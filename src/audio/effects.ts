@@ -1,13 +1,21 @@
 import { ui } from '@/ui/state'
 
 // ===== Audio Engine (Web Audio API) =====
-let audioCtx = null
+let audioCtx: AudioContext | null = null
 
 export function ensureAudio() {
   if (ui.muted) return null
   if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext
-    if (AC) audioCtx = new AC()
+    const AC =
+      window.AudioContext ??
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return null
+    try {
+      audioCtx = new AC()
+    } catch {
+      // Browsers may deny audio contexts even after a user gesture.
+      return null
+    }
   }
   if (audioCtx && audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {})
@@ -15,7 +23,13 @@ export function ensureAudio() {
   return audioCtx
 }
 
-function playTone(freq, duration, type = 'sine', gainVal = 0.06, slideTo = null) {
+function playTone(
+  freq: number,
+  duration: number,
+  type: OscillatorType = 'sine',
+  gainVal = 0.06,
+  slideTo: number | null = null,
+) {
   const ctx = ensureAudio()
   if (!ctx) return
   const now = ctx.currentTime

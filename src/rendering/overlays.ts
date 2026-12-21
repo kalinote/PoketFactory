@@ -1,55 +1,54 @@
+import { game } from '@/app/session'
+import { getChamberHost } from '@/buildings/chambers'
+import { inferPipeDir } from '@/buildings/connections'
+import { createBuilding } from '@/buildings/factory'
+import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { isBeltType, isDragPipeTool, isPowerFacility } from '@/buildings/kinds'
+import { getBeltInputs } from '@/buildings/routing'
+import { getTankHost } from '@/buildings/tanks'
+import type { Building } from '@/core/types/building'
 import { AMBIENT_TEMP, COLS, DX, DY, ROWS } from '@/data/balance'
 import { RELAY_RANGE, TERMINAL_LINK_RANGE, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
-import { createBuilding } from '@/buildings/factory'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
-import { drawArrow } from '@/rendering/items'
 import { drawBeltChevrons, strokeBeltGeometry } from '@/rendering/belts'
+import { drawArrow } from '@/rendering/items'
 import { drawMachineTile } from '@/rendering/machines'
-import { evaluatePlacement, hasHoverPreview } from '@/world/placement'
-import { game } from '@/app/session'
-import { getBeltInputs } from '@/buildings/routing'
-import { getBoxBounds, getBuildingsInBox } from '@/world/selection'
-import { getChamberHost } from '@/buildings/chambers'
-import { getEnvTemp, getTileBaseTemp } from '@/simulation/environment/temperature'
-import { getObstacle } from '@/world/grid'
-import { getTankHost, isTank } from '@/buildings/tanks'
-import { inferPipeDir } from '@/buildings/connections'
-import {
-  isBeltType,
-  isDragPipeTool,
-  isFluidContainer,
-  isPowerFacility,
-  isThermalChamber,
-} from '@/buildings/kinds'
+import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { getEnvTemp, getEnvWindSpeed, getTileBaseTemp } from '@/simulation/environment/temperature'
 import { ui } from '@/ui/state'
+import { getBuildingAt, getObstacle } from '@/world/grid'
+import { evaluatePlacement, hasHoverPreview } from '@/world/placement'
+import { getBoxBounds, getBuildingsInBox } from '@/world/selection'
 
-export function drawOverlays(w) {
+export function drawOverlays(w: number) {
+  drawThermalOverlay()
+  drawPowerAndSelection()
+  drawDemolitionOverlay(w)
+  drawPlacementPreview(w)
+}
+
+function drawThermalOverlay() {
   // 4b. Thermal Environment & Building/Pipe Temperature Overlay
   if (ui.showThermalOverlay) {
-    const getBuildingOverlayTemp = (bx, by, b) => {
+    const getBuildingOverlayTemp = (bx: number, by: number, b: Building | null) => {
       if (!b) return null
-      if (isThermalChamber(b.type)) return typeof b.chamberTemp === 'number' ? b.chamberTemp : AMBIENT_TEMP
+      if (isChamber(b)) return typeof b.chamberTemp === 'number' ? b.chamberTemp : AMBIENT_TEMP
       if (b.type === 'chamber_ext') {
         const ch = getChamberHost(game, bx, by)
         return ch ? (typeof ch.b.chamberTemp === 'number' ? ch.b.chamberTemp : AMBIENT_TEMP) : null
       }
-      if (isTank(b.type)) return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
+      if (isTankBuilding(b)) return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
       if (b.type === 'tank_ext') {
         const th = getTankHost(game, bx, by)
         return th ? (typeof th.b.temp === 'number' ? th.b.temp : AMBIENT_TEMP) : null
       }
-      if (isFluidContainer(b.type)) return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
+      if (isContainer(b)) return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
       if (b.type === 'heat_pipe' || b.type === 'heat_exchanger' || b.type === 'cell' || b.type === 'caster') {
         return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
       }
-      if (
-        (b.type === 'turbine' || b.type === 'hydro_turbine') &&
-        typeof b.lastInTemp === 'number' &&
-        (b.genKW || 0) > 0
-      ) {
+      if (b.type === 'turbine' && typeof b.lastInTemp === 'number' && (b.genKW || 0) > 0) {
         return b.lastInTemp
       }
-      if ((isBeltType(b.type) || b.type === 'splitter') && b.item && typeof b.item.temp === 'number') {
+      if ((isBelt(b) || b.type === 'splitter') && b.item && typeof b.item.temp === 'number') {
         return b.item.temp
       }
       return null
@@ -61,7 +60,7 @@ export function drawOverlays(w) {
         const envT = getEnvTemp(game, x, y)
         const baseT = getTileBaseTemp(game, x, y)
         const obs = getObstacle(game, x, y)
-        const b = game.world.grid[y][x]
+        const b = getBuildingAt(game, x, y)
         const bTemp = getBuildingOverlayTemp(x, y, b)
         const visT = bTemp !== null ? bTemp : envT
 
@@ -87,7 +86,7 @@ export function drawOverlays(w) {
           ctx.fillStyle = fill
           ctx.fillRect(x * ui.tileSize, y * ui.tileSize, ui.tileSize, ui.tileSize)
         }
-        const wb = (game.world.envWindBoost[y] && game.world.envWindBoost[y][x]) || 0
+        const wb = getEnvWindSpeed(game, x, y)
         if (wb > 0.08) {
           ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)'
           ctx.lineWidth = 1.2
@@ -138,7 +137,9 @@ export function drawOverlays(w) {
     }
     ctx.restore()
   }
+}
 
+function drawPowerAndSelection() {
   // 5. Power Grid Visualization (Global Power View OR Selected Relay/Terminal) + Selection highlight
   if (ui.showPowerOverlay) {
     // Draw all terminal supply circles across the map
@@ -146,7 +147,7 @@ export function drawOverlays(w) {
     const radPx = TERMINAL_SUPPLY_RADIUS * ui.tileSize
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        const b = game.world.grid[y][x]
+        const b = getBuildingAt(game, x, y)
         if (b && b.type === 'terminal') {
           const cx = (x + 0.5) * ui.tileSize
           const cy = (y + 0.5) * ui.tileSize
@@ -177,7 +178,7 @@ export function drawOverlays(w) {
   }
 
   if (ui.selectedCell) {
-    const sb = game.world.grid[ui.selectedCell.y][ui.selectedCell.x]
+    const sb = getBuildingAt(game, ui.selectedCell.x, ui.selectedCell.y)
     if (!ui.showPowerOverlay && sb && (sb.type === 'relay' || sb.type === 'terminal')) {
       const scx = (ui.selectedCell.x + 0.5) * ui.tileSize
       const scy = (ui.selectedCell.y + 0.5) * ui.tileSize
@@ -232,7 +233,9 @@ export function drawOverlays(w) {
     drawRoundedRect(px + 1, py + 1, ui.tileSize - 2, ui.tileSize - 2, 6)
     ctx.stroke()
   }
+}
 
+function drawDemolitionOverlay(w: number) {
   // Long-press progress ring (delayed 120ms so quick taps never flash the ring)
   if (ui.longPressTile && !ui.boxSelecting && ui.longPressTimer) {
     const elapsed = performance.now() - ui.longPressStartTs
@@ -328,7 +331,9 @@ export function drawOverlays(w) {
     }
     ctx.restore()
   }
+}
 
+function drawPlacementPreview(w: number) {
   // 5b. Building placement preview (touch press-drag or desktop mouse hover)
   if (ui.buildPreview && hasHoverPreview(ui.activeTool)) {
     const { x, y } = ui.buildPreview
@@ -357,7 +362,7 @@ export function drawOverlays(w) {
       ctx.lineWidth = 2
       for (let ny = 0; ny < ROWS; ny++) {
         for (let nx = 0; nx < COLS; nx++) {
-          const nb = game.world.grid[ny][nx]
+          const nb = getBuildingAt(game, nx, ny)
           if (!nb || !isPowerFacility(nb.type)) continue
           const r = ui.activeTool === 'relay' || nb.type === 'relay' ? RELAY_RANGE : linkRange
           if (Math.hypot(x - nx, y - ny) <= r + 1e-6) {
@@ -378,20 +383,20 @@ export function drawOverlays(w) {
     ctx.fill()
 
     ctx.globalAlpha = 0.62
-    const existingUnder = game.world.grid[y][x]
+    const existingUnder = getBuildingAt(game, x, y)
     const previewDir =
       (ui.activeTool === 'splitter' ||
         ui.activeTool === 'merger' ||
         ui.activeTool === 'storage' ||
         isBeltType(ui.activeTool)) &&
       existingUnder &&
-      isBeltType(existingUnder.type)
+      isBelt(existingUnder)
         ? existingUnder.dir
         : ui.activeTool === 'valve' && existingUnder && existingUnder.type === 'pipe'
           ? inferPipeDir(game, x, y)
           : game.runtime.placeDir
     const previewB = createBuilding(ui.activeTool, previewDir)
-    if (isBeltType(ui.activeTool)) {
+    if (isBelt(previewB)) {
       const beltW = ui.tileSize * 0.58
       const railW = beltW + Math.max(4, ui.tileSize * 0.14)
       const treadW = beltW * 0.72
@@ -414,8 +419,8 @@ export function drawOverlays(w) {
       strokeBeltGeometry(x, y, previewB, pInputs, treadW, '#1b2436', pCap)
       drawBeltChevrons(x, y, previewB, pInputs)
       drawArrow(
-        cx + DX[previewDir] * ui.tileSize * 0.28,
-        cy + DY[previewDir] * ui.tileSize * 0.28,
+        cx + DX[previewB.dir] * ui.tileSize * 0.28,
+        cy + DY[previewB.dir] * ui.tileSize * 0.28,
         previewDir,
         ui.tileSize * 0.15,
         '#fbbf24',

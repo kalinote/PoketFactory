@@ -1,4 +1,9 @@
-export const TOOL_HINTS: Record<string, string> = {
+import { isBuildingId, type BuildingId } from './buildings'
+export type Tool = BuildingId | 'pan' | 'demolish'
+export function isTool(value: string): value is Tool {
+  return value === 'pan' || value === 'demolish' || isBuildingId(value)
+}
+export const TOOL_HINTS: Record<Tool, string> = {
   pan: '单指拖拽移动地图、双指捏合缩放，轻点机器或地面查看详情',
   belt: '单指滑动铺设传送带并自动转弯，轻点已有传送带可旋转',
   insulated_belt: '隔热隧道传送带：隔绝物品与外界空气及周边建筑的热交换，滑动铺设并自动转弯',

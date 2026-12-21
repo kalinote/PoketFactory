@@ -1,0 +1,194 @@
+import { game } from '@/app/session'
+import {
+  getChamberHost,
+  isChamberDirFuelIn,
+  isChamberDirGasOut,
+  isChamberDirSolidOut,
+} from '@/buildings/chambers'
+import { isChamber } from '@/buildings/guards'
+import { isPortClosed } from '@/buildings/masks'
+import { getPortFilterList } from '@/buildings/ports'
+import { DIRECTIONS, rotate } from '@/core/directions'
+import type { Building, Direction } from '@/core/types/building'
+import { AMBIENT_TEMP, CHAMBER_MOD_ROLES, DX, DY } from '@/data/balance'
+import { getSubstanceInfo } from '@/data/materials'
+import { drawArrow } from '@/rendering/items'
+import { getBuildingSprite } from '@/rendering/sprites'
+import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { ui } from '@/ui/state'
+import { getBuildingAt, inBounds } from '@/world/grid'
+
+import { requiredAt } from '@/core/collections'
+import type { TileFrame } from './frame'
+
+export function drawChamber(
+  b: Building<'smelter' | 'furnace'>,
+  { x, y, px, py, cx, cy, isPreview }: TileFrame,
+) {
+  const isFurnace = b.type === 'furnace'
+  const isBurning = isFurnace && (b.burnTimer || 0) > 0
+  const tC = typeof b.chamberTemp === 'number' ? b.chamberTemp : AMBIENT_TEMP
+  const isHot = tC >= 400
+  const isVeryHot = tC >= 680
+  ctx.drawImage(getBuildingSprite(b.type), px, py, ui.tileSize, ui.tileSize)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
+  ctx.fillStyle = 'rgba(0,0,0,0)'
+  ctx.fill()
+  ctx.strokeStyle =
+    b.activeRuleId || isBurning ? '#f97316' : isHot ? '#d97706' : isFurnace ? '#9a3412' : '#64748b'
+  ctx.lineWidth = 1.8
+  ctx.stroke()
+  // Chamber core (furnace shows warm brick flame diamond; electric chamber shows round coil core)
+  ctx.fillStyle =
+    b.activeRuleId || isBurning
+      ? '#fb923c'
+      : isVeryHot
+        ? '#f97316'
+        : isHot
+          ? '#b45309'
+          : isFurnace
+            ? '#7c2d12'
+            : '#475569'
+  ctx.beginPath()
+  ctx.arc(cx, cy, ui.tileSize * 0.2, 0, Math.PI * 2)
+  ctx.fill()
+  if (isFurnace) {
+    ctx.fillStyle = isBurning ? '#fef08a' : '#fdba74'
+    ctx.font = `800 ${Math.round(ui.tileSize * 0.26)}px sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('火', cx, cy + 0.5)
+  }
+  // Dual output arrows: hide arrow on any internal wall connected to a chamber_ext/smelter/furnace
+  const isChamberWall = (dir: Direction) => {
+    if (isPreview || dir < 0) return false
+    const nx = x + DX[dir],
+      ny = y + DY[dir]
+    return inBounds(nx, ny) && isChamberTileAt(nx, ny)
+  }
+  for (const d of DIRECTIONS) {
+    if (isPortClosed(b, d) || isChamberWall(d)) continue
+    if (isChamberDirSolidOut(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.33,
+        cy + DY[d] * ui.tileSize * 0.33,
+        d,
+        ui.tileSize * 0.14,
+        '#fbbf24',
+      )
+    } else if (isChamberDirGasOut(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.33,
+        cy + DY[d] * ui.tileSize * 0.33,
+        d,
+        ui.tileSize * 0.12,
+        '#a78bfa',
+      )
+    } else if (b.type === 'furnace' && isChamberDirFuelIn(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.34,
+        cy + DY[d] * ui.tileSize * 0.34,
+        rotate(d, 2),
+        ui.tileSize * 0.14,
+        '#fb923c',
+      )
+    }
+    const flt = getPortFilterList(b, d)
+    if (flt.length > 0 && (isChamberDirSolidOut(b, d) || isChamberDirGasOut(b, d))) {
+      const info = getSubstanceInfo(requiredAt(flt, 0))
+      ctx.beginPath()
+      ctx.arc(cx + DX[d] * ui.tileSize * 0.43, cy + DY[d] * ui.tileSize * 0.43, 2.7, 0, Math.PI * 2)
+      ctx.fillStyle = info.color
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 0.8
+      ctx.stroke()
+    }
+  }
+  if (b.activeRuleId) {
+    ctx.fillStyle = '#fb923c'
+    ctx.fillRect(px + 5, py + ui.tileSize - 6, (ui.tileSize - 10) * Math.min(1, b.progress), 3)
+  }
+}
+
+export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, cy, isPreview }: TileFrame) {
+  const host = isPreview ? null : getChamberHost(game, x, y)
+  const tC = host ? (host.b.chamberTemp ?? AMBIENT_TEMP) : AMBIENT_TEMP
+  const role =
+    CHAMBER_MOD_ROLES.find((m) => m.id === (b.modRole || 'port')) || requiredAt(CHAMBER_MOD_ROLES, 0)
+  // Draw seamless connector bridges to adjacent smelter/chamber_ext tiles
+  if (!isPreview) {
+    ctx.fillStyle = tC >= 400 ? '#3b180a' : '#232833'
+    for (const d of DIRECTIONS) {
+      const nx = x + DX[d],
+        ny = y + DY[d]
+      if (inBounds(nx, ny) && isChamberTileAt(nx, ny)) {
+        if (d === 0) ctx.fillRect(px + 5, py - 2, ui.tileSize - 10, 8)
+        if (d === 1) ctx.fillRect(px + ui.tileSize - 6, py + 5, 8, ui.tileSize - 10)
+        if (d === 2) ctx.fillRect(px + 5, py + ui.tileSize - 6, ui.tileSize - 10, 8)
+        if (d === 3) ctx.fillRect(px - 2, py + 5, 8, ui.tileSize - 10)
+      }
+    }
+  }
+  drawRoundedRect(px + 3, py + 3, ui.tileSize - 6, ui.tileSize - 6, 6)
+  ctx.fillStyle = tC >= 680 ? '#3b180a' : tC >= 400 ? '#33221a' : '#1e2532'
+  ctx.fill()
+  ctx.strokeStyle = host ? role.color : '#64748b'
+  ctx.lineWidth = 1.7
+  ctx.stroke()
+  const isExtWall = (dir: Direction) => {
+    if (isPreview || dir < 0) return false
+    const nx = x + DX[dir],
+      ny = y + DY[dir]
+    return inBounds(nx, ny) && isChamberTileAt(nx, ny)
+  }
+  for (const d of DIRECTIONS) {
+    if (isPortClosed(b, d) || isExtWall(d)) continue
+    if (isChamberDirFuelIn(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.34,
+        cy + DY[d] * ui.tileSize * 0.34,
+        rotate(d, 2),
+        ui.tileSize * 0.14,
+        '#fb923c',
+      )
+    } else if (isChamberDirSolidOut(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.33,
+        cy + DY[d] * ui.tileSize * 0.33,
+        d,
+        ui.tileSize * 0.14,
+        '#fbbf24',
+      )
+    } else if (isChamberDirGasOut(b, d)) {
+      drawArrow(
+        cx + DX[d] * ui.tileSize * 0.33,
+        cy + DY[d] * ui.tileSize * 0.33,
+        d,
+        ui.tileSize * 0.12,
+        '#a78bfa',
+      )
+    }
+    const flt = getPortFilterList(b, d)
+    if (flt.length > 0 && (isChamberDirSolidOut(b, d) || isChamberDirGasOut(b, d))) {
+      const info = getSubstanceInfo(requiredAt(flt, 0))
+      ctx.beginPath()
+      ctx.arc(cx + DX[d] * ui.tileSize * 0.43, cy + DY[d] * ui.tileSize * 0.43, 2.7, 0, Math.PI * 2)
+      ctx.fillStyle = info.color
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 0.8
+      ctx.stroke()
+    }
+  }
+  ctx.fillStyle = role.color
+  ctx.font = '800 9px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(role.id === 'catalyst' ? '催化' : role.id === 'insulate' ? '保温' : '扩腔', cx, cy)
+}
+
+function isChamberTileAt(x: number, y: number) {
+  const neighbor = getBuildingAt(game, x, y)
+  return isChamber(neighbor) || neighbor?.type === 'chamber_ext'
+}

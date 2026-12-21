@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { vi } from 'vitest'
 function makeEl(tag = 'div', id = '') {
   return {
@@ -67,7 +68,9 @@ function makeEl(tag = 'div', id = '') {
 }
 
 export const domMap = {}
-const getEl = (id) => (domMap[id] ||= makeEl('div', id))
+const html = readFileSync('index.html', 'utf8')
+const tags = new Map(Array.from(html.matchAll(/<(\w+)[^>]*?\sid="([^"]+)"/g), ([, tag, id]) => [id, tag]))
+const getEl = (id) => (domMap[id] ||= makeEl(tags.get(id) ?? 'div', id))
 
 export const store = {}
 const document = {

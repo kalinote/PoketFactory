@@ -1,18 +1,18 @@
-import { BASE_TILE, canvas, ctx, stageWrap } from '@/rendering/surface'
-import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
 import { game } from '@/app/session'
-import { render } from '@/rendering/renderer'
-import { ui } from '@/ui/state'
+import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
+import { canvas, ctx, stageWrap } from '@/rendering/surface'
+import { element } from '@/ui/dom'
+import { BASE_TILE, ui } from '@/ui/state'
 
 export const cam = { x: 0, y: 0, zoom: 1, minZoom: 0.22, maxZoom: 2.2 }
 
 function getActiveInspectorBottomOcclusion() {
   let occ = 0
-  const inspBar = document.getElementById('inspectorBar')
+  const inspBar = element('inspectorBar')
   if (inspBar && inspBar.classList.contains('show')) {
     occ = Math.max(occ, (inspBar.offsetHeight || 0) + 16)
   }
-  const batchBar = document.getElementById('batchDemolishBar')
+  const batchBar = element('batchDemolishBar')
   if (batchBar && batchBar.classList.contains('show')) {
     occ = Math.max(occ, (batchBar.offsetHeight || 0) + 16)
   }
@@ -47,11 +47,10 @@ export function ensureSelectedVisibleAboveInspector() {
   if (tileBottomY > safeBottomY) {
     cam.y -= tileBottomY - safeBottomY
     clampCamera()
-    render()
   }
 }
 
-export function centerCamera(zoomLevel = null) {
+export function centerCamera(zoomLevel: number | null = null) {
   if (zoomLevel !== null) {
     cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, zoomLevel))
   } else {
@@ -65,7 +64,7 @@ export function centerCamera(zoomLevel = null) {
   updateZoomLabel()
 }
 
-export function zoomAround(factor, clientX = null, clientY = null) {
+export function zoomAround(factor: number, clientX: number | null = null, clientY: number | null = null) {
   const rect = canvas.getBoundingClientRect()
   const sx = clientX !== null ? clientX - rect.left : ui.viewW / 2
   const sy = clientY !== null ? clientY - rect.top : ui.viewH / 2
@@ -79,7 +78,7 @@ export function zoomAround(factor, clientX = null, clientY = null) {
 }
 
 export function updateZoomLabel() {
-  const btn = document.getElementById('btnRecenter')
+  const btn = element('btnRecenter', 'button')
   if (btn) btn.textContent = Math.round(cam.zoom * 100) + '%'
 }
 
@@ -102,5 +101,4 @@ export function resizeCanvas() {
   } else {
     clampCamera()
   }
-  render()
 }

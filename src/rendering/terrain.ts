@@ -1,17 +1,17 @@
+import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
 import { ctx, drawRoundedRect } from '@/rendering/surface'
-import { game } from '@/app/session'
-import { getObstacle } from '@/world/grid'
-import { getOre } from '@/world/grid'
+import { canvasContext } from '@/ui/dom'
 import { ui } from '@/ui/state'
+import { getObstacle, getOre } from '@/world/grid'
 
 function ensureTerrainCache() {
-  if (!ui.terrainCacheDirty && ui.terrainCacheCanvas) return
+  if (!ui.terrainCacheDirty && ui.terrainCacheCanvas) return ui.terrainCacheCanvas
   const T = 48
   if (!ui.terrainCacheCanvas) ui.terrainCacheCanvas = document.createElement('canvas')
   ui.terrainCacheCanvas.width = COLS * T
   ui.terrainCacheCanvas.height = ROWS * T
-  const tc = ui.terrainCacheCanvas.getContext('2d')
+  const tc = canvasContext(ui.terrainCacheCanvas)
   tc.clearRect(0, 0, COLS * T, ROWS * T)
 
   ui.cachedWaterTiles = []
@@ -79,7 +79,7 @@ function ensureTerrainCache() {
         const baseOreCol = isIron ? '#60a5fa' : isCoal ? '#090d14' : isGalena ? '#a78bfa' : '#fb923c'
         tc.fillStyle = baseOreCol
         const s = T * 0.15
-        const spots = [
+        const spots: [number, number][] = [
           [0.3, 0.35],
           [0.68, 0.3],
           [0.5, 0.68],
@@ -115,7 +115,16 @@ function ensureTerrainCache() {
   if (ui.cachedWaterTiles.length > 0) {
     const inset = 2
     const cr = T * 0.28
-    const traceW = (x0, y0, x1, y1, rTL, rTR, rBR, rBL) => {
+    const traceW = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      rTL: number,
+      rTR: number,
+      rBR: number,
+      rBL: number,
+    ) => {
       tc.beginPath()
       tc.moveTo(x0 + rTL, y0)
       tc.lineTo(x1 - rTR, y0)
@@ -226,12 +235,20 @@ function ensureTerrainCache() {
     }
   }
   ui.terrainCacheDirty = false
+  return ui.terrainCacheCanvas
 }
 
-export function drawTerrain(w, h, visX0, visY0, visX1, visY1) {
+export function drawTerrain(
+  w: number,
+  h: number,
+  visX0: number,
+  visY0: number,
+  visX1: number,
+  visY1: number,
+) {
   // 1. Blit pre-baked static terrain chunk (floor, grid, rocks, ore veins, water ponds) in 1 drawImage call!
-  ensureTerrainCache()
-  ctx.drawImage(ui.terrainCacheCanvas, 0, 0, w, h)
+  const terrain = ensureTerrainCache()
+  ctx.drawImage(terrain, 0, 0, w, h)
 
   // 1b. Lightweight animated water shimmer only on water tiles
   if (ui.cachedWaterTiles.length > 0) {

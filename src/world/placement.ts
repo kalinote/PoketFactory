@@ -1,37 +1,38 @@
-import { getAdjacentChamberHosts,hasAdjacentChamber } from '@/buildings/chambers'
-import { inferPipeDir,resolveThroughBridge } from '@/buildings/connections'
+import type { Tool } from '@/data/tools'
+import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
+import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
 import { createBuilding } from '@/buildings/factory'
-import { isBelt,isContainer,isTankBuilding } from '@/buildings/guards'
-import { isBeltType,isConsumerMachine,isDragPipeTool,isThermalChamber } from '@/buildings/kinds'
+import { isBelt, isContainer, isTankBuilding } from '@/buildings/guards'
+import { isBeltType, isConsumerMachine, isDragPipeTool, isThermalChamber } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
-import { getAdjacentTankHosts,getTankHost,getTankStats,hasAdjacentTank,isTank } from '@/buildings/tanks'
+import { getAdjacentTankHosts, getTankHost, getTankStats, hasAdjacentTank, isTank } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
 import type { Container } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
-import { AMBIENT_TEMP,COLS,DIR_ARROWS,DX,DY,PIPE_CAP_L,ROWS } from '@/data/balance'
+import { AMBIENT_TEMP, COLS, DIR_ARROWS, DX, DY, PIPE_CAP_L, ROWS } from '@/data/balance'
 import type { BuildingId } from '@/data/buildings'
-import { COSTS,TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import { COSTS, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { cloneSolidMat } from '@/simulation/chemistry/materials'
-import { circleIntersectsTile,recomputePowerGrid } from '@/simulation/electricity/power'
+import { circleIntersectsTile, recomputePowerGrid } from '@/simulation/electricity/power'
 import {
-ensureFluidsMap,
-getFluidMapKind,
-getFluidTotal,
-getGasCapSL,
-getPressureTier,
-getPrimaryFluidKey,
-syncLegacyFluidFields,
+  ensureFluidsMap,
+  getFluidMapKind,
+  getFluidTotal,
+  getGasCapSL,
+  getPressureTier,
+  getPrimaryFluidKey,
+  syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
-import { getBuildingAt,getObstacle,getOre,inBounds,isHub,setBuildingAt } from '@/world/grid'
+import { getBuildingAt, getObstacle, getOre, inBounds, isHub, setBuildingAt } from '@/world/grid'
 
 export function isPlaceableBuildingTool(tool: string) {
   return tool !== 'pan' && !isBeltType(tool) && !isDragPipeTool(tool) && tool !== 'demolish'
 }
 
-export function hasHoverPreview(tool: string) {
+export function hasHoverPreview(tool: Tool): tool is BuildingId {
   return tool !== 'pan' && tool !== 'demolish'
 }
 
