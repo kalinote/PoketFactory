@@ -61,8 +61,8 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
 
   const pfSig = JSON.stringify(b.portFilters || {})
   const sig = `${isExt ? 'CE' : 'SM'}:${x},${y}:${forced}:${connMask}:${heatMask}:${cm}:${sm}:${gm}:${fm}:${selDir}:${ui.portPickerExpanded}:${pfSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -133,7 +133,7 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
         }
         ui.selectedPortDir = d
         ui.portPickerExpanded = false
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         renderChamberPortBarCommon(x, y, b, isExt)
       },

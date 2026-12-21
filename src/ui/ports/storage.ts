@@ -34,8 +34,8 @@ export function renderStoragePortBar(x: number, y: number, b: Building<'storage'
   }
   const pfSig = JSON.stringify(b.portFilters || {})
   const sig = `ST:${x},${y}:${forced}:${heatMask}:${cm}:${effOut}:${selDir}:${ui.portPickerExpanded}:${pfSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -77,7 +77,7 @@ export function renderStoragePortBar(x: number, y: number, b: Building<'storage'
         ensureAudio()
         ui.selectedPortDir = d
         ui.portPickerExpanded = false
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         renderStoragePortBar(x, y, b)
       },

@@ -8,7 +8,7 @@ import { render } from '@/rendering/renderer'
 import { stageWrap } from '@/rendering/surface'
 import { stepSimulation } from '@/simulation/step'
 import { updateHUD } from '@/ui/hud'
-import { renderTankObserveView } from '@/ui/inspector/observeTank'
+import { renderObservation } from '@/ui/inspector/observation'
 import { selectTool } from '@/ui/toolbar'
 import { setupStarterFactory } from '@/world/starter'
 
@@ -36,7 +36,7 @@ export function startGame() {
       for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
       stepParticles(visualDt)
       render()
-      renderTankObserveView(visualDt)
+      renderObservation(visualDt)
     } catch (error) {
       console.error('[loop]', error)
     } finally {

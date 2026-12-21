@@ -2,7 +2,7 @@ import { isIncomingBeltAt } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getPortFilterList } from '@/buildings/ports'
-import { getTankStats } from '@/buildings/tanks'
+import { refreshTankLimits } from '@/buildings/tanks'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Container, Position } from '@/core/types/building'
@@ -53,7 +53,7 @@ export function updatePressure(game: GameState, dt: number) {
       if (isTankCell) {
         if (!Array.isArray(b.solids)) b.solids = []
         if (!Array.isArray(b.outputQueue)) b.outputQueue = []
-        const tSt = getTankStats(game, x, y)
+        const tSt = refreshTankLimits(game, x, y, b)
         const capL = tSt.capL
         const maxBar = tSt.maxBar
         b.temp = coolAndEmitEnvHeat(game, x, y, b.temp ?? AMBIENT_TEMP, dt, 0.015 * tSt.coolMult, 0.25)

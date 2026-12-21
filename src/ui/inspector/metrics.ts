@@ -1,16 +1,22 @@
+import { game } from '@/app/session'
+import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { storageItemKey } from '@/buildings/items'
+import { isPowerFacility } from '@/buildings/kinds'
+import type { Building, Snapshot } from '@/core/types/building'
+import type { Amounts } from '@/core/types/material'
+import { STORAGE_CAP, TURBINE_MAX_KW } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { STORAGE_CAP, TURBINE_MAX_KW } from '@/data/balance'
-import { ensureFluidsMap } from '@/simulation/fluid/properties'
-import { game } from '@/app/session'
-import { isBeltType, isFluidContainer, isPowerFacility, isThermalChamber } from '@/buildings/kinds'
-import { isTank } from '@/buildings/tanks'
-import { storageItemKey } from '@/buildings/items'
+type Metric = { label: string; color: string; unit: string } & (
+  | { chart: 'line'; id: keyof Snapshot; source?: never }
+  | { chart: 'bar'; id: string; source: 'comp' | 'turb_split' | 'power_net' }
+  | { chart: 'pie'; id: string; source: 'comp' | 'storage_cap' | 'duty' }
+)
 
-function getBuildingCompositionSlices(b) {
+function getBuildingCompositionSlices(b: Building) {
   const slices = []
-  if (isThermalChamber(b.type)) {
-    const combined = {}
+  if (isChamber(b)) {
+    const combined: Amounts = {}
     for (const [k, v] of Object.entries(b.gasesIn || {})) if (v > 0.1) combined[k] = (combined[k] || 0) + v
     for (const [k, v] of Object.entries(b.gasOutBuf || {})) if (v > 0.1) combined[k] = (combined[k] || 0) + v
     for (const [k, v] of Object.entries(combined)) {
@@ -22,8 +28,8 @@ function getBuildingCompositionSlices(b) {
         color: fd ? fd.color : '#38bdf8',
       })
     }
-  } else if (isFluidContainer(b.type)) {
-    const fm = ensureFluidsMap(b)
+  } else if (isContainer(b)) {
+    const fm = b.fluids
     for (const [k, v] of Object.entries(fm)) {
       if (v <= 0.01) continue
       const fd = FLUIDS[k]
@@ -47,7 +53,7 @@ function getBuildingCompositionSlices(b) {
       })
     }
   } else if (b.type === 'storage') {
-    const counts = {}
+    const counts: Amounts = {}
     for (const it of b.items || []) {
       const k = storageItemKey(it)
       counts[k] = (counts[k] || 0) + 1
@@ -63,8 +69,8 @@ function getBuildingCompositionSlices(b) {
 
 // Each metric declares its natural chart type:
 // 'line' = continuous time-series trend | 'bar' = multi-item comparison | 'pie' = composition / share breakdown
-export function getStatsMetricsForBuilding(b) {
-  if (isThermalChamber(b.type)) {
+export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
+  if (isChamber(b)) {
     return [
       { id: 't', label: '温度', unit: '°C', color: '#fb923c', chart: 'line' },
       { id: 'p', label: '气压', unit: 'bar', color: '#38bdf8', chart: 'line' },
@@ -73,7 +79,7 @@ export function getStatsMetricsForBuilding(b) {
       { id: 'gas_pie', label: '气体占比', unit: 'SL', color: '#22d3ee', chart: 'pie', source: 'comp' },
     ]
   }
-  if (isTank(b.type)) {
+  if (isTankBuilding(b)) {
     return [
       { id: 't', label: '温度', unit: '°C', color: '#fb923c', chart: 'line' },
       { id: 'p', label: '压力', unit: 'bar', color: '#38bdf8', chart: 'line' },
@@ -82,7 +88,7 @@ export function getStatsMetricsForBuilding(b) {
       { id: 'med_pie', label: '介质占比', unit: '', color: '#22d3ee', chart: 'pie', source: 'comp' },
     ]
   }
-  if (isFluidContainer(b.type)) {
+  if (isContainer(b)) {
     return [
       { id: 't', label: '温度', unit: '°C', color: '#fb923c', chart: 'line' },
       { id: 'p', label: '压力', unit: 'bar', color: '#38bdf8', chart: 'line' },
@@ -169,7 +175,7 @@ export function getStatsMetricsForBuilding(b) {
       { id: 'eff', label: '负载趋势', unit: '%', color: '#38bdf8', chart: 'line' },
     ]
   }
-  if (isBeltType(b.type) || b.type === 'splitter') {
+  if (isBelt(b) || b.type === 'splitter') {
     return [
       { id: 'eff', label: '输送效率', unit: '%', color: '#4ade80', chart: 'line' },
       { id: 't', label: '物品温度', unit: '°C', color: '#fb923c', chart: 'line' },
@@ -182,11 +188,11 @@ export function getStatsMetricsForBuilding(b) {
   ]
 }
 
-export function getComparisonBarsForMetric(metric, b) {
+export function getComparisonBarsForMetric(metric: Metric, b: Building) {
   if (metric.source === 'comp') {
     return getBuildingCompositionSlices(b)
   }
-  if (metric.source === 'turb_split') {
+  if (metric.source === 'turb_split' && b.type === 'turbine') {
     const th = Math.max(0, +(b.lastThermalKW || 0).toFixed(1))
     const pr = Math.max(0, +(b.lastPressKW || 0).toFixed(1))
     const cur = Math.round(b.genKW || 0)
@@ -214,11 +220,11 @@ export function getComparisonBarsForMetric(metric, b) {
   return []
 }
 
-export function getPieSlicesForMetric(metric, b, hist) {
+export function getPieSlicesForMetric(metric: Metric, b: Building, hist: Snapshot[]) {
   if (metric.source === 'comp') {
     return { slices: getBuildingCompositionSlices(b), unit: metric.unit, sub: '总计' }
   }
-  if (metric.source === 'storage_cap') {
+  if (metric.source === 'storage_cap' && b.type === 'storage') {
     const slices = getBuildingCompositionSlices(b)
     const used = (b.items || []).length
     const free = Math.max(0, STORAGE_CAP - used)

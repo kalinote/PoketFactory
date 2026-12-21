@@ -1,18 +1,14 @@
-import { CHEMICAL_REACTIONS, EMERGENT_RULES } from '@/data/reactions'
+import type { Chamber, ChamberTile } from '@/core/types/building'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { game } from '@/app/session'
-import { isPortClosed } from '@/buildings/masks'
-import { saveGame } from '@/persistence/local'
-import { sfxRotate } from '@/audio/effects'
-import { ui } from '@/ui/state'
-import { updateInspector } from '@/ui/inspector/inspector'
+import type { Reaction } from '@/data/reactions'
+import { CHEMICAL_REACTIONS, EMERGENT_RULES } from '@/data/reactions'
 
-export function getChamberFilterCandidates(host, portObj) {
-  const solidSet = new Set()
-  const gasSet = new Set()
+export function getChamberFilterCandidates(host: Chamber | null, portObj: ChamberTile) {
+  const solidSet = new Set<string>()
+  const gasSet = new Set<string>()
   if (host) {
-    const addRuleOutputs = (rule) => {
+    const addRuleOutputs = (rule: Reaction | undefined) => {
       if (!rule) return
       const outS = rule.solidOutputs ? rule.solidOutputs : rule.primaryOutput ? [rule.primaryOutput] : []
       for (const sk of outS) if (ITEMS[sk]) solidSet.add(sk)
@@ -26,7 +22,7 @@ export function getChamberFilterCandidates(host, portObj) {
     }
     // 2. Candidate rules matched by reactants currently inside the chamber
     const presentSolids = new Set((host.solids || []).map((s) => s.type))
-    const presentGases = new Set()
+    const presentGases = new Set<string>()
     for (const [gk, amt] of Object.entries(host.gasesIn || {})) if (amt > 0.5) presentGases.add(gk)
     for (const [gk, amt] of Object.entries(host.gasOutBuf || {})) if (amt > 0.5) presentGases.add(gk)
     const hasWater = (host.waterInL || 0) > 0.005
@@ -71,53 +67,4 @@ export function getChamberFilterCandidates(host, portObj) {
     gasSet.add(portObj.gasFilter)
   }
   return { solids: [...solidSet], gases: [...gasSet] }
-}
-
-function renderChamberPortFilters(controls, b, host) {
-  const cands = getChamberFilterCandidates(host, b)
-  ui.lastInspFilterSig = cands.solids.join(',') + '|' + cands.gases.join(',')
-  if (b.solidOutDir >= 0 && !isPortClosed(b, b.solidOutDir)) {
-    const solidOpts = [
-      { id: 'auto', label: cands.solids.length > 0 ? '固出:自动' : '固出:自动(待反应)' },
-      ...cands.solids.map((sk) => ({ id: sk, label: `仅${ITEMS[sk].name}` })),
-    ]
-    solidOpts.forEach((sf) => {
-      const sBtn = document.createElement('button')
-      sBtn.className = 'mini-btn' + ((b.solidFilter || 'auto') === sf.id ? ' selected' : '')
-      sBtn.textContent = sf.label
-      sBtn.title =
-        sf.id === 'auto'
-          ? '自动分配当前反应式产物（多固出口时自动分流不同固体）'
-          : `仅从本端口输出 ${ITEMS[sf.id].name}`
-      sBtn.addEventListener('click', () => {
-        b.solidFilter = sf.id
-        sfxRotate()
-        saveGame(game)
-        updateInspector()
-      })
-      controls.appendChild(sBtn)
-    })
-  }
-  if (b.gasOutDir >= 0 && !isPortClosed(b, b.gasOutDir) && cands.gases.length > 0) {
-    const gasOpts = [
-      { id: 'auto', label: '流出:自动' },
-      ...cands.gases.map((gk) => ({ id: gk, label: `仅${FLUIDS[gk].formula || FLUIDS[gk].name}` })),
-    ]
-    gasOpts.forEach((gf) => {
-      const gBtn = document.createElement('button')
-      gBtn.className = 'mini-btn' + ((b.gasFilter || 'auto') === gf.id ? ' selected' : '')
-      gBtn.textContent = gf.label
-      gBtn.title =
-        gf.id === 'auto'
-          ? '自动输出当前反应式气体（多气出口时自动分流不同气体）'
-          : `仅从本端口输出 ${FLUIDS[gf.id].name}(${FLUIDS[gf.id].formula || gf.id})`
-      gBtn.addEventListener('click', () => {
-        b.gasFilter = gf.id
-        sfxRotate()
-        saveGame(game)
-        updateInspector()
-      })
-      controls.appendChild(gBtn)
-    })
-  }
 }

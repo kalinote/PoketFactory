@@ -79,7 +79,7 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
     btn.addEventListener('click', () => {
       ensureAudio()
       r.onSelect()
-      ui.storagePortLastSig = ''
+      ui.portSignature = ''
       sfxRotate()
       saveGame(game)
       syncInspectorTabUI(true, hasObserveView(b.type), hasPortConfig(b.type))
@@ -109,7 +109,7 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
     allBtn.addEventListener('click', () => {
       ensureAudio()
       setPortFilterList(b, d, [])
-      ui.storagePortLastSig = ''
+      ui.portSignature = ''
       sfxRotate()
       saveGame(game)
       syncInspectorTabUI(true, hasObserveView(b.type), hasPortConfig(b.type))
@@ -139,7 +139,7 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
       chip.addEventListener('click', () => {
         ensureAudio()
         togglePortFilterKey(b, d, k)
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         saveGame(game)
         syncInspectorTabUI(true, hasObserveView(b.type), hasPortConfig(b.type))
@@ -186,7 +186,7 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
       toggleBtn.textContent = ui.portPickerExpanded ? '▾ 收起其他物质' : '＋ 选择其他物质'
       toggleBtn.addEventListener('click', () => {
         ui.portPickerExpanded = !ui.portPickerExpanded
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         cfg.redraw()
       })
       sec.appendChild(toggleBtn)

@@ -38,7 +38,7 @@ export function handleEvent(event: GameEvent) {
       else if (ui.selectedTerrain) updateTerrainInspectorStatusOnly()
       break
     case 'telemetry':
-      if (ui.selectedCell && ui.tankInspTab === 'stats') renderBuildingStatsChart(false)
+      if (ui.selectedCell && ui.inspectorTab === 'stats') renderBuildingStatsChart(false)
       break
     case 'perk':
       openPerkChoiceModal(event.choices, event.stage)

@@ -6,10 +6,10 @@ import {
   isChamberDirSolidOut,
 } from '@/buildings/chambers'
 import { resolveThroughBridge } from '@/buildings/connections'
-import { hasIntake, isChamber, isContainer } from '@/buildings/guards'
+import { hasIntake, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { isHxFluidOpen } from '@/buildings/ports'
-import { getTankHost, getTankStats } from '@/buildings/tanks'
+import { getTankHost, refreshTankLimits } from '@/buildings/tanks'
 import type { DirectIntake, DirectSource } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -93,12 +93,13 @@ export function pushFluidToTarget(
   if (dst.type === 'tank_ext') {
     const th = getTankHost(game, tx, ty)
     if (!th || getPressureTier(th.b.type) !== outTier) return 0
-    getTankStats(game, th.x, th.y)
+    refreshTankLimits(game, th.x, th.y, th.b)
     return mixFluidMapInto(th.b, srcMap, totalSend, addTemp)
   }
   if (isContainer(dst)) {
     if (getPressureTier(dst.type) !== outTier) return 0
     if (dst.type === 'valve' && (!dst.open || dst.dir !== outDir)) return 0
+    if (isTankBuilding(dst)) refreshTankLimits(game, tx, ty, dst)
     const vMult = dst.type === 'valve' ? (dst.flowRate ?? 1.0) : 1.0
     return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp)
   }

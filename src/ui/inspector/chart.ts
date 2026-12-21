@@ -1,24 +1,25 @@
-import { captureBuildingSnapshot, resolveStatsTarget } from '@/simulation/telemetry'
 import { game } from '@/app/session'
+import { sfxRotate } from '@/audio/effects'
+import { requiredAt } from '@/core/collections'
+import { captureBuildingSnapshot, resolveStatsTarget } from '@/simulation/telemetry'
+import { canvasContext, element } from '@/ui/dom'
 import {
   getComparisonBarsForMetric,
   getPieSlicesForMetric,
   getStatsMetricsForBuilding,
 } from '@/ui/inspector/metrics'
-import { sfxRotate } from '@/audio/effects'
 import { ui } from '@/ui/state'
+import { getBuildingAt } from '@/world/grid'
 
 export function renderBuildingStatsChart(rebuildPills = false) {
-  const pane = document.getElementById('inspStatsPane')
+  const pane = element('inspStatsPane')
   if (!pane || !pane.classList.contains('show') || !ui.selectedCell) return
-  const rawB = game.world.grid[ui.selectedCell.y]?.[ui.selectedCell.x]
+  const rawB = getBuildingAt(game, ui.selectedCell.x, ui.selectedCell.y)
+  if (!rawB) return
   const target = resolveStatsTarget(game, rawB, ui.selectedCell.x, ui.selectedCell.y)
   if (!target || !target.b) return
   const { b, x, y } = target
 
-  if (!Array.isArray(b._hist) || b._hist.length === 0) {
-    b._hist = [captureBuildingSnapshot(game, b, x, y)]
-  }
   const metrics = getStatsMetricsForBuilding(b)
   const curKey = `${x},${y},${b.type}`
   if (curKey !== ui.statsLastBKey || !metrics.some((m) => m.id === ui.statsActiveMetric)) {
@@ -29,7 +30,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   const chartIcon = { line: '📈', bar: '📊', pie: '🥧' }
   const chartName = { line: '折线图', bar: '柱状图', pie: '饼状图' }
 
-  const pillsEl = document.getElementById('statsMetricPills')
+  const pillsEl = element('statsMetricPills')
   if (pillsEl && (rebuildPills || pillsEl.children.length !== metrics.length)) {
     pillsEl.innerHTML = ''
     for (const m of metrics) {
@@ -45,13 +46,13 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     }
   } else if (pillsEl) {
     Array.from(pillsEl.children).forEach((el, idx) => {
-      el.classList.toggle('active', metrics[idx] && metrics[idx].id === ui.statsActiveMetric)
+      el.classList.toggle('active', metrics[idx]?.id === ui.statsActiveMetric)
     })
   }
 
   const metric = metrics.find((m) => m.id === ui.statsActiveMetric) || metrics[0]
-  const canvas = document.getElementById('inspStatsCanvas')
-  const footer = document.getElementById('inspStatsFooter')
+  const canvas = element('inspStatsCanvas', 'canvas')
+  const footer = element('inspStatsFooter')
   if (!canvas) return
 
   const rect = canvas.getBoundingClientRect()
@@ -62,7 +63,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
   }
-  const ctx = canvas.getContext('2d')
+  const ctx = canvasContext(canvas)
   ctx.save()
   ctx.scale(dpr, dpr)
   ctx.clearRect(0, 0, W, H)
@@ -74,8 +75,8 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.textBaseline = 'middle'
   ctx.fillText(`${metric.label}${metric.unit ? ` (${metric.unit})` : ''}`, 10, 14)
 
-  const hist = b._hist
-  const fmtVal = (v) => {
+  const hist = b._hist?.length ? b._hist : [captureBuildingSnapshot(game, b)]
+  const fmtVal = (v: number) => {
     if (v === null || v === undefined || Number.isNaN(v)) return '0'
     if (Math.abs(v) >= 100) return String(Math.round(v))
     if (Math.abs(v) >= 10) return (+v.toFixed(1)).toString()
@@ -136,7 +137,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
       let ly = Math.max(30, cy - (maxRows * rowH) / 2 + rowH / 2)
       ctx.textAlign = 'left'
       for (let i = 0; i < maxRows; i++) {
-        const sl = slices[i]
+        const sl = requiredAt(slices, i)
         const pct = ((sl.value / total) * 100).toFixed(1)
         ctx.fillStyle = sl.color
         ctx.fillRect(lx, ly - 5, 9, 9)
@@ -208,7 +209,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
         ctx.font = '600 10px sans-serif'
         ctx.fillText(it.label.slice(0, 5), cx, H - 11)
       })
-      const peak = show.reduce((best, it) => (it.value > best.value ? it : best), show[0])
+      const peak = show.reduce((best, it) => (it.value > best.value ? it : best))
       if (footer) {
         footer.innerHTML = `<span>最高项：<strong>${peak.label} ${fmtVal(peak.value)}${peak.unit || ''}</strong></span><span>⏱️ 每秒更新 · ${hist.length}s</span>`
       }
@@ -218,7 +219,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   }
 
   // 3. Line Chart (for continuous time-series metrics: temperature, pressure, power, flow, level, etc.)
-  const vals = hist.map((h) => (typeof h[metric.id] === 'number' ? h[metric.id] : 0))
+  const vals = hist.map((h) => h[metric.id] ?? 0)
   const curV = vals[vals.length - 1] ?? 0
   const minV = Math.min(...vals)
   const maxV = Math.max(...vals)
@@ -269,9 +270,9 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     py: padT + ch - Math.max(0, Math.min(1, (v - yMin) / ySpan)) * ch,
   }))
   ctx.beginPath()
-  ctx.moveTo(pts[0].px, padT + ch)
+  ctx.moveTo(requiredAt(pts, 0).px, padT + ch)
   for (const pt of pts) ctx.lineTo(pt.px, pt.py)
-  ctx.lineTo(pts[pts.length - 1].px, padT + ch)
+  ctx.lineTo(requiredAt(pts, pts.length - 1).px, padT + ch)
   ctx.closePath()
   const areaG = ctx.createLinearGradient(0, padT, 0, padT + ch)
   areaG.addColorStop(0, metric.color + '55')
@@ -286,7 +287,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.lineJoin = 'round'
   ctx.stroke()
 
-  const last = pts[pts.length - 1]
+  const last = requiredAt(pts, pts.length - 1)
   ctx.beginPath()
   ctx.arc(last.px, last.py, 4, 0, Math.PI * 2)
   ctx.fillStyle = metric.color

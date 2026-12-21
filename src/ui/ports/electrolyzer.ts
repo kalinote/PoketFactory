@@ -21,8 +21,8 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
   const cm = b.closedMask || 0
   const heatMask = getHeatPortLockedMask(game, x, y)
   const sig = `EL:${x},${y}:${forced}:${heatMask}:${cm}:${hDir}:${oDir}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -84,7 +84,7 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
           b.o2OutDir = -1
           b.closedMask = (b.closedMask || 0) | (1 << d)
         }
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         saveGame(game)
         renderElectrolyzerPortBar(x, y, b)

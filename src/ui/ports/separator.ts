@@ -28,8 +28,8 @@ export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>
   const selDir = ensureSelectedPortDir(x, y, 0)
   const pfSig = JSON.stringify(b.portFilters || {})
   const sig = `GS:${x},${y}:${forced}:${heatMask}:${cm}:${outMask}:${pfSig}:${selDir}:${ui.portPickerExpanded ? 1 : 0}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -81,7 +81,7 @@ export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>
         ensureAudio()
         ui.selectedPortDir = d
         ui.portPickerExpanded = false
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         renderGasSepPortBar(x, y, b)
       },
     })

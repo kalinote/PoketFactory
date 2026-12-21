@@ -29,7 +29,7 @@ import { tryInsertItem } from '@/simulation/logistics/transfer'
 import { syncInspectorTabUI } from '@/ui/inspector/tabState'
 import { captureBuildingSnapshot } from '@/simulation/telemetry'
 import { getStatsMetricsForBuilding } from '@/ui/inspector/metrics'
-import { drawGenericBuildingObserve } from '@/ui/inspector/observeMachine'
+import { drawMachineObservation } from '@/ui/inspector/observation/machines'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { getSmartRecommendedKeys } from '@/buildings/recommendations'
@@ -1032,7 +1032,7 @@ test('18. 液态产物观察', () => {
     },
   )
   const mockFooter18 = { innerHTML: '' }
-  drawGenericBuildingObserve(mockCtx18, 360, 220, mockFooter18, sm18, 24, 35, 1.0)
+  drawMachineObservation(mockCtx18, 360, 220, mockFooter18, sm18, 24, 35, 1.0)
   assert.ok(
     drawnTexts18.some((t) => t.includes('熔融金属液')),
     `v48: Observe canvas draws 熔融金属液 callout (texts: ${drawnTexts18.join(' | ')})`,

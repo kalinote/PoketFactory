@@ -1,91 +1,31 @@
-import { FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
-import { TANK_CAP_L, TANK_SOLID_CAP } from '@/data/balance'
-import { drawGenericBuildingObserve } from '@/ui/inspector/observeMachine'
-import {
-  ensureFluidsMap,
-  getGasTotal,
-  getLiquidTotal,
-  getTankVerticalLayers,
-} from '@/simulation/fluid/properties'
 import { game } from '@/app/session'
-import { getTankHost, getTankStats, isTank } from '@/buildings/tanks'
-import { hasObserveView } from '@/ui/inspector/tabState'
+import { getTankStats } from '@/buildings/tanks'
+import { requiredAt } from '@/core/collections'
+import { ITEMS } from '@/data/items'
+import { getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 
-function getLayerDisplayColor(lyr) {
-  if (lyr.isSolid) return lyr.color || '#94a3b8'
-  if (lyr.isMix) {
-    const keys = Object.keys(lyr.map || {})
-    const first = keys[0]
-    return (first && FLUIDS[first] && FLUIDS[first].color) || '#a78bfa'
-  }
-  return (FLUIDS[lyr.id] && FLUIDS[lyr.id].color) || '#38bdf8'
-}
-
-export function renderTankObserveView(dt = 0) {
-  const obsPane = document.getElementById('tankObservePane')
-  if (!obsPane || !obsPane.classList.contains('show')) return
-  if (!ui.selectedCell) return
-  let b = game.world.grid[ui.selectedCell.y]?.[ui.selectedCell.x]
-  if (!b || !hasObserveView(b.type)) return
-
-  ui.tankObserveAnimTime += dt
-  const canvas = document.getElementById('tankObserveCanvas')
-  const footer = document.getElementById('tankObserveFooter')
-  if (!canvas) return
-
-  const rect = canvas.getBoundingClientRect()
-  const W = Math.max(300, Math.round(rect.width || 380))
-  const H = Math.max(210, Math.round(rect.height || 236))
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = Math.round(W * dpr)
-    canvas.height = Math.round(H * dpr)
-  }
-  const ctx = canvas.getContext('2d')
-  ctx.save()
-  ctx.scale(dpr, dpr)
-  ctx.clearRect(0, 0, W, H)
-
-  let obsTank = b
-  let obsX = ui.selectedCell.x,
-    obsY = ui.selectedCell.y
-  if (b.type === 'tank_ext') {
-    const th = getTankHost(game, obsX, obsY)
-    if (th) {
-      obsTank = th.b
-      obsX = th.x
-      obsY = th.y
-    }
-  }
-  if (!isTank(obsTank.type)) {
-    drawGenericBuildingObserve(
-      ctx,
-      W,
-      H,
-      footer,
-      b,
-      ui.selectedCell.x,
-      ui.selectedCell.y,
-      ui.tankObserveAnimTime,
-    )
-    ctx.restore()
-    return
-  }
-  b = obsTank
+import type { Tank } from '@/core/types/building'
+import { getTankBands } from './tankLayers'
+export function drawTankView(
+  ctx: CanvasRenderingContext2D,
+  b: Tank,
+  obsX: number,
+  obsY: number,
+  W: number,
+  H: number,
+  footer: HTMLElement,
+) {
   const obsSt = getTankStats(game, obsX, obsY)
   const obsCapL = obsSt.capL
   const obsSolidCap = obsSt.solidCap
 
-  const isHP = b.type === 'hp_tank'
-  const fMap = ensureFluidsMap(b)
+  const fMap = b.fluids
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap)
   const inSolids = b.solids || []
   const outSolids = b.outputQueue || []
-  const solids = [...inSolids, ...outSolids]
-  const sCnt = solids.length
+  const sCnt = inSolids.length + outSolids.length
   const topP = b.gasPress || 0
   const botP = b.pressure || 0
 
@@ -132,117 +72,51 @@ export function renderTankObserveView(dt = 0) {
     }
   }
 
-  // 2. Build visual bands from density-sorted layers + settled solids at bottom
-  const rawLayers = getTankVerticalLayers(b) // index 0 = top (lowest rho), last = bottom (highest rho)
-  const liqLike = rawLayers.filter((l) => l.pipeKind === 'liquid' || l.label.startsWith('液'))
-  const gasLike = rawLayers.filter(
-    (l) => !(l.pipeKind === 'liquid' || l.label.startsWith('液')) && l.total >= 0.5,
-  )
-
-  const solidH = sCnt > 0 ? Math.min(tankH * 0.16, 12 + sCnt * 1.3) : 0
-  const availH = tankH - solidH
-
-  // Compute liquid column height strictly proportional to TANK_CAP_L (with tiny readable floor if present)
-  const totalLiqLikeVol = liqLike.reduce(
-    (s, l) => s + (l.pipeKind === 'liquid' ? l.total : l.total * 0.0015),
-    0,
-  )
-  const liqColH =
-    liqLike.length > 0 ? Math.min(availH, Math.max(16, (totalLiqLikeVol / obsCapL) * availH)) : 0
-  const liqTopY = botY - solidH - liqColH
-  const headH = Math.max(0, liqTopY - topY)
-
-  // Compute visual bands (stored top -> bottom for clean non-crossing leader lines!)
-  const bands = []
-
-  // 2a. Gas headspace bands (top -> bottom, filling headspace proportional to SL share)
-  if (gasLike.length > 0 && headH > 4) {
-    const gasSum = gasLike.reduce((s, l) => s + l.total, 0)
-    let curY = topY
-    for (let i = 0; i < gasLike.length; i++) {
-      const g = gasLike[i]
-      const share = gasSum > 0 ? g.total / gasSum : 1 / gasLike.length
-      const bh = i === gasLike.length - 1 ? Math.max(6, liqTopY - curY) : Math.max(8, headH * share)
-      const y1 = Math.min(liqTopY, curY + bh)
-      bands.push({
-        y0: curY,
-        y1,
-        midY: (curY + y1) / 2,
-        isGas: true,
-        isMix: g.isMix,
-        color: getLayerDisplayColor(g),
-        name: g.isMix ? `${g.label} (气)` : `${FLUIDS[g.id]?.name || g.label} (${g.label})`,
-        shortName: g.label,
-        amountText: `${g.total.toFixed(0)} SL (${(share * 100).toFixed(1)}%)`,
-        pressText: `气压：${topP.toFixed(2)} bar · ρ=${(g.density * 1000).toFixed(2)}g/L`,
-        density: g.density,
-      })
-      curY = y1
-    }
-  }
-
-  // 2b. Liquid & liquefied bands (top -> bottom, cumulative hydrostatic bottom pressure!)
-  let cumP = topP
-  if (liqLike.length > 0 && liqColH > 2) {
-    let curY = liqTopY
-    for (let i = 0; i < liqLike.length; i++) {
-      const l = liqLike[i]
-      const effL = l.pipeKind === 'liquid' ? l.total : l.total * 0.0015
-      const shareOfCol = totalLiqLikeVol > 0 ? effL / totalLiqLikeVol : 1 / liqLike.length
-      const bh =
-        i === liqLike.length - 1 ? Math.max(6, botY - solidH - curY) : Math.max(10, liqColH * shareOfCol)
-      const y1 = Math.min(botY - solidH, curY + bh)
-      const layerHead = (effL / obsCapL) * 2.2 * Math.max(0.5, l.density)
-      cumP = Math.min(obsSt.maxBar, cumP + layerHead)
-      const pctOfTank = (effL / obsCapL) * 100
-      bands.push({
-        y0: curY,
-        y1,
-        midY: (curY + y1) / 2,
-        isGas: false,
-        isLiquid: true,
-        color: getLayerDisplayColor(l),
-        name:
-          l.pipeKind === 'liquid'
-            ? `${FLUIDS[l.id]?.name || l.label} (${FLUIDS[l.id]?.formula || ''})`
-            : l.label,
-        shortName: l.label,
-        amountText:
-          l.pipeKind === 'liquid'
-            ? `${l.total.toFixed(0)} L (${pctOfTank.toFixed(1)}%)`
-            : `${l.total.toFixed(0)} SL (液化)`,
-        pressText: `压力(底部)：${cumP.toFixed(2)} bar`,
-        density: l.density,
-      })
-      curY = y1
-    }
-  }
-
-  // 2c. Settled solids layer at bottom
-  if (sCnt > 0 && solidH > 0) {
-    const sCounts = {}
-    for (const s of solids) sCounts[s.type] = (sCounts[s.type] || 0) + 1
-    const topSolidKey = Object.entries(sCounts).sort((a, c) => c[1] - a[1])[0][0]
-    const sLabel = Object.entries(sCounts)
-      .map(([k, c]) => `${ITEMS[k]?.name || k}×${c}`)
-      .join(' ')
-    bands.push({
-      y0: botY - solidH,
-      y1: botY,
-      midY: botY - solidH / 2,
-      isSolid: true,
-      color: (ITEMS[topSolidKey] && ITEMS[topSolidKey].color) || '#94a3b8',
-      name: `固体沉积`,
-      shortName: '固体',
-      amountText:
+  const { bands, solids } = getTankBands(b, obsSt, topY, botY)
+  const view = { ctx, W, topY, botY, tankH, tankX, tankW, rightStartX }
+  drawContents(b, obsCapL, bands, solids, view)
+  drawLabels(bands, view)
+  if (footer) {
+    const liqPct = ((liqL / obsCapL) * 100).toFixed(1)
+    const extra = []
+    if (gasSL > 0.1) extra.push(`气 ${gasSL.toFixed(0)}SL`)
+    if (sCnt > 0)
+      extra.push(
         outSolids.length > 0
-          ? `${sLabel} (含${outSolids.length}产物)`
-          : `${sLabel} (${sCnt}/${TANK_SOLID_CAP})`,
-      pressText: `压力(底部)：${botP.toFixed(2)} bar`,
-      density: 5.0,
-    })
+          ? `固 ${inSolids.length}/${obsSolidCap} +产物${outSolids.length}`
+          : `固 ${sCnt}/${obsSolidCap}`,
+      )
+    const extraStr = extra.length ? ` · ${extra.join(' · ')}` : ''
+    footer.innerHTML = `
+            <div><strong>总量：</strong>${Math.round(liqL).toLocaleString('en-US')} L / ${obsCapL.toLocaleString('en-US')} L (${liqPct}%)${extraStr}</div>
+            <div class="tank-obs-pills">
+              <span style="color:#93a4c3;">压力(表压)</span>
+              <span class="tank-obs-pill top-p">顶部：${topP.toFixed(2)} bar</span>
+              <span class="tank-obs-pill bot-p">底部：${botP.toFixed(2)} bar</span>
+            </div>
+          `
   }
+}
 
+type TankBands = ReturnType<typeof getTankBands>
+interface TankView {
+  ctx: CanvasRenderingContext2D
+  W: number
+  topY: number
+  botY: number
+  tankH: number
+  tankX: number
+  tankW: number
+  rightStartX: number
+}
+function drawContents(
+  b: Tank,
+  obsCapL: number,
+  bands: TankBands['bands'],
+  solids: TankBands['solids'],
+  { ctx, tankH, topY, botY, tankX, tankW }: TankView,
+) {
+  const isHP = b.type === 'hp_tank'
   // 3. Draw Tank Vessel Interior + Animated Fluid/Gas/Solid Cutaway
   ctx.save()
   ctx.beginPath()
@@ -254,18 +128,18 @@ export function renderTankObserveView(dt = 0) {
   ctx.fillRect(tankX, topY, tankW, tankH)
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.09)'
   ctx.lineWidth = 1
-  for (let val = 400; val < TANK_CAP_L; val += 400) {
-    const gy = botY - (val / TANK_CAP_L) * tankH
+  for (let val = 400; val < obsCapL; val += 400) {
+    const gy = botY - (val / obsCapL) * tankH
     ctx.beginPath()
     ctx.moveTo(tankX, gy)
     ctx.lineTo(tankX + tankW, gy)
     ctx.stroke()
   }
 
-  const tAnim = ui.tankObserveAnimTime
+  const tAnim = ui.observationTime
 
   for (let i = 0; i < bands.length; i++) {
-    const bd = bands[i]
+    const bd = requiredAt(bands, i)
     if (bd.isGas) {
       // Translucent stratified gas haze
       const grad = ctx.createLinearGradient(0, bd.y0, 0, bd.y1)
@@ -333,7 +207,7 @@ export function renderTankObserveView(dt = 0) {
       ctx.stroke()
 
       // Boiling / reaction rising bubbles
-      if (b.boilingNow || b.gasifyingNow || b.activeRuleId) {
+      if (b.boilingNow || b.activeRuleId) {
         const bCnt = b.boilingNow ? 7 : 4
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)'
         ctx.lineWidth = 1
@@ -359,7 +233,7 @@ export function renderTankObserveView(dt = 0) {
       const cols = 6
       const cellW = (tankW - 12) / cols
       for (let si = 0; si < solids.length; si++) {
-        const sDef = ITEMS[solids[si].type]
+        const sDef = ITEMS[requiredAt(solids, si).type]
         ctx.fillStyle = (sDef && sDef.color) || '#cbd5e1'
         const col = si % cols
         const row = Math.floor(si / cols)
@@ -414,7 +288,11 @@ export function renderTankObserveView(dt = 0) {
   } else {
     ctx.strokeRect(tankX, topY, tankW, tankH)
   }
-
+}
+function drawLabels(
+  bands: TankBands['bands'],
+  { W, ctx, tankH, topY, botY, tankX, tankW, rightStartX }: TankView,
+) {
   // 5. Right-side elbow leader lines & layer info cards (up to 4 cleanly spaced rows)
   const shownBands = bands.slice(0, 4)
   const rowCount = shownBands.length
@@ -422,7 +300,7 @@ export function renderTankObserveView(dt = 0) {
   const startCallY = topY + Math.max(0, (tankH - rowSlotH * rowCount) / 2)
 
   for (let i = 0; i < rowCount; i++) {
-    const bd = shownBands[i]
+    const bd = requiredAt(shownBands, i)
     const cardY = startCallY + i * rowSlotH
     const swatchY = cardY + 12
     const dotX = tankX + tankW - 11
@@ -463,7 +341,8 @@ export function renderTankObserveView(dt = 0) {
     const swY = swatchY - 7
     ctx.fillStyle = bd.color
     ctx.beginPath()
-    ctx.roundRect ? ctx.roundRect(swX, swY, 13, 13, 3.5) : ctx.rect(swX, swY, 13, 13)
+    if (ctx.roundRect) ctx.roundRect(swX, swY, 13, 13, 3.5)
+    else ctx.rect(swX, swY, 13, 13)
     ctx.fill()
     ctx.strokeStyle = '#e2e8f0'
     ctx.lineWidth = 1.1
@@ -502,29 +381,5 @@ export function renderTankObserveView(dt = 0) {
     ctx.font = '600 9.5px sans-serif'
     ctx.textAlign = 'right'
     ctx.fillText(`+${bands.length - 4} 层`, W - 6, botY - 2)
-  }
-
-  ctx.restore()
-
-  // 6. Bottom summary footer bar (exact match to reference layout!)
-  if (footer) {
-    const liqPct = ((liqL / obsCapL) * 100).toFixed(1)
-    const extra = []
-    if (gasSL > 0.1) extra.push(`气 ${gasSL.toFixed(0)}SL`)
-    if (sCnt > 0)
-      extra.push(
-        outSolids.length > 0
-          ? `固 ${inSolids.length}/${obsSolidCap} +产物${outSolids.length}`
-          : `固 ${sCnt}/${obsSolidCap}`,
-      )
-    const extraStr = extra.length ? ` · ${extra.join(' · ')}` : ''
-    footer.innerHTML = `
-            <div><strong>总量：</strong>${Math.round(liqL).toLocaleString('en-US')} L / ${obsCapL.toLocaleString('en-US')} L (${liqPct}%)${extraStr}</div>
-            <div class="tank-obs-pills">
-              <span style="color:#93a4c3;">压力(表压)</span>
-              <span class="tank-obs-pill top-p">顶部：${topP.toFixed(2)} bar</span>
-              <span class="tank-obs-pill bot-p">底部：${botP.toFixed(2)} bar</span>
-            </div>
-          `
   }
 }

@@ -43,18 +43,18 @@ export interface UIState {
   pinchStartZoom: number
   pinchWorldCenter: { wx: number; wy: number } | null
   toastTimer: number | null
-  lastInspFilterSig: string
+  chamberFilterSignature: string
   inUpdateInspector: boolean
-  tankInspTab: string
+  inspectorTab: 'info' | 'ports' | 'observe' | 'stats'
   statsActiveMetric: string
   statsLastBKey: string
-  lastNudgedInspKey: string
-  tankObserveAnimTime: number
+  lastVisibleSelection: string
+  observationTime: number
   reactionBoxLastSig: string
   reactionPickerTarget: Chamber | null
   storageCustomItemKey: string | null
   storageLastSig: string
-  storagePortLastSig: string
+  portSignature: string
   beltItemLastSig: string
   selectedPortKey: string
   selectedPortDir: Direction
@@ -116,18 +116,18 @@ export const ui: UIState = {
   pinchStartZoom: 1,
   pinchWorldCenter: null,
   toastTimer: null,
-  lastInspFilterSig: '',
+  chamberFilterSignature: '',
   inUpdateInspector: false,
-  tankInspTab: 'info',
+  inspectorTab: 'info',
   statsActiveMetric: '',
   statsLastBKey: '',
-  lastNudgedInspKey: '',
-  tankObserveAnimTime: 0,
+  lastVisibleSelection: '',
+  observationTime: 0,
   reactionBoxLastSig: '',
   reactionPickerTarget: null,
   storageCustomItemKey: null,
   storageLastSig: '',
-  storagePortLastSig: '',
+  portSignature: '',
   beltItemLastSig: '',
   selectedPortKey: '',
   selectedPortDir: 0,

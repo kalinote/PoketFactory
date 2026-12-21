@@ -3,7 +3,7 @@ import { sfxRotate } from '@/audio/effects'
 import { ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
 import { element } from '@/ui/dom'
 import { renderBuildingStatsChart } from '@/ui/inspector/chart'
-import { renderTankObserveView } from '@/ui/inspector/observeTank'
+import { renderObservation } from '@/ui/inspector/observation'
 import { renderPortsTabView } from '@/ui/ports/diagram'
 import { ui } from '@/ui/state'
 
@@ -16,9 +16,10 @@ export function bindUiInspectorTabs() {
     observe: element('inspTabObserve', 'button'),
     stats: element('inspTabStats', 'button'),
   }
-  for (const [tab, button] of Object.entries(tabs)) {
+  for (const tab of ['info', 'ports', 'observe', 'stats'] as const) {
+    const button = tabs[tab]
     button.addEventListener('click', () => {
-      ui.tankInspTab = tab
+      ui.inspectorTab = tab
       sfxRotate()
       const pos = ui.selectedCell
       const building = pos && getBuildingAt(game, pos.x, pos.y)
@@ -28,7 +29,7 @@ export function bindUiInspectorTabs() {
         !!building && hasPortConfig(building.type),
       )
       if (tab === 'ports' && pos && building) renderPortsTabView(pos.x, pos.y, building, true)
-      if (tab === 'observe') renderTankObserveView(0)
+      if (tab === 'observe') renderObservation(0)
       if (tab === 'stats') renderBuildingStatsChart(true)
       requestAnimationFrame(ensureSelectedVisibleAboveInspector)
     })

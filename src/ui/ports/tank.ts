@@ -53,8 +53,8 @@ export function renderTankPortBar(x: number, y: number, b: TankTile) {
 
   const pfSig = JSON.stringify(b.portFilters || {})
   const sig = `TK:${x},${y}:${tm}:${cm}:${connMask}:${heatMask}:${selDir}:${ui.portPickerExpanded}:${pfSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -113,7 +113,7 @@ export function renderTankPortBar(x: number, y: number, b: TankTile) {
         ensureAudio()
         ui.selectedPortDir = d
         ui.portPickerExpanded = false
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         renderTankPortBar(x, y, b)
       },

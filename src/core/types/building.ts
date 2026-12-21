@@ -70,7 +70,6 @@ interface Reactor {
 
 interface TankFields extends Reactor, Vessel {
   _capL?: number
-  _solidCap?: number
   _maxBar?: number
   topPortMask: number
   gasMix: number
@@ -201,7 +200,7 @@ interface Fields {
     outputTemp: number
     outputMat: Material | null
   }
-  valve: Vessel & { open: boolean; flowRate: number }
+  valve: Vessel & { open: boolean; flowRate: number; lastOpenRate?: number }
   steam_trap: DirectIntake & { draining: boolean; lastDrainLS: number }
   tank: TankFields
   hp_tank: TankFields

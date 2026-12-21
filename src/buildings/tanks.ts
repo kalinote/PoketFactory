@@ -107,10 +107,13 @@ export function getTankStats(game: GameState, hx: number, hy: number) {
   const speedMult = (1 + Math.min(2.1, stirCnt * 0.35)) * (hasPerk(game, 'catalyst_bed') ? 1.3 : 1.0)
   const coolMult = Math.pow(0.5, insCnt)
   const mixMult = 1 + stirCnt * 1.5
-  if (isTankBuilding(host)) {
-    host._capL = capL
-    host._solidCap = solidCap
-    host._maxBar = maxBar
-  }
   return { exts, extCount: exts.length, capL, solidCap, maxBar, speedMult, coolMult, mixMult }
+}
+
+/** 仅模拟在计算压力或向储罐送入流体时更新缓存，面板查询不改变设备。 */
+export function refreshTankLimits(game: GameState, x: number, y: number, tank: Tank) {
+  const stats = getTankStats(game, x, y)
+  tank._capL = stats.capL
+  tank._maxBar = stats.maxBar
+  return stats
 }

@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { vi } from 'vitest'
 function makeEl(tag = 'div', id = '') {
+  let html = ''
   return {
     tagName: tag.toUpperCase(),
     id,
     className: '',
     style: { cssText: '', display: '' },
     textContent: '',
-    innerHTML: '',
+    get innerHTML() {
+      return html
+    },
+    set innerHTML(value) {
+      this.children.length = 0
+      html = value
+    },
     title: '',
     disabled: false,
     dataset: {},

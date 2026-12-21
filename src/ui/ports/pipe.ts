@@ -38,8 +38,8 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
   }
   const heatMask = getHeatPortLockedMask(game, x, y)
   const sig = `PP:${x},${y}:${cm}:${heatMask}:${nbSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -93,7 +93,7 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
         } else {
           b.closedMask = (b.closedMask || 0) | (1 << d)
         }
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         saveGame(game)
         renderPipePortBar(x, y, b)
@@ -122,8 +122,8 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
         : '0,'
   }
   const sig = `HP:${x},${y}:${cm}:${nbSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -187,7 +187,7 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
         } else {
           b.closedMask = (b.closedMask || 0) | (1 << d)
         }
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         sfxRotate()
         saveGame(game)
         renderHeatPipePortBar(x, y, b)
@@ -219,8 +219,8 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
     nbSig += nb ? `${nb.type}:${nbC},` : '0,'
   }
   const sig = `HX:${x},${y}:${b.closedMask || 0}:${b.fluidClosedMask || 0}:${nbSig}`
-  if (sig === ui.storagePortLastSig) return
-  ui.storagePortLastSig = sig
+  if (sig === ui.portSignature) return
+  ui.portSignature = sig
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
@@ -344,7 +344,7 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
         }
         sfxRotate()
         saveGame(game)
-        ui.storagePortLastSig = ''
+        ui.portSignature = ''
         renderHeatExchangerPortBar(x, y, b)
         render()
       },

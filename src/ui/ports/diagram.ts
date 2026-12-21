@@ -10,7 +10,7 @@ import { ui } from '@/ui/state'
 
 export function renderPortsTabView(x: number, y: number, b: Building, force = false) {
   if (!b) return
-  if (force) ui.storagePortLastSig = ''
+  if (force) ui.portSignature = ''
   if (isChamber(b)) renderSmelterPortBar(x, y, b)
   else if (b.type === 'chamber_ext') renderChamberExtPortBar(x, y, b)
   else if (isTankBuilding(b) || b.type === 'tank_ext') renderTankPortBar(x, y, b)

@@ -55,11 +55,11 @@ export function syncInspectorTabUI(hasBuilding: boolean, canObs = true, canPorts
     }
   }
   if (btnObs) btnObs.style.display = canObs ? '' : 'none'
-  if (!canPorts && ui.tankInspTab === 'ports') ui.tankInspTab = 'info'
-  if (!canObs && ui.tankInspTab === 'observe') ui.tankInspTab = 'info'
-  const isPorts = ui.tankInspTab === 'ports'
-  const isObs = ui.tankInspTab === 'observe'
-  const isStats = ui.tankInspTab === 'stats'
+  if (!canPorts && ui.inspectorTab === 'ports') ui.inspectorTab = 'info'
+  if (!canObs && ui.inspectorTab === 'observe') ui.inspectorTab = 'info'
+  const isPorts = ui.inspectorTab === 'ports'
+  const isObs = ui.inspectorTab === 'observe'
+  const isStats = ui.inspectorTab === 'stats'
   infoPane.classList.toggle('hidden', isPorts || isObs || isStats)
   if (portsPane) portsPane.classList.toggle('show', isPorts)
   obsPane.classList.toggle('show', isObs)

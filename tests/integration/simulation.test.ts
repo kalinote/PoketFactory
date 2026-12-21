@@ -8,6 +8,8 @@ import { COLS, ROWS } from '@/data/balance'
 import { getBuildingAt, inBounds, makeEmptyGrid, setBuildingAt } from '@/world/grid'
 import { placeAt } from '@/world/placement'
 import { setupStarterFactory } from '@/world/starter'
+import { getTankStats } from '@/buildings/tanks'
+import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { stepSimulation } from '@/simulation/step'
 import { stepChamber } from '@/simulation/thermal/chamber'
 import {
@@ -87,4 +89,24 @@ test('燃煤炉根据开放的排气口和过滤条件排出二氧化碳', () =>
   furnace.portFilters = { 2: ['steam'] }
   stepChamber(game, 2, 2, furnace, 1 / 30)
   expect(furnace.gasOutBuf.co2).toBeUndefined()
+})
+
+test('储罐和扩展口共用实时容量，读取容量不写回设备', () => {
+  const game = createGame()
+  game.world.grid = makeEmptyGrid()
+  const tank = createBuilding('tank', 1)
+  tank.fluids = { water: 2000 }
+  setBuildingAt(game, 2, 2, tank)
+  setBuildingAt(game, 3, 2, createBuilding('tank_ext', 1))
+  const original = structuredClone(tank)
+  expect(getTankStats(game, 2, 2).capL).toBe(4000)
+  expect(tank).toEqual(original)
+  const push = (x: number) => pushFluidToTarget(game, x, 2, 2, { water: 1250 }, 1250, 25)
+  expect(push(2)).toBe(1250)
+  expect(push(3)).toBe(750)
+  expect(tank.fluids.water).toBe(4000)
+  setBuildingAt(game, 3, 2, null)
+  tank.fluids.water = 1900
+  expect(push(2)).toBe(100)
+  expect(tank.fluids.water).toBe(2000)
 })

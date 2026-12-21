@@ -4,12 +4,13 @@ interface AssemblyRecipe {
   inputs: Record<string, number>
   time: number
 }
-export const ASSEMBLER_RECIPES: Readonly<Record<string, AssemblyRecipe> & Record<'circuit', AssemblyRecipe>> =
-  {
-    circuit: { id: 'circuit', name: '电路板', inputs: { iron_ingot: 1, copper_ingot: 1 }, time: 2.0 },
-    gear: { id: 'gear', name: '齿轮组', inputs: { iron_ingot: 2 }, time: 1.7 },
-    core: { id: 'core', name: '智能核心', inputs: { circuit: 1, gear: 1 }, time: 2.6 },
-  }
+export const ASSEMBLER_RECIPES: Readonly<
+  Record<string, AssemblyRecipe> & Record<'circuit' | 'core' | 'gear', AssemblyRecipe>
+> = {
+  circuit: { id: 'circuit', name: '电路板', inputs: { iron_ingot: 1, copper_ingot: 1 }, time: 2.0 },
+  gear: { id: 'gear', name: '齿轮组', inputs: { iron_ingot: 2 }, time: 1.7 },
+  core: { id: 'core', name: '智能核心', inputs: { circuit: 1, gear: 1 }, time: 2.6 },
+}
 
 export const BASE_ORDERS = [
   { item: 'iron_ore', target: 10, reward: 60 },

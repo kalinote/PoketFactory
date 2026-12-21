@@ -1,39 +1,38 @@
-import { ITEMS } from '@/data/items'
-import { formatMass } from '@/buildings/items'
 import { game } from '@/app/session'
-import { getEnvTemp, getTileThermalCap, isNearWater } from '@/simulation/environment/temperature'
-import { getObstacle } from '@/world/grid'
-import { getOre, inBounds } from '@/world/grid'
-import { selectTool } from '@/ui/toolbar'
 import { sfxRotate } from '@/audio/effects'
+import { formatMass } from '@/buildings/items'
+import { ITEMS } from '@/data/items'
+import { getEnvTemp, getTileThermalCap, isNearWater } from '@/simulation/environment/temperature'
+import { element } from '@/ui/dom'
 import { ui } from '@/ui/state'
-import { updateInspector } from '@/ui/inspector/inspector'
+import { selectTool } from '@/ui/toolbar'
+import { getObstacle, getOre, inBounds } from '@/world/grid'
 
-export function updateTerrainInspector(x, y) {
-  const bar = document.getElementById('inspectorBar')
+export function updateTerrainInspector(x: number, y: number, refresh: () => void) {
+  const bar = element('inspectorBar')
   const ore = getOre(game, x, y)
   const obs = getObstacle(game, x, y)
-  const nameEl = document.getElementById('inspName')
-  const coordEl = document.getElementById('inspCoord')
-  const statusEl = document.getElementById('inspStatus')
-  const effEl = document.getElementById('inspEff')
-  const tagEl = document.getElementById('inspStateTag')
-  const rateEl = document.getElementById('inspRate')
-  const controls = document.getElementById('inspControls')
+  const nameEl = element('inspName')
+  const coordEl = element('inspCoord')
+  const statusEl = element('inspStatus')
+  const effEl = element('inspEff')
+  const tagEl = element('inspStateTag')
+  const rateEl = element('inspRate')
+  const controls = element('inspControls')
 
   coordEl.textContent = `(${x + 1}, ${y + 1})`
-  const mLblT = document.getElementById('inspMetricLabel')
+  const mLblT = element('inspMetricLabel')
   if (mLblT) mLblT.textContent = '地形'
   controls.innerHTML = ''
-  const invBox = document.getElementById('storageInvBox')
+  const invBox = element('storageInvBox')
   if (invBox) invBox.classList.remove('show')
   const portBarT = document.getElementById('storagePortBar')
   if (portBarT) portBarT.classList.remove('show')
-  const rxnBoxT = document.getElementById('reactionBox')
+  const rxnBoxT = element('reactionBox')
   if (rxnBoxT) rxnBoxT.classList.remove('show')
 
-  if (ore) {
-    const def = ITEMS[ore]
+  const def = ore ? ITEMS[ore] : null
+  if (def) {
     const envT = getEnvTemp(game, x, y)
     const cap = getTileThermalCap(game, x, y)
     nameEl.textContent = `${def.name.replace('矿石', '')}矿脉` + (def.formula ? ` (${def.formula})` : '')
@@ -47,7 +46,7 @@ export function updateTerrainInspector(x, y) {
     minerBtn.textContent = '⛏️ 切换采矿机建造'
     minerBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
-      updateInspector()
+      refresh()
       selectTool('miner')
       sfxRotate()
     })
@@ -66,7 +65,7 @@ export function updateTerrainInspector(x, y) {
     pumpBtn.textContent = '💧 切换液体泵建造'
     pumpBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
-      updateInspector()
+      refresh()
       selectTool('pump')
       sfxRotate()
     })
@@ -95,7 +94,7 @@ export function updateTerrainInspector(x, y) {
     beltBtn.textContent = '➡️ 铺设传送带'
     beltBtn.addEventListener('click', () => {
       ui.selectedTerrain = null
-      updateInspector()
+      refresh()
       selectTool('belt')
       sfxRotate()
     })
@@ -111,12 +110,12 @@ export function updateTerrainInspectorStatusOnly() {
   if (!inBounds(x, y)) return
   const ore = getOre(game, x, y)
   const obs = getObstacle(game, x, y)
-  const statusEl = document.getElementById('inspStatus')
-  const rateEl = document.getElementById('inspRate')
+  const statusEl = element('inspStatus')
+  const rateEl = element('inspRate')
   const envT = getEnvTemp(game, x, y)
   const cap = getTileThermalCap(game, x, y)
-  if (ore) {
-    const def = ITEMS[ore]
+  const def = ore ? ITEMS[ore] : null
+  if (def) {
     statusEl.textContent = `${formatMass(def.massG)} · ρ${def.density}g/cm³ · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(2)}×`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   } else if (obs === 'water') {

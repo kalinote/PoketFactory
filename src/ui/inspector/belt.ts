@@ -1,28 +1,30 @@
-import { ITEMS } from '@/data/items'
+import { game } from '@/app/session'
 import { ensureAudio, sfxDemolish } from '@/audio/effects'
-import { evalSolidEntity, formatEntityTags } from '@/simulation/chemistry/materials'
 import { formatMass, formatVolume, getBeltItemMetrics } from '@/buildings/items'
 import { formatTemp, tempColor } from '@/core/format'
-import { game } from '@/app/session'
-import { itemChipHtml } from '@/ui/guide/recipes'
-import { render } from '@/rendering/renderer'
+import type { Belt } from '@/core/types/building'
+import { ITEMS } from '@/data/items'
 import { saveGame } from '@/persistence/local'
+import { render } from '@/rendering/renderer'
+import { evalSolidEntity, formatEntityTags } from '@/simulation/chemistry/materials'
+import { element } from '@/ui/dom'
+import { itemChipHtml } from '@/ui/guide/recipes'
 import { showToast } from '@/ui/hud'
 import { ui } from '@/ui/state'
-import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 
-export function renderBeltItemBox(b) {
-  const invBox = document.getElementById('storageInvBox')
+export function renderBeltItemBox(b: Belt, refresh: () => void) {
+  const invBox = element('storageInvBox')
   if (!invBox) return
   const m = b.item ? getBeltItemMetrics(b.item) : null
   const ev = b.item ? evalSolidEntity(b.item) : null
-  const sig = m
-    ? `${b.item.type}:${ev ? ev.fullName : ''}:${Math.round(m.massG)}:${Math.round(m.temp / 5)}`
-    : 'EMPTY'
+  const sig =
+    m && b.item
+      ? `${b.item.type}:${ev ? ev.fullName : ''}:${Math.round(m.massG)}:${Math.round(m.temp / 5)}`
+      : 'EMPTY'
   if (sig === ui.beltItemLastSig) return
   ui.beltItemLastSig = sig
 
-  if (!m) {
+  if (!m || !b.item) {
     invBox.innerHTML = `<div style="text-align:center;color:#93a4c3;font-size:11px;padding:6px 0;">传送带上当前无物品</div>`
     return
   }
@@ -55,12 +57,12 @@ export function renderBeltItemBox(b) {
   delBtn.addEventListener('click', () => {
     ensureAudio()
     if (!b.item) return
-    const nm = ITEMS[b.item.type] ? ITEMS[b.item.type].name : b.item.type
+    const nm = ITEMS[b.item.type]?.name ?? b.item.type
     b.item = null
     ui.beltItemLastSig = ''
     sfxDemolish()
     saveGame(game)
-    updateInspectorStatusOnly()
+    refresh()
     render()
     showToast(`已删除传送带上的 ${nm}`)
   })
