@@ -1,0 +1,25 @@
+{
+  "name": "口袋自动化工厂",
+  "template": "src/template.html",
+  "output": "../output/口袋自动化工厂.html",
+  "css": [
+    "src/css/layout.css",
+    "src/css/inspector.css",
+    "src/css/modals.css"
+  ],
+  "js": [
+    "src/js/constants.js",
+    "src/js/substances.js",
+    "src/js/progression.js",
+    "src/js/entities.js",
+    "src/js/save.js",
+    "src/js/ui_observe.js",
+    "src/js/ui_inspector.js",
+    "src/js/world_ops.js",
+    "src/js/sim_step.js",
+    "src/js/ui_ports.js",
+    "src/js/render.js",
+    "src/js/input_guide.js",
+    "src/js/main.js"
+  ]
+}
