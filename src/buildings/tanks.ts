@@ -88,6 +88,8 @@ export function getTankExtensions(game: GameState, hx: number, hy: number) {
   return exts
 }
 
+export type TankStats = ReturnType<typeof getTankStats>
+
 export function getTankStats(game: GameState, hx: number, hy: number) {
   const host = game.world.grid[hy]?.[hx]
   const isHP = host && host.type === 'hp_tank'
