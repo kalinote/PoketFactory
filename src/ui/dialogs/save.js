@@ -1,4 +1,4 @@
-import { GAME_VERSION } from '@/data/balance'
+import { SAVE_VERSION } from '@/persistence/version'
 import { centerCamera } from '@/rendering/camera'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
@@ -23,7 +23,7 @@ async function refreshExportCode() {
   exportMeta.textContent = '生成中...'
   const code = await encodeSaveString(game)
   exportBox.value = code
-  exportMeta.textContent = `${code.length} 字符 · v${GAME_VERSION}`
+  exportMeta.textContent = `${code.length} 字符 · v${SAVE_VERSION}`
 }
 
 const resetModal = document.getElementById('resetModal')

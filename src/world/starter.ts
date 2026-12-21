@@ -3,19 +3,19 @@ import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
+import { AMBIENT_TEMP,DX,DY } from '@/data/balance'
 import { getOrderSpec } from '@/progression/stages'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import {
-  getBuildingAt,
-  getObstacle,
-  getOre,
-  inBounds,
-  isHub,
-  keyOf,
-  makeEmptyGrid,
-  parseKey,
-  setBuildingAt,
+getBuildingAt,
+getObstacle,
+getOre,
+inBounds,
+isHub,
+keyOf,
+makeEmptyGrid,
+parseKey,
+setBuildingAt,
 } from '@/world/grid'
 import { generateMapFromSeed } from '@/world/map'
 

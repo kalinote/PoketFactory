@@ -1,9 +1,13 @@
+import { syncLegacyChamberDirs } from '@/buildings/chambers'
+import { createBuilding } from '@/buildings/factory'
+import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
+import { requiredAt } from '@/core/collections'
+import type { Building, Chamber, Located, Tank } from '@/core/types/building'
+import type { GameState } from '@/core/types/game'
+import type { Amounts, Material } from '@/core/types/material'
 import {
   AMBIENT_TEMP,
-  CAST_MOLDS,
-  CHAMBER_MOD_ROLES,
   COLS,
-  GAME_VERSION,
   INTAKE_BASE_RPM,
   INTAKE_MAX_RPM,
   INTAKE_MIN_RPM,
@@ -11,76 +15,56 @@ import {
   ROWS,
   SMELTER_MAX_TEMP_C,
   STORAGE_CAP,
-  TANK_MOD_ROLES,
 } from '@/data/balance'
-import { ASSEMBLER_RECIPES } from '@/data/recipes'
-import { BTYPE_LIST, FLUID_LIST, ITEM_LIST, RECIPE_LIST } from '@/persistence/codec/tables'
 import { BitReader } from '@/persistence/codec/bits'
-import { EMERGENT_RULES } from '@/data/reactions'
-import { ENG_PERKS, MAIN_STAGES } from '@/data/stages'
-import { FORM_LIST, SUBSTANCE_LIST } from '@/data/substances'
-import { MERGER_MODES } from '@/data/buildings'
-import { crc8, fromBase64Url, inflateRaw } from '@/persistence/codec/envelope'
-import { createBuilding } from '@/buildings/factory'
-import { ensureFreeContracts } from '@/progression/contracts'
-import { evalSolidEntity } from '@/simulation/chemistry/materials'
-import { generateMapFromSeed } from '@/world/map'
-import { getObstacle } from '@/world/grid'
-import { getOrderSpec } from '@/progression/stages'
-import { getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
-import { isBeltType, isFluidContainer, isPipeType, isThermalChamber } from '@/buildings/kinds'
-import { isTank } from '@/buildings/tanks'
-import { normalizeComp } from '@/simulation/chemistry/substances'
-import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { saveGame } from '@/persistence/local'
-import { syncLegacyChamberDirs } from '@/buildings/chambers'
+import { ensureFreeContracts } from '@/progression/contracts'
+import { getOrderSpec } from '@/progression/stages'
+import { evalSolidEntity } from '@/simulation/chemistry/materials'
+import { normalizeComp } from '@/simulation/chemistry/substances'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
+import { getObstacle, getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
+import { generateMapFromSeed } from '@/world/map'
+import { SAVE_VERSION } from '../version'
+import {
+  BTYPE_LIST,
+  FLUID_LIST,
+  FORM_LIST,
+  ITEM_LIST,
+  MERGER_LIST,
+  MOLD_LIST,
+  PERK_LIST,
+  RECIPE_INPUTS,
+  RECIPE_LIST,
+  ROLE_CHAMBER_LIST,
+  ROLE_TANK_LIST,
+  RULE_LIST,
+  SUBSTANCE_LIST,
+} from './tables'
 
-export async function decodeAndApplySaveString(game, rawInput) {
-  const trimmed = (rawInput || '').trim().replace(/\s+/g, '')
-  if (!trimmed.startsWith('PF') || trimmed.length < 6) {
-    throw new Error('存档格式无效（需以 PF 开头）')
-  }
-  let env
-  try {
-    env = fromBase64Url(trimmed.slice(2))
-  } catch (_) {
-    throw new Error('存档编码损坏，无法解析')
-  }
-  if (env.length < 3) throw new Error('存档数据不完整')
+import { hashSeed, mulberry32 } from '@/core/random'
+import { createGame } from '@/core/state'
+import { MAIN_STAGES } from '@/data/stages'
+import { setBuildingAt } from '@/world/grid'
+import { MAX_SEED_BYTES, validateSeed } from '@/world/seed'
+import { applyCandidate } from '../apply'
+import { decodeEnvelope } from './envelope'
 
-  const expectedCrc = env[env.length - 1]
-  const actualCrc = crc8(env.subarray(0, env.length - 1))
-  if (expectedCrc !== actualCrc) {
-    throw new Error('存档校验失败，请确认字符串完整无遗漏')
-  }
+export async function decodeAndApplySaveString(game: GameState, rawInput: string) {
+  const body = await decodeEnvelope(rawInput)
+  const { candidate, count } = decodeBody(body)
+  applyCandidate(game, candidate)
+  const saved = saveGame(game)
+  game.emit({ type: 'hud' })
+  game.emit({ type: 'restored' })
+  return { version: SAVE_VERSION, seed: candidate.world.mapSeed, count, saved }
+}
 
-  const header = env[0]
-  const fmtVer = header >>> 1
-  const isDeflated = (header & 1) === 1
-  if (fmtVer !== 1) throw new Error('存档格式无效')
-
-  let body = env.subarray(1, env.length - 1)
-  if (isDeflated) {
-    try {
-      body = await inflateRaw(body)
-    } catch (_) {
-      throw new Error('解压存档失败，当前浏览器不支持或数据损坏')
-    }
-  }
-
+export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
-  const saveGameVer = br.readVarUint()
-  if (saveGameVer !== GAME_VERSION) {
-    throw new Error('存档码格式无法识别，请确认存档码有效')
-  }
-
-  const seedLen = br.readVarUint()
-  if (seedLen > 64) throw new Error('种子长度异常')
-  const seedU8 = new Uint8Array(seedLen)
-  for (let i = 0; i < seedLen; i++) seedU8[i] = br.read(8)
-  const decodedSeed = new TextDecoder().decode(seedU8) || 'F-2026'
-
+  if (br.readVarUint() !== SAVE_VERSION) throw new Error('存档码格式无法识别，请确认存档码有效')
+  const decodedSeed = validateSeed(br.readText(MAX_SEED_BYTES) || 'F-2026')
+  const game = createGame({ random: mulberry32(hashSeed(decodedSeed)) })
   const decodedCoins = br.readVarUint()
   const decodedOrderIndex = br.readVarUint()
   const decodedOrderProgress = br.readVarUint()
@@ -89,57 +73,58 @@ export async function decodeAndApplySaveString(game, rawInput) {
   const decodedCreative = br.read(1) === 1
 
   // Read deduplicated compPalette
-  const palLen = br.readVarUint()
-  const compPalette = []
+  const palLen = br.readVarUint(COLS * ROWS * 256)
+  const compPalette: Amounts[] = []
   for (let i = 0; i < palLen; i++) {
-    const eLen = br.readVarUint()
-    const comp = {}
+    const eLen = br.readVarUint(SUBSTANCE_LIST.length)
+    const comp: Amounts = {}
     for (let j = 0; j < eLen; j++) {
       const sIdx = br.readVarUint()
       const pct = br.read(7)
-      const sid = SUBSTANCE_LIST[sIdx]
-      if (sid && pct > 0) comp[sid] = pct / 100
+      const sid = requiredAt(SUBSTANCE_LIST, sIdx)
+      if (pct === 0 || pct > 100 || Object.hasOwn(comp, sid)) throw new Error('存档物质配比无效')
+      comp[sid] = pct / 100
     }
     compPalette.push(normalizeComp(comp))
   }
 
   const TEMP_ENC_OFFSET = 274
   const readTempCompact = () => (br.read(1) === 1 ? br.read(12) - TEMP_ENC_OFFSET : AMBIENT_TEMP)
-  const readPortFiltersCompact = (b) => {
+  const readPortFiltersCompact = (b: Building) => {
     const mask = br.read(4)
     b.portFilters = {}
     for (let d = 0; d < 4; d++) {
       if ((mask & (1 << d)) === 0) continue
-      const cnt = br.readVarUint()
+      const cnt = br.readVarUint(FLUID_LIST.length + ITEM_LIST.length)
       const arr = []
       for (let j = 0; j < cnt; j++) {
         const isF = br.read(1)
         const idx = br.readVarUint()
-        const k = isF ? FLUID_LIST[idx] : ITEM_LIST[idx]
-        if (k) arr.push(k)
+        const k = requiredAt(isF ? FLUID_LIST : ITEM_LIST, idx)
+        arr.push(k)
       }
       if (arr.length > 0) b.portFilters[d] = arr
     }
   }
-  const readActiveRuleCompact = (b) => {
+  const readActiveRuleCompact = (b: Tank | Chamber) => {
     const rIdx = br.readVarUint()
-    if (rIdx > 0 && EMERGENT_RULES[rIdx - 1]) {
-      b.activeRuleId = EMERGENT_RULES[rIdx - 1].id
+    if (rIdx > 0) {
+      b.activeRuleId = requiredAt(RULE_LIST, rIdx - 1)
       b.lastRuleId = b.activeRuleId
       b.progress = Math.min(0.999, br.readVarUint() / 1000)
     }
   }
   const readFluidBufCompact = (scale = 100) => {
-    const out = {}
+    const out: Amounts = {}
     const n = br.read(4)
     for (let i = 0; i < n; i++) {
-      const fk = FLUID_LIST[br.readVarUint()]
+      const fk = requiredAt(FLUID_LIST, br.readVarUint())
       const val = br.readVarUint() / scale
       if (fk && val > 0) out[fk] = val
     }
     return out
   }
-  const readMatCompact = (fallbackForm = 'gear') => {
+  const readMatCompact = (depth = 0): Material | null => {
     const tag = br.read(2)
     if (tag === 0) return null
     if (tag === 2) {
@@ -149,45 +134,49 @@ export async function decodeAndApplySaveString(game, rawInput) {
       return { kind: 'canister', fluidKind, fluids, temp: cTemp }
     }
     if (tag === 3) {
-      const n = Math.min(PACKER_MAX_ITEMS, br.readVarUint())
+      if (depth > 0) throw new Error('货包不可嵌套')
+      const n = br.readVarUint(PACKER_MAX_ITEMS)
       const items = []
       for (let i = 0; i < n; i++) {
-        const iKey = ITEM_LIST[br.read(4)] || 'iron_ore'
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
         const iTemp = readTempCompact()
-        const iMat = readMatCompact(iKey)
+        const iMat = readMatCompact(depth + 1)
         items.push({ type: iKey, temp: iTemp, mat: iMat })
       }
       return { kind: 'package', items }
     }
     const fIdx = br.readVarUint()
     const pIdx = br.readVarUint()
-    const form = FORM_LIST[fIdx] || fallbackForm
-    const comp = compPalette[pIdx]
-    return comp ? evalSolidEntity({ form, comp }) : null
+    const form = requiredAt(FORM_LIST, fIdx)
+    const comp = requiredAt(compPalette, pIdx)
+    return evalSolidEntity({ form, comp })
   }
 
   const bCount = br.readVarUint()
   if (bCount > COLS * ROWS) throw new Error('建筑数量异常')
 
-  const parsedBuildings = []
+  const parsedBuildings: Located[] = []
+  const occupied = new Set<number>()
   for (let i = 0; i < bCount; i++) {
     const pos = br.read(12)
     const tIdx = br.read(6)
     const dir = br.read(2)
     const type = BTYPE_LIST[tIdx]
     if (!type || pos >= COLS * ROWS) throw new Error('建筑数据损坏')
+    if (occupied.has(pos)) throw new Error('重复建筑坐标')
+    occupied.add(pos)
     const x = pos % COLS
     const y = Math.floor(pos / COLS)
     const b = createBuilding(type, dir)
 
-    if (isBeltType(type) || type === 'splitter') {
+    if (isBelt(b) || b.type === 'splitter') {
       const iIdx = br.read(4)
-      if (iIdx > 0 && ITEM_LIST[iIdx - 1]) {
+      if (iIdx > 0) {
         const iTemp = readTempCompact()
-        const iMat = readMatCompact(ITEM_LIST[iIdx - 1])
+        const iMat = readMatCompact()
         const iMeltProg = br.read(1) === 1 ? br.read(7) / 100 : 0
         b.item = {
-          type: ITEM_LIST[iIdx - 1],
+          type: requiredAt(ITEM_LIST, iIdx - 1),
           temp: iTemp,
           mat: iMat,
           meltProg: iMeltProg,
@@ -196,17 +185,17 @@ export async function decodeAndApplySaveString(game, rawInput) {
           moved: false,
         }
       }
-      if (type === 'splitter') b.rr = br.read(2) % 3
-    } else if (type === 'storage') {
+      if (b.type === 'splitter') b.rr = br.read(2) % 3
+    } else if (b.type === 'storage') {
       b.outPaused = br.read(1) === 1
       b.outMask = br.read(4)
       b.closedMask = br.read(4)
-      const runCount = br.readVarUint()
+      const runCount = br.readVarUint(STORAGE_CAP)
       for (let r = 0; r < runCount; r++) {
-        const iKey = ITEM_LIST[br.read(4)]
-        const cnt = br.readVarUint()
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
+        const cnt = br.readVarUint(STORAGE_CAP - b.items.length)
         const tVal = readTempCompact()
-        const mObj = readMatCompact(iKey || 'gear')
+        const mObj = readMatCompact()
         if (iKey) {
           for (let k = 0; k < cnt && b.items.length < STORAGE_CAP; k++) {
             b.items.push({ type: iKey, temp: tVal, mat: mObj })
@@ -214,41 +203,40 @@ export async function decodeAndApplySaveString(game, rawInput) {
         }
       }
       readPortFiltersCompact(b)
-    } else if (type === 'merger') {
+    } else if (b.type === 'merger') {
       const mIdx = br.read(3)
-      b.mode = (MERGER_MODES[mIdx] && MERGER_MODES[mIdx].id) || 'alt'
+      b.mode = requiredAt(MERGER_LIST, mIdx)
       for (const sd of ['L', 'C', 'R']) {
         const iIdx = br.read(4)
-        if (iIdx > 0 && ITEM_LIST[iIdx - 1]) {
+        if (iIdx > 0) {
           const iTemp = readTempCompact()
-          const iMat = readMatCompact(ITEM_LIST[iIdx - 1])
-          b.inSlots[sd] = { type: ITEM_LIST[iIdx - 1], temp: iTemp, mat: iMat }
+          const iMat = readMatCompact()
+          b.inSlots[sd] = { type: requiredAt(ITEM_LIST, iIdx - 1), temp: iTemp, mat: iMat }
         }
       }
       const qLen = br.read(3)
       for (let q = 0; q < qLen; q++) {
         const iIdx = br.read(4)
         const qTemp = readTempCompact()
-        const qMat = readMatCompact(ITEM_LIST[iIdx - 1] || 'gear')
-        if (iIdx > 0 && ITEM_LIST[iIdx - 1])
-          b.syncQueue.push({ type: ITEM_LIST[iIdx - 1], temp: qTemp, mat: qMat })
+        const qMat = readMatCompact()
+        if (iIdx > 0) b.syncQueue.push({ type: requiredAt(ITEM_LIST, iIdx - 1), temp: qTemp, mat: qMat })
       }
-    } else if (isFluidContainer(type)) {
-      if (type === 'valve') {
+    } else if (isContainer(b)) {
+      if (b.type === 'valve') {
         b.open = br.read(1) === 1
         b.flowRate = Math.max(0, Math.min(1, br.read(7) / 100))
       }
       b.fluids = readFluidBufCompact(10)
       b.temp = readTempCompact()
       syncLegacyFluidFields(b)
-      if (isTank(type)) {
+      if (isTankBuilding(b)) {
         b.ventOpen = br.read(1) === 1
-        const sLen = br.readVarUint()
+        const sLen = br.readVarUint(256)
         b.solids = []
         for (let s = 0; s < sLen; s++) {
-          const iKey = ITEM_LIST[br.readVarUint()]
+          const iKey = requiredAt(ITEM_LIST, br.readVarUint())
           const sTemp = readTempCompact()
-          const sMat = readMatCompact(iKey || 'gear')
+          const sMat = readMatCompact()
           if (iKey) b.solids.push({ type: iKey, temp: sTemp, mat: sMat })
         }
         b.topPortMask = br.read(4)
@@ -256,34 +244,34 @@ export async function decodeAndApplySaveString(game, rawInput) {
         readPortFiltersCompact(b)
         readActiveRuleCompact(b)
       }
-      if (isPipeType(type)) {
+      if (isPipe(b)) {
         b.closedMask = br.read(4)
       }
-    } else if (type === 'intake') {
+    } else if (b.type === 'intake') {
       const bmIdx = br.read(2)
       b.blowMode = bmIdx === 1 ? 'env' : bmIdx === 2 ? 'pipe' : 'auto'
       b.targetRpm = Math.max(INTAKE_MIN_RPM, Math.min(INTAKE_MAX_RPM, br.readVarUint()))
       b.speedMult = b.targetRpm / INTAKE_BASE_RPM
-    } else if (type === 'gas_sep') {
+    } else if (b.type === 'gas_sep') {
       b.outMask = br.read(4)
       b.closedMask = br.read(4)
       readPortFiltersCompact(b)
-    } else if (type === 'heat_pipe') {
+    } else if (b.type === 'heat_pipe') {
       b.closedMask = br.read(4)
       b.temp = readTempCompact()
-    } else if (type === 'heat_exchanger') {
+    } else if (b.type === 'heat_exchanger') {
       b.temp = readTempCompact()
       b.closedMask = br.read(4)
       b.fluidClosedMask = br.read(4)
       b.fluids = readFluidBufCompact(10)
       syncLegacyFluidFields(b)
-    } else if (type === 'electrolyzer') {
+    } else if (b.type === 'electrolyzer') {
       const ho = br.read(3)
       const oo = br.read(3)
       b.h2OutDir = ho < 4 ? ho : -1
       b.o2OutDir = oo < 4 ? oo : -1
       b.closedMask = br.read(4)
-    } else if (type === 'cell') {
+    } else if (b.type === 'cell') {
       b.closedMask = br.read(4)
       const cmIdx = br.read(2)
       b.cellMode = cmIdx === 1 ? 'discharge' : cmIdx === 2 ? 'charge' : 'auto'
@@ -291,13 +279,13 @@ export async function decodeAndApplySaveString(game, rawInput) {
       const anL = br.read(4)
       b.anode = []
       for (let k = 0; k < anL; k++) {
-        const ik = ITEM_LIST[br.read(4)]
+        const ik = requiredAt(ITEM_LIST, br.read(4))
         if (ik) b.anode.push({ type: ik, temp: b.temp })
       }
       const caL = br.read(4)
       b.cathode = []
       for (let k = 0; k < caL; k++) {
-        const ik = ITEM_LIST[br.read(4)]
+        const ik = requiredAt(ITEM_LIST, br.read(4))
         if (ik) b.cathode.push({ type: ik, temp: b.temp })
       }
       b.electrolyte = readFluidBufCompact(100)
@@ -305,28 +293,28 @@ export async function decodeAndApplySaveString(game, rawInput) {
       b.pbRxnProg = Math.min(0.999, br.readVarUint() / 1000)
       b.pbChargeProg = Math.min(0.999, br.readVarUint() / 1000)
       b.ironConsFrac = Math.min(0.999, br.readVarUint() / 1000)
-    } else if (type === 'tank_ext') {
+    } else if (b.type === 'tank_ext') {
       const mrIdx = br.read(2)
-      b.modRole = (TANK_MOD_ROLES[mrIdx] && TANK_MOD_ROLES[mrIdx].id) || 'cap'
+      b.modRole = requiredAt(ROLE_TANK_LIST, mrIdx)
       b.topPortMask = br.read(4)
       b.closedMask = br.read(4)
       readPortFiltersCompact(b)
-    } else if (type === 'chamber_ext') {
+    } else if (b.type === 'chamber_ext') {
       const mrIdx = br.read(2)
-      b.modRole = (CHAMBER_MOD_ROLES[mrIdx] && CHAMBER_MOD_ROLES[mrIdx].id) || 'port'
+      b.modRole = requiredAt(ROLE_CHAMBER_LIST, mrIdx)
       b.closedMask = br.read(4)
       b.solidOutMask = br.read(4)
       b.gasOutMask = br.read(4)
       b.fuelInMask = br.read(4)
       readPortFiltersCompact(b)
       syncLegacyChamberDirs(b)
-    } else if (type === 'coal_gen') {
+    } else if (b.type === 'coal_gen') {
       b.burning = br.read(1) === 1
       const qCnt = br.read(2)
-      b.fuelQueue = new Array(qCnt).fill('coal')
-    } else if (type === 'miner') {
+      b.fuelQueue = new Array<string>(qCnt).fill('coal')
+    } else if (b.type === 'miner') {
       b._hasOut = br.read(1) === 1
-    } else if (isThermalChamber(type)) {
+    } else if (isChamber(b)) {
       b.closedMask = br.read(4)
       b.burnEnabled = br.read(1) === 1
       b.targetTempC = Math.min(SMELTER_MAX_TEMP_C, br.readVarUint())
@@ -335,15 +323,15 @@ export async function decodeAndApplySaveString(game, rawInput) {
       const sLen = br.read(4)
       b.solids = []
       for (let s = 0; s < sLen; s++) {
-        const iKey = ITEM_LIST[br.read(4)]
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
         const sTemp = readTempCompact()
-        const sMat = readMatCompact(iKey || 'gear')
+        const sMat = readMatCompact()
         if (iKey) b.solids.push({ type: iKey, temp: sTemp, mat: sMat })
       }
       const fLen = br.read(4)
       b.fuelBuf = []
       for (let f = 0; f < fLen; f++) {
-        const fKey = ITEM_LIST[br.read(4)]
+        const fKey = requiredAt(ITEM_LIST, br.read(4))
         if (fKey) b.fuelBuf.push({ type: fKey, temp: AMBIENT_TEMP })
       }
       b.waterInL = br.readVarUint() / 100
@@ -360,77 +348,78 @@ export async function decodeAndApplySaveString(game, rawInput) {
       const oqLen = br.read(4)
       b.outputQueue = []
       for (let q = 0; q < oqLen; q++) {
-        const iKey = ITEM_LIST[br.readVarUint()]
+        const iKey = requiredAt(ITEM_LIST, br.readVarUint())
         const qTemp = readTempCompact()
-        const qMat = readMatCompact(iKey || 'gear')
+        const qMat = readMatCompact()
         if (iKey) b.outputQueue.push({ type: iKey, temp: qTemp, mat: qMat })
       }
-    } else if (type === 'caster') {
+    } else if (b.type === 'caster') {
       const mdIdx = br.read(3)
-      b.mold = (CAST_MOLDS[mdIdx] && CAST_MOLDS[mdIdx].id) || 'gear'
+      b.mold = requiredAt(MOLD_LIST, mdIdx)
       b.temp = readTempCompact()
       b.inFluids = readFluidBufCompact(10)
       b.inTemp = readTempCompact()
       if (br.read(1) === 1) {
         b.crafting = true
-        b.activeMat = readMatCompact(b.mold)
+        b.activeMat = readMatCompact()
         b.castTemp = readTempCompact()
         b.progress = Math.min(1, br.readVarUint() / 1000)
       }
       const oIdx = br.read(4)
-      if (oIdx > 0 && ITEM_LIST[oIdx - 1]) {
-        b.outputItem = ITEM_LIST[oIdx - 1]
+      if (oIdx > 0) {
+        b.outputItem = requiredAt(ITEM_LIST, oIdx - 1)
         b.outputTemp = readTempCompact()
-        b.outputMat = readMatCompact(b.mold)
+        b.outputMat = readMatCompact()
       }
-    } else if (type === 'assembler') {
+    } else if (b.type === 'assembler') {
       const rIdx = br.read(2)
-      b.recipe = RECIPE_LIST[rIdx] || 'circuit'
+      b.recipe = requiredAt(RECIPE_LIST, rIdx)
       b.crafting = br.read(1) === 1
       const hasOut = br.read(1) === 1
       b.outputItem = hasOut ? b.recipe : null
-      const rec = ASSEMBLER_RECIPES[b.recipe]
-      for (const k of Object.keys(rec.inputs)) {
+      const inputs = RECIPE_INPUTS[b.recipe]
+      if (!inputs) throw new Error('未知组装配方')
+      for (const k of inputs) {
         const cnt = br.read(2)
         if (cnt > 0) b.buffer[k] = cnt
       }
-    } else if (type === 'packer') {
+    } else if (b.type === 'packer') {
       b.mode = br.read(1) === 1 ? 'unpack' : 'pack'
       b.packPolicy = br.read(1) === 1 ? 'timer' : 'count'
       b.packIntervalSec = Math.max(0.5, br.readVarUint() / 2)
       b.packTargetCount = Math.max(1, Math.min(PACKER_MAX_ITEMS, br.read(4) + 1))
       b.packTimer = br.readVarUint() / 10
-      const bfN = br.readVarUint()
+      const bfN = br.readVarUint(PACKER_MAX_ITEMS)
       for (let j = 0; j < bfN; j++) {
-        const iKey = ITEM_LIST[br.read(4)]
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
         const iTemp = readTempCompact()
-        const iMat = readMatCompact(iKey || 'gear')
+        const iMat = readMatCompact()
         if (iKey) b.buf.push({ type: iKey, temp: iTemp, mat: iMat, meltProg: 0 })
       }
-      const oqN = br.readVarUint()
+      const oqN = br.readVarUint(PACKER_MAX_ITEMS)
       for (let j = 0; j < oqN; j++) {
-        const iKey = ITEM_LIST[br.read(4)]
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
         const iTemp = readTempCompact()
-        const iMat = readMatCompact(iKey || 'gear')
+        const iMat = readMatCompact()
         if (iKey) b.outQueue.push({ type: iKey, temp: iTemp, mat: iMat, meltProg: 0 })
       }
-    } else if (type === 'bottler') {
+    } else if (b.type === 'bottler') {
       b.mode = br.read(1) === 1 ? 'empty' : 'fill'
       b.temp = readTempCompact()
       b.fluids = readFluidBufCompact(100)
       syncLegacyFluidFields(b)
-      const oqN = br.readVarUint()
+      const oqN = br.readVarUint(4)
       for (let j = 0; j < oqN; j++) {
-        const iKey = ITEM_LIST[br.read(4)]
+        const iKey = requiredAt(ITEM_LIST, br.read(4))
         const iTemp = readTempCompact()
-        const iMat = readMatCompact(iKey || 'canister')
+        const iMat = readMatCompact()
         if (iKey) b.outQueue.push({ type: iKey, temp: iTemp, mat: iMat, meltProg: 0 })
       }
     }
     parsedBuildings.push({ x, y, b })
   }
 
-  // Apply atomically only after full validation succeeds
+  // The candidate has no event or storage subscribers. Read the tail before committing it.
   generateMapFromSeed(game, decodedSeed)
   game.world.grid = makeEmptyGrid()
   for (const { x, y, b } of parsedBuildings) {
@@ -444,62 +433,47 @@ export async function decodeAndApplySaveString(game, rawInput) {
         if (ore) b.outputItem = ore
         delete b._hasOut
       }
-      game.world.grid[y][x] = b
+      setBuildingAt(game, x, y, b)
     }
   }
   game.economy.coins = decodedCoins
   game.progress.orderIndex = decodedOrderIndex
   game.progress.orderProgress = decodedOrderProgress
   game.progress.currentOrder = getOrderSpec(game.progress.orderIndex)
-  const decodedDelivered = {}
+  const decodedDelivered: Amounts = {}
   const dCnt = br.read(4)
   for (let i = 0; i < dCnt; i++) {
     const iIdx = br.read(4)
     const cnt = br.readVarUint()
-    if (ITEM_LIST[iIdx] && cnt > 0) decodedDelivered[ITEM_LIST[iIdx]] = cnt
+    if (cnt > 0) decodedDelivered[requiredAt(ITEM_LIST, iIdx)] = cnt
   }
-  const decodedDeliveredFluids = {}
+  const decodedDeliveredFluids: Amounts = {}
   const dfCnt = br.read(4)
   for (let i = 0; i < dfCnt; i++) {
     const fIdx = br.read(4)
     const volX10 = br.readVarUint()
-    if (FLUID_LIST[fIdx] && volX10 > 0) decodedDeliveredFluids[FLUID_LIST[fIdx]] = volX10 / 10
+    if (volX10 > 0) decodedDeliveredFluids[requiredAt(FLUID_LIST, fIdx)] = volX10 / 10
   }
   game.runtime.placeDir = decodedPlaceDir
   game.runtime.speedMult = decodedSpeed
   game.runtime.creativeMode = decodedCreative
-  game.emit({ type: 'reset-view' })
   game.economy.deliveredCounts = decodedDelivered
   game.economy.deliveredFluids = decodedDeliveredFluids
   game.economy.hubFluidCoinFrac = 0
   game.progress.stageIndex = br.readVarUint()
-  const spCnt = br.readVarUint()
+  const spCnt = br.readVarUint(4096)
   game.progress.stageProg = {}
   for (let i = 0; i < spCnt; i++) {
-    const kLen = br.readVarUint()
-    const kb = new Uint8Array(kLen)
-    for (let j = 0; j < kLen; j++) kb[j] = br.read(8)
-    const pk = new TextDecoder().decode(kb)
-    const pv = br.readVarUint() / 10
-    if (pk) game.progress.stageProg[pk] = pv
+    const pk = br.readText(128)
+    if (!/^[a-zA-Z0-9_-]+$/.test(pk) || pk in game.progress.stageProg) throw new Error('存档进度键无效')
+    game.progress.stageProg[pk] = br.readVarUint() / 10
   }
-  game.progress.activePerks = []
-  game.progress.pendingPerkChoices = []
-  game.progress.freeContracts = []
-  game.progress.selectedContractIdx = 0
-  const pkCnt = br.readVarUint()
+  const pkCnt = br.readVarUint(PERK_LIST.length)
   for (let i = 0; i < pkCnt; i++) {
-    const pIdx = br.readVarUint()
-    if (ENG_PERKS[pIdx] && !game.progress.activePerks.includes(ENG_PERKS[pIdx].id))
-      game.progress.activePerks.push(ENG_PERKS[pIdx].id)
+    const id = requiredAt(PERK_LIST, br.readVarUint())
+    if (!game.progress.activePerks.includes(id)) game.progress.activePerks.push(id)
   }
+  br.finish()
   if (game.progress.stageIndex >= MAIN_STAGES.length) ensureFreeContracts(game)
-
-  recomputePowerGrid(game)
-
-  saveGame(game)
-  game.emit({ type: 'hud' })
-
-  game.emit({ type: 'restored' })
-  return { version: saveGameVer, seed: game.world.mapSeed, count: parsedBuildings.length }
+  return { candidate: game, count: parsedBuildings.length }
 }

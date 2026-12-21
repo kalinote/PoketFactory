@@ -1,9 +1,13 @@
+import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
+import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
+import { storageItemKey, storageItemTemp } from '@/buildings/items'
+import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
+import type { Building, Chamber, Tank } from '@/core/types/building'
+import type { GameState } from '@/core/types/game'
+import type { Amounts, Material } from '@/core/types/material'
 import {
   AMBIENT_TEMP,
-  CAST_MOLDS,
-  CHAMBER_MOD_ROLES,
   COLS,
-  GAME_VERSION,
   INTAKE_BASE_RPM,
   INTAKE_MAX_RPM,
   INTAKE_MIN_RPM,
@@ -12,31 +16,36 @@ import {
   PACKER_MAX_ITEMS,
   ROWS,
   SMELTER_MAX_TEMP_C,
-  TANK_MOD_ROLES,
 } from '@/data/balance'
-import { ASSEMBLER_RECIPES } from '@/data/recipes'
-import { BTYPE_LIST, FLUID_LIST, ITEM_LIST, RECIPE_LIST } from '@/persistence/codec/tables'
 import { BitWriter } from '@/persistence/codec/bits'
-import { EMERGENT_RULES } from '@/data/reactions'
-import { ENG_PERKS } from '@/data/stages'
-import { FORM_LIST, SUBSTANCE_LIST } from '@/data/substances'
-import { MERGER_MODES } from '@/data/buildings'
 import { compSignature, normalizeComp } from '@/simulation/chemistry/substances'
-import { crc8, deflateRaw, toBase64Url } from '@/persistence/codec/envelope'
 import { ensureFluidsMap } from '@/simulation/fluid/properties'
-import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
-import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
-import { isBeltType, isFluidContainer, isPipeType, isThermalChamber } from '@/buildings/kinds'
-import { isTank } from '@/buildings/tanks'
-import { storageItemKey, storageItemTemp } from '@/buildings/items'
+import { getBuildingAt } from '@/world/grid'
+import { validateSeed } from '@/world/seed'
+import { SAVE_VERSION } from '../version'
+import { encodeEnvelope } from './envelope'
+import {
+  BTYPE_LIST,
+  FLUID_LIST,
+  FORM_LIST,
+  ITEM_LIST,
+  MERGER_LIST,
+  MOLD_LIST,
+  PERK_LIST,
+  RECIPE_INPUTS,
+  RECIPE_LIST,
+  ROLE_CHAMBER_LIST,
+  ROLE_TANK_LIST,
+  RULE_LIST,
+  SUBSTANCE_LIST,
+} from './tables'
 
-export async function encodeSaveString(game) {
+export async function encodeSaveString(game: GameState) {
   const bw = new BitWriter()
-  bw.writeVarUint(GAME_VERSION)
+  bw.writeVarUint(SAVE_VERSION)
 
-  const seedBytes = new TextEncoder().encode(game.world.mapSeed)
-  bw.writeVarUint(seedBytes.length)
-  for (let i = 0; i < seedBytes.length; i++) bw.write(seedBytes[i], 8)
+  const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
+  bw.writeBytes(seedBytes)
 
   bw.writeVarUint(game.economy.coins)
   bw.writeVarUint(game.progress.orderIndex)
@@ -48,15 +57,15 @@ export async function encodeSaveString(game) {
   const list = []
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const b = game.world.grid[y][x]
+      const b = getBuildingAt(game, x, y)
       if (b) list.push({ pos: y * COLS + x, b })
     }
   }
 
   // Build deduplicated composition palette (compPalette) across all solid entities in the world
-  const compPalette = []
-  const compPaletteMap = new Map()
-  const registerMatComp = (mat) => {
+  const compPalette: Amounts[] = []
+  const compPaletteMap = new Map<string, number>()
+  const registerMatComp = (mat: Material | null | undefined): number => {
     if (!mat) return -1
     if (mat.kind === 'package' && Array.isArray(mat.items)) {
       for (const it of mat.items) if (it && it.mat) registerMatComp(it.mat)
@@ -65,21 +74,22 @@ export async function encodeSaveString(game) {
     if (!mat.comp) return -1
     const norm = normalizeComp(mat.comp)
     const sig = compSignature(norm)
-    if (compPaletteMap.has(sig)) return compPaletteMap.get(sig)
+    const known = compPaletteMap.get(sig)
+    if (known !== undefined) return known
     const idx = compPalette.length
     compPalette.push(norm)
     compPaletteMap.set(sig, idx)
     return idx
   }
   for (const { b } of list) {
-    if ((isBeltType(b.type) || b.type === 'splitter') && b.item && b.item.mat) registerMatComp(b.item.mat)
+    if ((isBelt(b) || b.type === 'splitter') && b.item && b.item.mat) registerMatComp(b.item.mat)
     else if (b.type === 'storage') {
       for (const it of b.items || []) if (it && typeof it === 'object' && it.mat) registerMatComp(it.mat)
     } else if (b.type === 'merger') {
       for (const sd of ['L', 'C', 'R'])
         if (b.inSlots[sd] && b.inSlots[sd].mat) registerMatComp(b.inSlots[sd].mat)
       for (const q of b.syncQueue || []) if (q && typeof q === 'object' && q.mat) registerMatComp(q.mat)
-    } else if (isTank(b.type) || isThermalChamber(b.type)) {
+    } else if (isTankBuilding(b) || isChamber(b)) {
       for (const s of b.solids || []) if (s && s.mat) registerMatComp(s.mat)
       for (const s of b.outputQueue || []) if (s && s.mat) registerMatComp(s.mat)
     } else if (b.type === 'caster') {
@@ -105,7 +115,7 @@ export async function encodeSaveString(game) {
   }
 
   const TEMP_ENC_OFFSET = 274 // Covers -273°C (0 K) .. +3821°C in 12 bits
-  const writeTempCompact = (t) => {
+  const writeTempCompact = (t: number | undefined) => {
     const clamped = Math.max(
       -TEMP_ENC_OFFSET,
       Math.min(4095 - TEMP_ENC_OFFSET, Math.round(typeof t === 'number' ? t : AMBIENT_TEMP)),
@@ -117,7 +127,7 @@ export async function encodeSaveString(game) {
       bw.write(clamped + TEMP_ENC_OFFSET, 12)
     }
   }
-  const writePortFiltersCompact = (b) => {
+  const writePortFiltersCompact = (b: Building) => {
     let mask = 0
     for (let d = 0; d < 4; d++) {
       if (getPortFilterList(b, d).length > 0) mask |= 1 << d
@@ -140,12 +150,12 @@ export async function encodeSaveString(game) {
       }
     }
   }
-  const writeActiveRuleCompact = (b) => {
-    const rIdx = b.activeRuleId ? EMERGENT_RULES.findIndex((r) => r.id === b.activeRuleId) + 1 : 0
+  const writeActiveRuleCompact = (b: Tank | Chamber) => {
+    const rIdx = b.activeRuleId ? RULE_LIST.indexOf(b.activeRuleId) + 1 : 0
     bw.writeVarUint(rIdx)
     if (rIdx > 0) bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.progress || 0) * 1000))))
   }
-  const writeFluidBufCompact = (map, scale = 100) => {
+  const writeFluidBufCompact = (map: Amounts | undefined, scale = 100) => {
     const entries = Object.entries(map || {})
       .filter(([k, v]) => v > 0.005 && FLUID_LIST.indexOf(k) >= 0)
       .slice(0, 15)
@@ -155,7 +165,7 @@ export async function encodeSaveString(game) {
       bw.writeVarUint(Math.max(0, Math.round(v * scale)))
     }
   }
-  const writeMatCompact = (mat) => {
+  const writeMatCompact = (mat: Material | null | undefined): void => {
     if (!mat) {
       bw.write(0, 2)
       return
@@ -183,11 +193,8 @@ export async function encodeSaveString(game) {
       bw.write(0, 2)
       return
     }
-    const pIdx = registerMatComp(mat)
-    if (pIdx < 0) {
-      bw.write(0, 2)
-      return
-    }
+    const pIdx = compPaletteMap.get(compSignature(normalizeComp(mat.comp))) ?? -1
+    if (pIdx < 0) throw new Error('存档材质索引缺失')
     const fIdx = Math.max(0, FORM_LIST.indexOf(mat.form || 'gear'))
     bw.write(1, 2)
     bw.writeVarUint(fIdx)
@@ -198,13 +205,14 @@ export async function encodeSaveString(game) {
   for (const { pos, b } of list) {
     const tIdx = BTYPE_LIST.indexOf(b.type)
     bw.write(pos, 12)
+    if (tIdx < 0) throw new Error('不支持的建筑类型')
     bw.write(tIdx, 6)
     bw.write(b.dir & 3, 2)
 
-    if (isBeltType(b.type) || b.type === 'splitter') {
+    if (isBelt(b) || b.type === 'splitter') {
       const iIdx = b.item ? ITEM_LIST.indexOf(b.item.type) + 1 : 0
       bw.write(iIdx, 4)
-      if (iIdx > 0) {
+      if (iIdx > 0 && b.item) {
         writeTempCompact(b.item.temp)
         writeMatCompact(b.item.mat)
         const mpPct = Math.max(0, Math.min(100, Math.round((b.item.meltProg || 0) * 100)))
@@ -220,7 +228,7 @@ export async function encodeSaveString(game) {
       bw.write(b.outPaused ? 1 : 0, 1)
       bw.write((typeof b.outMask === 'number' ? b.outMask : 1 << (b.dir & 3)) & 15, 4)
       bw.write((b.closedMask || 0) & 15, 4)
-      const runs = []
+      const runs: { sig: string; k: string; tVal: number; mObj: Material | null; cnt: number }[] = []
       for (const it of b.items) {
         const k = storageItemKey(it)
         if (ITEM_LIST.indexOf(k) < 0) continue
@@ -240,15 +248,12 @@ export async function encodeSaveString(game) {
       }
       writePortFiltersCompact(b)
     } else if (b.type === 'merger') {
-      const mIdx = Math.max(
-        0,
-        MERGER_MODES.findIndex((m) => m.id === b.mode),
-      )
+      const mIdx = Math.max(0, MERGER_LIST.indexOf(b.mode))
       bw.write(mIdx, 3)
       for (const sd of ['L', 'C', 'R']) {
         const iIdx = b.inSlots[sd] ? ITEM_LIST.indexOf(b.inSlots[sd].type) + 1 : 0
         bw.write(iIdx, 4)
-        if (iIdx > 0) {
+        if (iIdx > 0 && b.inSlots[sd]) {
           writeTempCompact(b.inSlots[sd].temp)
           writeMatCompact(b.inSlots[sd].mat)
         }
@@ -265,14 +270,14 @@ export async function encodeSaveString(game) {
         writeTempCompact(q.temp)
         writeMatCompact(q.mat)
       }
-    } else if (isFluidContainer(b.type)) {
+    } else if (isContainer(b)) {
       if (b.type === 'valve') {
         bw.write(b.open ? 1 : 0, 1)
         bw.write(Math.max(0, Math.min(100, Math.round((b.flowRate ?? 1.0) * 100))), 7)
       }
       writeFluidBufCompact(ensureFluidsMap(b), 10)
       writeTempCompact(b.temp)
-      if (isTank(b.type)) {
+      if (isTankBuilding(b)) {
         bw.write(b.ventOpen ? 1 : 0, 1)
         const tSol = (b.solids || []).slice(0, 256).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
         bw.writeVarUint(tSol.length)
@@ -286,7 +291,7 @@ export async function encodeSaveString(game) {
         writePortFiltersCompact(b)
         writeActiveRuleCompact(b)
       }
-      if (isPipeType(b.type)) {
+      if (isPipe(b)) {
         bw.write((b.closedMask || 0) & 15, 4)
       }
     } else if (b.type === 'intake') {
@@ -330,19 +335,13 @@ export async function encodeSaveString(game) {
       bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.pbChargeProg || 0) * 1000))))
       bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.ironConsFrac || 0) * 1000))))
     } else if (b.type === 'tank_ext') {
-      const mrIdx = Math.max(
-        0,
-        TANK_MOD_ROLES.findIndex((m) => m.id === (b.modRole || 'cap')),
-      )
+      const mrIdx = Math.max(0, ROLE_TANK_LIST.indexOf(b.modRole || 'cap'))
       bw.write(mrIdx, 2)
       bw.write((b.topPortMask || 0) & 15, 4)
       bw.write((b.closedMask || 0) & 15, 4)
       writePortFiltersCompact(b)
     } else if (b.type === 'chamber_ext') {
-      const mrIdx = Math.max(
-        0,
-        CHAMBER_MOD_ROLES.findIndex((m) => m.id === (b.modRole || 'port')),
-      )
+      const mrIdx = Math.max(0, ROLE_CHAMBER_LIST.indexOf(b.modRole || 'port'))
       bw.write(mrIdx, 2)
       bw.write((b.closedMask || 0) & 15, 4)
       bw.write(getChamberSolidOutMask(b), 4)
@@ -354,7 +353,7 @@ export async function encodeSaveString(game) {
       bw.write(Math.min(3, b.fuelQueue.length), 2)
     } else if (b.type === 'miner') {
       bw.write(b.outputItem ? 1 : 0, 1)
-    } else if (isThermalChamber(b.type)) {
+    } else if (isChamber(b)) {
       bw.write((b.closedMask || 0) & 15, 4)
       bw.write(b.burnEnabled ? 1 : 0, 1)
       bw.writeVarUint(
@@ -393,10 +392,7 @@ export async function encodeSaveString(game) {
         writeMatCompact(s.mat)
       }
     } else if (b.type === 'caster') {
-      const mdIdx = Math.max(
-        0,
-        CAST_MOLDS.findIndex((m) => m.id === (b.mold || 'gear')),
-      )
+      const mdIdx = Math.max(0, MOLD_LIST.indexOf(b.mold || 'gear'))
       bw.write(mdIdx, 3)
       writeTempCompact(b.temp)
       writeFluidBufCompact(b.inFluids, 10)
@@ -418,8 +414,9 @@ export async function encodeSaveString(game) {
       bw.write(rIdx, 2)
       bw.write(b.crafting ? 1 : 0, 1)
       bw.write(b.outputItem ? 1 : 0, 1)
-      const rec = ASSEMBLER_RECIPES[b.recipe]
-      for (const k of Object.keys(rec.inputs)) {
+      const inputs = RECIPE_INPUTS[b.recipe]
+      if (!inputs) throw new Error('未知组装配方')
+      for (const k of inputs) {
         bw.write(Math.min(3, b.buffer[k] || 0), 2)
       }
     } else if (b.type === 'packer') {
@@ -484,25 +481,14 @@ export async function encodeSaveString(game) {
   bw.writeVarUint(stProgEntries.length)
   for (const [pk, pv] of stProgEntries) {
     const kb = new TextEncoder().encode(pk)
-    bw.writeVarUint(kb.length)
-    for (let j = 0; j < kb.length; j++) bw.write(kb[j], 8)
+    bw.writeBytes(kb)
     bw.writeVarUint(Math.round(pv * 10))
   }
   bw.writeVarUint(game.progress.activePerks.length)
   for (const pid of game.progress.activePerks) {
-    const pIdx = ENG_PERKS.findIndex((p) => p.id === pid)
+    const pIdx = PERK_LIST.indexOf(pid)
     bw.writeVarUint(pIdx >= 0 ? pIdx : 0)
   }
 
-  const raw = bw.finish()
-  const deflated = await deflateRaw(raw)
-  const useDeflate = deflated !== null && deflated.length < raw.length
-  const payload = useDeflate ? deflated : raw
-
-  // Envelope: [headerByte: bit0=deflate, bits1..7=formatVersion(1)] + payload + [crc8]
-  const out = new Uint8Array(1 + payload.length + 1)
-  out[0] = ((1 << 1) | (useDeflate ? 1 : 0)) & 0xff
-  out.set(payload, 1)
-  out[out.length - 1] = crc8(out.subarray(0, out.length - 1))
-  return 'PF' + toBase64Url(out)
+  return encodeEnvelope(bw.finish())
 }

@@ -8,9 +8,11 @@ import { BIOMES } from '@/data/biomes'
 import { initEnvTempGrid } from '@/simulation/environment/temperature'
 import { inBounds, keyOf, parseKey } from '@/world/grid'
 
+import { validateSeed } from './seed'
+
 export function generateMapFromSeed(game: GameState, seedStr: string) {
+  game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
   game.emit({ type: 'terrain' })
-  game.world.mapSeed = (seedStr || '').trim() || randomSeedString(game)
   const rng = mulberry32(hashSeed(game.world.mapSeed))
 
   game.world.currentBiome = BIOMES[Math.floor(rng() * BIOMES.length)] ?? BIOMES[0]

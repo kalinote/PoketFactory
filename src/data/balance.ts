@@ -5,10 +5,6 @@ export const ROWS = 48
 
 export const HUB_SIZE = 4
 
-export const GAME_VERSION = 1
-
-export const SAVE_KEY = 'pocket_factory_v1'
-
 export const DX = [0, 1, 0, -1] as const
 
 export const DY = [-1, 0, 1, 0] as const

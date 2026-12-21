@@ -1,3 +1,4 @@
+import { SAVE_KEY } from '@/persistence/version'
 import {
   AMBIENT_TEMP,
   COLS,
@@ -10,7 +11,6 @@ import {
   PACKER_DEFAULT_INTERVAL,
   PACKER_MAX_ITEMS,
   ROWS,
-  SAVE_KEY,
   STORAGE_CAP,
 } from '@/data/balance'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
