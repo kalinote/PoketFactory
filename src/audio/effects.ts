@@ -58,7 +58,10 @@ export function sfxDemolish() {
   playTone(220, 0.08, 'sawtooth', 0.05, 110)
 }
 
+let lastCoin = -Infinity
 export function sfxCoin() {
+  if (ui.muted || !audioCtx || audioCtx.currentTime - lastCoin < 0.11) return
+  lastCoin = audioCtx.currentTime
   playTone(740, 0.07, 'sine', 0.04, 1080)
 }
 
@@ -66,4 +69,23 @@ export function sfxOrder() {
   playTone(523.25, 0.12, 'triangle', 0.08)
   setTimeout(() => playTone(659.25, 0.12, 'triangle', 0.08), 90)
   setTimeout(() => playTone(783.99, 0.22, 'triangle', 0.09), 180)
+}
+
+// Dense factories may finish dozens of jobs in the same frame. Keep the
+// closest work audible without drowning out placement, orders or coin cues.
+const voices = {
+  miner: [173, 82, 0.065],
+  assembler: [462, 700, 0.085],
+  caster: [298, 147, 0.13],
+  chamber: [97, 270, 0.16],
+} as const
+let lastProduction = -Infinity
+export function sfxProduction(station: keyof typeof voices) {
+  if (ui.muted || !audioCtx || audioCtx.state !== 'running' || document.hidden) return
+  const now = audioCtx.currentTime
+  if (now - lastProduction < 0.28) return
+  lastProduction = now
+  const [start, end, duration] = voices[station]
+  playTone(start, duration, 'triangle', 0.027, end)
+  playTone(start * 2.5, duration * 0.55, 'sine', 0.009, end * 2)
 }

@@ -1,9 +1,10 @@
+import { normalizeQuery, showBook, tokenIcon } from './library'
+import { recipesFor, recipeTitle } from './tree'
 import { buildingIcon } from '@/ui/icons'
 import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
 import { COSTS } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { element } from '@/ui/dom'
 import { ui } from '@/ui/state'
 
 import { MACHINE_SPECS, WIKI_ELEMENTS } from '@/data/guide/wiki'
@@ -15,6 +16,7 @@ function getWikiEntries() {
     list.push({
       id: el.id,
       category: 'element',
+      icon: `<b style="color:${el.color}">${el.symbol}</b>`,
       tag: `元素 · 原子序数 ${el.z}`,
       title: `${el.name} (${el.symbol})`,
       badge: el.mass,
@@ -41,6 +43,7 @@ function getWikiEntries() {
     list.push({
       id: 'fl_' + k,
       category: 'fluid',
+      icon: tokenIcon(k, true),
       tag: `${kindName}`,
       title: `${def.name} (${def.formula})`,
       badge: `ρ ${def.density >= 0.01 ? def.density.toFixed(2) : def.density}`,
@@ -72,6 +75,7 @@ function getWikiEntries() {
     list.push({
       id: 'it_' + k,
       category: 'solid',
+      icon: tokenIcon(k),
       tag: '固态物质',
       title: def.formula ? `${def.name} (${def.formula})` : def.name,
       badge: `$${def.value} · ${formatMass(def.massG)}`,
@@ -125,50 +129,32 @@ function getWikiEntries() {
   return list
 }
 
+let catalog: ReturnType<typeof getWikiEntries> | undefined
 export function renderWikiTab() {
-  const all = getWikiEntries()
-  const q = ui.wikiQuery.trim().toLowerCase()
-  const filtered = all.filter((it) => {
-    if (ui.wikiFilter !== 'all' && it.category !== ui.wikiFilter) return false
-    if (!q) return true
-    return `${it.title} ${it.tag} ${it.sub} ${it.searchText}`.toLowerCase().includes(q)
-  })
-
-  const listEl = element('dynamicWikiList')
-  if (!listEl) return
-  if (filtered.length === 0) {
-    listEl.innerHTML = `<div style="text-align:center;color:#93a4c3;font-size:12px;padding:18px 0;">未找到匹配的百科词条</div>`
-    return
-  }
-
-  listEl.innerHTML = filtered
-    .map((it) => {
-      const isExp = ui.expandedWikiId === it.id
-      return `
-            <div class="recipe-card ${isExp ? 'expanded' : ''}" data-wid="${it.id}">
-              <div class="recipe-card-top">
-                <div class="recipe-left">
-                  <div class="recipe-meta-row">
-                    <span class="machine-tag">${it.tag}</span>
-                    <span>${isExp ? '▾ 收起' : '▸ 展开属性' + (it.category === 'fluid' || it.category === 'solid' ? '/曲线' : '')}</span>
-                  </div>
-                  <div class="recipe-formula" style="font-weight:800;">${'icon' in it ? it.icon : ''}${it.title}</div>
-                  <div style="font-size:11px;color:#93a4c3;margin-top:2px;">${it.sub}</div>
-                </div>
-                <div class="recipe-val" style="color:${it.badgeColor};font-size:11px;white-space:nowrap;">${it.badge}</div>
-              </div>
-              ${isExp ? it.renderDetail() : ''}
-            </div>
-          `
-    })
-    .join('')
-
-  listEl.querySelectorAll<HTMLElement>('.recipe-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const id = card.dataset.wid
-      if (!id) return
-      ui.expandedWikiId = ui.expandedWikiId === id ? null : id
-      renderWikiTab()
-    })
+  const q = normalizeQuery(ui.wikiQuery)
+  const entries = (catalog ??= getWikiEntries())
+    .filter(
+      (it) =>
+        (ui.wikiFilter === 'all' || it.category === ui.wikiFilter) &&
+        normalizeQuery([it.title, it.tag, it.sub, it.searchText].join(' ')).includes(q),
+    )
+    .map((it) => ({
+      id: it.id,
+      name: it.title,
+      icon: it.icon,
+      meta: it.tag + ' · ' + it.badge,
+      detail: () => {
+        const key = it.id.slice(3)
+        const recipes =
+          it.category === 'solid' || it.category === 'fluid' ? recipesFor(key, it.category === 'fluid') : []
+        return `<p class="process-note">${it.sub}</p>
+ ${recipes.length ? `<h3>关联配方</h3><div class="link-strip">${recipes.map((r) => `<button data-to-recipe="${r.id}">${recipeTitle(r)} ›</button>`).join('')}</div>` : ''}
+ ${it.category === 'machine' ? `<div class="link-strip"><button data-build="${key}">去建造 · $${COSTS[key as keyof typeof COSTS]}</button></div>` : ''}
+ ${it.renderDetail()}`
+      },
+    }))
+  showBook('wiki', entries, ui.expandedWikiId, (id) => {
+    ui.expandedWikiId = id
+    renderWikiTab()
   })
 }

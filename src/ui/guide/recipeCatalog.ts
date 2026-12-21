@@ -19,6 +19,7 @@ import { CHEMICAL_REACTIONS, ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 
 interface RecipeBase {
+  rule?: ProcessRule
   id: string
   category: string
   tagLabel: string
@@ -76,6 +77,8 @@ function formatEmergentRuleFormula(rule: ProcessRule) {
       rhs.push(d ? `${amt}SL ${d.formula}` : `${amt}SL ${k}`)
     }
   }
+  for (const [key, amount] of Object.entries(rule.liquidOutputs ?? {}))
+    rhs.push(`${FLUIDS[key]?.name ?? key} ${amount}L`)
   return `${lhs.join(' + ')} → ${rhs.join(' + ')}`
 }
 
@@ -93,10 +96,12 @@ function createRecipeList() {
     const badgeColor = rule.isPhysical ? '#7dd3fc' : dT >= 0 ? '#fb923c' : '#38bdf8'
 
     // First solid-output rule for each ingot binds id=outputItem so Goal -> Recipe chain jump works seamlessly
-    if (rule.primaryOutput && !seenPrimaryOut.has(rule.primaryOutput) && rule.solidInputs) {
+    if (rule.primaryOutput && rule.solidInputs) {
+      const alternate = seenPrimaryOut.has(rule.primaryOutput)
       seenPrimaryOut.add(rule.primaryOutput)
       list.push({
-        id: rule.primaryOutput,
+        id: alternate ? 'rxn_' + rule.id : rule.primaryOutput,
+        rule,
         category: cat,
         tagLabel: `${tagPrefix} · ${tempStr}`,
         isThermal: true,
@@ -110,6 +115,7 @@ function createRecipeList() {
     } else {
       list.push({
         id: 'rxn_' + rule.id,
+        rule,
         category: cat,
         tagLabel: `${tagPrefix} · ${tempStr}`,
         badgeText,

@@ -102,6 +102,13 @@ export type GameEvent =
   | { type: 'coin' | 'place' | 'order' | 'demolish' }
   | { type: 'toast'; message: string }
   | { type: 'perk'; choices: string[]; stage: number }
+  | {
+      type: 'produced'
+      station: 'miner' | 'assembler' | 'caster' | 'chamber'
+      x: number
+      y: number
+      color: string
+    }
   | { type: 'income'; amount: number }
   | ({ type: 'removed' } & Position)
   | ({ type: 'spark'; color: string } & Position)

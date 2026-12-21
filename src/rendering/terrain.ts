@@ -1,3 +1,4 @@
+import { drawDeposit } from './deposits'
 import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
 import { ctx } from '@/rendering/surface'
@@ -22,7 +23,18 @@ function ensureTerrainCache() {
         py = y * T
       tc.fillStyle = (x + y) % 2 === 0 ? game.world.currentBiome.floorA : game.world.currentBiome.floorB
       tc.fillRect(px, py, T, T)
-      tc.strokeStyle = 'rgba(148, 163, 184, 0.08)'
+      // Recessed panels with scattered rivets and soft variation across the floor.
+      tc.fillStyle = '#73969713'
+      tc.fillRect(px, py, T, T)
+      tc.fillStyle = '#020d1914'
+      if ((x * 7 + y * 17 + x * y) % 5 === 1) tc.fillRect(px, py, T, T)
+      tc.fillStyle = '#a4b2bd42'
+      tc.fillRect(px + 2, py + 2, 2, 2)
+      if (x % 4 === 0 && y % 4 === 0) {
+        tc.fillRect(px, py, 8, 1)
+        tc.fillRect(px, py, 1, 8)
+      }
+      tc.strokeStyle = 'rgba(148, 163, 184, 0.045)'
       tc.lineWidth = 1
       tc.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1)
 
@@ -38,6 +50,11 @@ function ensureTerrainCache() {
         })
         continue
       } else if (obs === 'rock') {
+        tc.save()
+        const tilt = (((x * 17 + y * 29) % 11) - 5) * 0.07
+        tc.translate(px + T / 2, py + T / 2)
+        tc.rotate(tilt)
+        tc.translate(-px - T / 2, -py - T / 2)
         // Drop shadow under rock
         tc.fillStyle = 'rgba(0,0,0,0.28)'
         tc.beginPath()
@@ -60,54 +77,24 @@ function ensureTerrainCache() {
         tc.lineTo(px + T * 0.28, py + T * 0.36)
         tc.closePath()
         tc.fill()
+        tc.fillStyle = '#0c112059'
+        tc.beginPath()
+        tc.moveTo(px + T * 0.52, py + T * 0.52)
+        tc.lineTo(px + T * 0.84, py + T * 0.36)
+        tc.lineTo(px + T * 0.76, py + T * 0.82)
+        tc.lineTo(px + T * 0.43, py + T * 0.83)
+        tc.fill()
+        tc.fillStyle = '#fdf6df42'
+        tc.fillRect(px + T * 0.37, py + T * 0.29, 6, 2)
+        tc.fillStyle = game.world.currentBiome.rockHi
+        tc.fillRect(px + T * 0.06, py + T * 0.68, 5, 4)
+        tc.fillRect(px + T * 0.17, py + T * 0.84, 3, 3)
+        tc.restore()
         continue
       }
 
       const ore = getOre(game, x, y)
-      if (ore) {
-        const isIron = ore === 'iron_ore'
-        const isCoal = ore === 'coal'
-        const isGalena = ore === 'galena_ore'
-        tc.fillStyle = isIron
-          ? 'rgba(59, 130, 246, 0.16)'
-          : isCoal
-            ? 'rgba(2, 6, 23, 0.55)'
-            : isGalena
-              ? 'rgba(139, 92, 246, 0.18)'
-              : 'rgba(249, 115, 22, 0.16)'
-        tc.fillRect(px + 1, py + 1, T - 2, T - 2)
-        const baseOreCol = isIron ? '#60a5fa' : isCoal ? '#090d14' : isGalena ? '#a78bfa' : '#fb923c'
-        tc.fillStyle = baseOreCol
-        const s = T * 0.15
-        const spots: [number, number][] = [
-          [0.3, 0.35],
-          [0.68, 0.3],
-          [0.5, 0.68],
-        ]
-        for (const [sx, sy] of spots) {
-          tc.beginPath()
-          tc.moveTo(px + T * sx, py + T * sy - s)
-          tc.lineTo(px + T * sx + s * 0.9, py + T * sy)
-          tc.lineTo(px + T * sx, py + T * sy + s)
-          tc.lineTo(px + T * sx - s * 0.9, py + T * sy)
-          tc.closePath()
-          tc.fill()
-          if (isCoal) {
-            tc.strokeStyle = '#475569'
-            tc.lineWidth = 1.1
-            tc.stroke()
-          } else {
-            tc.fillStyle = 'rgba(255,255,255,0.32)'
-            tc.beginPath()
-            tc.moveTo(px + T * sx, py + T * sy - s)
-            tc.lineTo(px + T * sx + s * 0.45, py + T * sy - s * 0.15)
-            tc.lineTo(px + T * sx, py + T * sy)
-            tc.closePath()
-            tc.fill()
-            tc.fillStyle = baseOreCol
-          }
-        }
-      }
+      if (ore) drawDeposit(tc, x, y, ore, T)
     }
   }
 
@@ -155,8 +142,18 @@ function ensureTerrainCache() {
       )
       tc.fill()
     }
-    tc.fillStyle = '#0c4a6e'
     for (const wt of ui.cachedWaterTiles) {
+      const water = tc.createRadialGradient(
+        (wt.x + 0.5) * T,
+        (wt.y + 0.5) * T,
+        0,
+        (wt.x + 0.5) * T,
+        (wt.y + 0.5) * T,
+        T * 0.7,
+      )
+      water.addColorStop(0, '#0f4a64')
+      water.addColorStop(1, '#0d425a')
+      tc.fillStyle = water
       const x0 = wt.x * T + (wt.wL ? 0 : inset),
         y0 = wt.y * T + (wt.wT ? 0 : inset)
       const x1 = (wt.x + 1) * T - (wt.wR ? 0 : inset),
@@ -250,6 +247,22 @@ export function drawTerrain(
   const terrain = ensureTerrainCache()
   ctx.drawImage(terrain, 0, 0, w, h)
 
+  if (ui.activeTool !== 'pan') {
+    ctx.save()
+    ctx.strokeStyle = '#bcdbdd21'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let x = visX0; x <= visX1 + 1; x++) {
+      ctx.moveTo(x * ui.tileSize, 0)
+      ctx.lineTo(x * ui.tileSize, h)
+    }
+    for (let y = visY0; y <= visY1 + 1; y++) {
+      ctx.moveTo(0, y * ui.tileSize)
+      ctx.lineTo(w, y * ui.tileSize)
+    }
+    ctx.stroke()
+    ctx.restore()
+  }
   // 1b. Lightweight animated water shimmer only on water tiles
   if (ui.cachedWaterTiles.length > 0) {
     ctx.save()
@@ -261,8 +274,11 @@ export function drawTerrain(
       const px = wt.x * ui.tileSize
       const py = wt.y * ui.tileSize
       const wave = Math.sin(game.runtime.beltAnimTime * 2.0 + wt.x * 0.85 + wt.y * 0.65) * 2.2
-      const wy = py + ui.tileSize * 0.48 + wave * 0.45
+      const wy = py + ui.tileSize * (0.32 + ((wt.x * 11 + wt.y * 7) % 8) * 0.045) + wave * 0.45
+      ctx.globalAlpha = 0.28 + wave * 0.06
       ctx.beginPath()
+      ctx.moveTo(px + ui.tileSize * 0.44 + wave, wy + 5)
+      ctx.lineTo(px + ui.tileSize * 0.67 + wave, wy + 5)
       ctx.moveTo(px + ui.tileSize * 0.24, wy)
       ctx.quadraticCurveTo(px + ui.tileSize * 0.5, wy - 2.6, px + ui.tileSize * 0.76, wy)
       ctx.stroke()

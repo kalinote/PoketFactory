@@ -55,6 +55,19 @@ export function drawItem(
     ctx.closePath()
     ctx.fill()
     ctx.stroke()
+    ctx.fillStyle = '#0006'
+    ctx.beginPath()
+    ctx.moveTo(-r * 0.75, r * 0.75)
+    ctx.lineTo(0, 0)
+    ctx.lineTo(r * 0.9, -r * 0.3)
+    ctx.lineTo(r * 0.7, r * 0.85)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff70'
+    ctx.beginPath()
+    ctx.moveTo(-r * 0.95, -r * 0.2)
+    ctx.lineTo(0, -r)
+    ctx.lineTo(0, 0)
+    ctx.fill()
     if (def.shape === 'coal') {
       ctx.fillStyle = 'rgba(148, 163, 184, 0.3)'
       ctx.beginPath()
@@ -69,7 +82,12 @@ export function drawItem(
     ctx.fillRect(-r * 0.7, -r * 0.35, r * 1.4, r * 0.28)
   } else if (def.shape === 'gear') {
     ctx.beginPath()
-    ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2)
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16
+      const radius = i % 4 < 2 ? r : r * 0.74
+      ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius)
+    }
+    ctx.closePath()
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle = '#0f172a'

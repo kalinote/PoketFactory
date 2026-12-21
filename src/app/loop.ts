@@ -9,12 +9,14 @@ import { render } from '@/rendering/renderer'
 import { stageWrap } from '@/rendering/surface'
 import { stepSimulation } from '@/simulation/step'
 import { updateHUD } from '@/ui/hud'
+import { renderBuildingStatsChart } from '@/ui/inspector/chart'
 import { renderObservation } from '@/ui/inspector/observation'
 import { selectTool } from '@/ui/toolbar'
 import { setupStarterFactory } from '@/world/starter'
 
 function resize() {
   resizeCanvas()
+  renderBuildingStatsChart()
   render()
 }
 
@@ -37,6 +39,7 @@ export function startGame() {
     try {
       const { steps, visualDt } = advance(timestamp, game.runtime)
       for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
+      // Let placement and refund effects finish even while the factory is paused.
       stepParticles(visualDt)
       render()
       renderObservation(visualDt)

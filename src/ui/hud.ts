@@ -36,9 +36,10 @@ export function updateHUD() {
       : '创造模式：已关闭（点此开启免费建造）'
   }
 
-  const now = performance.now()
-  ui.incomeLog = ui.incomeLog.filter((e) => now - e.time <= 15000)
-  const recentSum = ui.incomeLog.reduce((s, e) => s + e.amount, 0)
+  const recentSum = ui.incomeLog.reduce(
+    (s, e) => (game.runtime.telemetrySec - e.time < 15 ? s + e.amount : s),
+    0,
+  )
   const perMin = Math.round(recentSum * 4)
   element('rateDisplay').textContent = '+$' + perMin + '/分'
 

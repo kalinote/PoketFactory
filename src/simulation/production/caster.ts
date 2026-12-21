@@ -129,6 +129,7 @@ export function stepCaster(game: GameState, x: number, y: number, b: Building<'c
           b.progress = 0
           b.outputItem = mold.item
           b.outputMat = b.activeMat
+          game.emit({ type: 'produced', station: 'caster', x, y, color: b.outputMat?.color ?? '#ffcc81' })
           b.outputTemp = b.castTemp
           b.activeMat = null
         } else {

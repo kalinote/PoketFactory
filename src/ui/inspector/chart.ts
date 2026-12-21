@@ -11,6 +11,9 @@ import {
 import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
 
+let sampleRange = 60
+let cursor: number | null = null
+
 export function renderBuildingStatsChart(rebuildPills = false) {
   const pane = element('inspStatsPane')
   if (!pane || !pane.classList.contains('show') || !ui.selectedCell) return
@@ -27,20 +30,26 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     ui.statsActiveMetric = metrics[0].id
     rebuildPills = true
   }
-  const chartIcon = { line: '∿', bar: '▥', pie: '◔' }
-  const chartName = { line: '折线图', bar: '柱状图', pie: '饼状图' }
+  const chartIcon = {
+    line: 'M2 12L6 6L10 9L14 3',
+    pie: 'M7 2A6 6 0 1 0 14 9H7Z M10 2V6H14Q13 3 10 2Z',
+    bar: 'M3 14V8 M8 14V2 M13 14V5',
+  }
 
   const pillsEl = element('statsMetricPills')
   if (pillsEl && (rebuildPills || pillsEl.children.length !== metrics.length)) {
+    cursor = null
     pillsEl.innerHTML = ''
     for (const m of metrics) {
       const btn = document.createElement('button')
       btn.className = 'stats-pill' + (m.id === ui.statsActiveMetric ? ' active' : '')
-      btn.textContent = `${chartIcon[m.chart] || ''} ${m.label}`
+      btn.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="${chartIcon[m.chart]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></svg>${m.label}`
       btn.addEventListener('click', () => {
         ui.statsActiveMetric = m.id
         sfxRotate()
-        renderBuildingStatsChart(true)
+        cursor = null
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        renderBuildingStatsChart(false)
       })
       pillsEl.appendChild(btn)
     }
@@ -55,6 +64,18 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   const footer = element('inspStatsFooter')
   if (!canvas) return
 
+  const range = element('statsRange')
+  range.hidden = metric.chart !== 'line'
+  range.querySelectorAll('button').forEach((btn) => {
+    const seconds = Number(btn.dataset.seconds)
+    btn.setAttribute('aria-pressed', String(sampleRange === seconds))
+    btn.onclick = () => {
+      sampleRange = seconds
+      cursor = null
+      renderBuildingStatsChart()
+    }
+  })
+  canvas.onpointerdown = canvas.onpointermove = canvas.onpointerleave = canvas.onpointercancel = null
   const rect = canvas.getBoundingClientRect()
   const W = Math.max(280, Math.round(rect.width || 380))
   const H = Math.max(190, Math.round(rect.height || 214))
@@ -73,9 +94,9 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.font = '700 11px sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillText(`${metric.label}${metric.unit ? ` (${metric.unit})` : ''}`, 10, 14)
-
-  const hist = b._hist?.length ? b._hist : [captureBuildingSnapshot(game, b)]
+  ctx.fillText(`${metric.label}${metric.unit ? ` (${metric.unit})` : ''}`, 10, 14, W * 0.47)
+  const samples = b._hist?.length ? b._hist : [captureBuildingSnapshot(game, b)]
+  const hist = metric.chart === 'line' ? samples.slice(-sampleRange) : samples
   const fmtVal = (v: number) => {
     if (v === null || v === undefined || Number.isNaN(v)) return '0'
     if (Math.abs(v) >= 100) return String(Math.round(v))
@@ -88,7 +109,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     ctx.fillStyle = '#94a3b8'
     ctx.font = '600 10px sans-serif'
     ctx.textAlign = 'right'
-    ctx.fillText(`${chartIcon.pie} ${chartName.pie}`, W - 10, 14)
+    ctx.fillText('占比', W - 10, 14)
 
     const { slices, unit, sub, centerOverride } = getPieSlicesForMetric(metric, b, hist)
     const total = slices.reduce((s, it) => s + Math.max(0, it.value), 0)
@@ -143,7 +164,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
         ctx.fillRect(lx, ly - 5, 9, 9)
         ctx.fillStyle = '#e2e8f0'
         ctx.font = '600 11px sans-serif'
-        ctx.fillText(`${sl.label}  ${fmtVal(sl.value)}${sl.unit || ''} (${pct}%)`, lx + 14, ly)
+        ctx.fillText(`${sl.label}  ${fmtVal(sl.value)}${sl.unit || ''} (${pct}%)`, lx + 14, ly, W - lx - 20)
         ly += rowH
       }
       if (footer) {
@@ -159,7 +180,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
     ctx.fillStyle = '#94a3b8'
     ctx.font = '600 10px sans-serif'
     ctx.textAlign = 'right'
-    ctx.fillText(`${chartIcon.bar} ${chartName.bar}`, W - 10, 14)
+    ctx.fillText('对比', W - 10, 14)
 
     const bars = getComparisonBarsForMetric(metric, b)
     if (bars.length === 0) {
@@ -204,10 +225,10 @@ export function renderBuildingStatsChart(rebuildPills = false) {
         ctx.fillStyle = '#f8fafc'
         ctx.font = '700 10px sans-serif'
         ctx.textAlign = 'center'
-        ctx.fillText(`${fmtVal(it.value)}${it.unit || ''}`, cx, Math.max(padT + 6, by - 7))
+        ctx.fillText(`${fmtVal(it.value)}${it.unit || ''}`, cx, Math.max(padT + 6, by - 7), stepX - 2)
         ctx.fillStyle = '#94a3b8'
         ctx.font = '600 10px sans-serif'
-        ctx.fillText(it.label.slice(0, 5), cx, H - 11)
+        ctx.fillText(it.label.slice(0, 5), cx, H - 11, stepX - 2)
       })
       const peak = show.reduce((best, it) => (it.value > best.value ? it : best))
       if (footer) {
@@ -220,7 +241,6 @@ export function renderBuildingStatsChart(rebuildPills = false) {
 
   // 3. Line Chart (for continuous time-series metrics: temperature, pressure, power, flow, level, etc.)
   const vals = hist.map((h) => h[metric.id] ?? 0)
-  const curV = vals[vals.length - 1] ?? 0
   const minV = Math.min(...vals)
   const maxV = Math.max(...vals)
   const avgV = vals.reduce((s, v) => s + v, 0) / Math.max(1, vals.length)
@@ -262,9 +282,28 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.fillStyle = metric.color
   ctx.font = '700 11px sans-serif'
   ctx.textAlign = 'right'
-  ctx.fillText(`当前 ${fmtVal(curV)} ${metric.unit} · ${chartName.line}`, W - padR, 14)
-
   const n = vals.length
+  const selected = cursor === null ? n - 1 : Math.round(cursor * (n - 1))
+  const ago = n - 1 - selected
+  ctx.fillText(
+    `${ago ? ago + ' 秒前' : '当前'}  ${fmtVal(vals[selected] ?? 0)} ${metric.unit}`,
+    W - padR,
+    14,
+    W * 0.46,
+  )
+  function inspect(e: PointerEvent) {
+    const pos = (e.offsetX * W) / rect.width
+    cursor = Math.max(0, Math.min(1, (pos - padL) / cw))
+    renderBuildingStatsChart()
+  }
+  canvas.onpointerdown = inspect
+  canvas.onpointermove = (e) => {
+    if (e.pointerType === 'mouse' || e.buttons) inspect(e)
+  }
+  canvas.onpointerleave = canvas.onpointercancel = () => {
+    cursor = null
+    renderBuildingStatsChart()
+  }
   const pts = vals.map((v, i) => ({
     px: padL + (n === 1 ? cw : (i / (n - 1)) * cw),
     py: padT + ch - Math.max(0, Math.min(1, (v - yMin) / ySpan)) * ch,
@@ -287,7 +326,11 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.lineJoin = 'round'
   ctx.stroke()
 
-  const last = requiredAt(pts, pts.length - 1)
+  const last = requiredAt(pts, selected)
+  if (cursor !== null) {
+    ctx.fillStyle = '#ffca7380'
+    ctx.fillRect(last.px, padT, 1, ch)
+  }
   ctx.beginPath()
   ctx.arc(last.px, last.py, 4, 0, Math.PI * 2)
   ctx.fillStyle = metric.color
@@ -299,16 +342,16 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   ctx.fillStyle = '#64748b'
   ctx.font = '600 9.5px sans-serif'
   ctx.textAlign = 'left'
-  ctx.fillText(`-${Math.max(1, n)}s`, padL, H - 9)
+  if (n > 1) ctx.fillText(`-${n - 1}s`, padL, H - 9)
   if (n >= 10) {
     ctx.textAlign = 'center'
-    ctx.fillText(`-${Math.round(n / 2)}s`, padL + cw / 2, H - 9)
+    ctx.fillText(`-${Math.round((n - 1) / 2)}s`, padL + cw / 2, H - 9)
   }
   ctx.textAlign = 'right'
   ctx.fillText('现在', W - padR, H - 9)
 
   if (footer) {
-    footer.innerHTML = `<span>最小 <strong>${fmtVal(minV)}</strong> · 均值 <strong>${fmtVal(avgV)}</strong> · 最大 <strong>${fmtVal(maxV)}</strong> ${metric.unit}</span><span>每秒更新 · ${hist.length}s</span>`
+    footer.innerHTML = `<span>最小 <strong>${fmtVal(minV)}</strong> · 均值 <strong>${fmtVal(avgV)}</strong> · 最大 <strong>${fmtVal(maxV)}</strong> ${metric.unit}</span><span>每秒更新 · ${n} 个采样 · 按住查看</span>`
   }
   ctx.restore()
 }

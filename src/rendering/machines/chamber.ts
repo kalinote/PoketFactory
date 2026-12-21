@@ -52,13 +52,36 @@ export function drawChamber(
   ctx.beginPath()
   ctx.arc(cx, cy, ui.tileSize * 0.2, 0, Math.PI * 2)
   ctx.fill()
+  ctx.save()
+  ctx.translate(cx, cy)
   if (isFurnace) {
-    ctx.fillStyle = isBurning ? '#fef08a' : '#fdba74'
-    ctx.font = `800 ${Math.round(ui.tileSize * 0.26)}px sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('火', cx, cy + 0.5)
+    const flame = isBurning ? 2 * Math.sin(game.runtime.beltAnimTime * 16) : 0
+    ctx.fillStyle = isBurning ? '#fff1a1' : '#ec9e6c'
+    ctx.beginPath()
+    ctx.moveTo(0, -6 - flame)
+    ctx.quadraticCurveTo(9, 3, 0, 6)
+    ctx.quadraticCurveTo(-7, 5, -4, -3)
+    ctx.lineTo(-2, 0)
+    ctx.closePath()
+    ctx.fill()
+  } else {
+    ctx.lineWidth = 1.6
+    ctx.strokeStyle = b.activeRuleId ? '#fff0a1' : isHot ? '#ffcc86' : '#a5b5c7'
+    ctx.beginPath()
+    ctx.moveTo(-5, 2)
+    ctx.lineTo(-2, -3)
+    ctx.lineTo(1, 3)
+    ctx.lineTo(4, -2)
+    ctx.stroke()
   }
+  if (b.activeRuleId) {
+    ctx.lineWidth = 2.2
+    ctx.strokeStyle = '#ffe58b'
+    ctx.beginPath()
+    ctx.arc(0, 0, 9, -Math.PI / 2, (b.progress * 2 - 0.5) * Math.PI)
+    ctx.stroke()
+  }
+  ctx.restore()
   // Dual output arrows: hide arrow on any internal wall connected to a chamber_ext/smelter/furnace
   const isChamberWall = (dir: Direction) => {
     if (isPreview || dir < 0) return false

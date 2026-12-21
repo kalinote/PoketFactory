@@ -1,9 +1,11 @@
+import { renderHubStats } from '@/ui/dialogs/hub'
+import { recordIncome } from '@/ui/income'
 import { game } from '@/app/session'
-import { sfxCoin, sfxDemolish, sfxOrder, sfxPlace } from '@/audio/effects'
+import { sfxProduction, sfxCoin, sfxDemolish, sfxOrder, sfxPlace } from '@/audio/effects'
 import type { GameEvent } from '@/core/types/game'
 import { saveGame } from '@/persistence/local'
 import { centerCamera } from '@/rendering/camera'
-import { spawnFloatText, spawnSpark } from '@/rendering/particles'
+import { spawnProduction, spawnFloatText, spawnSpark } from '@/rendering/particles'
 import { render } from '@/rendering/renderer'
 import { openPerkChoiceModal } from '@/ui/dialogs/perks'
 import { element } from '@/ui/dom'
@@ -39,6 +41,7 @@ export function handleEvent(event: GameEvent) {
       else if (ui.selectedTerrain) updateTerrainInspectorStatusOnly()
       break
     case 'telemetry':
+      if (element('hubModal').classList.contains('show')) renderHubStats()
       updateHUD()
       if (ui.activeGuideTab === 'goals' && element('recipesModal').classList.contains('show'))
         renderGoalProgress()
@@ -52,6 +55,9 @@ export function handleEvent(event: GameEvent) {
       break
     case 'toast':
       showToast(event.message)
+      break
+    case 'produced':
+      if (spawnProduction(event)) sfxProduction(event.station)
       break
     case 'coin':
       sfxCoin()
@@ -73,7 +79,7 @@ export function handleEvent(event: GameEvent) {
       spawnFloatText(event.x, event.y, event.text, event.color)
       break
     case 'income':
-      ui.incomeLog.push({ time: performance.now(), amount: event.amount })
+      recordIncome(ui.incomeLog, game.runtime.telemetrySec, event.amount)
       break
     case 'terrain':
       ui.terrainCacheDirty = true

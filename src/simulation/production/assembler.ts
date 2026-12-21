@@ -45,6 +45,7 @@ export function stepAssembler(game: GameState, x: number, y: number, b: Building
     b.progress += (dt * pFactor) / rec.time
     if (b.progress >= 1) {
       b.outputItem = rec.id
+      game.emit({ type: 'produced', station: 'assembler', x, y, color: ITEMS[rec.id].color })
       b.crafting = false
       b.progress = 0
     }

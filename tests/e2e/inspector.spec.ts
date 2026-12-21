@@ -41,7 +41,36 @@ test('缓存箱的接口角色、物品白名单与观察统计在刷新后可�
   await expect(page.locator('#tankObserveCanvas')).toBeVisible()
   await page.locator('#inspTabStats').click()
   await expect(page.locator('#inspStatsCanvas')).toBeVisible()
+  const range = page.locator('#statsRange [data-seconds="15"]')
+  await range.click()
+  await expect(range).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#inspStatsCanvas').click()
+  await page.locator('#statsMetricPills button').filter({ hasText: '库存占比' }).click()
+  await expect(page.locator('#statsRange')).toBeHidden()
   await page.locator('#inspTabInfo').click()
   await expect(page.locator('#inspInfoPane')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('交付统计保留固体货值并按不同体积单位显示液体和气体', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  const errors = await openEmptyFactory(page)
+  await page.evaluate(() => {
+    const key = 'pocket_factory_v1'
+    const data = JSON.parse(localStorage.getItem(key) ?? '{}')
+    data.deliveredCounts = { iron_ore: 7 }
+    data.deliveredFluids = { water: 5, o2: 350 }
+    localStorage.setItem(key, JSON.stringify(data))
+  })
+  await page.reload()
+  const point = (await locateTiles(page))(0, 0)
+  await page.mouse.click(point.x, point.y)
+  await expect(page.locator('#hubTotalCount')).toHaveText('7 件')
+  await expect(page.locator('#hubBars>div')).toHaveCount(12)
+  await page.locator('#hubKinds [data-kind=liquid]').click()
+  await expect(page.locator('#hubStatsList')).toContainText('5 L')
+  await page.locator('#hubKinds [data-kind=gas]').click()
+  await expect(page.locator('#hubStatsList')).toContainText('350 SL')
+  await page.locator('#closeHub').click()
   expect(errors).toEqual([])
 })

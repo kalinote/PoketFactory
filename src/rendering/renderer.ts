@@ -36,8 +36,8 @@ export function render() {
   drawTerrain(w, h, visX0, visY0, visX1, visY1)
   const beltCells = drawBelts()
   drawPipes(visX0, visY0, visX1, visY1)
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
+  for (let y = visY0; y <= visY1; y++) {
+    for (let x = visX0; x <= visX1; x++) {
       const b = getBuildingAt(game, x, y)
       if (
         !b ||
@@ -53,8 +53,8 @@ export function render() {
   }
 
   // 4. Items moving on belts & splitters
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
+  for (let y = visY0; y <= visY1; y++) {
+    for (let x = visX0; x <= visX1; x++) {
       const b = getBuildingAt(game, x, y)
       if (!(isBelt(b) || b?.type === 'splitter') || !b.item) continue
       const p = b.item.progress

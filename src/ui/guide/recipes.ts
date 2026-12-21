@@ -1,12 +1,11 @@
 import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
-import type { Amounts } from '@/core/types/material'
+import { normalizeQuery, showBook, tokenIcon } from './library'
+import { type Branch, relatedMaterials, productionTree, recipeTitle, recipesFor } from './tree'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { getReactionByOutput } from '@/data/reactions'
-import { element } from '@/ui/dom'
 import { ui } from '@/ui/state'
 
-import { GUIDE_RECIPES } from './recipeCatalog'
+import { GUIDE_RECIPES, type GuideRecipe } from './recipeCatalog'
 export function itemChipHtml(itemKey: string, count: number | null = null) {
   const def = ITEMS[itemKey]
   if (!def) return itemKey
@@ -17,178 +16,99 @@ export function itemChipHtml(itemKey: string, count: number | null = null) {
   return `<span style="white-space:nowrap;"><span class="item-dot" style="background:${def.color};"></span>${def.name}${sym}${suffix}</span>`
 }
 
-function collectRawRequirements(itemKey: string, mult = 1, acc: Amounts = {}): Amounts {
-  const rec = GUIDE_RECIPES.find((r) => r.output === itemKey)
-  if (!rec || Object.keys(rec.inputs).length === 0) {
-    acc[itemKey] = (acc[itemKey] || 0) + mult
-    return acc
-  }
-  for (const [k, cnt] of Object.entries(rec.inputs)) {
-    collectRawRequirements(k, mult * cnt, acc)
-  }
-  return acc
+function materialLink(key: string, amount: number, fluid = false) {
+  const def = fluid ? FLUIDS[key] : ITEMS[key]
+  const qty = fluid ? `${amount} ${FLUIDS[key]?.kind === 'gas' ? 'SL' : 'L'}` : '×' + amount
+  return `<button class="material-link" data-to-wiki="${fluid ? 'fl' : 'it'}_${key}">${tokenIcon(key, fluid)}${def?.name ?? key} <b>${qty}</b></button>`
+}
+function drawBranch(node: Branch): string {
+  const { key, amount, recipe: r, fluid, inputs } = node
+  const route = r && r.output !== null ? (r.isMechCraft ? '组装机' : r.isThermal ? '反应腔' : '采矿机') : ''
+  const children = inputs.map(drawBranch).join('')
+  const row = `<div class="tree-node">${materialLink(key, amount, fluid)}${route ? `<small>${route} · ${r?.time}s</small>` : ''}</div>`
+  return `<li>${row}${children ? `<ul>${children}</ul>` : ''}</li>`
 }
 
-function buildStepChainText(itemKey: string, visited = new Set<string>()): string[] {
-  if (visited.has(itemKey)) return []
-  visited.add(itemKey)
-  const rec = GUIDE_RECIPES.find((r) => r.output === itemKey)
-  if (!rec || rec.output === null) return []
-  const steps: string[] = []
-  for (const dep of Object.keys(rec.inputs)) {
-    steps.push(...buildStepChainText(dep, visited))
-  }
-  const inKeys = Object.keys(rec.inputs)
-  const lhs = inKeys.length
-    ? inKeys.map((k) => itemChipHtml(k, rec.inputs[k])).join(' + ')
-    : `<span style="color:#93a4c3;">${rec.note}</span>`
-  steps.push(`${lhs} → ${itemChipHtml(itemKey)} <span style="color:#93a4c3;">(${rec.tagLabel || ''})</span>`)
-  return steps
+function renderPlan(rec: GuideRecipe, count: number) {
+  const { root, solids, fluids } = productionTree(rec, count)
+  if (!root) return ''
+  const rawMass = Object.entries(solids).reduce((s, [id, n]) => s + n * (ITEMS[id]?.massG ?? 0), 0)
+  const summary = [
+    ...Object.entries(solids).map(([key, n]) => materialLink(key, n)),
+    ...Object.entries(fluids).map(([key, n]) => materialLink(key, n, true)),
+  ]
+  return `<div class="batch-size"><strong>生产步骤</strong>${[1, 5, 10].map((n) => `<button data-batch="${n}" aria-pressed="${count === n}">${n} 件</button>`).join('')}</div>
+ <ul class="recipe-tree">${drawBranch(root)}</ul>
+ ${root.inputs.length ? `<h3>原料合计 <small>固体 ${formatMass(rawMass)}</small></h3><div class="material-list">${summary.join('')}</div><small>按图示路线计算，流体按供料量列出，未抵扣副产物。</small>` : ''}`
 }
 
+function recipeDetail(r: GuideRecipe) {
+  if (r.output === null) {
+    const materials = relatedMaterials(r)
+    const links = [...materials.solids],
+      fluids = [...materials.fluids]
+    return `<div class="recipe-chain"><div class="equation">${r.customFormula}</div><h3>触发条件</h3>${r.customMeta.replace(/^触发条件：/, '')}<div class="equation">${r.customEq ?? ''}</div>
+  <div class="link-strip">${links.map((id) => `<button data-to-wiki="it_${id}">${ITEMS[id]?.name ?? id} ›</button>`).join('')}${fluids.map((id) => `<button data-to-wiki="fl_${id}">${FLUIDS[id]?.name ?? id} ›</button>`).join('')}</div></div>`
+  }
+  const out = ITEMS[r.output]
+  if (!out) return ''
+  const byproducts = [
+    ...(r.rule?.solidOutputs ?? []).filter((key) => key !== r.output).map((id) => materialLink(id, 1)),
+    ...Object.entries({ ...r.rule?.liquidOutputs, ...r.gasProd }).map(([key, n]) =>
+      materialLink(key, n, true),
+    ),
+  ]
+  const more = recipesFor(r.output, false).filter((other) => other !== r)
+  const phase = out.sublimes
+    ? `升华 ${out.sublimeC}°C`
+    : out.decompC
+      ? `热分解 ${out.decompC}°C`
+      : `熔点 ${out.meltC}°C · 沸点 ${out.boilC}°C`
+  return `<div class="recipe-chain">
+ <p class="process-note">${r.rule ? r.rule.name + ' · ' : ''}${r.note.replace(/^条件：/, '')} · 每件 $${out.value}</p>
+ <div id="batchPlan">${renderPlan(r, 1)}</div>
+ ${byproducts.length ? `<h3>单次副产物</h3><div class="material-list">${byproducts.join('')}</div>` : ''}
+ ${r.rule ? `<div class="equation">${r.rule.equation}</div>` : ''}
+ <details class="property-fold"><summary>物性与质量</summary>单件 ${formatMass(out.massG)} · ${formatVolume(getItemVolumeCm3(r.output))} · 密度 ${out.density} g/cm³<br>${phase} · 比热 ${out.cp ?? 0.5} J/(g·K)</details>
+ ${more.length ? `<h3>其他路线与用途</h3><div class="link-strip">${more.map((rec) => `<button data-to-recipe="${rec.id}">${recipeTitle(rec)} ›</button>`).join('')}</div>` : ''}
+ </div>`
+}
 export function renderRecipesTab() {
-  const all = GUIDE_RECIPES
-  const q = ui.recipeQuery.trim().toLowerCase()
-  const filtered = all.filter((r) => {
-    if (ui.recipeFilter !== 'all' && r.category !== ui.recipeFilter) return false
+  const q = normalizeQuery(ui.recipeQuery)
+  const all = GUIDE_RECIPES.filter((r) => {
+    if (ui.recipeFilter !== 'all' && ui.recipeFilter !== r.category) return false
     if (!q) return true
-    if (r.output === null) {
-      return `${r.customFormula} ${r.customMeta || ''} ${r.customEq || ''} ${r.tagLabel || ''}`
-        .toLowerCase()
-        .includes(q)
-    }
-    const out = ITEMS[r.output]
-    if (!out) return false
-    const outName = out.name.toLowerCase()
-    const inNames = Object.keys(r.inputs)
-      .map((k) => (ITEMS[k]?.name ?? k).toLowerCase())
+    const desc = r.output !== null ? r.note : r.customFormula + ' ' + r.customMeta + ' ' + r.customEq
+    const related = relatedMaterials(r)
+    const materials = [...related.solids]
+      .map((key) => [ITEMS[key]?.name, ITEMS[key]?.formula].join(' '))
       .join(' ')
-    const outFormula = (out.formula || '').toLowerCase()
-    return (
-      outName.includes(q) ||
-      inNames.includes(q) ||
-      outFormula.includes(q) ||
-      (r.tagLabel || '').toLowerCase().includes(q) ||
-      (r.note || '').toLowerCase().includes(q)
-    )
+    const flows = [...related.fluids]
+      .map((key) => [FLUIDS[key]?.name, FLUIDS[key]?.formula].join(' '))
+      .join(' ')
+    return normalizeQuery(
+      [recipeTitle(r), r.rule?.name, r.rule?.equation, materials, flows, r.tagLabel, desc].join(' '),
+    ).includes(q)
+  }).sort((a, b) => Number(!a.output) - Number(!b.output))
+  const entries = all.map((r) => ({
+    id: r.id,
+    name: recipeTitle(r),
+    icon: r.output
+      ? tokenIcon(r.output)
+      : `<b>${r.category === 'electro' ? '±' : r.category === 'phase' ? '⇄' : r.category === 'exothermic' ? '+Δ' : 'Δ'}</b>`,
+    meta: `${r.tagLabel} · ${r.output === null && r.badgeText ? r.badgeText : r.time + 's'}`,
+    detail: () => recipeDetail(r),
+  }))
+  showBook('recipe', entries, ui.expandedRecipeId, (id) => {
+    ui.expandedRecipeId = id
+    renderRecipesTab()
   })
-
-  const listEl = element('dynamicRecipeList')
-  if (filtered.length === 0) {
-    listEl.innerHTML = `<div style="text-align:center;color:#93a4c3;font-size:12px;padding:18px 0;">未找到匹配的物理或化学规则</div>`
-    return
-  }
-
-  listEl.innerHTML = filtered
-    .map((r) => {
-      const isExp = ui.expandedRecipeId === r.id
-      if (r.output === null) {
-        const detailHtml = isExp
-          ? `
-              <div class="recipe-chain">
-                <div class="chain-row"><span class="chain-label">触发条件:</span><span>${r.customMeta}</span></div>
-                <div class="chain-row"><span class="chain-label">规律方程:</span><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e0f2fe;">${r.customEq}</span></div>
-              </div>
-            `
-          : ''
-        return `
-              <div class="recipe-card ${isExp ? 'expanded' : ''}" data-rid="${r.id}">
-                <div class="recipe-card-top">
-                  <div class="recipe-left">
-                    <div class="recipe-meta-row">
-                      <span class="machine-tag">${r.tagLabel}</span>
-                      <span>${r.time}s</span>
-                      <span>${isExp ? '▾ 收起' : '▸ 详情'}</span>
-                    </div>
-                    <div class="recipe-formula">${r.customFormula}</div>
-                  </div>
-                  <div class="recipe-val" style="color:${r.badgeColor || '#38bdf8'};font-size:11px;white-space:nowrap;">${r.badgeText || '规则'}</div>
-                </div>
-                ${detailHtml}
-              </div>
-            `
-      }
-      const outDef = ITEMS[r.output]
-      if (!outDef) return ''
-      const inKeys = Object.keys(r.inputs)
-      const gasInSuffix = r.gasNeed
-        ? ' + ' +
-          Object.entries(r.gasNeed)
-            .map(([gk, gv]) => `<span style="color:#a78bfa;">${FLUIDS[gk]?.formula ?? gk} ${gv}SL</span>`)
-            .join(' + ')
-        : ''
-      const gasOutSuffix = r.gasProd
-        ? ' + ' +
-          Object.entries(r.gasProd)
-            .map(([gk, gv]) => `<span style="color:#94a3b8;">${FLUIDS[gk]?.formula ?? gk} ${gv}SL</span>`)
-            .join(' + ')
-        : ''
-      const formula = inKeys.length
-        ? `${inKeys.map((k) => itemChipHtml(k, r.inputs[k])).join(' + ')}${gasInSuffix} → ${itemChipHtml(r.output)}${gasOutSuffix}`
-        : `<span style="color:#93a4c3;">${r.note}</span> → ${itemChipHtml(r.output)}`
-
-      let detailHtml = ''
-      if (isExp) {
-        const steps = buildStepChainText(r.output)
-        const raws = collectRawRequirements(r.output)
-        const rawTotalG = Object.entries(raws).reduce((sum, [k, v]) => sum + v * (ITEMS[k]?.massG || 0), 0)
-        const inTotalG = Object.entries(r.inputs).reduce((sum, [k, v]) => sum + v * (ITEMS[k]?.massG || 0), 0)
-        const rawStr = Object.entries(raws)
-          .map(([k, v]) => itemChipHtml(k, v))
-          .join(' + ')
-        const usedIn = all
-          .filter((other) => other.inputs[r.output])
-          .map((other) => (other.output === null ? other.tagLabel : itemChipHtml(other.output)))
-        const yieldText =
-          inTotalG > 0
-            ? `投入 ${formatMass(inTotalG)} → 产出 ${formatMass(outDef.massG)}（收率 ${Math.round((outDef.massG / inTotalG) * 100)}%）`
-            : `单次产出 ${formatMass(outDef.massG)}`
-        detailHtml = `
-              <div class="recipe-chain">
-                <div class="chain-row"><span class="chain-label">物性参数:</span><span>质量 ${formatMass(outDef.massG)} · 体积 ${formatVolume(getItemVolumeCm3(r.output))} · 密度 ${outDef.density} g/cm³</span></div>
-                ${(() => {
-                  const rx = getReactionByOutput(r.output)
-                  return rx
-                    ? `<div class="chain-row"><span class="chain-label">反应方程:</span><span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e0f2fe;">${rx.equation} <span style="color:#fbbf24;">(${rx.condition})</span></span></div>`
-                    : ''
-                })()}
-                <div class="chain-row"><span class="chain-label">热学属性:</span><span>${outDef.sublimes ? `常压升华 ${outDef.sublimeC}°C` : outDef.decompC ? `高温热分解 ~${outDef.decompC}°C` : `熔点 ${outDef.meltC}°C · 沸点 ${outDef.boilC}°C`} · cp ${outDef.cp || 0.5} J/(g·K) · ${r.isThermal ? '出产温度随反应腔实时温度变化' : r.isMechCraft ? '继承入料余温 + 加工温升' : '常温 25°C (固态)'}</span></div>
-                <div class="chain-row"><span class="chain-label">质量核算:</span><span>${yieldText}</span></div>
-                <div class="chain-row"><span class="chain-label">原矿总计:</span><span>${rawStr} <span style="color:#34d399;">(共 ${formatMass(rawTotalG)})</span></span></div>
-                <div class="chain-row"><span class="chain-label">生产步骤:</span><div style="display:flex;flex-direction:column;gap:3px;">${steps.map((st, idx) => `<div>${idx + 1}. ${st}</div>`).join('')}</div></div>
-                <div class="chain-row"><span class="chain-label">后续用途:</span><span>${usedIn.length ? usedIn.join('、') : '终极产物（直接出售）'}</span></div>
-              </div>
-            `
-      }
-
-      return `
-            <div class="recipe-card ${isExp ? 'expanded' : ''}" data-rid="${r.id}">
-              <div class="recipe-card-top">
-                <div class="recipe-left">
-                  <div class="recipe-meta-row">
-                    <span class="machine-tag">${r.tagLabel}</span>
-                    <span>${r.time}s</span>
-                    <span style="color:#34d399;font-weight:700;">${formatMass(outDef.massG)}</span>
-                    <span style="color:#a78bfa;font-weight:700;">${formatVolume(getItemVolumeCm3(r.output))}</span>
-                    <span>ρ${outDef.density}</span>
-                    <span>${isExp ? '▾ 收起' : '▸ 合成链'}</span>
-                  </div>
-                  <div class="recipe-formula">${formula}</div>
-                </div>
-                <div class="recipe-val">$${outDef.value}</div>
-              </div>
-              ${detailHtml}
-            </div>
-          `
-    })
-    .join('')
-
-  listEl.querySelectorAll<HTMLElement>('.recipe-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const id = card.dataset.rid
-      if (!id) return
-      ui.expandedRecipeId = ui.expandedRecipeId === id ? null : id
-      renderRecipesTab()
-    })
-  })
+  const rec = all.find((r) => r.id === ui.expandedRecipeId) ?? all[0]
+  const plan = document.getElementById('batchPlan')
+  if (plan && rec)
+    plan.onclick = (e) => {
+      if (!(e.target instanceof Element)) return
+      const n = e.target.closest<HTMLButtonElement>('[data-batch]')?.dataset.batch
+      if (n) plan.innerHTML = renderPlan(rec, Number(n))
+    }
 }

@@ -46,6 +46,13 @@ function bakeChassisBase(
   if (c.roundRect) c.roundRect(p, p, w, h, radius)
   else c.rect(p, p, w, h)
   c.stroke()
+  // Metal lip and inset cooling slots, baked at sprite resolution.
+  c.fillStyle = '#00000059'
+  c.fillRect(29, S - 17, S - 58, 8)
+  c.fillStyle = borderCol
+  for (const x of [35, 48, 61, 74, 87]) c.fillRect(x, S - 16, 7, 3)
+  c.fillStyle = '#ffffff44'
+  c.fillRect(33, 12, S - 66, 3)
   // 4 recessed corner rivets
   c.fillStyle = 'rgba(148, 163, 184, 0.55)'
   for (const [rx, ry] of [
@@ -55,7 +62,7 @@ function bakeChassisBase(
     [p + w - 13, p + h - 13],
   ] as const) {
     c.beginPath()
-    c.arc(rx, ry, 3.2, 0, Math.PI * 2)
+    c.arc(rx, ry, 4.2, 0, Math.PI * 2)
     c.fill()
   }
   c.restore()

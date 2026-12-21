@@ -167,7 +167,7 @@ export function startReaction(
   return outQueueFull
 }
 
-export function advanceReaction({ b, dt, cStats }: ChamberStep) {
+export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
   // 5. Reaction kinetics & enthalpy feedback (runs on chamber temperature even without electricity!)
   let working = false
   if (b.activeRuleId) {
@@ -210,6 +210,13 @@ export function advanceReaction({ b, dt, cStats }: ChamberStep) {
           }
           b.outputQueue.push({ type: outKey, temp: outTemp })
         }
+        game.emit({
+          type: 'produced',
+          station: 'chamber',
+          x,
+          y,
+          color: rule.isPhysical ? '#afeaf7' : '#ffaf5f',
+        })
         b.activeRuleId = null
         b.progress = 0
       }

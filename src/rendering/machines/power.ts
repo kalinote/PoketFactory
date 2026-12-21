@@ -129,16 +129,6 @@ export function drawHydroTurbine(b: Building<'hydro_turbine'>, { px, py, cx, cy,
 
 export function drawSolar({ px, py }: TileFrame) {
   ctx.drawImage(getBuildingSprite('solar'), px, py, ui.tileSize, ui.tileSize)
-  // Solar cells grid
-  ctx.fillStyle = '#2563eb'
-  const pad = 6
-  const cw = (ui.tileSize - pad * 2 - 2) / 2
-  const ch = (ui.tileSize - pad * 2 - 2) / 2
-  for (let r = 0; r < 2; r++) {
-    for (let c = 0; c < 2; c++) {
-      ctx.fillRect(px + pad + c * (cw + 2), py + pad + r * (ch + 2), cw, ch)
-    }
-  }
 }
 
 export function drawCoalGen(b: Building<'coal_gen'>, { px, py, cx, cy }: TileFrame) {
@@ -183,9 +173,17 @@ export function drawRelay({ px, py, cx, cy }: TileFrame) {
 
 export function drawTerminal({ px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('terminal'), px, py, ui.tileSize, ui.tileSize)
-  ctx.fillStyle = '#e0f2fe'
-  ctx.font = `800 ${Math.round(ui.tileSize * 0.38)}px sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('ϟ', cx, cy + 1)
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.fillStyle = '#ffda71'
+  ctx.beginPath()
+  ctx.moveTo(3, -9)
+  ctx.lineTo(-7, 1)
+  ctx.lineTo(-1, 1)
+  ctx.lineTo(-3, 9)
+  ctx.lineTo(7, -1)
+  ctx.lineTo(1, -1)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
 }

@@ -3,7 +3,7 @@ import { isPortClosed } from '@/buildings/masks'
 import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building } from '@/core/types/building'
-import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
+import { AMBIENT_TEMP, DX, DY, MINER_TIME } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { drawArrow, drawItem } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
@@ -106,10 +106,27 @@ export function drawMiner(b: Building<'miner'>, { px, py, cx, cy }: TileFrame) {
   ctx.beginPath()
   ctx.arc(cx, cy, ui.tileSize * 0.22, 0, Math.PI * 2)
   ctx.fill()
+  // The rotor follows actual production progress, including low-power slowdowns.
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate((b.timer / MINER_TIME) * Math.PI * 2)
+  ctx.strokeStyle = b.powered ? '#90eff2' : '#788595'
+  ctx.lineWidth = 2.2
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath()
+    ctx.moveTo(2, -7)
+    ctx.lineTo(6, -3)
+    ctx.lineTo(3.5, 0.5)
+    ctx.stroke()
+    ctx.rotate(Math.PI / 2)
+  }
+  ctx.fillStyle = b.outputItem ? '#ffaf59' : '#dce6ed'
+  ctx.fillRect(-1.5, -1.5, 3, 3)
+  ctx.restore()
   // Output port indicator
   drawArrow(
-    cx + DX[b.dir] * ui.tileSize * 0.3,
-    cy + DY[b.dir] * ui.tileSize * 0.3,
+    cx + DX[b.dir] * ui.tileSize * 0.35,
+    cy + DY[b.dir] * ui.tileSize * 0.35,
     b.dir,
     ui.tileSize * 0.14,
     '#fbbf24',
@@ -140,6 +157,14 @@ export function drawCaster(b: Building<'caster'>, { px, py, cx, cy, isPreview }:
 
 export function drawAssembler(b: Building<'assembler'>, { px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('assembler'), px, py, ui.tileSize, ui.tileSize)
+  // Opposed jaws close on the workpiece twice per assembly cycle.
+  const gap = b.crafting ? 8 + 2 * Math.cos(b.progress * 4 * Math.PI) : 11
+  for (const sign of [-1, 1]) {
+    ctx.fillStyle = '#799ca5'
+    ctx.fillRect(cx + sign * gap - 1.5, cy - 6, 3, 12)
+    ctx.fillStyle = '#c4f9d9'
+    ctx.fillRect(cx + sign * gap - 1.5, cy - 5, 3, 3)
+  }
   // Target recipe icon right on roof
   drawItem(cx, cy, b.recipe, 0.78)
   // Output arrow

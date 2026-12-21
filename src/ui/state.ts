@@ -5,7 +5,7 @@ import type { RoutePlan } from '@/world/plan'
 export const BASE_TILE = 38
 type WaterTile = Position & { wT: boolean; wR: boolean; wB: boolean; wL: boolean }
 type Particle = Position & { vy: number; color: string; life: number; maxLife: number } & (
-    { kind: 'text'; text: string } | { kind: 'dot'; vx: number }
+    { kind: 'text'; text: string } | { kind: 'dot'; vx: number } | { kind: 'pulse'; radius: number }
   )
 
 /** 相机、交互、面板和画面缓存只在当前页面中存在，永不序列化。 */

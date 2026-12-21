@@ -1,5 +1,6 @@
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import { ITEMS } from '@/data/items'
 import { DX, DY, MINER_TIME } from '@/data/balance'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
@@ -19,6 +20,7 @@ export function stepMiner(game: GameState, x: number, y: number, b: Building<'mi
     if (b.timer >= MINER_TIME) {
       b.timer = 0
       b.outputItem = ore
+      game.emit({ type: 'produced', station: 'miner', x, y, color: ITEMS[ore].color })
     }
   }
   if (b.outputItem) {

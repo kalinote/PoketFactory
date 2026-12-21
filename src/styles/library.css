@@ -1,0 +1,700 @@
+/* Production handbook. Both panes scroll independently on wide screens. */
+#recipesModal .guide-card,
+#hubModal .guide-card {
+  width: min(880px, 100%);
+  max-width: none;
+  height: min(728px, 92dvh);
+  max-height: calc(100dvh - var(--top) - var(--btm));
+  padding: 16px;
+}
+#recipesModal .modal-title,
+#hubModal .modal-title {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#recipesModal .modal-title:before,
+#hubModal .modal-title:before {
+  content: '';
+  width: 14px;
+  height: 18px;
+  transform: skew(-20deg);
+  background: repeating-linear-gradient(90deg, #ffc663 0 5px, transparent 5px 8px);
+  margin-left: 4px;
+}
+#recipesModal .guide-tabs {
+  background: #101e22;
+  border-color: var(--border);
+  margin-bottom: 12px;
+}
+#recipesModal .guide-tab {
+  font-size: 14px;
+  min-height: 42px;
+  padding: 2px;
+}
+#recipesModal .guide-body {
+  padding: 0;
+  overscroll-behavior: contain;
+}
+#recipesModal .guide-body:has(:is(#panelWiki, #panelRecipes).active) {
+  overflow: hidden;
+}
+#recipesModal :is(#panelRecipes, #panelWiki).active {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 14px;
+}
+#recipesModal .filter-bar {
+  background: none;
+  position: static;
+  margin: 0;
+  grid-column: 1/-1;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 12px;
+}
+#recipesModal .filter-pills {
+  display: flex;
+  max-width: 100%;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+}
+#recipesModal .filter-pill {
+  border: 1px solid transparent;
+  background: #162428;
+  white-space: nowrap;
+  padding: 5px 10px;
+  min-height: 38px;
+  font-size: 13px;
+  color: #becfd0;
+  flex: none;
+}
+#recipesModal .filter-pill.active {
+  color: #9eece4;
+  background: #204345;
+  border-color: #4c9996;
+}
+#recipesModal .search-input {
+  flex: 1 0 186px;
+  width: auto;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid #476267;
+  background: #102023;
+  font-size: 14px;
+}
+.book-index,
+.book-detail {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #526669 transparent;
+  min-height: 0;
+  min-width: 0;
+}
+.book-index {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 4px;
+}
+.book-row {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  background: #172529;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  min-height: 66px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.book-row[aria-pressed='true'] {
+  background: #423928;
+  border-color: #dca756;
+}
+.book-row[aria-pressed='true'] strong,
+.book-row[aria-pressed='true'] > span:last-child {
+  color: #ffcf7f;
+}
+.book-row > span:last-child {
+  font-size: 19px;
+  color: #869999;
+}
+.book-row strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.book-row small,
+.book-title small,
+.book-detail small {
+  font-size: 12px;
+  color: #abc0c1;
+  font-weight: 500;
+  display: block;
+  line-height: 1.45;
+}
+.specimen {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
+  background: linear-gradient(#0e1b1e, #203438);
+  box-shadow: inset 0 0 0 1px #3a4b51;
+  color: var(--accent-2);
+  font-size: 19px;
+}
+.token {
+  width: 30px;
+  height: 30px;
+  display: block;
+  flex: none;
+  filter: drop-shadow(0 2px 2px #031416aa);
+}
+.specimen .machine-icon {
+  margin: 0;
+}
+.book-detail {
+  padding: 16px;
+  border-radius: 12px;
+  background: #142326;
+  border: 1px solid #46595d;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.book-detail:empty {
+  display: none;
+}
+.book-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.book-title h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.35;
+}
+.book-title .specimen {
+  height: 54px;
+  width: 54px;
+  font-size: 23px;
+}
+.book-title :is(.token, .machine-icon) {
+  width: 40px;
+  height: 40px;
+}
+.book-back {
+  display: none;
+}
+.book-detail h3 {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 6px;
+}
+.book-detail .recipe-chain {
+  border: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 14px;
+  display: block;
+  background: none;
+  color: #dbe7e7;
+}
+.book-detail .wiki-props {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.book-detail .wiki-prop {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #394d51;
+  background: #203237;
+  border-radius: 8px;
+  padding: 9px;
+}
+.book-detail .wiki-prop-k {
+  color: #afc3c4;
+  font-size: 12px;
+}
+.book-detail .wiki-prop-v {
+  font-size: 14px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.process-note,
+.equation {
+  font-size: 13px;
+  padding: 9px 12px;
+  background: #203437;
+  border-radius: 7px;
+  color: #c4dada;
+  margin: 12px 0;
+}
+.equation {
+  color: #97ece6;
+  font-variant-numeric: tabular-nums;
+}
+.batch-size {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.batch-size strong {
+  margin-right: auto;
+}
+.batch-size button,
+.link-strip button,
+.material-link,
+.book-back,
+.property-fold summary {
+  min-height: 38px;
+  font-size: 13px;
+  border-radius: 7px;
+  background: #25383b;
+  color: var(--text);
+  padding: 6px 10px;
+}
+.batch-size [aria-pressed='true'] {
+  background: #ffcb72;
+  color: #2d2318;
+}
+.material-list,
+.link-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.link-strip button {
+  color: #86dcd7;
+}
+.material-link {
+  display: inline-flex;
+  align-items: center;
+  text-align: left;
+  gap: 5px;
+  max-width: 100%;
+}
+.material-link b {
+  color: var(--accent-2);
+  white-space: nowrap;
+}
+.material-link .token {
+  width: 24px;
+  height: 24px;
+}
+.recipe-tree,
+.recipe-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.recipe-tree {
+  margin: 10px 0;
+  padding: 8px;
+  border-radius: 10px;
+  background: #0c191c;
+}
+.recipe-tree ul {
+  margin-left: 14px;
+  padding-left: 18px;
+}
+.recipe-tree li {
+  position: relative;
+  padding-top: 5px;
+}
+.recipe-tree ul > li:before,
+.recipe-tree ul > li:after {
+  content: '';
+  position: absolute;
+  left: -18px;
+  border-left: 1.5px solid #5b8d8d;
+  top: 0;
+}
+.recipe-tree ul > li:before {
+  height: 24px;
+  width: 18px;
+  border-bottom: 1.5px solid #5b8d8d;
+  border-radius: 0 0 0 7px;
+}
+.recipe-tree ul > li:not(:last-child):after {
+  bottom: 0;
+}
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: 3px 8px;
+  flex-wrap: wrap;
+}
+.tree-node small {
+  margin-left: auto;
+  padding-right: 6px;
+  font-size: 11px;
+}
+.recipe-tree > li > .tree-node .material-link {
+  background: #443922;
+  color: #ffde94;
+}
+.property-fold {
+  margin-top: 10px;
+  color: #b8cdcd;
+  font-size: 13px;
+}
+.property-fold summary {
+  cursor: pointer;
+  line-height: 2;
+  margin-bottom: 6px;
+}
+@media (max-width: 720px), (max-height: 530px) {
+  #recipesModal .guide-card,
+  #hubModal .guide-card {
+    height: 100%;
+    padding: 10px;
+  }
+  #recipesModal .guide-tabs {
+    margin-bottom: 6px;
+  }
+  #recipesModal .filter-bar {
+    padding-bottom: 6px;
+    gap: 5px;
+  }
+  #recipesModal .filter-pill {
+    font-size: 12px;
+    min-height: 40px;
+    padding: 4px 9px;
+  }
+  .book-detail {
+    padding: 10px;
+  }
+  .book-title h2 {
+    font-size: 18px;
+  }
+  .material-link {
+    padding: 4px 6px;
+    min-height: 40px;
+  }
+  .recipe-tree ul {
+    margin-left: 6px;
+    padding-left: 14px;
+  }
+  .recipe-tree ul > li:before,
+  .recipe-tree ul > li:after {
+    left: -14px;
+  }
+  .recipe-tree ul > li:before {
+    width: 14px;
+  }
+  .tree-node small {
+    padding: 0;
+    font-size: 11px;
+  }
+}
+@media (max-width: 680px) {
+  #recipesModal :is(#panelRecipes, #panelWiki).active {
+    grid-template-columns: 100%;
+  }
+  #recipesModal .filter-bar {
+    align-items: stretch;
+  }
+  #recipesModal .search-input {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+  .book-back {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: 0 2px 5px #07121499;
+    margin: 0 0 10px;
+    color: var(--accent);
+    min-height: 42px;
+  }
+  .guide-panel:not(.reading) .book-detail,
+  .guide-panel.reading :is(.book-index, .filter-bar) {
+    display: none !important;
+  }
+  .guide-panel.reading .book-detail {
+    grid-row: 1/-1;
+  }
+  .book-index {
+    padding-right: 0;
+  }
+  .book-row[aria-pressed='true'] {
+    border-color: #3e5458;
+    background: #192c30;
+  }
+  .book-row {
+    min-height: 62px;
+  }
+  .book-row strong {
+    font-size: 15px;
+  }
+  .batch-size button {
+    min-height: 42px;
+    min-width: 42px;
+  }
+}
+@media (max-height: 530px) and (min-width: 560px) {
+  #recipesModal .guide-card {
+    display: grid;
+    grid-template-columns: 1fr minmax(300px, 52%);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 5px;
+  }
+  #recipesModal .guide-body {
+    grid-column: 1/-1;
+  }
+  #recipesModal .guide-tabs,
+  #recipesModal .modal-header {
+    margin: 0 !important;
+  }
+  #recipesModal .filter-bar {
+    flex-wrap: nowrap;
+  }
+  #recipesModal .filter-pills {
+    min-width: 0;
+  }
+  #recipesModal .modal-title {
+    font-size: 14px;
+  }
+}
+
+/* Trading post */
+.hub-layout {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hub-overview,
+.hub-cargo {
+  font-size: 14px;
+  min-width: 0;
+}
+.hub-layout h3 {
+  font-size: 15px;
+  margin: 12px 0;
+}
+.hub-layout strong {
+  color: #fff3d8;
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.hub-trend,
+.hub-totals > div,
+.hub-cargo {
+  background: #112125;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+.hub-trend strong,
+#hubTotalCoins {
+  color: #ffca73;
+}
+.hub-layout small,
+.hub-totals > div {
+  color: #aec3c5;
+  font-size: 12px;
+}
+.hub-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.hub-totals strong {
+  display: block;
+  float: none;
+  font-size: 16px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+#hubBars {
+  display: flex;
+  gap: 4px;
+  margin: 28px 0 8px;
+  height: clamp(80px, 18dvh, 142px);
+  background: repeating-linear-gradient(to top, #2b4044 0 1px, transparent 1px 25%);
+}
+#hubBars > div {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column-reverse;
+  min-width: 0;
+}
+#hubBars i,
+.cargo-bar i {
+  background: #69dfcb;
+  display: block;
+  border-radius: 3px;
+  width: 100%;
+  min-height: 2px;
+}
+#hubBars small {
+  font-size: 10px;
+  flex-shrink: 0;
+}
+#hubBars i {
+  flex-shrink: 0;
+  background: linear-gradient(#7de3d2, #287c7a);
+}
+.hub-cargo {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.hub-cargo h3 {
+  margin-top: 0;
+}
+#hubKinds,
+#statsRange:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#hubKinds button,
+#statsRange button,
+.stats-toolbar .stats-pill {
+  background: #23363b;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #c5d8d9;
+  font-size: 13px;
+  min-height: 40px;
+  flex: 1;
+  cursor: pointer;
+}
+#hubKinds button[aria-pressed='true'],
+#statsRange button[aria-pressed='true'],
+.stats-toolbar .stats-pill.active {
+  background: #4b3c26;
+  color: #ffdc99;
+  border-color: #ffca73;
+}
+#hubStatsList {
+  overflow: auto;
+  flex: 1;
+  margin-top: 10px;
+}
+.cargo-row {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 10px;
+  padding: 12px 4px;
+  align-items: center;
+  border-bottom: 1px solid #314345;
+}
+.cargo-bar {
+  background: #263b40;
+  height: 5px;
+  margin: 7px 0 4px;
+  border-radius: 3px;
+  clear: both;
+}
+.cargo-bar i {
+  height: 100%;
+  min-width: 2px;
+}
+#statsRange {
+  color: #aec3c5;
+  font-size: 12px;
+}
+#statsRange span {
+  margin: 0 8px;
+}
+.stats-toolbar .stats-pill-row {
+  flex-wrap: nowrap;
+  overflow: auto;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.stats-toolbar .stats-pill {
+  flex: none;
+  white-space: nowrap;
+  padding: 4px 12px;
+}
+#inspStatsCanvas {
+  touch-action: pan-y;
+  background: #0e1c20;
+  border-color: #32474b;
+}
+#inspStatsFooter {
+  background: #16282c;
+  border-color: #32474b;
+  line-height: 1.6;
+  font-size: 12px;
+}
+@media (max-width: 680px), (max-height: 590px) {
+  .hub-layout {
+    display: block;
+  }
+  .hub-trend,
+  .hub-cargo,
+  .hub-totals > div {
+    padding: 10px;
+  }
+  .hub-cargo {
+    margin-top: 12px;
+  }
+  #hubStatsList {
+    overflow: visible;
+    flex: auto;
+  }
+  #hubModal .modal-actions {
+    display: none;
+  }
+}
+@media (min-width: 681px) and (max-height: 590px) {
+  .hub-layout {
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    align-items: start;
+  }
+  .hub-cargo {
+    margin-top: 0;
+  }
+}
+#statsMetricPills button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#hubBars {
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+#hubBars .highlight {
+  background: #ffffff13;
+}
+#hubBars .highlight i {
+  background: #ffca73;
+}
+@media (min-width: 681px) and (min-height: 591px) {
+  #hubModal .guide-card {
+    height: min(610px, 92dvh);
+  }
+}

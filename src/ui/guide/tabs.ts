@@ -1,3 +1,5 @@
+import { isBuildingId } from '@/data/buildings'
+import { selectTool } from '@/ui/toolbar'
 import { game } from '@/app/session'
 import { ensureAudio } from '@/audio/effects'
 import { refreshFreeContracts } from '@/progression/contracts'
@@ -13,6 +15,8 @@ const recipesModal = element('recipesModal')
 
 function switchGuideTab(tab: string) {
   ui.activeGuideTab = tab
+  const body = recipesModal.querySelector('.guide-body')
+  if (body) body.scrollTop = 0
   document.querySelectorAll<HTMLElement>('#guideTabs .guide-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tab)
   })
@@ -32,6 +36,35 @@ function openGuideModal(tab = 'recipes') {
 }
 
 export function bindUiGuideTabs() {
+  recipesModal.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return
+    const button = e.target.closest('button')
+    if (!button) return
+    const { toRecipe, toWiki, build } = button.dataset
+    if (build && isBuildingId(build)) {
+      recipesModal.classList.remove('show')
+      selectTool(build)
+      return
+    }
+    if (!toRecipe && !toWiki) return
+    const kind = toRecipe ? 'recipe' : 'wiki'
+    if (toRecipe) {
+      ui.recipeQuery = ''
+      ui.recipeFilter = 'all'
+      ui.expandedRecipeId = toRecipe
+    } else if (toWiki) {
+      ui.wikiQuery = ''
+      ui.wikiFilter = 'all'
+      ui.expandedWikiId = toWiki
+    }
+    element(kind + 'Search', 'input').value = ''
+    element(kind + 'Filters')
+      .querySelectorAll<HTMLButtonElement>('button')
+      .forEach((b) => b.classList.toggle('active', b.dataset.filter === 'all'))
+    switchGuideTab(toRecipe ? 'recipes' : 'wiki')
+    const match = recipesModal.querySelector<HTMLElement>('.active .book-row[aria-pressed=true]')
+    match?.scrollIntoView({ block: 'nearest' })
+  })
   element('btnRecipes', 'button').addEventListener('click', () => {
     ensureAudio()
     openGuideModal('recipes')
@@ -63,6 +96,7 @@ export function bindUiGuideTabs() {
 
   document.querySelectorAll<HTMLElement>('#recipeFilters .filter-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
+      ui.expandedRecipeId = null
       ui.recipeFilter = pill.dataset.filter ?? 'all'
       document.querySelectorAll<HTMLElement>('#recipeFilters .filter-pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.filter === ui.recipeFilter)
@@ -72,12 +106,14 @@ export function bindUiGuideTabs() {
   })
 
   element('recipeSearch', 'input').addEventListener('input', () => {
+    ui.expandedRecipeId = null
     ui.recipeQuery = element('recipeSearch', 'input').value
     renderRecipesTab()
   })
 
   document.querySelectorAll<HTMLElement>('#wikiFilters .filter-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
+      ui.expandedWikiId = null
       ui.wikiFilter = pill.dataset.filter ?? 'all'
       document.querySelectorAll<HTMLElement>('#wikiFilters .filter-pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.filter === ui.wikiFilter)
@@ -87,6 +123,7 @@ export function bindUiGuideTabs() {
   })
 
   element('wikiSearch', 'input').addEventListener('input', () => {
+    ui.expandedWikiId = null
     ui.wikiQuery = element('wikiSearch', 'input').value
     renderWikiTab()
   })

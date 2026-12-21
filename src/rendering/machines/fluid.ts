@@ -35,6 +35,17 @@ export function drawPump(b: Building<'pump'>, { px, py, cx, cy }: TileFrame) {
   ctx.beginPath()
   ctx.arc(cx, cy, ui.tileSize * 0.08, 0, Math.PI * 2)
   ctx.fill()
+  ctx.save()
+  ctx.translate(cx, cy)
+  if (b.stateTag === '抽水中' && b.powered) ctx.rotate(game.runtime.beltAnimTime * 5)
+  ctx.strokeStyle = '#a9e7ff'
+  for (let n = 0; n < 3; n++) {
+    ctx.beginPath()
+    ctx.arc(3, 0, 4, -1.8, 0.55)
+    ctx.stroke()
+    ctx.rotate((Math.PI * 2) / 3)
+  }
+  ctx.restore()
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.34,
     cy + DY[b.dir] * ui.tileSize * 0.34,
