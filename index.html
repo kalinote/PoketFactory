@@ -9,54 +9,67 @@
     <title>口袋自动化工厂</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E🏭%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-Cra_Gl1O.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DZTSCbrJ.css">
+    <script type="module" crossorigin src="./assets/index-B6YSb4Jw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C431AZqF.css">
   </head>
   <body>
     <div class="app">
       <header class="hud-top">
-        <div class="hud-row">
-          <div class="stats-group">
-            <div class="coin-pill" id="coinDisplay">💰 $120</div>
-            <div class="rate-pill" id="rateDisplay">+$0/分</div>
-            <div class="power-pill" id="powerDisplay" title="电网总发电 / 总需求">⚡ 25/10kW</div>
+        <div class="resources plate">
+          <div class="balance">
+            <span data-glyph="coin"></span><strong id="coinDisplay"></strong><small id="rateDisplay"></small>
           </div>
-          <div class="icon-actions">
-            <button class="icon-btn" id="btnSpeed" title="切换速度">1x</button>
-            <button class="icon-btn" id="btnPause" title="暂停/继续">⏸</button>
-            <button class="icon-btn" id="btnPowerView" title="电力视图：显示全图电网连接与供电范围">
-              ⚡
-            </button>
-            <button class="icon-btn" id="btnThermalView" title="热力视图：显示地面环境温度分布与鼓风气流">
-              🌡️
-            </button>
-            <button class="icon-btn" id="btnSeed" title="随机地图与种子">🗺️</button>
-            <button class="icon-btn" id="btnSave" title="存档导入与导出">💾</button>
-            <button class="icon-btn" id="btnRecipes" title="配方与说明">📖</button>
-            <button class="icon-btn" id="btnMute" title="音效开关">🔊</button>
-            <button class="icon-btn" id="btnCreative" title="创造模式：建造无需任何金钱成本">♾️</button>
-          </div>
+          <button id="btnPowerView" title="显示供电范围 (P)" aria-label="电网图层">
+            <span data-glyph="power"></span><span id="powerDisplay"></span>
+          </button>
         </div>
-        <div class="order-bar" id="orderBar" title="查看全部目标与合成链">
-          <span class="order-badge" id="orderBadge">订单 #1</span>
-          <div class="order-info">
-            <div class="order-text-row">
-              <span class="order-title" id="orderTitle">交付 铁矿石 (0/10)</span>
-              <span class="order-reward" id="orderReward">+$60</span>
-            </div>
-            <div class="progress-track">
-              <div class="progress-fill" id="orderFill"></div>
-            </div>
-          </div>
-          <span class="order-chevron">›</span>
+        <div class="clock plate">
+          <button id="btnPause" title="暂停或继续 (空格)" aria-label="暂停或继续">
+            <span data-glyph="pause"></span><span data-glyph="play"></span>
+          </button>
+          <button id="btnSpeed" title="切换速度">1x</button>
         </div>
+        <button
+          class="plate"
+          id="menuToggle"
+          aria-controls="systemMenu"
+          aria-expanded="false"
+          title="系统菜单"
+          aria-label="系统菜单"
+          data-glyph="menu"
+        ></button>
+        <section class="plate" id="systemMenu" hidden>
+          <strong>工厂菜单</strong>
+          <button id="btnRecipes"><span data-glyph="book"></span>生产指南</button>
+          <button id="btnThermalView"><span data-glyph="heat"></span>温度图层</button>
+          <button id="btnSave"><span data-glyph="save"></span>导入与导出</button>
+          <button id="btnSeed"><span data-glyph="map"></span>地图与种子</button>
+          <button id="btnMute"><span data-glyph="audio"></span>音效<span id="soundState"></span></button>
+          <button id="btnCreative"><span data-glyph="infinite"></span>创造模式</button>
+          <div class="zoom">
+            <button id="btnZoomOut" aria-label="缩小">−</button
+            ><button id="btnRecenter" title="回到交易中心">100%</button
+            ><button id="btnZoomIn" aria-label="放大">+</button>
+          </div>
+        </section>
+        <section class="mission plate">
+          <button id="orderBar" aria-controls="taskDrawer" aria-expanded="false" title="当前任务">
+            <span class="mission-meta"><span id="orderBadge"></span><span id="orderReward"></span></span>
+            <strong id="orderTitle"></strong>
+            <span class="progress-track"><span class="progress-fill" id="orderFill"></span></span>
+          </button>
+          <button id="track" hidden></button>
+          <div class="plate" id="taskDrawer" hidden>
+            <div id="taskSteps"></div>
+            <button id="showGoals">全部目标与奖励　›</button>
+          </div>
+        </section>
       </header>
-
       <main class="stage-wrap" id="stageWrap">
         <canvas id="gameCanvas"></canvas>
-        <div class="pause-banner" id="pauseBanner">⏸ 工厂已暂停（仍可建造布局）</div>
+        <div class="pause-banner" id="pauseBanner">已暂停 · 可建造</div>
         <div class="toast" id="toast" role="status"></div>
         <button class="storage-notice" id="storageNotice" aria-live="polite" hidden></button>
 
@@ -77,11 +90,24 @@
               ✕
             </button>
           </div>
+          <div id="quickStatus">
+            <div id="advice"></div>
+            <div class="actions">
+              <button id="fixIssue" hidden></button>
+              <button id="params">设备参数</button>
+              <button
+                id="copyTool"
+                title="建造同类设备 (Q)"
+                aria-label="建造同类设备"
+                data-glyph="copy"
+              ></button>
+            </div>
+          </div>
           <div class="insp-tabs" id="inspTabs">
-            <button class="insp-tab-btn active" id="inspTabInfo" data-tab="info">📋 信息</button>
-            <button class="insp-tab-btn" id="inspTabPorts" data-tab="ports">🔌 接口</button>
-            <button class="insp-tab-btn" id="inspTabObserve" data-tab="observe">🔬 观察</button>
-            <button class="insp-tab-btn" id="inspTabStats" data-tab="stats">📊 统计</button>
+            <button class="insp-tab-btn active" id="inspTabInfo" data-tab="info">信息</button>
+            <button class="insp-tab-btn" id="inspTabPorts" data-tab="ports">接口</button>
+            <button class="insp-tab-btn" id="inspTabObserve" data-tab="observe">观察</button>
+            <button class="insp-tab-btn" id="inspTabStats" data-tab="stats">统计</button>
           </div>
           <div class="insp-info-pane" id="inspInfoPane">
             <div class="inspector-metrics">
@@ -117,7 +143,7 @@
         <div class="inspector-bar" id="batchDemolishBar" style="border-color: rgba(248, 113, 113, 0.65)">
           <div class="inspector-head">
             <div class="inspector-title" style="color: #fca5a5">
-              <span>🗑️ 框选拆除</span>
+              <span>框选拆除</span>
               <span class="inspector-sub" id="batchInfo">已选 0 座 · 退还 +$0</span>
             </div>
             <button class="close-btn" id="batchCancel" style="width: 26px; height: 26px; font-size: 13px">
@@ -133,60 +159,29 @@
         </div>
       </main>
 
-      <footer class="dock">
-        <div class="dock-bar">
-          <div class="dock-hint" id="dockHint">单指拖拽移动地图、双指捏合缩放，轻点机器查看详情</div>
-          <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0">
-            <button class="quick-rotate-btn" id="btnZoomOut" title="缩小视角" style="padding: 0 7px">
-              －
-            </button>
-            <button
-              class="quick-rotate-btn"
-              id="btnRecenter"
-              title="居中重置视角"
-              style="padding: 0 7px; font-size: 11px"
-            >
-              100%
-            </button>
-            <button class="quick-rotate-btn" id="btnZoomIn" title="放大视角" style="padding: 0 7px">
-              ＋
-            </button>
-            <button class="quick-rotate-btn" id="btnQuickRotate" title="旋转放置方向 (R)">
-              <span>方向</span>
-              <span class="dir-chip" id="dirChip">→</span>
-            </button>
+      <footer class="dock" id="dock">
+        <div class="plate" id="catalog" hidden>
+          <div class="catalog-head">
+            <strong>建造目录</strong
+            ><button id="closeCatalog" data-glyph="close" aria-label="关闭目录"></button>
           </div>
+          <div id="categories"></div>
+          <div id="subMenu"></div>
         </div>
-
-        <!-- Level 2 Submenu (shown for 生产 / 制造 / 物流 / 电力) -->
-        <div class="sub-menu" id="subMenu"></div>
-
-        <!-- Level 1 Main Categories -->
-        <div class="tool-grid" id="toolGrid">
-          <button class="tool-btn active" data-cat="pan">
-            <span class="tool-icon">👆</span>
-            <span class="tool-name">视角</span>
+        <div class="plate" id="toolContext">
+          <span id="dockHint"></span>
+          <button id="undoRoute" hidden>撤销铺设</button>
+          <button id="btnQuickRotate" title="旋转放置方向 (R)">
+            <span data-glyph="rotate"></span><span id="dirChip">→</span>
           </button>
-          <button class="tool-btn" data-cat="prod">
-            <span class="tool-icon">⛏️</span>
-            <span class="tool-name">生产</span>
+          <button data-cat="pan" aria-label="取消操作" data-glyph="close"></button>
+        </div>
+        <div class="plate" id="toolGrid">
+          <div id="favorites"></div>
+          <button id="allTools" aria-expanded="false" aria-controls="catalog">
+            <span data-glyph="grid"></span>全部
           </button>
-          <button class="tool-btn" data-cat="craft">
-            <span class="tool-icon">⚙️</span>
-            <span class="tool-name">制造</span>
-          </button>
-          <button class="tool-btn" data-cat="logistics">
-            <span class="tool-icon">➡️</span>
-            <span class="tool-name">物流</span>
-          </button>
-          <button class="tool-btn" data-cat="power">
-            <span class="tool-icon">⚡</span>
-            <span class="tool-name">电力</span>
-          </button>
-          <button class="tool-btn demolish" data-cat="demolish">
-            <span class="tool-icon">🗑️</span>
-            <span class="tool-name">拆除</span>
-          </button>
+          <button data-cat="demolish"><span data-glyph="trash"></span>拆除</button>
         </div>
       </footer>
     </div>
@@ -195,34 +190,32 @@
     <div class="modal-backdrop" id="recipesModal">
       <div class="modal-card guide-card">
         <div class="modal-header" style="margin-bottom: 8px; flex-shrink: 0">
-          <div class="modal-title">📖 目标与生产指南</div>
+          <div class="modal-title">目标与生产指南</div>
           <button class="close-btn" id="closeRecipes">✕</button>
         </div>
         <div class="guide-tabs" id="guideTabs">
-          <button class="guide-tab active" data-tab="goals">🎯 目标</button>
-          <button class="guide-tab" data-tab="recipes">⚗️ 规则</button>
-          <button class="guide-tab" data-tab="wiki">📚 百科</button>
-          <button class="guide-tab" data-tab="guide">💡 指南</button>
+          <button class="guide-tab active" data-tab="goals">目标</button>
+          <button class="guide-tab" data-tab="recipes">规则</button>
+          <button class="guide-tab" data-tab="wiki">百科</button>
+          <button class="guide-tab" data-tab="guide">指南</button>
         </div>
         <div class="guide-body">
           <!-- Tab 1: Goals & Milestones -->
           <div class="guide-panel active" id="panelGoals">
             <div class="goal-hero" id="goalHero"></div>
             <div id="activePerksSection" style="display: none; margin: 4px 0 8px">
-              <div style="font-size: 11px; font-weight: 700; color: #93a4c3">🛠️ 本局已激活工程专精</div>
+              <div style="font-size: 11px; font-weight: 700; color: #93a4c3">本局已激活工程专精</div>
               <div class="perk-pills-row" id="activePerksRow"></div>
             </div>
             <div id="freeContractSection" style="display: none; margin: 4px 0 10px">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
-                <span style="font-size: 11px; font-weight: 700; color: #fbbf24"
-                  >📜 自由合同板（3选1接取）</span
-                >
+                <span style="font-size: 11px; font-weight: 700; color: #fbbf24">自由合同板（3选1接取）</span>
                 <button
                   class="mini-btn"
                   id="btnRefreshContracts"
                   style="height: 24px; padding: 0 8px; font-size: 11px"
                 >
-                  🔄 刷新 ($100)
+                  刷新 ($100)
                 </button>
               </div>
               <div class="contract-grid" id="freeContractGrid"></div>
@@ -244,11 +237,11 @@
               />
               <div class="filter-pills" id="recipeFilters">
                 <button class="filter-pill active" data-filter="all">全部</button>
-                <button class="filter-pill" data-filter="exothermic">🔥 放热反应</button>
-                <button class="filter-pill" data-filter="endothermic">❄️ 吸热反应</button>
-                <button class="filter-pill" data-filter="phase">🌡️ 物理相变</button>
-                <button class="filter-pill" data-filter="electro">⚡ 电化学</button>
-                <button class="filter-pill" data-filter="mech">🔩 资源/装配</button>
+                <button class="filter-pill" data-filter="exothermic">放热反应</button>
+                <button class="filter-pill" data-filter="endothermic">吸热反应</button>
+                <button class="filter-pill" data-filter="phase">物理相变</button>
+                <button class="filter-pill" data-filter="electro">电化学</button>
+                <button class="filter-pill" data-filter="mech">资源/装配</button>
               </div>
             </div>
             <div class="recipe-list" id="dynamicRecipeList"></div>
@@ -265,10 +258,10 @@
               />
               <div class="filter-pills" id="wikiFilters">
                 <button class="filter-pill active" data-filter="all">全部</button>
-                <button class="filter-pill" data-filter="element">⚛️ 元素</button>
-                <button class="filter-pill" data-filter="fluid">🧪 流体与气体</button>
-                <button class="filter-pill" data-filter="solid">🪨 固体与产物</button>
-                <button class="filter-pill" data-filter="machine">🏭 机械与设施</button>
+                <button class="filter-pill" data-filter="element">元素</button>
+                <button class="filter-pill" data-filter="fluid">流体与气体</button>
+                <button class="filter-pill" data-filter="solid">固体与产物</button>
+                <button class="filter-pill" data-filter="machine">◈ 机械与设施</button>
               </div>
             </div>
             <div class="recipe-list" id="dynamicWikiList"></div>
@@ -285,10 +278,10 @@
               />
               <div class="filter-pills" id="guideFilters">
                 <button class="filter-pill active" data-gcat="all">全部</button>
-                <button class="filter-pill" data-gcat="prod">⛏️ 生产</button>
-                <button class="filter-pill" data-gcat="craft">🔥 制造</button>
-                <button class="filter-pill" data-gcat="logi">➡️ 物流</button>
-                <button class="filter-pill" data-gcat="power">⚡ 电力</button>
+                <button class="filter-pill" data-gcat="prod">生产</button>
+                <button class="filter-pill" data-gcat="craft">制造</button>
+                <button class="filter-pill" data-gcat="logi">物流</button>
+                <button class="filter-pill" data-gcat="power">电力</button>
               </div>
             </div>
             <div class="recipe-list" id="dynamicGuideList"></div>
@@ -301,7 +294,7 @@
     <div class="modal-backdrop" id="perkModal">
       <div class="modal-card" style="max-width: 580px">
         <div class="modal-header" style="margin-bottom: 4px">
-          <div class="modal-title" id="perkModalTitle">🏆 阶段突破 · 选择 1 项工程专精</div>
+          <div class="modal-title" id="perkModalTitle">阶段突破 · 选择 1 项工程专精</div>
         </div>
         <div style="font-size: 12px; color: #93a4c3" id="perkModalSub">
           仅增强设备工程性能（严格保留物质真实物理化学常数），本局持续生效：
@@ -313,7 +306,7 @@
     <div class="modal-backdrop" id="seedModal">
       <div class="modal-card">
         <div class="modal-header">
-          <div class="modal-title">🗺️ 随机地图与种子</div>
+          <div class="modal-title">随机地图与种子</div>
           <button class="close-btn" id="closeSeed">✕</button>
         </div>
         <div class="seed-meta">
@@ -331,8 +324,8 @@
         </div>
         <div class="seed-row">
           <input type="text" class="seed-input" id="seedInput" maxlength="24" placeholder="输入地图种子..." />
-          <button class="btn-secondary" id="btnRollSeed" title="随机新种子">🎲</button>
-          <button class="btn-secondary" id="btnCopySeed" title="复制当前种子">📋</button>
+          <button class="btn-secondary" id="btnRollSeed" title="随机新种子">随机</button>
+          <button class="btn-secondary" id="btnCopySeed" title="复制当前种子">复制</button>
         </div>
         <div class="tips-box" style="margin-top: 10px">
           提示：每个种子都会重新生成<strong>交易中心位置、铁/铜矿脉分布、水域与岩石障碍</strong>，并自动连通一条初始采矿产线。生成新地图会重置当前布局。
@@ -348,13 +341,13 @@
     <div class="modal-backdrop" id="saveModal">
       <div class="modal-card">
         <div class="modal-header">
-          <div class="modal-title">💾 存档导入 / 导出</div>
+          <div class="modal-title">存档导入 / 导出</div>
           <button class="close-btn" id="closeSave">✕</button>
         </div>
 
         <div class="save-section">
           <div class="save-section-head">
-            <span>📤 导出存档字符串</span>
+            <span>导出存档字符串</span>
             <span class="save-badge" id="exportMeta">计算中...</span>
           </div>
           <textarea
@@ -364,14 +357,14 @@
             placeholder="正在生成压缩存档码..."
           ></textarea>
           <div class="save-btn-row">
-            <button class="btn-accent" id="btnCopySave">📋 一键复制存档码</button>
+            <button class="btn-accent" id="btnCopySave">一键复制存档码</button>
             <button class="btn-secondary" id="btnRefreshSave" style="flex: 0 0 auto">↻ 刷新</button>
           </div>
         </div>
 
         <div class="save-section" style="margin-bottom: 0">
           <div class="save-section-head">
-            <span>📥 导入存档字符串</span>
+            <span>导入存档字符串</span>
             <span style="font-size: 11px; color: #93a4c3">成功后替换当前工厂</span>
           </div>
           <textarea
@@ -382,7 +375,7 @@
           ></textarea>
           <div id="importError" class="import-error" role="alert"></div>
           <div class="save-btn-row">
-            <button class="btn-accent" id="btnImportSave">📥 导入并恢复</button>
+            <button class="btn-accent" id="btnImportSave">导入并恢复</button>
             <button class="btn-secondary" id="btnClearImport" style="flex: 0 0 auto">清空</button>
           </div>
         </div>
@@ -398,7 +391,7 @@
     <div class="modal-backdrop" id="hubModal">
       <div class="modal-card guide-card">
         <div class="modal-header" style="margin-bottom: 8px; flex-shrink: 0">
-          <div class="modal-title">🏛️ 交易中心 · 交付统计</div>
+          <div class="modal-title">交易中心 · 交付统计</div>
           <button class="close-btn" id="closeHub">✕</button>
         </div>
         <div
@@ -441,7 +434,7 @@
     <div class="modal-backdrop" id="reactionModal">
       <div class="modal-card guide-card">
         <div class="modal-header" style="margin-bottom: 8px; flex-shrink: 0">
-          <div class="modal-title">⚗️ 物理与化学涌现规则库</div>
+          <div class="modal-title">物理与化学涌现规则库</div>
           <button class="close-btn" id="closeReactionModal">✕</button>
         </div>
         <div style="margin-bottom: 8px; flex-shrink: 0">
