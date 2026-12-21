@@ -26,13 +26,13 @@ import { saveGame, loadGame } from '@/persistence/local'
 import { encodeSaveString } from '@/persistence/codec/encode'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
-import { syncInspectorTabUI } from '@/ui/inspector/tabs'
+import { syncInspectorTabUI } from '@/ui/inspector/tabState'
 import { captureBuildingSnapshot } from '@/simulation/telemetry'
 import { getStatsMetricsForBuilding } from '@/ui/inspector/metrics'
 import { drawGenericBuildingObserve } from '@/ui/inspector/observeMachine'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { updateInspectorStatusOnly } from '@/ui/inspector/status'
-import { getSmartRecommendedKeys } from '@/ui/ports/drawer'
+import { getSmartRecommendedKeys } from '@/buildings/recommendations'
 import { renderPortsTabView } from '@/ui/ports/diagram'
 import { getBeltInputs } from '@/buildings/routing'
 import { stepSimulation } from '@/simulation/step'
@@ -1316,7 +1316,7 @@ test('21. 精确控制与统计', () => {
     { type: 'coal', temp: 25 },
   ]
   grid()[41][28] = chEq
-  const recSolids = getSmartRecommendedKeys(28, 41, chEq, 'solid')
+  const recSolids = getSmartRecommendedKeys(game, 28, 41, chEq, 'solid')
   assert.ok(
     recSolids.includes('iron_ore') && recSolids.includes('iron_ingot'),
     `v51 #2: Recommended solids come from matched equation (got ${recSolids.join(',')})`,

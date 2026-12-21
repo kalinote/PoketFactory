@@ -25,7 +25,7 @@ import {
   syncLegacyChamberDirs,
 } from '@/buildings/chambers'
 import { getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
-import { hasObserveView, hasPortConfig, syncInspectorTabUI } from '@/ui/inspector/tabs'
+import { hasObserveView, hasPortConfig, syncInspectorTabUI } from '@/ui/inspector/tabState'
 import { isFluidContainer, isPowerFacility, isThermalChamber } from '@/buildings/kinds'
 import { isTank } from '@/buildings/tanks'
 import { recomputePowerGrid } from '@/simulation/electricity/power'

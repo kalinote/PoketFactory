@@ -1,22 +1,26 @@
+import { game } from '@/app/session'
+import { ensureAudio } from '@/audio/effects'
+import { getHeatPortLockedMask } from '@/buildings/connections'
+import { isPortClosed } from '@/buildings/masks'
+import { getGasSepOutMask, getPortFilterList, setPortFilterList } from '@/buildings/ports'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
+import type { Building } from '@/core/types/building'
 import { FLUIDS } from '@/data/fluids'
+import { element } from '@/ui/dom'
+import { showToast } from '@/ui/hud'
 import {
   buildPortFilterBadgeHTML,
   ensureSelectedPortDir,
   hidePortConfigDrawer,
   renderPortConfigDrawer,
 } from '@/ui/ports/drawer'
-import { ensureAudio } from '@/audio/effects'
-import { game } from '@/app/session'
-import { getGasSepOutMask, getPortFilterList, setPortFilterList } from '@/buildings/ports'
-import { isPortClosed } from '@/buildings/masks'
-import { getHeatPortLockedMask } from '@/buildings/connections'
 import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
-import { showToast } from '@/ui/hud'
 import { ui } from '@/ui/state'
+import { renderPortCrossDiagram, type PortNode } from './cross'
 
-export function renderGasSepPortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderGasSepPortBar(x: number, y: number, b: Building<'gas_sep'>) {
+  if (!element('portsCrossGrid')) return
   const forced = getMachineForcedInMask(x, y, true)
   const outMask = getGasSepOutMask(b)
   const cm = b.closedMask || 0
@@ -27,8 +31,8 @@ export function renderGasSepPortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
@@ -95,12 +99,12 @@ export function renderGasSepPortBar(x, y, b) {
       const m = getGasSepOutMask(b)
       let pD = -1,
         wD = -1
-      for (let dd = 0; dd < 4; dd++) {
+      for (const dd of DIRECTIONS) {
         if ((m & (1 << dd)) === 0 || isPortClosed(b, dd)) continue
         const fl = getPortFilterList(b, dd).filter((k) => FLUIDS[k]?.kind === 'gas')
         if (fl.length > 0 && pD < 0) {
           pD = dd
-          b.targetGas = fl[0]
+          b.targetGas = requiredAt(fl, 0)
         } else if (fl.length === 0 && wD < 0) {
           wD = dd
         }
@@ -109,6 +113,7 @@ export function renderGasSepPortBar(x, y, b) {
       b.wasteOutDir = wD
     }
     renderPortConfigDrawer(x, y, b, selDir, {
+      redraw: () => renderGasSepPortBar(x, y, b),
       roles: [
         {
           label: isForced ? '进气🔒' : '进气',

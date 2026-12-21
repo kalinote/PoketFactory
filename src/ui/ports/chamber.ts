@@ -1,12 +1,5 @@
-import { DX, DY } from '@/data/balance'
-import {
-  buildPortFilterBadgeHTML,
-  ensureSelectedPortDir,
-  hidePortConfigDrawer,
-  renderPortConfigDrawer,
-} from '@/ui/ports/drawer'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
 import {
   getChamberFuelInMask,
   getChamberGasOutMask,
@@ -14,27 +7,35 @@ import {
   getChamberSolidOutMask,
 } from '@/buildings/chambers'
 import { getHeatPortLockedMask } from '@/buildings/connections'
-import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { inBounds } from '@/world/grid'
-import { isThermalChamber } from '@/buildings/kinds'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
+import { isChamber } from '@/buildings/guards'
 import { setChamberPortRole } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
+import type { Building, Chamber, ChamberTile, Direction } from '@/core/types/building'
+import { DX, DY } from '@/data/balance'
+import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
+import {
+  buildPortFilterBadgeHTML,
+  ensureSelectedPortDir,
+  hidePortConfigDrawer,
+  renderPortConfigDrawer,
+} from '@/ui/ports/drawer'
+import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { ui } from '@/ui/state'
+import { getBuildingAt } from '@/world/grid'
+import { renderPortCrossDiagram, type PortNode } from './cross'
+import type { PortRole } from './drawer'
 
-function renderChamberPortBarCommon(x, y, b, isExt) {
-  if (!document.getElementById('portsCrossGrid')) return
+function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt: boolean) {
+  if (!element('portsCrossGrid')) return
   const forced = getMachineForcedInMask(x, y, true)
   const heatMask = getHeatPortLockedMask(game, x, y)
   let connMask = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    if (
-      inBounds(nx, ny) &&
-      game.world.grid[ny][nx] &&
-      (isThermalChamber(game.world.grid[ny][nx].type) || game.world.grid[ny][nx].type === 'chamber_ext')
-    ) {
+    const neighbor = getBuildingAt(game, nx, ny)
+    if (isChamber(neighbor) || neighbor?.type === 'chamber_ext') {
       connMask |= 1 << d
     }
   }
@@ -45,8 +46,8 @@ function renderChamberPortBarCommon(x, y, b, isExt) {
   const gm = getChamberGasOutMask(b)
   const fm = isFurn ? getChamberFuelInMask(b) : 0
 
-  let defaultDir = 0
-  for (let d = 0; d < 4; d++) {
+  let defaultDir: Direction = 0
+  for (const d of DIRECTIONS) {
     if (((connMask | heatMask) & (1 << d)) === 0) {
       defaultDir = d
       break
@@ -63,8 +64,8 @@ function renderChamberPortBarCommon(x, y, b, isExt) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     const isConn = (connMask & (1 << d)) !== 0
     const isHeat = !isConn && (heatMask & (1 << d)) !== 0
     if (isHeat) {
@@ -149,7 +150,7 @@ function renderChamberPortBarCommon(x, y, b, isExt) {
     const isSolid = !isClosed && !isFuel && !isForced && (sm & (1 << selDir)) !== 0
     const isGas = !isClosed && !isFuel && !isForced && (gm & (1 << selDir)) !== 0
     const isAutoIn = !isClosed && !isFuel && !isSolid && !isGas
-    const roles = [
+    const roles: PortRole[] = [
       {
         label: isForced ? '入🔒' : '自动进',
         active: isAutoIn,
@@ -188,16 +189,17 @@ function renderChamberPortBarCommon(x, y, b, isExt) {
       onSelect: () => setChamberPortRole(b, selDir, 'closed'),
     })
     renderPortConfigDrawer(x, y, b, selDir, {
+      redraw: () => renderChamberPortBarCommon(x, y, b, isExt),
       roles,
       filterScope: isSolid ? 'solid' : isGas ? 'fluid' : null,
     })
   }
 }
 
-export function renderSmelterPortBar(x, y, b) {
+export function renderSmelterPortBar(x: number, y: number, b: Chamber) {
   renderChamberPortBarCommon(x, y, b, false)
 }
 
-export function renderChamberExtPortBar(x, y, b) {
+export function renderChamberExtPortBar(x: number, y: number, b: Building<'chamber_ext'>) {
   renderChamberPortBarCommon(x, y, b, true)
 }

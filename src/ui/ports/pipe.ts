@@ -1,33 +1,37 @@
-const DIR_NAMES = ['北', '东', '南', '西']
-import { DX, DY } from '@/data/balance'
-import { PORT_NB_SHORT, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { canHeatConductTarget, isFluidContainer, isPipeType } from '@/buildings/kinds'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { getHeatPortLockedMask, resolveThroughBridge } from '@/buildings/connections'
-import { getPressureTier } from '@/simulation/fluid/properties'
-import { hidePortConfigDrawer } from '@/ui/ports/drawer'
-import { inBounds, isHub } from '@/world/grid'
+import { isContainer, isPipe } from '@/buildings/guards'
+import { canHeatConductTarget } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
-import { render } from '@/rendering/renderer'
+import { DIRECTIONS, rotate } from '@/core/directions'
+import type { Building, Pipe } from '@/core/types/building'
+import { DX, DY } from '@/data/balance'
 import { saveGame } from '@/persistence/local'
+import { render } from '@/rendering/renderer'
+import { getPressureTier } from '@/simulation/fluid/properties'
+import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
+import { hidePortConfigDrawer } from '@/ui/ports/drawer'
+import { PORT_NB_SHORT, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { ui } from '@/ui/state'
+import { inBounds, isHub } from '@/world/grid'
+import { renderPortCrossDiagram, type PortNode } from './cross'
+const DIR_NAMES = ['北', '东', '南', '西']
 
-export function renderPipePortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderPipePortBar(x: number, y: number, b: Pipe) {
+  if (!element('portsCrossGrid')) return
   hidePortConfigDrawer()
   const cm = b.closedMask || 0
   let nbSig = ''
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
     const brCnt = res && res.bridges ? res.bridges.length : 0
     nbSig += nb
-      ? `${brCnt}:${nb.type}:${isPortClosed(nb, (d + 2) % 4) ? 1 : 0},`
+      ? `${brCnt}:${nb.type}:${isPortClosed(nb, rotate(d, 2)) ? 1 : 0},`
       : isHub(game, nx, ny)
         ? 'H,'
         : '0,'
@@ -37,8 +41,8 @@ export function renderPipePortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
@@ -60,9 +64,9 @@ export function renderPipePortBar(x, y, b) {
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
     const viaBridge = !!(res && res.bridges && res.bridges.length > 0)
-    const opp = (d + 2) % 4
+    const opp = rotate(d, 2)
     const selfClosed = isPortClosed(b, d)
-    const samePipeNb = !!(nb && isPipeType(nb.type) && getPressureTier(nb.type) === getPressureTier(b.type))
+    const samePipeNb = !!(nb && isPipe(nb) && getPressureTier(nb.type) === getPressureTier(b.type))
     const nbClosed = samePipeNb && isPortClosed(nb, opp)
     const isAnyClosed = selfClosed || nbClosed
     const mode = isAnyClosed ? 'closed' : 'bi'
@@ -100,19 +104,19 @@ export function renderPipePortBar(x, y, b) {
   renderPortCrossDiagram(x, y, b, ports, '点击方向节点切换：连通(⇄) ↔ 断开(✕)，轻松隔离平行管道')
 }
 
-export function renderHeatPipePortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pipe'>) {
+  if (!element('portsCrossGrid')) return
   hidePortConfigDrawer()
   const cm = b.closedMask || 0
   let nbSig = ''
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
     const brCnt = res && res.bridges ? res.bridges.length : 0
     nbSig += nb
-      ? `${brCnt}:${nb.type}:${isPortClosed(nb, (d + 2) % 4) ? 1 : 0},`
+      ? `${brCnt}:${nb.type}:${isPortClosed(nb, rotate(d, 2)) ? 1 : 0},`
       : isHub(game, nx, ny)
         ? 'H,'
         : '0,'
@@ -121,14 +125,14 @@ export function renderHeatPipePortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
     const viaBridge = !!(res && res.bridges && res.bridges.length > 0)
-    const opp = (d + 2) % 4
+    const opp = rotate(d, 2)
     const selfClosed = isPortClosed(b, d)
     const nbClosed = !!(nb && nb.type === 'heat_pipe' && isPortClosed(nb, opp))
     const isAnyClosed = selfClosed || nbClosed
@@ -200,16 +204,16 @@ export function renderHeatPipePortBar(x, y, b) {
   )
 }
 
-export function renderHeatExchangerPortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'heat_exchanger'>) {
+  if (!element('portsCrossGrid')) return
   hidePortConfigDrawer()
   let nbSig = ''
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
-    const opp = (d + 2) % 4
+    const opp = rotate(d, 2)
     const nbC =
       nb && (nb.type === 'heat_pipe' || nb.type === 'heat_exchanger') && isPortClosed(nb, opp) ? 1 : 0
     nbSig += nb ? `${nb.type}:${nbC},` : '0,'
@@ -218,14 +222,14 @@ export function renderHeatExchangerPortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
     const nb = res ? res.b : null
     const viaBridge = !!(res && res.bridges && res.bridges.length > 0)
-    const opp = (d + 2) % 4
+    const opp = rotate(d, 2)
     const selfHeatClosed = isPortClosed(b, d)
     const selfFluidClosed = ((b.fluidClosedMask || 0) & (1 << d)) !== 0
     const nbClosed = !!(
@@ -238,7 +242,7 @@ export function renderHeatExchangerPortBar(x, y, b) {
     const canFluidNb = !!(
       nb &&
       !nbClosed &&
-      ((isFluidContainer(nb.type) && getPressureTier(nb.type) === 'low') ||
+      ((isContainer(nb) && getPressureTier(nb.type) === 'low') ||
         nb.type === 'heat_exchanger' ||
         nb.type === 'caster' ||
         nb.type === 'bottler' ||

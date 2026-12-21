@@ -1,42 +1,45 @@
+import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
+import { getHeatPortLockedMask } from '@/buildings/connections'
+import { isTankBuilding } from '@/buildings/guards'
+import { getPortFilterList, setPortFilterList } from '@/buildings/ports'
+import { DIRECTIONS } from '@/core/directions'
+import type { Direction, TankTile } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
+import { element } from '@/ui/dom'
+import { showToast } from '@/ui/hud'
 import {
   buildPortFilterBadgeHTML,
   ensureSelectedPortDir,
   hidePortConfigDrawer,
   renderPortConfigDrawer,
 } from '@/ui/ports/drawer'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
-import { game } from '@/app/session'
-import { getHeatPortLockedMask } from '@/buildings/connections'
 import { getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { getPortFilterList, setPortFilterList } from '@/buildings/ports'
-import { inBounds } from '@/world/grid'
-import { isTank } from '@/buildings/tanks'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
-import { showToast } from '@/ui/hud'
 import { ui } from '@/ui/state'
+import { getBuildingAt, inBounds } from '@/world/grid'
+import { renderPortCrossDiagram, type PortNode } from './cross'
 
-export function renderTankPortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderTankPortBar(x: number, y: number, b: TankTile) {
+  if (!element('portsCrossGrid')) return
   const tm = b.topPortMask || 0
   const cm = b.closedMask || 0
   const heatMask = getHeatPortLockedMask(game, x, y)
   let connMask = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    const nb = inBounds(nx, ny) ? game.world.grid[ny][nx] : null
+    const nb = inBounds(nx, ny) ? getBuildingAt(game, nx, ny) : null
     if (
       nb &&
-      (isTank(nb.type) || nb.type === 'tank_ext') &&
+      (isTankBuilding(nb) || nb.type === 'tank_ext') &&
       (b.type === 'tank_ext' || nb.type === 'tank_ext')
     ) {
       connMask |= 1 << d
     }
   }
-  let defaultDir = 0
-  for (let d = 0; d < 4; d++) {
+  let defaultDir: Direction = 0
+  for (const d of DIRECTIONS) {
     if (((connMask | heatMask) & (1 << d)) === 0) {
       defaultDir = d
       break
@@ -53,8 +56,8 @@ export function renderTankPortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     const isInternal = (connMask & (1 << d)) !== 0
     if (isInternal) {
       ports.push({
@@ -126,6 +129,7 @@ export function renderTankPortBar(x, y, b) {
     const isBot = !isClosed && !isTop
     const bit = 1 << selDir
     renderPortConfigDrawer(x, y, b, selDir, {
+      redraw: () => renderTankPortBar(x, y, b),
       roles: [
         {
           label: '底口 (下层)',

@@ -1,28 +1,31 @@
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { getHeatPortLockedMask } from '@/buildings/connections'
-import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { hidePortConfigDrawer } from '@/ui/ports/drawer'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
-import { render } from '@/rendering/renderer'
+import { DIRECTIONS, rotate } from '@/core/directions'
+import type { Building } from '@/core/types/building'
 import { saveGame } from '@/persistence/local'
+import { render } from '@/rendering/renderer'
+import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
+import { hidePortConfigDrawer } from '@/ui/ports/drawer'
+import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { ui } from '@/ui/state'
+import { renderPortCrossDiagram, type PortNode } from './cross'
 
-export function renderElectrolyzerPortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'electrolyzer'>) {
+  if (!element('portsCrossGrid')) return
   hidePortConfigDrawer()
   const forced = getMachineForcedInMask(x, y, true)
   const hDir = typeof b.h2OutDir === 'number' ? b.h2OutDir : b.dir
-  const oDir = typeof b.o2OutDir === 'number' ? b.o2OutDir : (b.dir + 1) % 4
+  const oDir = typeof b.o2OutDir === 'number' ? b.o2OutDir : rotate(b.dir, 1)
   const cm = b.closedMask || 0
   const heatMask = getHeatPortLockedMask(game, x, y)
   const sig = `EL:${x},${y}:${forced}:${heatMask}:${cm}:${hDir}:${oDir}`
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),

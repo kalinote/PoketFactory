@@ -10,7 +10,7 @@ import {
 } from '@/simulation/fluid/properties'
 import { game } from '@/app/session'
 import { getTankHost, getTankStats, isTank } from '@/buildings/tanks'
-import { hasObserveView } from '@/ui/inspector/tabs'
+import { hasObserveView } from '@/ui/inspector/tabState'
 import { ui } from '@/ui/state'
 
 function getLayerDisplayColor(lyr) {

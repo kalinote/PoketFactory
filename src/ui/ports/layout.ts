@@ -1,24 +1,27 @@
-import { DX, DY } from '@/data/balance'
 import { game } from '@/app/session'
-import { inBounds, isHub } from '@/world/grid'
-import { isBeltType } from '@/buildings/kinds'
+import { isBelt } from '@/buildings/guards'
+import { DIRECTIONS, rotate } from '@/core/directions'
+import type { Direction } from '@/core/types/building'
+import { DX, DY } from '@/data/balance'
+import type { BuildingId } from '@/data/buildings'
+import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
-export function getMachineForcedInMask(x, y, includePipeIn = false) {
+export function getMachineForcedInMask(x: number, y: number, includePipeIn = false) {
   let forced = 0
-  for (let d = 0; d < 4; d++) {
+  for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
-    const nb = game.world.grid[ny][nx]
+    const nb = getBuildingAt(game, nx, ny)
     if (!nb) continue
-    const intoMe = (d + 2) % 4
-    if (isBeltType(nb.type) && nb.dir === intoMe) forced |= 1 << d
+    const intoMe = rotate(d, 2)
+    if (isBelt(nb) && nb.dir === intoMe) forced |= 1 << d
     if (includePipeIn && nb.type === 'valve' && nb.dir === intoMe) forced |= 1 << d
   }
   return forced
 }
 
-export const PORT_MACHINE_META = {
+export const PORT_MACHINE_META: Partial<Record<BuildingId, { icon: string; name: string; sub: string }>> = {
   smelter: { icon: '⚡', name: '电热反应腔', sub: '4向可配接口' },
   furnace: { icon: '🔥', name: '火炉', sub: '含独立燃料口' },
   chamber_ext: { icon: '🧱', name: '扩展腔体', sub: '共享主腔接口' },
@@ -35,7 +38,7 @@ export const PORT_MACHINE_META = {
   heat_exchanger: { icon: '🌡️', name: '换热器', sub: '4向导热/通流配置' },
 }
 
-export const PORT_NB_SHORT = {
+export const PORT_NB_SHORT: Partial<Record<BuildingId, string>> = {
   belt: '传送带',
   miner: '采矿机',
   intake: '鼓风机',
@@ -73,21 +76,21 @@ export const PORT_NB_SHORT = {
   terminal: '终端',
 }
 
-export function getNeighborPortTag(x, y, d) {
+export function getNeighborPortTag(x: number, y: number, d: Direction) {
   const nx = x + DX[d],
     ny = y + DY[d]
   if (!inBounds(nx, ny)) return '边界'
   if (isHub(game, nx, ny)) return '接 交易中心'
-  const nb = game.world.grid[ny][nx]
+  const nb = getBuildingAt(game, nx, ny)
   if (!nb) return '空'
   return '接 ' + (PORT_NB_SHORT[nb.type] || nb.type)
 }
 
 // 方向箭头: mode = 'in' | 'out' | 'bi' | 'closed'
-export function getPortDirArrow(d, mode) {
+export function getPortDirArrow(d: Direction, mode: 'closed' | 'bi' | 'out' | 'in') {
   if (mode === 'closed') return '✕'
   if (mode === 'bi') return d === 0 || d === 2 ? '⇅' : '⇄'
-  const outArrows = ['↑', '→', '↓', '←']
-  const inArrows = ['↓', '←', '↑', '→']
+  const outArrows = ['↑', '→', '↓', '←'] as const
+  const inArrows = ['↓', '←', '↑', '→'] as const
   return mode === 'out' ? outArrows[d] : inArrows[d]
 }

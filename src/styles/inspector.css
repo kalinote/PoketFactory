@@ -6,6 +6,9 @@
   transform: translateX(-50%);
   width: calc(100% - 16px);
   max-width: 460px;
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(22, 31, 48, 0.96);
   border: 1px solid #3c5075;
   border-radius: 12px;
@@ -15,6 +18,19 @@
   flex-direction: column;
   gap: 7px;
   z-index: 15;
+}
+/* Keep the title and tab buttons reachable when a long filter list is expanded. */
+.inspector-bar > :is(.inspector-head, .insp-tabs) {
+  flex-shrink: 0;
+}
+.inspector-bar > :is(.insp-info-pane, .insp-ports-pane, .tank-observe-pane, .insp-stats-pane) {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.inspector-bar > :is(.insp-info-pane, .insp-ports-pane, .tank-observe-pane, .insp-stats-pane) > * {
+  flex-shrink: 0;
 }
 .inspector-bar.show {
   display: flex;

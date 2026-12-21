@@ -1,23 +1,26 @@
-import { buildPortFilterBadgeHTML, ensureSelectedPortDir, renderPortConfigDrawer } from '@/ui/ports/drawer'
-import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { game } from '@/app/session'
-import { getEffectiveStorageOutMask, getStorageForcedInputMask } from '@/buildings/storage'
+import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { getHeatPortLockedMask } from '@/buildings/connections'
-import { getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
-import { renderPortCrossDiagram } from '@/ui/ports/diagram'
 import { setPortFilterList } from '@/buildings/ports'
+import { getEffectiveStorageOutMask, getStorageForcedInputMask } from '@/buildings/storage'
+import { DIRECTIONS } from '@/core/directions'
+import type { Building } from '@/core/types/building'
+import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
+import { buildPortFilterBadgeHTML, ensureSelectedPortDir, renderPortConfigDrawer } from '@/ui/ports/drawer'
+import { getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { ui } from '@/ui/state'
+import { renderPortCrossDiagram, type PortNode } from './cross'
 
-export function renderStoragePortBar(x, y, b) {
-  if (!document.getElementById('portsCrossGrid')) return
+export function renderStoragePortBar(x: number, y: number, b: Building<'storage'>) {
+  if (!element('portsCrossGrid')) return
   const forced = getStorageForcedInputMask(game, x, y)
   const heatMask = getHeatPortLockedMask(game, x, y)
   const cm = b.closedMask || 0
   const effOut = getEffectiveStorageOutMask(game, x, y, b)
-  let defaultDir = b.dir & 3
+  let defaultDir = b.dir
   if ((heatMask & (1 << defaultDir)) !== 0) {
-    for (let d = 0; d < 4; d++) {
+    for (const d of DIRECTIONS) {
       if ((heatMask & (1 << d)) === 0) {
         defaultDir = d
         break
@@ -34,8 +37,8 @@ export function renderStoragePortBar(x, y, b) {
   if (sig === ui.storagePortLastSig) return
   ui.storagePortLastSig = sig
 
-  const ports = []
-  for (let d = 0; d < 4; d++) {
+  const ports: PortNode[] = []
+  for (const d of DIRECTIONS) {
     if ((heatMask & (1 << d)) !== 0) {
       ports.push({
         arrow: getPortDirArrow(d, 'bi'),
@@ -89,6 +92,7 @@ export function renderStoragePortBar(x, y, b) {
   const bit = 1 << selDir
   const curMask = typeof b.outMask === 'number' ? b.outMask : 1 << (b.dir & 3)
   renderPortConfigDrawer(x, y, b, selDir, {
+    redraw: () => renderStoragePortBar(x, y, b),
     roles: [
       {
         label: isForcedIn ? '输入🔒' : '输入',
