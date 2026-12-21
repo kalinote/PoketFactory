@@ -400,7 +400,7 @@ export function updatePressure(game: GameState, dt: number) {
               if (!inBounds(nx, ny)) continue
               const nb = getBuildingAt(game, nx, ny)
               if (!nb || !isContainer(nb) || getPressureTier(nb.type) !== getPressureTier(b.type)) continue
-              if (!canFluidConnect(x, y, b, nx, ny, nb, d)) continue
+              if (!canFluidConnect(b, nb, d)) continue
               const nbKind = getFluidMapKind(ensureFluidsMap(nb))
               if (nbKind && nbKind !== 'gas') continue
               const wantSL = (maxBoilL - boiledL) * 1358.7
@@ -467,7 +467,7 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
       if (!inBounds(nx, ny)) continue
       const nb = getBuildingAt(game, nx, ny)
       if (!nb || !isContainer(nb) || getFluidMapKind(nb.fluids) !== 'liquid') continue
-      if (!canFluidConnect(cur.x, cur.y, a, nx, ny, nb, d)) continue
+      if (!canFluidConnect(a, nb, d)) continue
       if (nb.type === 'valve' && (!nb.open || d !== nb.dir)) continue
       const nbFill = nb.volL / getFluidCap(nb.type)
       if ((nb.type === 'tank' || nb.type === 'hp_tank') && nbFill < 0.98) continue

@@ -430,7 +430,7 @@ export const ENTITY_OVERRIDES: {
     },
   },
   {
-    match: (form, comp) => (comp.fe || 0) >= 0.12 && (comp.cu || 0) >= 0.12,
+    match: (_form, comp) => (comp.fe || 0) >= 0.12 && (comp.cu || 0) >= 0.12,
     apply: (ev) => {
       ev.strength = Math.min(100, Math.round(ev.strength * 1.25))
       ev.value = Math.round(ev.value * 1.25)

@@ -29,7 +29,7 @@ export function updateProduction(game: GameState, dt: number) {
       } else if (b.type === 'storage') {
         stepStorage(game, x, y, b, dt)
       } else if (b.type === 'coal_gen') {
-        stepCoal(game, x, y, b, dt)
+        stepCoal(game, b, dt)
       } else if (b.type === 'miner') {
         stepMiner(game, x, y, b, dt)
       } else if (isChamber(b)) {

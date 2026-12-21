@@ -9,5 +9,22 @@ export default [
   js.configs.recommended,
   ...ts.configs.recommended,
   { files: ['**/*.{mjs,js}'], languageOptions: { globals: globals.node } },
-  { files: ['src/**/*.js', 'tests/**/*.mjs'], languageOptions: { globals: globals.browser } },
+  { files: ['tests/**/*.mjs'], languageOptions: { globals: globals.browser } },
+  {
+    files: ['src/{core,data,buildings,simulation,progression,world,persistence}/**/*.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        'window',
+        'document',
+        'localStorage',
+        'sessionStorage',
+        'navigator',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'AudioContext',
+        'HTMLCanvasElement',
+      ],
+    },
+  },
 ]

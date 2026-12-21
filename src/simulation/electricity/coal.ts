@@ -3,7 +3,7 @@ import type { GameState } from '@/core/types/game'
 import { COAL_BURN_TIME } from '@/data/buildings'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 
-export function stepCoal(game: GameState, x: number, y: number, b: Building<'coal_gen'>, dt: number) {
+export function stepCoal(game: GameState, b: Building<'coal_gen'>, dt: number) {
   const wasBurning = b.burning
   if (!b.burning && b.fuelQueue.length > 0) {
     b.fuelQueue.shift()

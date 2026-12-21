@@ -2,15 +2,7 @@ import { isPortClosed } from '@/buildings/masks'
 import type { Building } from '@/core/types/building'
 import { getPressureTier } from '@/simulation/fluid/properties'
 
-export function canFluidConnect(
-  ax: number,
-  ay: number,
-  a: Building,
-  bx: number,
-  by: number,
-  b: Building,
-  dirFromAToB: number,
-) {
+export function canFluidConnect(a: Building, b: Building, dirFromAToB: number) {
   // Rule 2: High-pressure and Low-pressure pipes/tanks CANNOT connect directly
   const tierA = getPressureTier(a.type)
   const tierB = getPressureTier(b.type)

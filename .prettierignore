@@ -2,3 +2,6 @@ dist
 release
 tests/fixtures
 package-lock.json
+coverage
+test-results
+playwright-report

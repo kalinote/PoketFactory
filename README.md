@@ -23,14 +23,14 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory ../output
 
 [build.py](build.py) 将三个 CSS 文件和十三个 JS 文件按清单顺序插入 [HTML 模板](src/template.html)。脚本共享一个立即执行函数的作用域，起点在 `constants.js`，终点在 `main.js`。添加模块时同步更新清单，单独运行某个 JS 文件无法启动游戏。
 
-| 想了解的功能 | 从这里读起 |
-| --- | --- |
-| 启动与时间 | [main.js](src/js/main.js) 加载进度或创建初始工厂。每个模拟步为 1/30 秒，渲染跟随浏览器帧率。 |
-| 地图、目标与建筑 | [progression.js](src/js/progression.js) 定义阶段、地形生成和放置规则。[entities.js](src/js/entities.js) 创建建筑、计算电网并推进阶段。 |
-| 物流与物性 | [world_ops.js](src/js/world_ops.js) 处理建拆、物品输入和交付。[substances.js](src/js/substances.js) 计算物质相态和材料属性。 |
-| 每步模拟 | [sim_step.js](src/js/sim_step.js) 处理生产、输送、流体压力、热交换、环境扩散和统计采样。 |
-| 界面与交互 | [render.js](src/js/render.js) 绘制地图，[input_guide.js](src/js/input_guide.js) 处理输入和弹窗。设备面板由 `ui_inspector.js`、`ui_ports.js` 和 `ui_observe.js` 负责。 |
-| 进度与迁移 | [save.js](src/js/save.js) 实现本地 JSON 存档和以 `PF` 开头的二进制存档码。新增建筑字段时要分别验证两种格式的保存和恢复。 |
+| 想了解的功能     | 从这里读起                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 启动与时间       | [main.js](src/js/main.js) 加载进度或创建初始工厂。每个模拟步为 1/30 秒，渲染跟随浏览器帧率。                                                                          |
+| 地图、目标与建筑 | [progression.js](src/js/progression.js) 定义阶段、地形生成和放置规则。[entities.js](src/js/entities.js) 创建建筑、计算电网并推进阶段。                                |
+| 物流与物性       | [world_ops.js](src/js/world_ops.js) 处理建拆、物品输入和交付。[substances.js](src/js/substances.js) 计算物质相态和材料属性。                                          |
+| 每步模拟         | [sim_step.js](src/js/sim_step.js) 处理生产、输送、流体压力、热交换、环境扩散和统计采样。                                                                              |
+| 界面与交互       | [render.js](src/js/render.js) 绘制地图，[input_guide.js](src/js/input_guide.js) 处理输入和弹窗。设备面板由 `ui_inspector.js`、`ui_ports.js` 和 `ui_observe.js` 负责。 |
+| 进度与迁移       | [save.js](src/js/save.js) 实现本地 JSON 存档和以 `PF` 开头的二进制存档码。新增建筑字段时要分别验证两种格式的保存和恢复。                                              |
 
 ## 首版已知限制与维护建议
 
