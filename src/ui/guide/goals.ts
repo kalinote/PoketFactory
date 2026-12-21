@@ -1,4 +1,7 @@
+import { game } from '@/app/session'
+import { sfxRotate } from '@/audio/effects'
 import { ENG_PERKS, MAIN_STAGES } from '@/data/stages'
+import { saveGame } from '@/persistence/local'
 import { ensureFreeContracts, hasPerk } from '@/progression/contracts'
 import {
   formatGoalProgressText,
@@ -6,14 +9,12 @@ import {
   getStageSummary,
   isGoalComplete,
 } from '@/progression/stages'
-import { game } from '@/app/session'
-import { saveGame } from '@/persistence/local'
-import { sfxRotate } from '@/audio/effects'
+import { element } from '@/ui/dom'
 import { updateHUD } from '@/ui/hud'
 
 export function renderGoalsTab() {
   const { stage: st, doneCount, pct } = getStageSummary(game)
-  const hero = document.getElementById('goalHero')
+  const hero = element('goalHero')
   const branchHtml = st.goals
     .map((g) => {
       const done = isGoalComplete(game, g)
@@ -58,7 +59,7 @@ export function renderGoalsTab() {
           ${branchHtml}
         `
 
-  const listEl = document.getElementById('goalList')
+  const listEl = element('goalList')
   const rows = MAIN_STAGES.map((ms, idx) => {
     const isDone = idx < game.progress.stageIndex
     const isCur = idx === game.progress.stageIndex
@@ -81,8 +82,8 @@ export function renderGoalsTab() {
   listEl.innerHTML = rows.join('')
 
   // Render active engineering perks
-  const perkSec = document.getElementById('activePerksSection')
-  const perkRow = document.getElementById('activePerksRow')
+  const perkSec = element('activePerksSection')
+  const perkRow = element('activePerksRow')
   if (perkSec && perkRow) {
     if (game.progress.activePerks.length > 0) {
       perkSec.style.display = 'block'
@@ -98,8 +99,8 @@ export function renderGoalsTab() {
   }
 
   // Render Free Contract Board after Stage 5
-  const ctSec = document.getElementById('freeContractSection')
-  const ctGrid = document.getElementById('freeContractGrid')
+  const ctSec = element('freeContractSection')
+  const ctGrid = element('freeContractGrid')
   if (ctSec && ctGrid) {
     if (game.progress.stageIndex >= MAIN_STAGES.length) {
       ensureFreeContracts(game)

@@ -53,7 +53,7 @@ export const MERGER_MODES = [
   { id: 'random', name: '随机输入', short: '随机', desc: '多路阻塞时随机选择输出' },
 ]
 
-export const POWER_DEMAND: Partial<Record<BuildingId, number>> = {
+const baseDemand = {
   miner: 10,
   intake: 10,
   pump: 15,
@@ -63,7 +63,8 @@ export const POWER_DEMAND: Partial<Record<BuildingId, number>> = {
   assembler: 35,
   electrolyzer: 40,
   caster: 25,
-}
+} satisfies Partial<Record<BuildingId, number>>
+export const POWER_DEMAND: typeof baseDemand & Partial<Record<BuildingId, number>> = baseDemand
 
 export const SOLAR_OUTPUT = 25
 

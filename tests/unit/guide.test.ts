@@ -1,0 +1,46 @@
+import { expect, it } from 'vitest'
+import { BUILDING_GUIDES } from '@/data/guide/buildings'
+import { MACHINE_SPECS } from '@/data/guide/wiki'
+import { ITEMS } from '@/data/items'
+import { FLUIDS } from '@/data/fluids'
+import { GUIDE_RECIPES } from '@/ui/guide/recipeCatalog'
+import { renderPhaseCurveSvg } from '@/ui/guide/phaseCurve'
+
+it('建筑指南引用的图块必须位于蓝图里，每个坐标只有一个建筑', () => {
+  const ids = BUILDING_GUIDES.map((entry) => entry.k)
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(new Set(MACHINE_SPECS.map((machine) => machine.k))).toEqual(new Set(ids))
+  for (const { bp } of BUILDING_GUIDES) {
+    const positions = new Set()
+    for (const { c, r } of bp.tiles) {
+      expect(c, bp.title).toBeGreaterThanOrEqual(0)
+      expect(c, bp.title).toBeLessThan(bp.cols)
+      expect(r, bp.title).toBeGreaterThanOrEqual(0)
+      expect(r, bp.title).toBeLessThan(bp.rows)
+      positions.add(`${c},${r}`)
+    }
+    expect(positions.size, bp.title).toBe(bp.tiles.length)
+  }
+})
+
+it('配方卡 ID 唯一，产物、原料均可查表，配方链不递归引用自身', () => {
+  expect(new Set(GUIDE_RECIPES.map((r) => r.id)).size).toBe(GUIDE_RECIPES.length)
+  const check = (key: string, chain: string[]) => {
+    expect(ITEMS[key], key).toBeDefined()
+    expect(chain).not.toContain(key)
+    const recipe = GUIDE_RECIPES.find((r) => r.output === key)
+    for (const input of Object.keys(recipe?.inputs ?? {})) check(input, [...chain, key])
+  }
+  for (const r of GUIDE_RECIPES) {
+    if (r.output) check(r.output, [])
+    for (const input of Object.keys(r.inputs)) expect(ITEMS[input], input).toBeDefined()
+  }
+})
+
+it('百科相图能处理所有现有流体和固体，不生成无效曲线坐标', () => {
+  for (const [key, def] of Object.entries(FLUIDS))
+    expect(renderPhaseCurveSvg('fluid', key, def)).not.toMatch(/NaN|Infinity/)
+  for (const [key, def] of Object.entries(ITEMS))
+    expect(renderPhaseCurveSvg('solid', key, def)).not.toMatch(/NaN|Infinity/)
+  expect(renderPhaseCurveSvg('fluid', 'water', FLUIDS.water)).toContain('<svg')
+})

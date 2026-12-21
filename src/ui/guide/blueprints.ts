@@ -1,9 +1,12 @@
-import { DX, DY } from '@/data/balance'
-import { getBuildingSprite } from '@/rendering/sprites'
 import { sfxRotate } from '@/audio/effects'
-import { ui } from '@/ui/state'
+import { requiredAt } from '@/core/collections'
+import { DIRECTIONS } from '@/core/directions'
+import { DX, DY } from '@/data/balance'
+import type { Blueprint, BlueprintTile } from '@/data/guide/blueprints'
+import { getBuildingSprite } from '@/rendering/sprites'
+import { canvasContext } from '@/ui/dom'
 
-export function renderBlueprintContainer(bp) {
+export function renderBlueprintContainer(bp: Blueprint) {
   if (!bp || !bp.tiles) return ''
   return `
           <div class="bp-box" id="guideBpBox">
@@ -20,8 +23,7 @@ export function renderBlueprintContainer(bp) {
         `
 }
 
-function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
-  if (!canvas || !bp) return
+function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx = -1) {
   const cols = bp.cols || 5
   const rows = bp.rows || 2
   const rect = canvas.getBoundingClientRect()
@@ -37,19 +39,18 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
     canvas.width = Math.round(cssW * dpr)
     canvas.height = Math.round(cssH * dpr)
   }
-  canvas._bpLayout = { offX, offY, ts, cols, rows }
 
-  const c = canvas.getContext('2d')
+  const c = canvasContext(canvas)
   c.save()
   c.scale(dpr, dpr)
   c.clearRect(0, 0, cssW, cssH)
 
-  const rRect = (x, y, w, h, r) => {
+  const rRect = (x: number, y: number, w: number, h: number, r: number) => {
     c.beginPath()
     if (c.roundRect) c.roundRect(x, y, w, h, r)
     else c.rect(x, y, w, h)
   }
-  const miniArrow = (ax, ay, dir, sz, col) => {
+  const miniArrow = (ax: number, ay: number, dir: number, sz: number, col: string) => {
     const ang = ((dir - 1) * Math.PI) / 2
     c.save()
     c.translate(ax, ay)
@@ -103,7 +104,7 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
         [0.32, 0.34],
         [0.66, 0.36],
         [0.49, 0.66],
-      ]) {
+      ] as const) {
         c.beginPath()
         c.moveTo(px + ts * ox, py + ts * (oy - 0.11))
         c.lineTo(px + ts * (ox + 0.11), py + ts * oy)
@@ -116,8 +117,8 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
   }
 
   // Lookup grid for auto-connecting pipes & seamless extensions
-  const tileAt = (cc, rr) => (bp.tiles || []).find((t) => t.c === cc && t.r === rr)
-  const isFluidLike = (t, tier) => {
+  const tileAt = (cc: number, rr: number) => (bp.tiles || []).find((t) => t.c === cc && t.r === rr)
+  const isFluidLike = (t: BlueprintTile | undefined, tier: string) => {
     if (!t) return false
     if (t.type === 'bridge') return true
     if (tier === 'high')
@@ -230,7 +231,7 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
       const fillCol = t.fluidColor || (isHP ? '#fbbf24' : '#38bdf8')
       c.lineCap = 'round'
       let anyConn = false
-      for (let dd = 0; dd < 4; dd++) {
+      for (const dd of DIRECTIONS) {
         const nb = tileAt(t.c + DX[dd], t.r + DY[dd])
         if (isFluidLike(nb, tier)) {
           anyConn = true
@@ -368,7 +369,7 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
         c.fillText('HP', cx, cy)
       }
       if (t.topPortMask) {
-        for (let dd = 0; dd < 4; dd++) {
+        for (const dd of DIRECTIONS) {
           if (t.topPortMask & (1 << dd)) {
             c.fillStyle = '#38bdf8'
             c.beginPath()
@@ -439,7 +440,7 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
       c.fillText(t.type === 'terminal' ? '⚡' : '📡', cx, cy + 1)
     } else {
       // Generic authentic tile (assembler, splitter, merger, storage, compressor, regulator, gas_sep, electrolyzer, heat_exchanger, steam_trap, vent)
-      const styles = {
+      const styles: Record<string, { bg: string; bd: string; col: string; ch: string }> = {
         assembler: { bg: '#1e293b', bd: '#38bdf8', ch: '装', col: '#e0f2fe' },
         splitter: { bg: '#312e81', bd: '#818cf8', ch: '分', col: '#e0e7ff' },
         merger: { bg: '#312e81', bd: '#818cf8', ch: '合', col: '#e0e7ff' },
@@ -479,20 +480,22 @@ function drawMiniMapBlueprint(canvas, bp, selIdx = -1) {
     }
   })
   c.restore()
+  return { offX, offY, ts }
 }
 
-export function bindGuideBlueprintCanvas(bp) {
-  ui.activeGuideBp = bp
-  ui.activeGuideBpSel = -1
+export function bindGuideBlueprintCanvas(bp: Blueprint) {
   const box = document.getElementById('guideBpBox')
-  const canvas = document.getElementById('guideBpCanvas')
+  const canvas = document.querySelector<HTMLCanvasElement>('#guideBpCanvas')
   const inspect = document.getElementById('guideBpInspect')
   if (!box || !canvas || !bp) return
   box.addEventListener('click', (e) => e.stopPropagation())
-  requestAnimationFrame(() => drawMiniMapBlueprint(canvas, bp, -1))
+  let lay: ReturnType<typeof drawMiniMapBlueprint> | undefined
+  requestAnimationFrame(() => {
+    lay = drawMiniMapBlueprint(canvas, bp)
+  })
   canvas.addEventListener('click', (e) => {
     e.stopPropagation()
-    const lay = canvas._bpLayout
+
     if (!lay) return
     const rect = canvas.getBoundingClientRect()
     const mx = e.clientX - rect.left
@@ -501,10 +504,9 @@ export function bindGuideBlueprintCanvas(bp) {
     const row = Math.floor((my - lay.offY) / lay.ts)
     const idx = (bp.tiles || []).findIndex((t) => t.c === col && t.r === row)
     if (idx < 0) return
-    ui.activeGuideBpSel = idx
     sfxRotate()
-    drawMiniMapBlueprint(canvas, bp, idx)
-    const tile = bp.tiles[idx]
+    lay = drawMiniMapBlueprint(canvas, bp, idx)
+    const tile = requiredAt(bp.tiles, idx)
     if (inspect) {
       inspect.innerHTML =
         `<span class="bp-inspect-name">${tile.name}</span>` +

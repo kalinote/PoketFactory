@@ -380,10 +380,15 @@ export const EMERGENT_RULES: ProcessRule[] = [
 ]
 
 // Emergent Electrochemical Cell Systems (通用电化学槽涌现体系)
-export const ELECTROCHEM_SYSTEMS: Record<
-  string,
-  { id: string; name: string; equation: string; voltageV: number; maxKW: number; desc: string }
-> = {
+interface ElectrochemicalSystem {
+  id: string
+  name: string
+  equation: string
+  voltageV: number
+  maxKW: number
+  desc: string
+}
+const systems = {
   h2_o2_fuel_cell: {
     id: 'h2_o2_fuel_cell',
     name: '氢氧燃料电池',
@@ -418,7 +423,9 @@ export const ELECTROCHEM_SYSTEMS: Record<
   },
 }
 
-export const CHEMICAL_REACTIONS: Record<string, Reaction> = {
+export const ELECTROCHEM_SYSTEMS: Record<string, ElectrochemicalSystem> & typeof systems = systems
+export const CHEMICAL_REACTIONS: Record<string, Reaction> &
+  Record<'coal_combustion' | 'water_electrolysis', Reaction> = {
   coal_combustion: {
     id: 'coal_combustion',
     name: '煤炭完全燃烧',
