@@ -1,0 +1,113 @@
+// One map drives six independent production lines with the original 30 Hz clock.
+// Leave the starter line in place to cover map generation and deliveries.
+export function runProductionLines(engine) {
+  const { grid, ores, obstacles } = engine
+  const place = (x, y, type, fields = {}) => {
+    const b = engine.createBuilding(type, 1)
+    Object.assign(b, fields)
+    grid[y][x] = b
+    return b
+  }
+  const power = (x, y) => {
+    place(x, y + 2, 'terminal')
+    for (let i = 0; i < 3; i++) place(x + i, y + 3, 'solar')
+  }
+  ores['2,3'] = 'copper_ore'
+  place(2, 3, 'miner')
+  const smelter = place(3, 3, 'smelter', {
+    solidOutMask: 6,
+    gasOutDir: 0,
+    gasOutMask: 1,
+    chamberTemp: 800,
+    gasFilter: 'so2',
+    portFilters: { 0: ['so2'], 1: ['copper_ingot'], 2: ['feo'] },
+    gasesIn: { o2: 3500 },
+  })
+  place(3, 2, 'vent')
+  const slag = place(3, 4, 'storage', { outPaused: true })
+  const copper = place(4, 3, 'storage', { outPaused: true })
+  power(3, 3)
+
+  obstacles['12,3'] = 'water'
+  place(12, 3, 'pump')
+  const pipe = place(13, 3, 'pipe')
+  const tank = place(14, 3, 'tank')
+  power(12, 3)
+
+  const boiler = place(21, 3, 'smelter', {
+    gasOutDir: 1,
+    gasOutMask: 2,
+    solidOutDir: 0,
+    solidOutMask: 1,
+    chamberTemp: 600,
+    waterInL: 10,
+  })
+  const turbine = place(22, 3, 'turbine')
+  place(23, 3, 'vent')
+  power(21, 3)
+
+  const feed = place(31, 3, 'tank', { fluids: { water: 30 }, volL: 30 })
+  place(32, 3, 'electrolyzer')
+  place(33, 3, 'gas_sep', { portFilters: { 1: ['h2'] } })
+  const h2 = place(34, 3, 'tank')
+  const o2 = place(32, 4, 'tank')
+  power(32, 3)
+
+  place(3, 12, 'packer', {
+    packTargetCount: 3,
+    buf: [
+      { type: 'iron_ingot', temp: 60 },
+      {
+        type: 'gear',
+        temp: 70,
+        mat: engine.buildCastMaterial({ fe: 0.6, cu: 0.4 }, 'gear'),
+      },
+      {
+        type: 'canister',
+        temp: 25,
+        mat: { kind: 'canister', fluids: { water: 6, ch3oh: 4 }, temp: 25 },
+      },
+    ],
+  })
+  const belt = place(4, 12, 'belt')
+  place(5, 12, 'packer', { mode: 'unpack' })
+  const unpacked = place(6, 12, 'storage', { outPaused: true })
+
+  engine.recomputePowerGrid()
+  const frames = []
+  for (let tick = 1; tick <= 240; tick++) {
+    engine.step(1 / 30)
+    if (![1, 18, 60, 120, 240].includes(tick)) continue
+    const snapshot = {
+      tick,
+      ...engine.progress(),
+      smelting: [
+        smelter.chamberTemp,
+        smelter.progress,
+        smelter.gasesIn.o2,
+        copper.items.map((i) => i.type),
+        slag.items.map((i) => i.type),
+      ],
+      pumping: [pipe.volL, pipe.pressure, tank.volL, tank.pressure],
+      steam: [
+        boiler.chamberTemp,
+        boiler.waterInL,
+        boiler.gasOutBuf.steam ?? 0,
+        turbine.genKW,
+        turbine.lastInTemp,
+      ],
+      electrolysis: [feed.volL, h2.fluids, o2.fluids],
+      transport: [
+        belt.item?.mat?.items.map((i) => i.type) ?? [],
+        unpacked.items.map((i) => [
+          i.type,
+          i.temp,
+          i.mat?.fullName ?? null,
+          i.mat?.fluids ?? null,
+        ]),
+      ],
+    }
+    frames.push(structuredClone(snapshot))
+  }
+  return frames
+}
