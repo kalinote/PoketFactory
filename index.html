@@ -11,8 +11,8 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-B6YSb4Jw.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C431AZqF.css">
+    <script type="module" crossorigin src="./assets/index-CFs9RG5k.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-cg1zUNCa.css">
   </head>
   <body>
     <div class="app">
@@ -135,6 +135,10 @@
             <div class="stats-toolbar">
               <div class="stats-pill-row" id="statsMetricPills"></div>
             </div>
+            <div id="statsRange" hidden>
+              <span>采样范围</span> <button data-seconds="15">15 秒</button
+              ><button data-seconds="30">30 秒</button><button data-seconds="60">60 秒</button>
+            </div>
             <canvas id="inspStatsCanvas" class="insp-stats-canvas"></canvas>
             <div class="insp-stats-footer" id="inspStatsFooter">每秒采样 · 最多保留 60 秒</div>
           </div>
@@ -195,9 +199,9 @@
         </div>
         <div class="guide-tabs" id="guideTabs">
           <button class="guide-tab active" data-tab="goals">目标</button>
-          <button class="guide-tab" data-tab="recipes">规则</button>
+          <button class="guide-tab" data-tab="recipes">配方树</button>
           <button class="guide-tab" data-tab="wiki">百科</button>
-          <button class="guide-tab" data-tab="guide">指南</button>
+          <button class="guide-tab" data-tab="guide">建筑</button>
         </div>
         <div class="guide-body">
           <!-- Tab 1: Goals & Milestones -->
@@ -233,7 +237,7 @@
                 type="text"
                 class="search-input"
                 id="recipeSearch"
-                placeholder="搜索物质、化学式、温度或反应属性..."
+                placeholder="查产物、原料、化学式或温度"
               />
               <div class="filter-pills" id="recipeFilters">
                 <button class="filter-pill active" data-filter="all">全部</button>
@@ -244,7 +248,8 @@
                 <button class="filter-pill" data-filter="mech">资源/装配</button>
               </div>
             </div>
-            <div class="recipe-list" id="dynamicRecipeList"></div>
+            <div class="book-index" id="dynamicRecipeList"></div>
+            <article class="book-detail" id="recipeDetail"></article>
           </div>
 
           <!-- Tab 3: Encyclopedia (Elements, Substances with P-T Phase Charts, Machines) -->
@@ -254,17 +259,18 @@
                 type="text"
                 class="search-input"
                 id="wikiSearch"
-                placeholder="搜索元素、物质、化学式、机械或属性..."
+                placeholder="查物质、元素、设备或化学式"
               />
               <div class="filter-pills" id="wikiFilters">
                 <button class="filter-pill active" data-filter="all">全部</button>
                 <button class="filter-pill" data-filter="element">元素</button>
-                <button class="filter-pill" data-filter="fluid">流体与气体</button>
-                <button class="filter-pill" data-filter="solid">固体与产物</button>
-                <button class="filter-pill" data-filter="machine">◈ 机械与设施</button>
+                <button class="filter-pill" data-filter="fluid">流体</button>
+                <button class="filter-pill" data-filter="solid">固体</button>
+                <button class="filter-pill" data-filter="machine">设备</button>
               </div>
             </div>
-            <div class="recipe-list" id="dynamicWikiList"></div>
+            <div class="book-index" id="dynamicWikiList"></div>
+            <article class="book-detail" id="wikiDetail"></article>
           </div>
 
           <!-- Tab 4: Controls & Building Reference -->
@@ -394,35 +400,30 @@
           <div class="modal-title">交易中心 · 交付统计</div>
           <button class="close-btn" id="closeHub">✕</button>
         </div>
-        <div
-          class="seed-meta"
-          style="
-            margin-bottom: 10px;
-            flex-shrink: 0;
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            text-align: center;
-          "
-        >
-          <div>
-            <div style="color: #93a4c3; font-size: 10px">累计交付</div>
-            <div style="font-size: 13px; font-weight: 800; color: #38bdf8" id="hubTotalCount">0 个</div>
+        <div class="hub-layout">
+          <div class="hub-overview">
+            <section class="hub-trend">
+              <div>近 60 秒交付收入 <strong id="hubIncome"></strong></div>
+              <div id="hubBars"></div>
+              <small id="hubTime">本次运行 · 每格 5 秒 · 游戏时间</small>
+            </section>
+            <h3>累计固体交付</h3>
+            <div class="hub-totals">
+              <div>数量<strong id="hubTotalCount"></strong></div>
+              <div>标准货值<strong id="hubTotalCoins"></strong></div>
+              <div>质量<strong id="hubTotalMass"></strong></div>
+              <div>体积<strong id="hubTotalVol"></strong></div>
+            </div>
           </div>
-          <div>
-            <div style="color: #93a4c3; font-size: 10px">累计质量</div>
-            <div style="font-size: 13px; font-weight: 800; color: #34d399" id="hubTotalMass">0g</div>
-          </div>
-          <div>
-            <div style="color: #93a4c3; font-size: 10px">累计体积</div>
-            <div style="font-size: 13px; font-weight: 800; color: #a78bfa" id="hubTotalVol">0cm³</div>
-          </div>
-          <div>
-            <div style="color: #93a4c3; font-size: 10px">贸易营收</div>
-            <div style="font-size: 13px; font-weight: 800; color: #fbbf24" id="hubTotalCoins">$0</div>
-          </div>
-        </div>
-        <div class="guide-body">
-          <div class="goal-list" id="hubStatsList"></div>
+          <section class="hub-cargo">
+            <h3>累计交付排行</h3>
+            <div id="hubKinds">
+              <button data-kind="solid">固体</button>
+              <button data-kind="liquid">液体</button>
+              <button data-kind="gas">气体</button>
+            </div>
+            <div id="hubStatsList"></div>
+          </section>
         </div>
         <div class="modal-actions" style="flex-shrink: 0">
           <button class="btn-secondary" id="closeHubFooter">关闭</button>
