@@ -1,24 +1,24 @@
 # 《口袋自动化工厂》Vite + TypeScript 重构方案
 
-**状态：待实施 · 基线：`06db653` · 建议目标版本：v2.0.0**
+**P0–P7 已实现 · 首版基线 `06db653` · 应用版本 `2.0.0`**
 
-本次重构让 IDE 能准确定位跨文件引用、推断建筑类型，并让模拟引擎可以在 Node.js 中独立测试。保留原生 Canvas 2D、DOM 界面、游戏数值、旧存档和单 HTML 离线发布能力。
+本次迁移让 IDE 能定位跨文件引用、推断建筑类型，并让模拟引擎在 Node.js 中独立测试。保留原生 Canvas 2D、DOM 界面、首版存档和单 HTML 离线发布能力。
 
-当前项目仍使用 Python 构建，运行方式见 [README](../README.md)。下文的目录、命令和接口均为设计目标。
+[README](../README.md) 提供运行和发布命令。[架构与开发指引](architecture.md) 记录最终实现和修改入口。[回归对照表](v1-regression.md) 对应首版测试与历史样本。以下记录首版约束、迁移过程与验收方式。
 
-## 1. 现状与迁移策略
+## 1. 首版约束与迁移策略
 
-[build.py](../build.py) 按 [manifest.json](../manifest.json) 的顺序，将 3 个 CSS 文件和 13 个 JavaScript 文件拼入 [HTML 模板](../src/template.html)。脚本从 `constants.js` 开始，到 `main.js` 结束，共享一个立即执行函数的作用域。
+首版使用 [build.py](https://github.com/kalinote/PoketFactory/blob/06db653e3cf154644f8af14c246054021563f8cf/build.py) 按 [manifest.json](https://github.com/kalinote/PoketFactory/blob/06db653e3cf154644f8af14c246054021563f8cf/manifest.json) 的顺序，将 3 个 CSS 文件和 13 个 JavaScript 文件拼入 [HTML 模板](https://github.com/kalinote/PoketFactory/blob/06db653e3cf154644f8af14c246054021563f8cf/src/template.html)。脚本从 `constants.js` 开始，到 `main.js` 结束，共享一个立即执行函数的作用域。
 
-| 当前约束                                                               | 影响                                       | 迁移方式                                     |
-| ---------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------- |
-| 文件依赖由拼接顺序决定                                                 | IDE 难以追踪引用，单独导入文件会破坏作用域 | 先保留闭包，再逐个提取 ES 模块               |
-| 地图、资金、选择状态和环境温度分散在不同文件                           | 难以区分存档数据与临时状态                 | 按生命周期拆分状态，显式传入系统             |
-| 建筑工厂根据类型返回不同字段                                           | 误用字段往往要运行时才暴露                 | 用 `type` 作为联合类型的判别字段             |
-| [模拟逻辑](../src/js/sim_step.js) 约 3,478 行，直接刷新 HUD 和保存进度 | 难以独立测试，也容易在拆分时改变更新顺序   | 保留原有遍历顺序，分阶段提取系统并隔离副作用 |
-| [回归测试](../tests/regression.mjs) 在闭包末尾注入测试接口             | 打包器改写代码后，字符串定位可能失效       | 过渡期保留原始测试入口，逐组迁移到模块测试   |
+| 首版约束                                                                                                                                                   | 影响                                       | 迁移方式                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------- |
+| 文件依赖由拼接顺序决定                                                                                                                                     | IDE 难以追踪引用，单独导入文件会破坏作用域 | 先保留闭包，再逐个提取 ES 模块               |
+| 地图、资金、选择状态和环境温度分散在不同文件                                                                                                               | 难以区分存档数据与临时状态                 | 按生命周期拆分状态，显式传入系统             |
+| 建筑工厂根据类型返回不同字段                                                                                                                               | 误用字段往往要运行时才暴露                 | 用 `type` 作为联合类型的判别字段             |
+| [模拟逻辑](https://github.com/kalinote/PoketFactory/blob/06db653e3cf154644f8af14c246054021563f8cf/src/js/sim_step.js) 约 3,478 行，直接刷新 HUD 和保存进度 | 难以独立测试，也容易在拆分时改变更新顺序   | 保留原有遍历顺序，分阶段提取系统并隔离副作用 |
+| [回归测试](https://github.com/kalinote/PoketFactory/blob/06db653e3cf154644f8af14c246054021563f8cf/tests/regression.mjs) 在闭包末尾注入测试接口             | 打包器改写代码后，字符串定位可能失效       | 过渡期保留原始测试入口，逐组迁移到模块测试   |
 
-优先完成 P0–P2，让开发服务器、源码调试和显式依赖尽早可用。模拟性能优化、玩法调整和存档缺陷修复分别提交，方便排查行为差异。
+迁移先建立旧引擎对照数据，再接入开发服务器与显式模块。存档修复和模拟拆分分别提交，便于定位行为差异。
 
 ## 2. 里程碑与验收
 
@@ -33,13 +33,26 @@
 | P6 交互与渲染 | 拆分输入、相机、绘制、面板与音效                           | 浏览器端建造、拆除、暂停、倍速和存档流程通过                     |
 | P7 发布       | 完成严格类型检查、CI、发布验证，清理旧构建工具             | 全新检出可复现两种构建，离线版无需网络加载资源                   |
 
-建议保留 `06db653` 作为回退基线，可为其添加 `v1.0.0` 标签。在 `refactor/vite-ts` 分支按阶段提交，每次提交保留可运行入口。确认新流程覆盖旧功能后，再移除 Python 构建脚本、拼接清单和自动生成的符号索引，并同步更新 README 和云端启动说明。
+### 实施记录
+
+`refactor/vite-ts` 从首版 `06db653` 分阶段提交。原始构建和游戏仍可从该提交检出。下表列出实施时的关键提交，便于按阶段阅读差异。
+
+| 阶段 | 关键提交                                              | 结果                                                                        |
+| ---- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| P0   | `b24f6b5`、`235b87b`、`29b253e`                       | 固定六份首版样本，可用 `npm run verify:v1` 从 Git 历史复算。                |
+| P1   | `75dec3b`                                             | 引入 Vite、npm 锁文件、编辑器调试、两种构建与真实浏览器验证。               |
+| P2   | `3923190`                                             | 消除共享闭包和虚拟兼容模块，清理 Python 拼接、模板、清单和旧索引。          |
+| P3   | `c8027f7`、`317d45a`、`7ce1aa9`                       | 建立游戏实例、建筑判别联合与物品、流体、配方 ID，检查动态索引。             |
+| P4   | `4afef7b`、`5d7ef94`、`bd5c70b`                       | 拆分热腔、储罐、压力与导热网络，在 Node.js 中按原时序推进模拟。             |
+| P5   | `cf6174b`、`d1c7c07`                                  | 独立维护 PF 和 JSON，先完整解析再应用，兼容长种子并保护读档失败时的原记录。 |
+| P6   | `7fa8d37`、`eed510e`、`1929b8a`、`83178fa`、`70fe1f9` | 完成原生渲染、输入、音效、图鉴和各设备面板的类型迁移。                      |
+| P7   | `0b0ffe1`、`3f9eafc`                                  | 统一严格检查、模块约束、26 组回归及 GitHub Actions 双构建验收。             |
 
 ## 3. 脚手架与开发体验
 
 采用 Node.js 24 LTS、npm、Vite、TypeScript 和 ES Modules。提交 `package-lock.json`，用 `npm ci` 复现依赖。使用 Vitest 做模块测试，Playwright 验证浏览器交互，ESLint 和 Prettier 统一代码检查与格式。通过 GitHub Actions 执行自动化检查。
 
-### 过渡期入口
+### 过渡期入口（已移除兼容插件）
 
 1. 将页面入口迁至根目录 `index.html`，由 `src/main.ts` 启动游戏。按原清单顺序引入样式，保留 DOM 元素 ID。
 2. 编写临时 Vite 插件，将旧脚本按清单组合成一个虚拟模块。监听所有源文件和清单变化，保留缺失文件、遗漏文件检查。禁止将共享闭包的片段直接作为独立模块加载。
@@ -50,33 +63,33 @@
 
 - 在 Vite 和 TypeScript 中同步配置 `@/` 指向 `src/`，确保开发、测试和编辑器解析一致。
 - 分开配置浏览器代码与 Node.js 工具脚本。应用侧采用 `target: ES2022`、`module: ESNext`、`moduleResolution: Bundler`。
-- 迁移期用 `allowJs` 接纳旧文件。新增 TypeScript 代码开启 `strict`，逐步覆盖 `noUncheckedIndexedAccess`，尤其检查地图边界和稀疏物料表。
+- 迁移完成后移除 `allowJs`。应用、工具和测试均开启 `strict` 及 `noUncheckedIndexedAccess`，尤其检查地图边界和稀疏物料表。
 - Vite 负责转译，独立运行 `tsc --noEmit` 检查类型。配置 Source Map、VS Code 调试入口、推荐扩展和 `.editorconfig`，支持断点、跳转、引用查找和安全重命名。
 
-### 目标命令
+### 开发与发布命令
 
-| 命令                                                  | 用途                             |
-| ----------------------------------------------------- | -------------------------------- |
-| `npm ci`                                              | 按锁文件安装开发依赖             |
-| `npm run dev`                                         | 启动 Vite 开发服务器             |
-| `npm run typecheck`、`npm run lint`、`npm run format` | 类型检查、静态检查和格式化       |
-| `npm run test`、`npm run test:watch`                  | 单次执行或监听测试               |
-| `npm run test:e2e`                                    | 执行浏览器交互测试               |
-| `npm run build`、`npm run preview`                    | 构建并预览标准网页               |
-| `npm run build:single`                                | 构建单文件离线版                 |
-| `npm run check`                                       | 汇总类型、静态检查和回归测试     |
-| `npm run release`                                     | 检查通过后构建并验证两种发布产物 |
+| 命令                                                  | 用途                                   |
+| ----------------------------------------------------- | -------------------------------------- |
+| `npm ci`                                              | 按锁文件安装开发依赖                   |
+| `npm run dev`                                         | 启动 Vite 开发服务器                   |
+| `npm run typecheck`、`npm run lint`、`npm run format` | 类型检查、静态检查和格式化             |
+| `npm run test`、`npm run test:watch`                  | 单次执行或监听测试                     |
+| `npm run test:e2e`                                    | 验证两个已构建版本，需先安装 Chromium  |
+| `npm run build`、`npm run preview`                    | 构建并预览标准网页                     |
+| `npm run build:single`                                | 构建单文件离线版                       |
+| `npm run check`                                       | 汇总类型、静态、格式检查和 Vitest 测试 |
+| `npm run release`                                     | 检查通过后构建并验证两种发布产物       |
 
-## 4. 目标目录与依赖
+## 4. 目录与依赖
 
-按功能逐步创建目录。功能较小时保留一个模块，避免预建空文件。
+构建产物分别写入两个被 Git 忽略的目录。
 
 ```text
 PoketFactory/
 ├── index.html
 ├── package.json / package-lock.json
 ├── vite.config.ts / vitest.config.ts / playwright.config.ts
-├── tsconfig.json / tsconfig.app.json / tsconfig.node.json
+├── tsconfig.json / tsconfig.base.json / tsconfig.app.json / tsconfig.node.json
 ├── src/
 │   ├── main.ts
 │   ├── app/           启动、生命周期、GameLoop
@@ -92,7 +105,7 @@ PoketFactory/
 │   ├── persistence/   存档结构、校验、编解码、存储与版本迁移
 │   ├── audio/         音效
 │   └── styles/        样式变量、布局、面板与弹窗
-├── tests/             unit、integration、regression、e2e、fixtures
+├── tests/             unit、integration、regression、tooling、e2e、fixtures
 ├── scripts/           工程辅助脚本
 ├── docs/              架构与开发文档
 ├── dist/              标准网页产物
@@ -126,48 +139,24 @@ flowchart TD
 | 状态           | 典型字段                                               | 存档原则                                       |
 | -------------- | ------------------------------------------------------ | ---------------------------------------------- |
 | `GameState`    | 地图种子、建筑网格、环境温度、资金、交付数、任务与专精 | 通过显式映射转换为存档结构                     |
-| `RuntimeState` | 暂停、倍速、时间累积、帧调度                           | 沿用旧协议已保存的字段，排除计时器和浏览器句柄 |
+| `RuntimeState` | 暂停、倍速、放置朝向、创造模式、保存状态               | 沿用旧协议已保存的字段，排除计时器和浏览器句柄 |
 | `UIState`      | 选中格、工具、面板与相机                               | 独立于物理模拟，按实际需求恢复                 |
 
 ### 用建筑类型缩小字段范围
 
-以下片段仅展示类型关系，完整实现需保留 [建筑工厂](../src/js/entities.js) 的所有字段。
+[建筑工厂](../src/buildings/factory.ts) 返回 [Building](../src/core/types/building.ts) 的具体成员。`BuildingId` 从 `keyof typeof COSTS` 推导，编辑器可区分矿机计时器和热腔温度。[类型测试](../tests/unit/buildings.test.ts) 检查矿机类型中没有 `chamberTemp` 字段。
 
 ```ts
-type Direction = 0 | 1 | 2 | 3
+import { createBuilding } from '@/buildings/factory'
 
-interface BuildingBase {
-  dir: Direction
-  powered: boolean
-  powerRatio: number
-}
-
-type Building = BuildingBase &
-  (
-    | { type: 'miner'; timer: number }
-    | { type: 'smelter' | 'furnace'; chamberTemp: number; chamberPress: number }
-  )
-
-function updateMiner(building: Building, dt: number) {
-  if (building.type !== 'miner' || !building.powered) return
-  building.timer += dt * building.powerRatio
-}
+const miner = createBuilding('miner', 1)
+const smelter = createBuilding('smelter', 1)
+console.log(miner.timer, smelter.chamberTemp)
 ```
-
-在矿机分支访问 `chamberTemp` 时，IDE 应报告类型错误。配置表用 `as const` 保留字面量类型，以 `keyof typeof BUILDING_DEFINITIONS` 推导合法 ID。建筑价格、功耗和物质属性沿用原始数据，避免在界面和模拟模块重复定义。
 
 ### 模拟系统边界
 
-```ts
-interface SimulationContext {
-  state: GameState
-  dt: number
-  random: () => number
-  emit: (event: GameEvent) => void
-}
-```
-
-沿用 [主循环](../src/js/main.js) 的 1/30 秒固定模拟步长。渲染跟随浏览器帧率，倍速改变每帧执行的模拟步数，暂停时保留布局交互。
+[createGame](../src/core/state.ts) 持有随机来源、事件接收函数和可选的存储适配器。[模拟入口](../src/simulation/step.ts) 接受 `game: GameState` 和 `dt: number`。[主循环](../src/app/loop.ts) 按 1/30 秒固定步长更新。渲染跟随浏览器帧率，倍速改变每帧的模拟步数，暂停时保留布局交互。
 
 拆分时先提取原有循环中的设备处理函数，保留同一步内的读写顺序。特别注意压力计算、设备处理、导热、流动与环境扩散之间的依赖。不要把逐格处理直接改成每种建筑各扫一次全图，以免改变物资到达时间。
 
@@ -175,22 +164,22 @@ interface SimulationContext {
 
 ## 6. 存档兼容与异常恢复
 
-应用版本、存档结构版本、二进制协议版本分别维护。即使应用升级至 v2.0.0，也要保留 [现有存档](../src/js/save.js) 的 `pocket_factory_v1` 键、v1 JSON 恢复能力和 PF 存档码兼容性。保留旧物品、流体和建筑的编码映射，避免配置表重排改变旧数据含义。
+应用版本、存档结构版本、二进制协议版本分别维护。应用升级至 v2.0.0 后仍保留[现有存档](../src/persistence/version.ts)的 `pocket_factory_v1` 键、v1 JSON 恢复能力和 PF 存档码兼容性。保留旧物品、流体和建筑的编码映射，避免配置表重排改变旧数据含义。
 
 ```text
 读取输入 → 解码与校验 → 版本迁移 → 构造候选状态 → 完整性检查 → 替换当前状态
 ```
 
-- **长中文种子**：保留 21 个和 22 个“铁”两种历史样本。旧解码器的 64 字节上限会拒绝后一种。统一新输入和解码规则，并验证历史长种子可以恢复。
-- **写入失败**：模拟浏览器禁用存储和空间不足，向玩家提示未保存，并允许导出备份。
-- **导入失败**：在交付、任务等尾部字段解析失败时，原地图、资金、建筑和本地存档均须保持不变。
-- **切换站点**：浏览器按来源隔离本地存储。更换开发端口或部署地址时，使用 PF 存档码验证迁移。
+- **长中文种子**保留 21、22、24 个“铁”字的历史样本。旧解码器的 64 字节上限会拒绝后两种。新输入和解码均以 24 个 UTF-16 代码单元、最多 72 字节 UTF-8 为限。
+- **写入失败**时向玩家提示未保存，并允许导出备份。已有存档读不出时暂停自动覆盖。
+- **导入失败**时保留原地图、资金、建筑和本地进度。校验包括交付和任务等尾部字段。
+- **切换站点**时需考虑浏览器按来源隔离本地存储。更换开发端口或部署地址前请导出 PF 存档码。
 
 ## 7. 测试与交付
 
 ### 回归测试迁移
 
-给现有 26 组测试建立对应清单，记录旧断言、迁移后的测试文件和覆盖行为。Vitest 直接导入模块，覆盖数学、物性、压力、配方、建筑连接与存档往返。确认对应断言均已运行后，再移除旧 VM 注入方式。
+[回归对照表](v1-regression.md) 记录 26 组原断言、迁移后的测试文件和覆盖行为。Vitest 直接导入模块。可选的首版样本校验独立读取旧提交，不参与正常构建。
 
 ### 新旧引擎对照
 
@@ -205,10 +194,10 @@ interface SimulationContext {
 | 电解槽 → 气体分离与存储 | 各组分数量和端口流向             |
 | 打包机 → 运输 → 解包    | 包内物品、材质和罐装流体         |
 
-在多个模拟步记录快照，离散字段精确比较，浮点字段按物理量设定并记录误差容限。遇到差异先定位首次偏离的模拟步，再排查遍历顺序和状态更新。
+在多个模拟步记录快照，离散字段精确比较，非整数期望值按原单位比较至小数点后九位。遇到差异先定位首次偏离的模拟步，再排查遍历顺序和状态更新。
 
 ### 两种构建的发布验收
 
 - **标准网页**生成 `dist/index.html` 和带哈希的静态资源。用 Playwright 验证启动、画布、建造、拆除、暂停、倍速、导入导出与刷新恢复。
-- **单文件版**计划用 `vite-plugin-singlefile` 生成 `release/口袋自动化工厂.html`。检查脚本、样式与必要资源已内联，断网后通过 `file://` 实测启动、音效和存档。若测试环境限制本地文件访问，单独记录未验证项，不能用 HTTP 测试代替离线验收。
-- **持续集成**从干净检出执行依赖安装、类型检查、静态检查、单元与回归测试、双模式构建和浏览器测试。只发布通过对应验收的产物。
+- **单文件版**使用 `vite-plugin-singlefile` 生成 `release/口袋自动化工厂.html`。检查脚本、样式与必要资源已内联，断网后通过 `file://` 实测启动、音效和存档。离线验收单独检查是否有 HTTP 请求。
+- **持续集成**从干净检出执行依赖安装、类型检查、静态检查、单元与回归测试、双模式构建和浏览器测试。检查成功后上传两份构建产物，不自动部署。
