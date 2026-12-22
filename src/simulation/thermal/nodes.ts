@@ -1,6 +1,7 @@
-import { getChamberHost } from '@/buildings/chambers'
+import { beginThermalStep, reactorCapacity } from './process'
+import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
-import { getTankHost } from '@/buildings/tanks'
+import { getTankHost, getTankStats } from '@/buildings/tanks'
 import type { Building, Chamber, Conduit, Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
@@ -15,7 +16,10 @@ export interface ThermalNode extends Position {
   cap: number
   getT: () => number
   setT: (temp: number) => void
-  fluxSum: number
+  incoming: number
+  outgoing: number
+  bestInFlux: number
+  bestInDir: number
   bestOutFlux: number
   bestOutDir: number
 }
@@ -44,7 +48,10 @@ export function createThermalNodes(game: GameState) {
         if (isChamber(b)) b.chamberTemp = temp
         else b.temp = temp
       },
-      fluxSum: 0,
+      incoming: 0,
+      outgoing: 0,
+      bestInFlux: 0,
+      bestInDir: -1,
       bestOutFlux: 0,
       bestOutDir: -1,
     }
@@ -58,10 +65,19 @@ export function createThermalNodes(game: GameState) {
       const host = b.type === 'chamber_ext' ? getChamberHost(game, x, y) : getTankHost(game, x, y)
       return host && resolve(host.x, host.y, host.b)
     }
-    if (isChamber(b)) return register(b, x, y, 'smelter', 340)
+    if (isChamber(b) || isTankBuilding(b)) {
+      const cap =
+        b.thermal?.capacity ??
+        reactorCapacity(
+          b,
+          isChamber(b) ? getChamberStats(game, x, y).extCount : getTankStats(game, x, y).extCount,
+        )
+      if (!b.thermal) beginThermalStep(b, cap)
+      return register(b, x, y, isChamber(b) ? 'smelter' : 'fluid', cap)
+    }
     if (isContainer(b)) {
       if (b.volL > 0.05) return register(b, x, y, 'fluid', fluidCapacity(b))
-      return isTankBuilding(b) ? register(b, x, y, 'fluid', 60) : null
+      return null
     }
     switch (b.type) {
       case 'heat_pipe':

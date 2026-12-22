@@ -1,3 +1,4 @@
+import { updateHeatReport } from './heat'
 import { updateAdvice } from './advice'
 import { game } from '@/app/session'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
@@ -46,6 +47,13 @@ export function updateInspectorStatusOnly() {
   const { x, y } = ui.selectedCell
   const b = getBuildingAt(game, x, y)
   if (!b) return
+  const host =
+    b.type === 'chamber_ext'
+      ? getChamberHost(game, x, y)
+      : b.type === 'tank_ext'
+        ? getTankHost(game, x, y)
+        : null
+  updateHeatReport(host?.b ?? b)
   updateAdvice(b)
   const el = element('inspStatus')
   const effEl = element('inspEff')

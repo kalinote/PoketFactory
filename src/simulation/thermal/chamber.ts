@@ -4,6 +4,7 @@ import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { recordBuildingWork } from '@/simulation/telemetry'
 
+import { thermalStatus } from './process'
 import type { ChamberStep } from './chamber/context'
 import { runContinuousReactions, superheatGas } from './chamber/continuous'
 import { sendFluids } from './chamber/discharge'
@@ -64,6 +65,7 @@ function chamberStatus(
     superheating: boolean
   },
 ) {
+  if (b.thermal?.limit) return thermalStatus(b)
   if (b.portWarn) return '接口不足(需扩腔)'
   if (working) return '反应中'
   if (b.combustingNow) return '煤炭氧化中'

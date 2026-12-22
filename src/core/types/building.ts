@@ -62,7 +62,22 @@ export interface DirectIntake {
   inPress?: number
 }
 
+// Rebuilt on each simulation tick. No additional state is needed in saves.
+export interface ThermalReport {
+  capacity: number
+  heating: number
+  reaction: number
+  environment: number
+  incoming: number
+  outgoing: number
+  from: number
+  to: number
+  limit: 'cold' | 'slow' | 'pressure' | 'output' | null
+  threshold: number
+  candidate?: string
+}
 interface Reactor {
+  thermal?: ThermalReport
   solids: Item[]
   outputQueue: Item[]
   activeRuleId: string | null
@@ -219,8 +234,8 @@ interface Fields {
   gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
   electrolyzer: { h2OutDir: number; o2OutDir: number; waterInL: number; working: boolean }
   vent: { venting: boolean; ventRate: number }
-  heat_pipe: { temp: number; lastTransferKW: number; heatFlowDir: number }
-  heat_exchanger: Vessel & { lastTransferKW: number; fluidClosedMask: number }
+  heat_pipe: { thermal?: ThermalReport; temp: number; lastTransferKW: number; heatFlowDir: number }
+  heat_exchanger: Vessel & { thermal?: ThermalReport; lastTransferKW: number; fluidClosedMask: number }
   cell: CellFields
   solar: object
   coal_gen: { fuelQueue: string[]; burnTimer: number; burning: boolean; activeReactionId?: string | null }

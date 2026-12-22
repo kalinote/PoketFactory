@@ -1,7 +1,8 @@
+import { AMBIENT_TEMP } from '@/data/balance'
 import { isChamber } from '@/buildings/guards'
 import type { Building, Chamber, Container, Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
-import { AMBIENT_TEMP } from '@/data/balance'
+import { applyProcessHeat } from '@/simulation/thermal/process'
 import { P_ATM_ABS, cToK, kToC } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { getSubstancePhasePointsK, resolveSubstanceId } from '@/simulation/chemistry/substances'
@@ -50,7 +51,12 @@ export function getPipeThermalFlowFactor(pipeObj: Container | Building<'heat_exc
   return 1.0
 }
 
-export function tryRemeltComposedSolids(vessel: Tank | Chamber, targetLiqMap: Amounts, tempC: number) {
+export function tryRemeltComposedSolids(
+  vessel: Tank | Chamber,
+  targetLiqMap: Amounts,
+  tempC: number,
+  dt: number,
+) {
   if (!vessel || !Array.isArray(vessel.solids) || vessel.solids.length === 0) return false
   const tempK = cToK(tempC)
   for (let i = 0; i < vessel.solids.length; i++) {
@@ -70,12 +76,9 @@ export function tryRemeltComposedSolids(vessel: Tank | Chamber, targetLiqMap: Am
           targetLiqMap[fk] = (targetLiqMap[fk] || 0) + addL
         }
       }
-      if (isChamber(vessel)) {
-        vessel.chamberTemp = Math.max(AMBIENT_TEMP, vessel.chamberTemp - 25)
-        vessel.gasOutTemp = vessel.chamberTemp
-      } else {
-        vessel.temp = Math.max(AMBIENT_TEMP, (vessel.temp ?? AMBIENT_TEMP) - 20)
-      }
+      // One composed cast occupies 2 L. Use the same heat cost in either host.
+      applyProcessHeat(vessel, -12000, dt)
+      if (isChamber(vessel)) vessel.gasOutTemp = vessel.chamberTemp
       return true
     }
   }

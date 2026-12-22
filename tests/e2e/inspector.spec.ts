@@ -74,3 +74,31 @@ test('交付统计保留固体货值并按不同体积单位显示液体和气�
   await page.locator('#closeHub').click()
   expect(errors).toEqual([])
 })
+
+for (const width of [375, 1280]) {
+  test(`失温的反应腔显示进度、热流与补热操作 · ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 800 })
+    const errors = await openEmptyFactory(page)
+    await page.evaluate(() => {
+      const key = 'pocket_factory_v1'
+      const data = JSON.parse(localStorage.getItem(key) ?? '{}')
+      data.buildings = [
+        { t: 'smelter', x: 25, y: 23, d: 0, sm: { ar: 'iron_h2_reduction', pr: 0.4, ct: 300, tt: 0 } },
+      ]
+      localStorage.setItem(key, JSON.stringify(data))
+    })
+    await page.reload()
+    const point = (await locateTiles(page))(2.5, -0.5)
+    await page.mouse.click(point.x, point.y)
+    await expect(page.locator('#heatTitle')).toContainText('40% · 失温暂停')
+    await expect(page.locator('#heatDetail')).toContainText('环境散热')
+    await expect(page.locator('#advice')).toContainText('650°C')
+    const fix = page.locator('#fixIssue')
+    await expect(fix).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#params')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#heatReport')).toBeInViewport({ ratio: 1 })
+    await fix.click()
+    await expect(page.locator('#inspectorBar')).toBeHidden()
+    expect(errors).toEqual([])
+  })
+}

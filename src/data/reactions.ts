@@ -8,7 +8,8 @@ export interface Reaction {
   isPhysical?: boolean
   minTempC?: number
   duration?: number
-  deltaTempC?: number
+  /** Signed heat in simulation units, positive into the vessel. */
+  heatPerBatch?: number
   solidInputs?: Amounts | null
   liquidInputs?: Amounts | null
   gasInputs?: Amounts | null
@@ -31,9 +32,11 @@ export interface ProcessRule extends Reaction {
   isPhysical: boolean
   minTempC: number
   duration: number
-  deltaTempC: number
+  heatPerBatch: number
 }
-// Emergent Physics & Chemistry Rule Engine (strict molar stoichiometry for 500g coal & 1000g ore)
+// Relative heat per completed batch. Reference load C=480 preserves the
+// original tuning for chemical reactions. Boiling uses the continuous model.
+export const WATER_HEAT_PER_L = 64000
 export const EMERGENT_RULES: ProcessRule[] = [
   {
     id: 'water_vaporization',
@@ -47,9 +50,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: null,
     primaryOutput: null,
     gasOutputs: { steam: 680 }, // 680 SL H2O(g) ≈ 500g (mass conserved)
-    deltaTempC: -35,
+    heatPerBatch: -0.5 * WATER_HEAT_PER_L,
     equation: 'H₂O(l) === H₂O(g)',
-    condition: 'T ≥ 沸点(P) · 物理相变 · 吸热 -35°C',
+    condition: 'T ≥ 沸点(P) · 物理相变 · 吸热',
     summary: '0.5L 水(500g) → 680SL 高温水蒸气（质量严格守恒）',
   },
   {
@@ -57,12 +60,12 @@ export const EMERGENT_RULES: ProcessRule[] = [
     name: '铁熔化',
     isPhysical: true,
     equation: 'Fe(s) === Fe(l)',
-    condition: 'T ≥ 1538°C · 物理相变 · 吸热 -40°C',
+    condition: 'T ≥ 1538°C · 物理相变 · 吸热',
     minTempC: 1538,
     duration: 1.4,
     solidInputs: { iron_ingot: 1 },
     liquidOutputs: { molten_iron: 1.0 },
-    deltaTempC: -40,
+    heatPerBatch: -19200,
     badgeText: '物理相变',
     badgeColor: '#fb7185',
     note: '电热腔设 1750°C 或「无上限」即可将铁锭熔为液态铁，经隔热管送入铸造机成型或与其他金属混成合金。',
@@ -72,12 +75,12 @@ export const EMERGENT_RULES: ProcessRule[] = [
     name: '铜熔化',
     isPhysical: true,
     equation: 'Cu(s) === Cu(l)',
-    condition: 'T ≥ 1085°C · 物理相变 · 吸热 -30°C',
+    condition: 'T ≥ 1085°C · 物理相变 · 吸热',
     minTempC: 1085,
     duration: 1.2,
     solidInputs: { copper_ingot: 1 },
     liquidOutputs: { molten_copper: 1.0 },
-    deltaTempC: -30,
+    heatPerBatch: -14400,
     badgeText: '物理相变',
     badgeColor: '#f97316',
     note: '电热腔设 1300°C 及以上即可熔化铜锭，可单独铸造铜齿轮或与液态铁混合铸造铁铜合金齿轮。',
@@ -87,12 +90,12 @@ export const EMERGENT_RULES: ProcessRule[] = [
     name: '氧化亚铁熔化',
     isPhysical: true,
     equation: 'FeO(s) === FeO(l)',
-    condition: 'T ≥ 1377°C · 物理相变 · 吸热 -35°C',
+    condition: 'T ≥ 1377°C · 物理相变 · 吸热',
     minTempC: 1377,
     duration: 1.3,
     solidInputs: { feo: 1 },
     liquidOutputs: { molten_feo: 1.0 },
-    deltaTempC: -35,
+    heatPerBatch: -16800,
     badgeText: '物理相变',
     badgeColor: '#a8a29e',
     note: '高温熔融氧化亚铁，可直接浇铸或与其他熔融介质混合。',
@@ -109,9 +112,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: 'lead_ingot',
     solidOutputs: ['lead_ingot'],
     gasOutputs: { so2: 240 },
-    deltaTempC: 95,
+    heatPerBatch: 45600,
     equation: 'PbS + O₂ === Pb + SO₂',
-    condition: 'T ≥ 550°C · 氧化放热 +95°C · 副产 SO₂ 可制硫酸',
+    condition: 'T ≥ 550°C · 氧化放热 · 副产 SO₂ 可制硫酸',
     summary: '方铅矿(1kg) + 240SL O₂ → 铅锭(866g) + 240SL SO₂',
   },
   {
@@ -126,7 +129,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: 'pbo2',
     solidOutputs: ['pbo2'],
     gasOutputs: null,
-    deltaTempC: 35,
+    heatPerBatch: 16800,
     equation: 'Pb + O₂ === PbO₂',
     condition: 'T ≥ 260°C · 需通 O₂ · 制备铅酸电池正极活性料',
     summary: '铅锭(866g) + 180SL O₂ → 二氧化铅(998g)',
@@ -136,12 +139,12 @@ export const EMERGENT_RULES: ProcessRule[] = [
     name: '铅熔化',
     isPhysical: true,
     equation: 'Pb(s) === Pb(l)',
-    condition: 'T ≥ 328°C · 无氧熔化 · 吸热 -15°C',
+    condition: 'T ≥ 328°C · 无氧熔化 · 吸热',
     minTempC: 328,
     duration: 1.0,
     solidInputs: { lead_ingot: 1 },
     liquidOutputs: { molten_lead: 1.0 },
-    deltaTempC: -15,
+    heatPerBatch: -7200,
     badgeText: '物理相变',
     badgeColor: '#6366f1',
     note: '低熔点金属铅在 328°C 无氧环境下熔化为液态铅，可用于铸造铅合金齿轮。',
@@ -157,9 +160,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { co: 430 }, // 17.5 mol CO -> 650g Fe (11.64 mol)
     primaryOutput: 'iron_ingot',
     gasOutputs: { co2: 430 },
-    deltaTempC: 25,
+    heatPerBatch: 12000,
     equation: 'Fe₂O₃ + 3CO === 2Fe + 3CO₂',
-    condition: 'T ≥ 700°C · 还原放热 +25°C',
+    condition: 'T ≥ 700°C · 还原放热',
     summary: '铁矿石(1kg) + 430SL CO → 铁锭(650g) + 430SL CO₂',
   },
   {
@@ -173,9 +176,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { h2: 430 },
     primaryOutput: 'iron_ingot',
     gasOutputs: { steam: 430 },
-    deltaTempC: -20,
+    heatPerBatch: -9600,
     equation: 'Fe₂O₃ + 3H₂ === 2Fe + 3H₂O(g)',
-    condition: 'T ≥ 650°C · 零碳还原 · 微吸热 -20°C',
+    condition: 'T ≥ 650°C · 零碳还原 · 微吸热',
     summary: '铁矿石(1kg) + 430SL H₂ → 铁锭(650g) + 430SL 水蒸气',
   },
   {
@@ -190,9 +193,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: 'copper_ingot',
     solidOutputs: ['copper_ingot', 'feo'],
     gasOutputs: { so2: 250 },
-    deltaTempC: 120,
+    heatPerBatch: 57600,
     equation: '2CuFeS₂ + 5O₂ === 2Cu + 2FeO + 4SO₂',
-    condition: 'T ≥ 600°C · 氧化放热 +120°C · 需 2 个固出口 + 1 个气出口',
+    condition: 'T ≥ 600°C · 氧化放热 · 需 2 个固出口 + 1 个气出口',
     summary: '铜矿石(1kg) + 310SL O₂ → 铜锭(320g) + 氧化亚铁(360g) + 250SL SO₂',
   },
   {
@@ -207,9 +210,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: 'iron_ingot',
     solidOutputs: ['iron_ingot'],
     gasOutputs: { co2: 250 },
-    deltaTempC: 15,
+    heatPerBatch: 7200,
     equation: 'FeO + CO === Fe + CO₂',
-    condition: 'T ≥ 650°C · 副产回收 · 微放热 +15°C',
+    condition: 'T ≥ 650°C · 副产回收 · 微放热',
     summary: '2×氧化亚铁(720g) + 250SL CO → 铁锭(650g) + 250SL CO₂',
   },
   {
@@ -224,9 +227,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: 'iron_ingot',
     solidOutputs: ['iron_ingot'],
     gasOutputs: { steam: 250 },
-    deltaTempC: -15,
+    heatPerBatch: -7200,
     equation: 'FeO + H₂ === Fe + H₂O(g)',
-    condition: 'T ≥ 600°C · 零碳副产回收 · 微吸热 -15°C',
+    condition: 'T ≥ 600°C · 零碳副产回收 · 微吸热',
     summary: '2×氧化亚铁(720g) + 250SL H₂ → 铁锭(650g) + 250SL 水蒸气',
   },
   {
@@ -240,9 +243,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { steam: 1020 },
     primaryOutput: null,
     gasOutputs: { co: 1020, h2: 1020 },
-    deltaTempC: -65,
+    heatPerBatch: -31200,
     equation: 'C + H₂O(g) === CO + H₂',
-    condition: 'T ≥ 800°C · 强吸热 -65°C',
+    condition: 'T ≥ 800°C · 强吸热',
     summary: '煤炭(500g) + 1020SL 水蒸气 → 1020SL CO + 1020SL H₂',
   },
   {
@@ -256,9 +259,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { co2: 1020 },
     primaryOutput: null,
     gasOutputs: { co: 2040 },
-    deltaTempC: -75,
+    heatPerBatch: -36000,
     equation: 'C + CO₂ === 2CO',
-    condition: 'T ≥ 850°C · 强吸热 -75°C · CO倍增',
+    condition: 'T ≥ 850°C · 强吸热 · CO倍增',
     summary: '煤炭(500g) + 1020SL CO₂ → 2040SL 纯 CO',
   },
   {
@@ -273,9 +276,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     highCarbonOrLimitedO2: true, // triggers if 510<=O2<1020 OR (coal>=2 && T>=650°C)
     primaryOutput: null,
     gasOutputs: { co: 1020 },
-    deltaTempC: 85,
+    heatPerBatch: 40800,
     equation: '2C + O₂ === 2CO',
-    condition: 'T ≥ 550°C · 限氧(510~1020SL)或高碳氧比(≥2煤且≥650°C) · +85°C',
+    condition: 'T ≥ 550°C · 限氧(510~1020SL)或高碳氧比(≥2煤且≥650°C) · 放热',
     summary: '煤炭(500g) + 510SL O₂ → 1020SL 纯 CO（可用管道阀节流或高碳量触发）',
   },
   {
@@ -289,9 +292,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { o2: 1020 },
     primaryOutput: null,
     gasOutputs: { co2: 1020 },
-    deltaTempC: 190,
+    heatPerBatch: 91200,
     equation: 'C + O₂ === CO₂',
-    condition: 'T ≥ 450°C · 富氧(O₂ ≥ 1020SL) · 强放热 +190°C',
+    condition: 'T ≥ 450°C · 富氧(O₂ ≥ 1020SL) · 强放热',
     summary: '煤炭(500g) + 1020SL O₂ → 1020SL CO₂（高放热可自维持腔温）',
   },
   {
@@ -305,9 +308,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { h2: 680, o2: 340 },
     primaryOutput: null,
     gasOutputs: { steam: 680 },
-    deltaTempC: 220,
+    heatPerBatch: 105600,
     equation: '2H₂ + O₂ === 2H₂O(g)',
-    condition: 'T ≥ 500°C · 清洁强放热 +220°C',
+    condition: 'T ≥ 500°C · 清洁强放热',
     summary: '680SL H₂ + 340SL O₂ → 680SL 高温水蒸气',
   },
   {
@@ -321,9 +324,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasInputs: { co2: 430, h2: 430 },
     primaryOutput: null,
     gasOutputs: { co: 430, steam: 430 },
-    deltaTempC: -30,
+    heatPerBatch: -14400,
     equation: 'CO₂ + H₂ === CO + H₂O(g)',
-    condition: 'T ≥ 700°C · 吸热 -30°C · 废气再生',
+    condition: 'T ≥ 700°C · 吸热 · 废气再生',
     summary: '430SL CO₂ + 430SL H₂ → 430SL CO + 430SL 水蒸气',
   },
   {
@@ -338,9 +341,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: null,
     gasOutputs: null,
     liquidOutputs: { h2so4: 1.6 },
-    deltaTempC: 35,
+    heatPerBatch: 16800,
     equation: '2SO₂ + O₂ + 2H₂O === 2H₂SO₄',
-    condition: 'T ≥ 20°C · 储罐多相合成（搅拌区加速）· 放热 +35°C',
+    condition: 'T ≥ 20°C · 储罐多相合成（搅拌区加速）· 放热',
     summary: '400SL SO₂ + 200SL O₂ + 1.5L 水 → 1.6L 硫酸',
   },
   {
@@ -356,9 +359,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: null,
     gasOutputs: null,
     liquidOutputs: { ch3oh: 1.4 },
-    deltaTempC: 45,
+    heatPerBatch: 21600,
     equation: 'CO + 2H₂ === CH₃OH(l)',
-    condition: 'T ≥ 240°C · P ≥ 5bar 加压催化合成（建议背压 8~15bar 并充足 CO/H₂）· 放热 +45°C',
+    condition: 'T ≥ 240°C · P ≥ 5bar 加压催化合成（建议背压 8~15bar 并充足 CO/H₂）· 放热',
     summary: '300SL CO + 600SL H₂ → 1.4L 液态甲醇',
   },
   {
@@ -373,9 +376,9 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: null,
     gasOutputs: { co2: 260, h2: 780 },
     liquidOutputs: null,
-    deltaTempC: -35,
+    heatPerBatch: -16800,
     equation: 'CH₃OH + H₂O(g) === CO₂ + 3H₂',
-    condition: 'T ≥ 260°C · 吸热 -35°C · 液态储氢按需重整',
+    condition: 'T ≥ 260°C · 吸热 · 液态储氢按需重整',
     summary: '1.0L 甲醇 + 450SL 水蒸气 → 260SL CO₂ + 780SL H₂',
   },
 ]

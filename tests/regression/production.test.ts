@@ -26,7 +26,7 @@ function compare(value: unknown, expected: unknown, path: string) {
   }
 }
 
-test('六条产线与 v1 的五个时间点一致，无需 DOM 或本地存储', () => {
+test('六条产线的五个时间点沿用 v1 基准，仅采用 SIM-1 的三个温度读数', () => {
   const game = createGame({ random: mulberry32(462) })
   setupStarterFactory(game, 'F-2026')
   const actual = runProductionLines({
@@ -43,5 +43,22 @@ test('六条产线与 v1 的五个时间点一致，无需 DOM 或本地存储',
       demand: game.world.powerState.totalDemand,
     }),
   })
-  compare(actual, baseline, 'snapshot')
+  // SIM-1 includes gas inventory and the in-flight batch in heat capacity.
+  // Preserve the historical v1 fixture and all non-temperature assertions.
+  const expected = structuredClone(baseline)
+  const temperatures = [
+    [795.7926184728965, 599.975083898388, 25],
+    [759.220958808135, 599.5408482612046, 599.9514143753869],
+    [760.5422279399547, 598.3660407684612, 598.9284215983714],
+    [763.8701555625586, 596.3415283381519, 597.2123483692828],
+    [766.1303614091362, 589.6429037652974, 592.0821861870264],
+  ] as const
+  for (const [i, frame] of expected.entries()) {
+    const row = temperatures[i]
+    if (!row) throw new Error('缺少温度基准')
+    frame.smelting[0] = row[0]
+    frame.steam[0] = row[1]
+    frame.steam[4] = row[2]
+  }
+  compare(actual, expected, 'snapshot')
 })

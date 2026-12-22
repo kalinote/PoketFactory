@@ -1,8 +1,9 @@
 import type { Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
-import { AMBIENT_TEMP, SMELT_TIME } from '@/data/balance'
+import { TANK_CAP_L } from '@/data/balance'
+import { canIgnite, advanceBatch } from '../thermal/process'
 import { CHEMICAL_REACTIONS, EMERGENT_RULES, type ProcessRule } from '@/data/reactions'
-import { getFluidPhasePoints } from './properties'
+import { getLiquidTotal, getGasTotal, getFluidTotal, getMaxBarForType } from './properties'
 
 function hasInputs(fluids: Amounts, inputs?: Amounts | null) {
   return !inputs || Object.entries(inputs).every(([key, amount]) => (fluids[key] ?? 0) >= amount)
@@ -10,11 +11,6 @@ function hasInputs(fluids: Amounts, inputs?: Amounts | null) {
 
 function matches(tank: Tank, rule: ProcessRule) {
   if (rule.id === 'water_vaporization') return false
-  const requiredTemp = rule.useBoilPoint
-    ? getFluidPhasePoints(rule.useBoilPoint, tank.pressure).boilC
-    : rule.minTempC
-  if (tank.temp + 0.5 < requiredTemp) return false
-  if (rule.minPressBar && tank.pressure + 0.05 < rule.minPressBar) return false
   if (!hasInputs(tank.fluids, rule.liquidInputs) || !hasInputs(tank.fluids, rule.gasInputs)) return false
 
   const count = (type: string) => tank.solids.filter((item) => item.type === type).length
@@ -27,7 +23,7 @@ function matches(tank: Tank, rule: ProcessRule) {
     return false
   if (rule.maxGasIn && Object.entries(rule.maxGasIn).some(([key, max]) => (tank.fluids[key] ?? 0) >= max))
     return false
-  return true
+  return canIgnite(tank, rule)
 }
 
 function consume(fluids: Amounts, inputs?: Amounts | null) {
@@ -79,12 +75,17 @@ export function stepTankReaction(tank: Tank, dt: number, speed: number, hasFluid
   }
 
   // 连续流体产量取本步进度差，固体只在完成时入队一次。读档续算也遵循同一规则。
-  const previous = Math.min(1, Math.max(0, tank.progress))
-  tank.progress = Math.min(1, previous + (dt * speed) / (rule.duration || SMELT_TIME))
-  const delta = Math.max(0, tank.progress - previous)
+  const cap = tank._capL ?? TANK_CAP_L
+  const liquid = getLiquidTotal(tank.fluids)
+  const maxGas = (1 + (tank._maxBar ?? getMaxBarForType(tank.type))) * Math.max(80, cap - liquid)
+  const gasYield = rule.gasOutputs ? getFluidTotal(rule.gasOutputs) : 0
+  const liquidYield = rule.liquidOutputs ? getFluidTotal(rule.liquidOutputs) : 0
+  const room = Math.min(
+    gasYield ? (maxGas - getGasTotal(tank.fluids)) / gasYield : 1,
+    liquidYield ? (cap - liquid) / liquidYield : 1,
+  )
+  const delta = advanceBatch(tank, rule, dt, speed, undefined, room)
   if (delta > 0) {
-    if (rule.deltaTempC)
-      tank.temp = Math.max(AMBIENT_TEMP, Math.min(1600, tank.temp + rule.deltaTempC * delta))
     produce(tank.fluids, delta, rule.gasOutputs)
     produce(tank.fluids, delta, rule.liquidOutputs)
   }

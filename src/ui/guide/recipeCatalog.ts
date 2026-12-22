@@ -88,12 +88,12 @@ function createRecipeList() {
 
   // 1. Dynamically derive all thermal/phase/chemical rules directly from EMERGENT_RULES (Single Source of Truth)
   for (const rule of EMERGENT_RULES) {
-    const dT = rule.deltaTempC || 0
-    const cat = rule.isPhysical ? 'phase' : dT >= 0 ? 'exothermic' : 'endothermic'
+    const heat = rule.heatPerBatch
+    const cat = rule.isPhysical ? 'phase' : heat >= 0 ? 'exothermic' : 'endothermic'
     const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : `T≥${rule.minTempC}°C`
-    const tagPrefix = rule.isPhysical ? '物理相变' : dT >= 0 ? '放热' : '吸热'
-    const badgeText = `${dT >= 0 ? '+' : ''}${dT}°C`
-    const badgeColor = rule.isPhysical ? '#7dd3fc' : dT >= 0 ? '#fb923c' : '#38bdf8'
+    const tagPrefix = rule.isPhysical ? '物理相变' : heat >= 0 ? '放热' : '吸热'
+    const badgeText = heat >= 0 ? '放热' : '吸热'
+    const badgeColor = rule.isPhysical ? '#7dd3fc' : heat >= 0 ? '#fb923c' : '#38bdf8'
 
     // First solid-output rule for each ingot binds id=outputItem so Goal -> Recipe chain jump works seamlessly
     if (rule.primaryOutput && rule.solidInputs) {

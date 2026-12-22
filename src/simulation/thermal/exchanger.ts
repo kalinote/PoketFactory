@@ -22,7 +22,6 @@ import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { inBounds } from '@/world/grid'
 
 import type { Amounts } from '@/core/types/material'
-import type { ThermalNode } from './nodes'
 
 type Exchanger = Building<'heat_exchanger'>
 
@@ -153,7 +152,7 @@ export function exchangeAir(
   x: number,
   y: number,
   b: Exchanger,
-  selfNode: ThermalNode,
+
   dt: number,
   finMult: number,
 ) {
@@ -176,7 +175,6 @@ export function exchangeAir(
     if (inBounds(x, y) && game.world.envTempGrid[y]) {
       game.world.envTempGrid[y][x] = Math.max(-40, Math.min(2000, envT + sgn * (qEnv / envCap)))
     }
-    selfNode.fluxSum += qEnv
   }
   // Direct convective exchange with ambient air (25°C), strongly accelerated by wind speed
   const tNow = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
@@ -184,6 +182,5 @@ export function exchangeAir(
   const airDelta = (AMBIENT_TEMP - tNow) * airAlpha
   if (Math.abs(airDelta) > 1e-4) {
     b.temp = Math.max(-40, Math.min(3200, tNow + airDelta))
-    selfNode.fluxSum += Math.abs(airDelta) * hxCap
   }
 }

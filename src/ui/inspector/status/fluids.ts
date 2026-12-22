@@ -1,3 +1,4 @@
+import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { isPipe } from '@/buildings/guards'
 import { formatMass } from '@/buildings/items'
@@ -73,17 +74,19 @@ export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: Stat
   effEl.className =
     'eff-pill ' +
     ((b.pressure || 0) >= maxBar * 0.7 ? 'eff-high' : (b.pressure || 0) > 0.5 ? 'eff-mid' : 'eff-low')
-  tagEl.textContent = b.ventingNow
-    ? '开盖泄压中'
-    : b.ventOpen
-      ? '开盖常压(顶0bar)'
-      : b.activeRuleId
-        ? '罐内反应中'
-        : b.boilingNow
-          ? '沸腾产汽'
-          : b.type === 'hp_tank'
-            ? '高压密闭'
-            : '低压密闭'
+  tagEl.textContent =
+    thermalStatus(b) ||
+    (b.ventingNow
+      ? '开盖泄压中'
+      : b.ventOpen
+        ? '开盖常压(顶0bar)'
+        : b.activeRuleId
+          ? '罐内反应中'
+          : b.boilingNow
+            ? '沸腾产汽'
+            : b.type === 'hp_tank'
+              ? '高压密闭'
+              : '低压密闭')
   rateEl.textContent = `液${liqL.toFixed(0)}/${capL}L · 气${gasSL.toFixed(0)}SL · 固${inSol.length}/${solidCap}${outSol.length ? '+' + outSol.length : ''}`
   const invBoxT = element('storageInvBox')
   if (invBoxT) invBoxT.classList.remove('show')

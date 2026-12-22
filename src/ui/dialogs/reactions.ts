@@ -1,3 +1,4 @@
+import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { ensureAudio } from '@/audio/effects'
 import { isChamber, isTankBuilding } from '@/buildings/guards'
@@ -52,7 +53,8 @@ export function renderReactionBox(b: Building) {
       : b.type === 'cell'
         ? (b.genKW || 0) > 0 || (b.chargeKW || 0) > 0
         : !!b.burning
-  const sig = `${b.type}:${rxn ? rxn.id : 'IDLE'}:${isActive ? 1 : 0}`
+  const limit = isSmelter ? thermalStatus(b) : ''
+  const sig = `${limit}:${b.type}:${rxn ? rxn.id : 'IDLE'}:${isActive ? 1 : 0}`
   if (sig === ui.reactionBoxLastSig && box.classList.contains('show')) return
   ui.reactionBoxLastSig = sig
   box.classList.add('show')
@@ -65,7 +67,11 @@ export function renderReactionBox(b: Building) {
   if (rxn) {
     box.classList.toggle('idle', !isActive)
     const kindTag = rxn.isPhysical ? '物理变化' : '化学反应'
-    const statusTitle = isActive ? `${kindTag}：${rxn.name}` : `上次触发：${rxn.name}（待机）`
+    const statusTitle = limit
+      ? `${limit} · ${rxn.name}`
+      : isActive
+        ? `${kindTag}：${rxn.name}`
+        : `上次触发：${rxn.name}（待机）`
     box.innerHTML = `
             <div class="reaction-head">
               <span style="color:${isActive ? '#38bdf8' : '#cbd5e1'};font-weight:700;">${statusTitle}</span>

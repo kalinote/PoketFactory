@@ -9,7 +9,8 @@ import { coolAndEmitEnvHeat, getEnvTemp, getTileThermalCap } from '@/simulation/
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { inBounds } from '@/world/grid'
 
-import { isConduit } from '@/buildings/guards'
+import { beginThermalStep } from './process'
+import { isConduit, isChamber, isTankBuilding } from '@/buildings/guards'
 import type { Direction } from '@/core/types/building'
 import { exchangeAir, exchangeFluids } from './exchanger'
 import { createThermalNodes, type ThermalNode } from './nodes'
@@ -41,13 +42,17 @@ function buildNetwork(game: GameState, thermalConduits: Conduits, dt: number) {
   for (const { x, y, b } of thermalConduits) {
     const selfNode = resolve(x, y, b)
     if (!selfNode) continue
+    const report = beginThermalStep(b, selfNode.cap)
+    const initial = b.temp
     // Surface ambient heat loss on heat_pipe (contributes to distance loss)
     if (b.type === 'heat_pipe') {
       b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, HEAT_PIPE_AMBIENT_LOSS, 0.22)
     } else {
       exchangeFluids(game, x, y, b, dt)
-      exchangeAir(game, x, y, b, selfNode, dt, finMult)
+      if (dt > 0) report.heating = (b.temp - initial) / dt
+      exchangeAir(game, x, y, b, dt, finMult)
     }
+    if (dt > 0) report.environment = (b.temp - initial) / dt - report.heating
     for (const d of DIRECTIONS) {
       if (isPortClosed(b, d)) continue
       const sx = x + DX[d],
@@ -111,9 +116,13 @@ function conductHeat(game: GameState, edges: readonly ThermalEdge[], dt: number)
           )
         }
       }
-      hot.fluxSum += qOut
-      cold.fluxSum += qIn
-      if (hot.kind === 'hp' && qOut > hot.bestOutFlux) {
+      hot.outgoing += qOut
+      cold.incoming += qIn
+      if (qIn > cold.bestInFlux) {
+        cold.bestInFlux = qIn
+        cold.bestInDir = aHot ? e.dirBtoA : e.dirAtoB
+      }
+      if (qOut > hot.bestOutFlux) {
         hot.bestOutFlux = qOut
         hot.bestOutDir = aHot ? e.dirAtoB : e.dirBtoA
       }
@@ -127,9 +136,16 @@ function recordTransfers(
   nodeMap: ReadonlyMap<Building, ThermalNode>,
   dt: number,
 ) {
+  for (const [b, n] of nodeMap) {
+    if (!(isChamber(b) || isTankBuilding(b) || isConduit(b)) || !b.thermal || dt <= 0) continue
+    b.thermal.incoming = n.incoming / (n.cap * dt)
+    b.thermal.outgoing = n.outgoing / (n.cap * dt)
+    b.thermal.from = n.bestInDir
+    b.thermal.to = n.bestOutDir
+  }
   for (const { x, y, b } of thermalConduits) {
     const n = nodeMap.get(b)
-    const flux = n ? n.fluxSum : 0
+    const flux = n ? Math.max(n.incoming, n.outgoing, Math.abs(b.thermal?.environment ?? 0) * n.cap * dt) : 0
     const transferKW = dt > 1e-5 ? Math.round((flux / Math.max(0.016, dt)) * 0.018) : 0
     b.lastTransferKW = transferKW
     if (b.type === 'heat_pipe') {

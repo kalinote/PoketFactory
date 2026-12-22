@@ -26,6 +26,8 @@ export function drawChamber(
   { x, y, px, py, cx, cy, isPreview }: TileFrame,
 ) {
   const isFurnace = b.type === 'furnace'
+  const paused = b.activeRuleId && b.thermal?.limit && b.thermal.limit !== 'slow'
+  const reacting = b.activeRuleId && !paused
   const isBurning = isFurnace && (b.burnTimer || 0) > 0
   const tC = typeof b.chamberTemp === 'number' ? b.chamberTemp : AMBIENT_TEMP
   const isHot = tC >= 400
@@ -34,13 +36,12 @@ export function drawChamber(
   drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
   ctx.fillStyle = 'rgba(0,0,0,0)'
   ctx.fill()
-  ctx.strokeStyle =
-    b.activeRuleId || isBurning ? '#f97316' : isHot ? '#d97706' : isFurnace ? '#9a3412' : '#64748b'
+  ctx.strokeStyle = reacting || isBurning ? '#f97316' : isHot ? '#d97706' : isFurnace ? '#9a3412' : '#64748b'
   ctx.lineWidth = 1.8
   ctx.stroke()
   // Chamber core (furnace shows warm brick flame diamond; electric chamber shows round coil core)
   ctx.fillStyle =
-    b.activeRuleId || isBurning
+    reacting || isBurning
       ? '#fb923c'
       : isVeryHot
         ? '#f97316'
@@ -66,7 +67,7 @@ export function drawChamber(
     ctx.fill()
   } else {
     ctx.lineWidth = 1.6
-    ctx.strokeStyle = b.activeRuleId ? '#fff0a1' : isHot ? '#ffcc86' : '#a5b5c7'
+    ctx.strokeStyle = reacting ? '#fff0a1' : isHot ? '#ffcc86' : '#a5b5c7'
     ctx.beginPath()
     ctx.moveTo(-5, 2)
     ctx.lineTo(-2, -3)
@@ -76,7 +77,7 @@ export function drawChamber(
   }
   if (b.activeRuleId) {
     ctx.lineWidth = 2.2
-    ctx.strokeStyle = '#ffe58b'
+    ctx.strokeStyle = paused ? '#87d7ff' : '#ffe58b'
     ctx.beginPath()
     ctx.arc(0, 0, 9, -Math.PI / 2, (b.progress * 2 - 0.5) * Math.PI)
     ctx.stroke()
@@ -129,7 +130,7 @@ export function drawChamber(
     }
   }
   if (b.activeRuleId) {
-    ctx.fillStyle = '#fb923c'
+    ctx.fillStyle = paused ? '#87d7ff' : '#fb923c'
     ctx.fillRect(px + 5, py + ui.tileSize - 6, (ui.tileSize - 10) * Math.min(1, b.progress), 3)
   }
 }

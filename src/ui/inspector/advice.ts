@@ -1,3 +1,4 @@
+import { isChamber, isTankBuilding } from '@/buildings/guards'
 import { getBuildingPowerDemand } from '@/buildings/kinds'
 import type { Building } from '@/core/types/building'
 import { ITEMS, type ItemId } from '@/data/items'
@@ -6,7 +7,17 @@ import { element } from '@/ui/dom'
 import { hasPortConfig } from './tabState'
 
 function diagnose(b: Building) {
-  const kw = getBuildingPowerDemand(b)
+  if (isChamber(b) || isTankBuilding(b)) {
+    const r = b.thermal
+    if (r?.limit === 'slow') return ['补热至 ' + r.threshold + '°C 可恢复全速', '铺导热管', 'heat_pipe']
+    if (r?.limit === 'cold')
+      return ['补热至 ' + r.threshold + '°C 以上，或用导热管接入余热', '铺导热管', 'heat_pipe']
+    if (r?.limit === 'pressure')
+      return ['补气至 ' + r.threshold + ' bar，检查背压和泄压口', '检查接口', 'ports']
+    if (r?.limit === 'output') return ['产物积压，检查出口和下游容量', '检查接口', 'ports']
+    if (isChamber(b) && b.portWarn) return ['调整产物出口配置', '检查接口', 'ports']
+  }
+  const kw = b.type === 'smelter' && b.targetTempC === 0 ? 0 : getBuildingPowerDemand(b)
   if (kw && !b.powered) return ['未接电 · 让输电端覆盖这台设备', '放置输电端', 'terminal']
   if (kw && b.powerRatio < 1)
     return [`供电不足 · 需要 ${kw} kW，当前获得 ${Math.round(b.powerRatio * 100)}%`, '增加电源', 'solar']

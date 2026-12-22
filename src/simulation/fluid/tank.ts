@@ -1,6 +1,8 @@
+import { beginThermalStep, reactorCapacity, reservedGas, applyProcessHeat } from '../thermal/process'
 import { refreshTankLimits } from '@/buildings/tanks'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
+import { WATER_HEAT_PER_L } from '@/data/reactions'
 import { FLUIDS } from '@/data/fluids'
 import { tryRemeltComposedSolids } from '@/simulation/chemistry/remelt'
 import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
@@ -20,9 +22,13 @@ import { stepTankReaction } from './tankReactions'
 export function updateTankPressure(game: GameState, x: number, y: number, b: Tank, dt: number) {
   const hasSolids = b.solids.length > 0 || b.outputQueue.length > 0
   const stats = refreshTankLimits(game, x, y, b)
-  b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, 0.015 * stats.coolMult, 0.25)
-  const hasFluid = exchangePhases(b, stats, dt)
-  tryRemeltComposedSolids(b, b.fluids, b.temp)
+  const report = beginThermalStep(b, reactorCapacity(b, stats.extCount))
+  const initial = b.temp
+  b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, (0.015 * stats.coolMult * 300) / report.capacity, 0.25)
+  if (dt > 0) report.environment = (b.temp - initial) / dt
+  const hasFluid = exchangePhases(b, stats, dt, report.capacity)
+  tryRemeltComposedSolids(b, b.fluids, b.temp, dt)
+  measurePressure(b, stats, hasSolids)
   stepTankReaction(b, dt, stats.speedMult, hasFluid)
   sendTankSolids(game, x, y, b, stats)
   updateGasMixture(b, stats, dt)
@@ -30,7 +36,7 @@ export function updateTankPressure(game: GameState, x: number, y: number, b: Tan
 }
 
 // 泄压、汽化和冷凝发生在反应物投入之前。沿用 v1 的水与蒸汽换算系数。
-function exchangePhases(b: Tank, { capL, maxBar }: TankStats, dt: number) {
+function exchangePhases(b: Tank, { capL, maxBar }: TankStats, dt: number, capacity: number) {
   const fMap = b.fluids
   let liqL = getLiquidTotal(fMap)
   let gasSL = getGasTotal(fMap)
@@ -65,12 +71,17 @@ function exchangePhases(b: Tank, { capL, maxBar }: TankStats, dt: number) {
     const roomSL = Math.max(0, gasCap - gasSL)
     if (roomSL > 0.5) {
       const superheat = Math.min(2.4, Math.max(0.45, (b.temp - waterBoilC) / 180))
-      const boilL = Math.min(fMap.water ?? 0, 0.42 * superheat * dt, roomSL / 1358.7)
+      const boilL = Math.min(
+        fMap.water ?? 0,
+        0.42 * superheat * dt,
+        roomSL / 1358.7,
+        ((b.temp - waterBoilC) * capacity) / WATER_HEAT_PER_L,
+      )
       if (boilL > 1e-5) {
         fMap.water = Math.max(0, (fMap.water ?? 0) - boilL)
         if (fMap.water < 0.005) delete fMap.water
         fMap.steam = (fMap.steam || 0) + boilL * 1358.7
-        b.temp = Math.max(waterBoilC, b.temp - boilL * 32)
+        applyProcessHeat(b, -boilL * WATER_HEAT_PER_L, dt)
         b.boilingNow = true
         if (!b.activeRuleId) b.lastRuleId = 'water_vaporization'
         liqL = getLiquidTotal(fMap)
@@ -79,12 +90,17 @@ function exchangePhases(b: Tank, { capL, maxBar }: TankStats, dt: number) {
     }
   } else if ((fMap.steam || 0) > 0.5 && b.temp <= waterBoilC - 3.5) {
     const roomL = Math.max(0, capL - liqL)
-    const condSL = Math.min(fMap.steam ?? 0, Math.max(120, (fMap.steam ?? 0) * 0.45) * dt, roomL / 0.000736)
+    const condSL = Math.min(
+      fMap.steam ?? 0,
+      Math.max(120, (fMap.steam ?? 0) * 0.45) * dt,
+      roomL / 0.000736,
+      ((waterBoilC - b.temp) * capacity) / WATER_HEAT_PER_L / 0.000736,
+    )
     if (condSL > 0.05) {
       fMap.steam = Math.max(0, (fMap.steam ?? 0) - condSL)
       if (fMap.steam < 0.005) delete fMap.steam
       fMap.water = (fMap.water || 0) + condSL * 0.000736
-      b.temp = Math.min(waterBoilC - 1.5, b.temp + condSL * 0.000736 * 22)
+      applyProcessHeat(b, condSL * 0.000736 * WATER_HEAT_PER_L, dt)
       liqL = getLiquidTotal(fMap)
       gasSL = getGasTotal(fMap)
     }
@@ -113,7 +129,7 @@ function measurePressure(b: Tank, { capL, maxBar }: TankStats, hasSolidsTank: bo
   const fMap = b.fluids
   syncLegacyFluidFields(b)
   const liqL = getLiquidTotal(fMap)
-  const gasSL = getGasTotal(fMap)
+  const gasSL = getGasTotal(fMap) + reservedGas(b)
   const hsL = Math.max(80, capL - liqL)
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
   const gasGauge = gasSL > 0.05 ? Math.max(0, (gasSL / hsL) * (tK / 298.15) - P_ATM_BAR) : 0

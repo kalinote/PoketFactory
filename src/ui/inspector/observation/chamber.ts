@@ -1,3 +1,4 @@
+import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { requiredAt } from '@/core/collections'
@@ -305,7 +306,11 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
     y: botY - 8,
     color: isHeating ? '#fb923c' : '#64748b',
     title: rxn ? rxn.name : '热源状态',
-    l1: rxn ? `${Math.round((h.progress || 0) * 100)}% 反应中` : isHeating ? '持续供热中' : '保温待机',
+    l1: rxn
+      ? `${Math.round((h.progress || 0) * 100)}% ${thermalStatus(h) || '反应中'}`
+      : isHeating
+        ? '持续供热中'
+        : '保温待机',
     l2: `腔体 ${cSt.extCount + 1} 格 · 速率×${cSt.speedMult.toFixed(2)}`,
   })
 
@@ -331,6 +336,6 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
   setFooter(
     `<strong>主腔：</strong>${Math.round(tempC)}°C · ${cSt.extCount + 1}格腔体`,
     `气压 ${pressB.toFixed(1)}/${cSt.maxBar}bar`,
-    h.activeRuleId ? '反应中' : h.boilingNow ? '沸腾产汽' : isHeating ? '供热中' : '待机',
+    h.activeRuleId ? thermalStatus(h) || '反应中' : h.boilingNow ? '沸腾产汽' : isHeating ? '供热中' : '待机',
   )
 }

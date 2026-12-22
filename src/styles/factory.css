@@ -415,6 +415,30 @@ button:focus-visible {
 #copyTool {
   margin-left: auto;
 }
+#heatReport {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-left: 3px solid currentColor;
+  background: #101d20;
+  color: #b7c9c8;
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#heatReport[data-trend='hot'] {
+  color: #ffab75;
+}
+#heatReport[data-trend='cold'] {
+  color: #86d4ff;
+}
+#heatReport[data-trend='limited'] {
+  color: #ffcf7a;
+}
+#heatDetail {
+  color: #c1d2d1;
+  font-size: 12px;
+}
 #advice:not(:empty) {
   font-size: 14px;
   color: #ffcf7a;

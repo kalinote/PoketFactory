@@ -3,9 +3,7 @@ import { isPortClosed } from '@/buildings/masks'
 import { requiredAt } from '@/core/collections'
 import { FUEL_SPECS, SMELTER_MAX_TEMP_C } from '@/data/balance'
 import { POWER_DEMAND } from '@/data/buildings'
-import { FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
-import { CHEMICAL_REACTIONS } from '@/data/reactions'
+import { beginThermalStep, reactorCapacity, reservedGas } from '../process'
 import { addEnvHeat, coolAndEmitEnvHeat, getEnvTemp } from '@/simulation/environment/temperature'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
@@ -17,13 +15,9 @@ export function applyHeating(
   { openGasPushPorts }: GasOutlets,
 ) {
   // 3. Thermal dynamics & real chamber pressure via Ideal Gas Law
-  let heatCap = 320 + cStats.extCount * 110
-  for (const s of b.solids) {
-    const dDef = ITEMS[s.type]
-    if (dDef) heatCap += dDef.massG * (dDef.cp || 0.5) * 0.22
-  }
-  heatCap += (b.waterInL || 0) * 1000 * (FLUIDS.water.cp || 4.184) * 0.15
-
+  const heatCap = reactorCapacity(b, cStats.extCount)
+  const report = beginThermalStep(b, heatCap)
+  const initial = b.chamberTemp
   let heating = false
   if (isFurnace) {
     if (!Array.isArray(b.fuelBuf)) b.fuelBuf = []
@@ -57,7 +51,7 @@ export function applyHeating(
       const burnStep = Math.min(b.burnTimer, dt * damper)
       b.burnTimer = Math.max(0, b.burnTimer - burnStep)
       const dT = ((fSpec.heatPower * 3200) / Math.max(250, heatCap)) * burnStep
-      b.chamberTemp = Math.min(980, b.chamberTemp + dT)
+      b.chamberTemp = Math.min(Math.max(980, b.chamberTemp), b.chamberTemp + dT)
       heating = true
       // When dedicated fuel port is used, firebox flue exhaust stays isolated from the reaction chamber!
       if (!hasFuelPort && fSpec.co2PerUnit > 0) {
@@ -91,7 +85,9 @@ export function applyHeating(
       }
     }
   }
-  const effHeatCap = Math.max(250, heatCap)
+  const effHeatCap = heatCap
+  const heated = b.chamberTemp
+  if (dt > 0) report.heating = (heated - initial) / dt
   const chamberCoolRate = (0.024 * cStats.coolMult * 320) / effHeatCap
   b.chamberTemp = coolAndEmitEnvHeat(
     game,
@@ -103,14 +99,8 @@ export function applyHeating(
     0.45 * (effHeatCap / 320),
   )
 
-  let inFlightGasSL = 0
-  if (b.activeRuleId) {
-    const actRule = CHEMICAL_REACTIONS[b.activeRuleId]
-    if (actRule && actRule.gasInputs) {
-      const remFrac = Math.max(0, 1 - Math.min(1, b.progress || 0))
-      for (const amt of Object.values(actRule.gasInputs)) inFlightGasSL += amt * remFrac
-    }
-  }
+  if (dt > 0) report.environment = (b.chamberTemp - heated) / dt
+  const inFlightGasSL = reservedGas(b)
   const totChamberGasSL = getFluidTotal(b.gasesIn) + getFluidTotal(b.gasOutBuf) + inFlightGasSL
   const tChamberK = Math.max(50, b.chamberTemp + 273.15)
   const pChamberAbs = (totChamberGasSL / cStats.geoVolL) * (tChamberK / 298.15)
