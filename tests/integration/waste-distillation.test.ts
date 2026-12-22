@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
 import { createBuilding } from '@/buildings/factory'
+import { createGame } from '@/core/state'
+import { decodeAndApplySaveString } from '@/persistence/codec/decode'
+import { recomputePowerGrid } from '@/simulation/electricity/power'
+import demo from '../../docs/examples/waste-distillation.txt?raw'
 import type { GameState } from '@/core/types/game'
 import { stepSimulation } from '@/simulation/step'
 import { getBuildingAt, setBuildingAt } from '@/world/grid'
@@ -92,4 +96,29 @@ test('煤电余热驱动甲醇水溶液蒸馏，回收冷凝液，断热后停�
   expect(resumed.heat).toBeGreaterThan(0)
   expect(resumed.rate).toBeGreaterThan(0.05)
   expect(resumed.fraction).toBeGreaterThan(0.6)
+}, 120000)
+
+// The example uses the actual mine, conveyor and generator. Its 15 belt cells,
+// hopper and partly burned coal cannot supply 100 seconds without fresh mining.
+test('玩家示例存档靠煤矿与传送带自动补燃料，存量煤用尽后仍能蒸馏', async () => {
+  const game = createGame()
+  await decodeAndApplySaveString(game, demo)
+  recomputePowerGrid(game)
+  const mine = getBuildingAt(game, 30, 22)
+  const generator = getBuildingAt(game, 21, 21)
+  const receiver = getBuildingAt(game, 24, 21)
+  if (mine?.type !== 'miner' || generator?.type !== 'coal_gen' || receiver?.type !== 'tank')
+    throw new Error('示例存档缺少供煤或蒸馏设备')
+  const initial = getLiquidTotal(receiver.fluids)
+  expect(initial).toBeGreaterThan(0)
+  let previous = initial
+  for (let period = 0; period < 5; period++) {
+    for (let step = 0; step < 600; step++) stepSimulation(game, 1 / 30)
+    expect(mine.powered).toBe(true)
+    expect(generator.energy?.generationKW).toBeGreaterThan(0)
+    const collected = getLiquidTotal(receiver.fluids)
+    expect(collected).toBeGreaterThan(previous + 0.5)
+    expect((receiver.fluids.ch3oh ?? 0) / collected).toBeGreaterThan(0.6)
+    previous = collected
+  }
 }, 120000)
