@@ -4,6 +4,7 @@ import { recoverFunds } from '@/simulation/economy'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { updateIntakes } from '@/simulation/environment/intake'
 import { stepEnvironmentTemperature } from '@/simulation/environment/temperature'
+import { sampleControls } from '@/simulation/fluid/control'
 import { updateDevices } from '@/simulation/fluid/devices'
 import { transferFluids } from '@/simulation/fluid/flow'
 import { applyPressureHeat, propagatePressure, updatePressure } from '@/simulation/fluid/pressure'
@@ -20,6 +21,7 @@ export function stepSimulation(game: GameState, dt: number) {
   // One row-major pass per stage. A cell can observe a neighbour changed earlier this tick.
   updateProduction(game, dt)
   const prevPressures = updatePressure(game, dt)
+  if (sampleControls(game)) recomputePowerGrid(game)
   const pressureSeeds = pumpWater(game, dt)
   updateIntakes(game, dt)
   propagatePressure(game, pressureSeeds)

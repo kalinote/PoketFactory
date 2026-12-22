@@ -36,16 +36,17 @@ function moveFraction(source: Amounts, available: Amounts, fraction: number, tar
 }
 
 export function exchangeFluids(game: GameState, x: number, y: number, b: Exchanger, dt: number) {
+  if (b.isolated) return
   const hxMap = ensureFluidsMap(b)
   for (const d of DIRECTIONS) {
     if (!isHxFluidOpen(b, d)) continue
-    const res = resolveFluidSourceAcrossBridge(game, x, y, d)
+    const res = resolveFluidSourceAcrossBridge(game, x, y, d, true)
     if (!res) continue
     const nb = res.b
     if (!nb) continue
     const opp = rotate(d, 2)
     if (isPortClosed(nb, opp)) continue
-    if (nb.type === 'heat_exchanger' && !isHxFluidOpen(nb, opp)) continue
+    if (nb.type === 'heat_exchanger' && (nb.isolated || !isHxFluidOpen(nb, opp))) continue
     const hxKind = getFluidMapKind(hxMap)
     const hxVol = getFluidTotal(hxMap)
 

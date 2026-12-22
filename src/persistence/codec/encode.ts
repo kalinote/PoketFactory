@@ -24,6 +24,7 @@ import { compSignature, normalizeComp } from '@/simulation/chemistry/substances'
 import { ensureFluidsMap } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
 import { validateSeed } from '@/world/seed'
+import { isActuator, SIGNAL_LIST } from '@/simulation/fluid/control'
 import { SAVE_VERSION } from '../version'
 import { encodeEnvelope } from './envelope'
 import {
@@ -45,12 +46,23 @@ import {
 export async function encodeSaveString(game: GameState) {
   const bw = new BitWriter()
   // Keep starter layouts byte-compatible. Body 2 extends phase inventories and fluid indices.
+  const modes = game.world.grid.some((row) =>
+    row.some(
+      (b) =>
+        b &&
+        ((isActuator(b) && b.control) ||
+          (b.type === 'heat_exchanger' && b.isolated) ||
+          (b.type === 'regulator' && b.throttle)),
+    ),
+  )
   const phases =
+    modes ||
     game.world.grid.some((row) =>
       row.some((b) => b && isContainer(b) && (b.frozen || b.held || Object.keys(b.fluids).length)),
-    ) || Object.keys(game.economy.deliveredFluids).length > 0
+    ) ||
+    Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(modes ? 3 : phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -215,6 +227,22 @@ export async function encodeSaveString(game: GameState) {
     if (tIdx < 0) throw new Error('不支持的建筑类型')
     bw.write(tIdx, 6)
     bw.write(b.dir & 3, 2)
+    if (modes) {
+      if (b.type === 'heat_exchanger') bw.write(b.isolated ? 1 : 0, 1)
+      if (b.type === 'regulator') bw.write(b.throttle ? 1 : 0, 1)
+      if (isActuator(b)) {
+        const c = b.control
+        bw.write(c ? 1 : 0, 1)
+        if (c) {
+          bw.write(SIGNAL_LIST.indexOf(c.signal), 2)
+          bw.write(c.y * COLS + c.x, 12)
+          bw.write(Math.round(c.low * 10) + 2730, 16)
+          bw.write(Math.round(c.high * 10) + 2730, 16)
+          bw.write(c.above ? 1 : 0, 1)
+          bw.write(c.running ? 1 : 0, 1)
+        }
+      }
+    }
 
     if (isBelt(b) || b.type === 'splitter') {
       const iIdx = b.item ? ITEM_LIST.indexOf(b.item.type) + 1 : 0

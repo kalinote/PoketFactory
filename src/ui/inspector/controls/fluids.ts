@@ -19,7 +19,7 @@ export function addHeatExchangerControls(
   { controls, refresh }: ControlContext,
 ) {
   const liqTot = getFluidTotal(b.fluids || {})
-  if (liqTot > 0.01) {
+  if (liqTot > 0) {
     const clrHx = document.createElement('button')
     clrHx.className = 'mini-btn danger'
     clrHx.textContent = '排空流体'

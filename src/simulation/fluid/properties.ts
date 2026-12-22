@@ -10,6 +10,17 @@ import {
   resolveSubstanceId,
 } from '@/simulation/chemistry/substances'
 
+// Volume fractions approximate gas mole fractions in standard litres.
+export function gasResponse(map: Amounts, total: number, throttle = false) {
+  let response = 0
+  for (const [key, v] of Object.entries(map)) {
+    const f = FLUIDS[key]
+    const gamma = f?.gamma ?? 1.33
+    response += (v / total) * (throttle ? (f?.jouleThomson ?? 0.3) : (gamma - 1) / gamma)
+  }
+  return response
+}
+
 export function getPressureTier(type: string): 'high' | 'low' | null {
   if (type === 'hp_pipe' || type === 'hp_tank') return 'high'
   if (type === 'pipe' || type === 'insulated_pipe' || type === 'valve' || type === 'tank') return 'low'

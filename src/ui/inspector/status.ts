@@ -1,4 +1,4 @@
-import { updateHeatReport } from './heat'
+import { streamText, updateHeatReport } from './heat'
 import { updateAdvice } from './advice'
 import { game } from '@/app/session'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
@@ -167,7 +167,7 @@ export function updateInspectorStatusOnly() {
       }
     }
   } else if (b.type === 'compressor') {
-    el.textContent = `低压→高压增压 · ${pwrText}`
+    el.textContent = b.stream ? streamText(b.stream) : `低压→高压 · ${pwrText || '自动停机'}`
   } else if (b.type === 'gas_sep') {
     const gsOm = getGasSepOutMask(b)
     const fltSet: string[] = []
@@ -199,11 +199,13 @@ export function updateInspectorStatusOnly() {
         : ''
     const wbNow = getEnvWindSpeed(game, x, y)
     const windTxt = wbNow > 0.1 ? ` · 风速 ${wbNow.toFixed(1)}×` : ''
-    el.textContent = `核心 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 换热 ${Math.round(b.lastTransferKW || 0)}kW${hxFluidTxt}${windTxt}`
+    el.textContent = b.isolated
+      ? `双流路 · 隔壁换热 ${b.lastTransferKW.toFixed(1)} kW`
+      : `核心 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 换热 ${Math.round(b.lastTransferKW || 0)}kW${hxFluidTxt}${windTxt}`
   } else if (b.type === 'steam_trap') {
     el.textContent = b.draining
-      ? `正在排出冷凝水 (${(b.lastDrainLS || 0).toFixed(1)}L/s)`
-      : '自动排出相邻管道冷凝液态水，防蒸汽管液封'
+      ? `正在排出冷凝液 (${(b.lastDrainLS || 0).toFixed(1)}L/s)`
+      : '从相邻低压管道或储罐回收液体'
   } else if (b.type === 'caster') {
     const mold = CAST_MOLDS.find((m) => m.id === (b.mold || 'gear')) || requiredAt(CAST_MOLDS, 0)
     const fMap = b.inFluids || {}
@@ -256,6 +258,8 @@ export function updateInspectorStatusOnly() {
     ? `${eff.actual} ${eff.unit} (${eff.massRateStr})`
     : `${eff.actual} ${eff.unit}`
 
+  if (b.type === 'heat_exchanger' && b.isolated) rateEl.textContent = b.lastTransferKW.toFixed(1) + ' kW'
+  if (b.type === 'compressor') rateEl.textContent = pwrText
   const invBox = element('storageInvBox')
   if (invBox) {
     if (b.type === 'storage') {

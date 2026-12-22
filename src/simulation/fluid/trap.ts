@@ -18,6 +18,12 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
+  if (b.control && !b.control.running) {
+    b.draining = false
+    b.lastDrainLS = 0
+    recordBuildingWork(b, dt, false, '自动停排')
+    return
+  }
   // Automatically drains condensate from adjacent low-P pipes out b.dir to prevent steam liquid-lock
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]

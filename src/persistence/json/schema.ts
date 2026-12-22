@@ -124,6 +124,19 @@ const storageItem = v.union([
   v.object({ type: itemKey, c: maybeNumber, mt: v.nullish(material) }),
 ])
 const building = v.object({
+  isolated: flag,
+  throttle: flag,
+  ctrl: v.optional(
+    v.object({
+      x: v.pipe(count, v.maxValue(COLS - 1)),
+      y: v.pipe(count, v.maxValue(ROWS - 1)),
+      signal: v.picklist(['temperature', 'pressure', 'level']),
+      low: number,
+      high: number,
+      above: v.boolean(),
+      running: v.boolean(),
+    }),
+  ),
   x: v.pipe(count, v.maxValue(COLS - 1)),
   y: v.pipe(count, v.maxValue(ROWS - 1)),
   t: v.custom<BuildingId>((s) => typeof s === 'string' && isBuildingId(s)),

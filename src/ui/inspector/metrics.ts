@@ -96,6 +96,27 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       { id: 'med_pie', label: '介质占比', unit: '', color: '#22d3ee', chart: 'pie', source: 'comp' },
     ]
   }
+  if (b.type === 'compressor' || b.type === 'regulator') {
+    const metrics: [Metric, ...Metric[]] = [
+      {
+        id: 'flow',
+        label: '通过流量',
+        unit: b.stream?.kind === 'liquid' ? 'L/s' : 'SL/s',
+        color: '#34d399',
+        chart: 'line',
+      },
+      { id: 't', label: '出口温度', unit: '°C', color: '#fb923c', chart: 'line' },
+      { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
+    ]
+    if (b.type === 'regulator')
+      metrics.push({ id: 'kw', label: '回收功率', unit: 'kW', color: '#facc15', chart: 'line' })
+    return metrics
+  }
+  if (b.type === 'heat_exchanger' && b.isolated)
+    return [
+      { id: 'kw', label: '隔壁换热', unit: 'kW', color: '#f97316', chart: 'line' },
+      { id: 'work_pie', label: '通流占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
+    ]
   if (b.type === 'turbine') {
     return [
       { id: 'kw', label: '发电功率', unit: 'kW', color: '#facc15', chart: 'line' },

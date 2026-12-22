@@ -34,7 +34,13 @@ export function bindUiInspectorTabs() {
       selectTool(action)
       ui.targetTile = pos
       updateHUD()
-    } else if (action === 'belt' || action === 'pipe' || action === 'heat_pipe') selectTool(action)
+    } else if (
+      action === 'belt' ||
+      action === 'pipe' ||
+      action === 'heat_pipe' ||
+      action === 'heat_exchanger'
+    )
+      selectTool(action)
     else if (action === 'info' || action === 'ports') expand(action)
   }
   const tabs = {

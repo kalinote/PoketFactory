@@ -4,6 +4,7 @@ import { isBelt } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
 import { DIRECTIONS } from '@/core/directions'
+import { streamText } from '../heat'
 import { formatPower } from '@/core/format'
 import type { Building } from '@/core/types/building'
 import {
@@ -27,7 +28,51 @@ import { type ObservationFrame } from './callout'
 export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter }: ObservationFrame) {
   const cx = W / 2,
     cy = H / 2 - 4
+  if (b.type === 'heat_exchanger' && b.isolated) {
+    // Keep the two channels visually distinct, including their flow directions.
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.textAlign = 'center'
+    ctx.font = '700 12px sans-serif'
+    for (const axis of [0, 1]) {
+      const stream = b.channels?.[axis]
+      const color = axis === 0 ? '#58bfee' : '#ffab75'
+      const span = axis === 0 ? H / 2 - 44 : W / 2 - 28
+      ctx.save()
+      ctx.translate(cx, cy)
+      if (!axis) ctx.rotate(Math.PI / 2)
+      for (const width of [18, 11]) {
+        ctx.beginPath()
+        ctx.lineWidth = width
+        ctx.strokeStyle = width === 18 ? '#111d23' : '#334155'
+        ctx.moveTo(-span, 0)
+        ctx.lineTo(span, 0)
+        ctx.stroke()
+      }
+      if (stream) {
+        ctx.fillStyle = color
+        const sign = stream.dir === 2 || stream.dir === 1 ? 1 : -1
+        for (let i = 0; i < 8; i++) {
+          ctx.beginPath()
+          ctx.arc(sign * span * (2 * ((t * 0.55 + i / 8) % 1) - 1), 0, 3, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      ctx.restore()
+      ctx.fillStyle = color
+      ctx.fillText(
+        (axis === 0 ? '南北' : '东西') + ' · ' + (stream ? streamText(stream) : '待流'),
+        cx,
+        axis === 0 ? 20 : H - 14,
+        W - 18,
+      )
+    }
+    ctx.restore()
+    setFooter('双流路 · 介质隔离', b.stateTag, b.lastTransferKW.toFixed(1) + ' kW')
+    return
+  }
   const active =
+    ((b.type === 'regulator' || b.type === 'compressor') && !!b.stream) ||
     ('genKW' in b && b.genKW > 0) ||
     (b.type === 'vent' && b.venting) ||
     (b.type === 'steam_trap' && b.draining) ||
@@ -102,7 +147,10 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
   ctx.font = '700 12px sans-serif'
   ctx.textAlign = 'center'
   let topTxt: string, botTxt: string
-  if (b.type === 'turbine' || b.type === 'hydro_turbine') {
+  if (b.type === 'regulator' || b.type === 'compressor') {
+    topTxt = b.type === 'compressor' ? '压缩增压' : b.throttle ? '节流降压' : '做功膨胀'
+    botTxt = b.stream ? streamText(b.stream) : b.stateTag
+  } else if (b.type === 'turbine' || b.type === 'hydro_turbine') {
     topTxt = `${b.type === 'turbine' ? '气轮转子' : '水轮转子'}转速 ${Math.round((b.rotorSpeed || 0) * 100)}%`
     botTxt = `当前发电：+${formatPower(Math.round(b.genKW || 0))} · 入口 ${Math.round(b.type === 'turbine' ? b.lastInTemp : (b.inTemp ?? AMBIENT_TEMP))}°C / ${(b.lastInPress || 0).toFixed(1)}bar`
   } else if (b.type === 'bridge') {

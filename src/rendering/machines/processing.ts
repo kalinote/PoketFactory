@@ -16,6 +16,29 @@ import type { TileFrame } from './frame'
 export function drawHeatExchanger(b: Building<'heat_exchanger'>, { px, py, cx, cy }: TileFrame) {
   const tC = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
   ctx.drawImage(getBuildingSprite('heat_exchanger'), px, py, ui.tileSize, ui.tileSize)
+  if (b.isolated) {
+    for (const i of [0, 1]) {
+      const channel = b.channels?.[i]
+      const color = i === 0 ? '#58bfee' : '#ffab75'
+      for (const width of [6, 3]) {
+        ctx.lineWidth = width
+        ctx.strokeStyle = width === 6 ? '#0d1c21' : color
+        ctx.beginPath()
+        ctx.moveTo(i ? px + 2 : cx, i ? cy : py + 2)
+        ctx.lineTo(i ? px + ui.tileSize - 2 : cx, i ? cy : py + ui.tileSize - 2)
+        ctx.stroke()
+      }
+      if (channel)
+        drawArrow(
+          cx + DX[channel.dir] * ui.tileSize * 0.32,
+          cy + DY[channel.dir] * ui.tileSize * 0.32,
+          channel.dir,
+          ui.tileSize * 0.16,
+          color,
+        )
+    }
+    return
+  }
   ctx.strokeStyle = tC >= 450 ? '#fb923c' : tC >= 120 ? '#fbbf24' : '#d97706'
   ctx.lineWidth = 1.7
   for (let k = -1; k <= 1; k++) {

@@ -26,6 +26,7 @@ import { normalizeComp } from '@/simulation/chemistry/substances'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getObstacle, getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
 import { generateMapFromSeed } from '@/world/map'
+import { isActuator, SIGNAL_LIST, validControl } from '@/simulation/fluid/control'
 import { SAVE_VERSION } from '../version'
 import {
   BTYPE_LIST,
@@ -64,7 +65,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const phases = bodyVersion === 2
+  const modes = bodyVersion === 3
+  const phases = modes || bodyVersion === 2
   const fluidBits = phases ? 5 : 4
   if (!phases && bodyVersion !== SAVE_VERSION) throw new Error('存档码格式无法识别，请确认存档码有效')
   const decodedSeed = validateSeed(br.readText(MAX_SEED_BYTES) || 'F-2026')
@@ -172,6 +174,24 @@ export function decodeBody(body: Uint8Array) {
     const x = pos % COLS
     const y = Math.floor(pos / COLS)
     const b = createBuilding(type, dir)
+    if (modes) {
+      if (b.type === 'heat_exchanger') b.isolated = br.read(1) === 1
+      if (b.type === 'regulator') b.throttle = br.read(1) === 1
+      if (isActuator(b) && br.read(1)) {
+        const signal = requiredAt(SIGNAL_LIST, br.read(2))
+        const sensor = br.read(12)
+        b.control = {
+          signal,
+          x: sensor % COLS,
+          y: Math.floor(sensor / COLS),
+          low: (br.read(16) - 2730) / 10,
+          high: (br.read(16) - 2730) / 10,
+          above: br.read(1) === 1,
+          running: br.read(1) === 1,
+        }
+        if (sensor >= COLS * ROWS || !validControl(b.control)) throw new Error('自动控制参数无效')
+      }
+    }
 
     if (isBelt(b) || b.type === 'splitter') {
       const iIdx = br.read(4)
@@ -428,6 +448,7 @@ export function decodeBody(body: Uint8Array) {
         if (iKey) b.outQueue.push({ type: iKey, temp: iTemp, mat: iMat, meltProg: 0 })
       }
     }
+    if (b.type === 'heat_exchanger' && b.isolated && b.volL > 0) throw new Error('双流路换热器存在残留流体')
     parsedBuildings.push({ x, y, b })
   }
 

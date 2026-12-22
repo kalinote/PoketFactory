@@ -14,6 +14,10 @@ export function pumpWater(game: GameState, dt: number) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b || b.type !== 'pump') continue
+      if (b.control && !b.control.running) {
+        recordBuildingWork(b, dt, false, '自动停机')
+        continue
+      }
       const pFactor = b.powered ? b.powerRatio : 0
       let working = false
       if (pFactor > 0 && getObstacle(game, x, y) === 'water') {

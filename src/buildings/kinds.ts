@@ -26,6 +26,7 @@ export function isConsumerMachine(type: BuildingId) {
 
 export function getBuildingPowerDemand(b: Building) {
   if (!b) return 0
+  if ((b.type === 'compressor' || b.type === 'pump') && b.control && !b.control.running) return 0
   const base = POWER_DEMAND[b.type] || 0
   if (b.type === 'intake') {
     const sp =

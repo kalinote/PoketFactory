@@ -16,6 +16,8 @@ import { renderPortsTabView } from '@/ui/ports/diagram'
 import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
 import { demolishAt } from '@/world/placement'
+import { isActuator } from '@/simulation/fluid/control'
+import { addAutomation, addFlowMode } from './controls/automation'
 import { addChamberControls, addChamberExtControls } from './controls/chamber'
 import {
   addContainerControls,
@@ -132,7 +134,9 @@ function updateInspectorImpl() {
   if (b.type === 'cell') addCellControls(b, view)
   if (b.type === 'intake') addIntakeControls(b, view)
   if (b.type === 'heat_exchanger') addHeatExchangerControls(b, view)
-  if (b.type === 'valve') addValveControls(b, view)
+  if (b.type === 'regulator' || b.type === 'heat_exchanger') addFlowMode(b, view)
+  if (b.type === 'valve' && !b.control) addValveControls(b, view)
+  if (isActuator(b)) addAutomation(b, view)
   if (isTankBuilding(b)) addTankControls(b, view)
   if (b.type === 'tank_ext') addTankExtControls(b, view)
   if (isContainer(b)) addContainerControls(b, view)

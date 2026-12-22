@@ -4,12 +4,11 @@ import { filterTankPortFluidMap } from '@/buildings/ports'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY, P_ATM_BAR } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
 import {
   getFluidMapKind,
   getFluidTotal,
   getPressureTier,
-  getPrimaryFluidKey,
+  gasResponse,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
@@ -17,6 +16,11 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepCompressor(game: GameState, x: number, y: number, b: Building<'compressor'>, dt: number) {
+  b.stream = undefined
+  if (b.control && !b.control.running) {
+    recordBuildingWork(b, dt, false, '自动停机')
+    return
+  }
   const pFactor = b.powered ? b.powerRatio : 0
   const inDir = (b.dir + 2) % 4
   const ox = x + DX[b.dir],
@@ -55,11 +59,10 @@ export function stepCompressor(game: GameState, x: number, y: number, b: Buildin
         if (sKind === 'gas') {
           const pInAbs = P_ATM_BAR + (src.pressure || 0)
           const pOutAbs = Math.max(pInAbs, P_ATM_BAR + (('pressure' in dst && dst.pressure) || 12))
-          const pKey = getPrimaryFluidKey(pullMap) || 'co2'
-          const g = (FLUIDS[pKey] && FLUIDS[pKey].gamma) || 1.33
+          const exponent = gasResponse(pullMap, sTot)
           outTemp = Math.min(
             260,
-            (outTemp + 273.15) * Math.pow(Math.min(5, pOutAbs / pInAbs), (g - 1) / g) - 273.15,
+            (outTemp + 273.15) * Math.pow(Math.min(5, pOutAbs / pInAbs), exponent) - 273.15,
           )
         }
         const moved = pushFluidToTarget(
@@ -77,9 +80,10 @@ export function stepCompressor(game: GameState, x: number, y: number, b: Buildin
           const frac = Math.min(1, moved / sTot)
           for (const [k, amount] of Object.entries(pullMap)) {
             src.fluids[k] = Math.max(0, (src.fluids[k] || 0) - amount * frac)
-            if (src.fluids[k] < 0.005) delete src.fluids[k]
+            if (src.fluids[k] < 1e-8) delete src.fluids[k]
           }
           if (!src.isDirect) syncLegacyFluidFields(src)
+          b.stream = { flow: moved / dt, kind: sKind, inlet: src.temp, outlet: outTemp, dir: b.dir }
           working = true
           tag = pFactor < 1 ? '电力不足' : '增压中'
         } else {

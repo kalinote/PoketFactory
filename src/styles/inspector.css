@@ -895,3 +895,52 @@
   font-weight: 700;
   min-width: 22px;
 }
+
+.flow-modes,
+.signal-editor:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.signal-editor {
+  color: #b7cccd;
+  font-size: 12px;
+  padding: 9px;
+  border: 1px solid #36565a;
+  background: #0e1c20;
+  border-radius: 8px;
+}
+.signal-editor label {
+  min-width: 0;
+}
+.signal-editor label:nth-child(2),
+.signal-editor small {
+  grid-column: 1/-1;
+}
+.signal-editor label:nth-child(3) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.signal-editor :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  background: #182e32;
+  color: #eaf6f4;
+  border-radius: 5px;
+  border: 1px solid #45646a;
+  margin-top: 3px;
+  font-size: 14px;
+  height: 36px;
+}
+.signal-editor small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.signal-editor .mini-btn,
+.flow-modes .mini-btn {
+  height: 36px;
+}

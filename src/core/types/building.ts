@@ -29,6 +29,25 @@ export interface Snapshot {
   work: number
 }
 
+export type Signal = 'temperature' | 'pressure' | 'level'
+export interface SignalControl extends Position {
+  signal: Signal
+  low: number
+  high: number
+  above: boolean
+  running: boolean
+}
+interface Controlled {
+  control?: SignalControl
+  signalValue?: number | null
+}
+export interface StreamReading {
+  flow: number
+  kind: 'gas' | 'liquid'
+  inlet: number
+  outlet: number
+  dir: Direction
+}
 interface BuildingBase {
   dir: Direction
   activeSec: number
@@ -206,7 +225,7 @@ interface Fields {
   }
   bottler: FluidVolume & { mode: 'fill' | 'empty'; outQueue: Item[] }
   storage: { outMask: number; rr: number; items: Item[]; outTimer: number; outPaused: boolean }
-  pump: object
+  pump: Controlled
   pipe: Vessel
   hp_pipe: Vessel
   insulated_pipe: Vessel
@@ -223,12 +242,12 @@ interface Fields {
     outputTemp: number
     outputMat: Material | null
   }
-  valve: Vessel & { open: boolean; flowRate: number; lastOpenRate?: number }
-  steam_trap: DirectIntake & { draining: boolean; lastDrainLS: number }
+  valve: Controlled & Vessel & { open: boolean; flowRate: number; lastOpenRate?: number }
+  steam_trap: Controlled & DirectIntake & { draining: boolean; lastDrainLS: number }
   tank: TankFields
   hp_tank: TankFields
-  compressor: DirectIntake
-  regulator: Generator
+  compressor: Controlled & DirectIntake & { stream?: StreamReading }
+  regulator: Controlled & Generator & { throttle?: boolean; stream?: StreamReading; warmSeconds?: number }
   turbine: Generator & {
     lastInTemp: number
     lastFlowSLs?: number
@@ -240,7 +259,13 @@ interface Fields {
   electrolyzer: { h2OutDir: number; o2OutDir: number; waterInL: number; working: boolean }
   vent: { venting: boolean; ventRate: number }
   heat_pipe: { thermal?: ThermalReport; temp: number; lastTransferKW: number; heatFlowDir: number }
-  heat_exchanger: Vessel & { thermal?: ThermalReport; lastTransferKW: number; fluidClosedMask: number }
+  heat_exchanger: Vessel & {
+    isolated?: boolean
+    channels?: [StreamReading | null, StreamReading | null]
+    thermal?: ThermalReport
+    lastTransferKW: number
+    fluidClosedMask: number
+  }
   cell: CellFields
   solar: object
   coal_gen: { fuelQueue: string[]; burnTimer: number; burning: boolean; activeReactionId?: string | null }
@@ -252,6 +277,7 @@ interface Fields {
 export type Building<K extends BuildingId = BuildingId> = K extends BuildingId
   ? BuildingBase & { type: K } & Fields[K]
   : never
+export type Actuator = Building<'compressor' | 'regulator' | 'valve' | 'steam_trap' | 'pump'>
 export type Belt = Building<'belt' | 'insulated_belt'>
 export type Chamber = Building<'furnace' | 'smelter'>
 export type ChamberTile = Chamber | Building<'chamber_ext'>

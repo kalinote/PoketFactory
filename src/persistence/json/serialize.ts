@@ -7,6 +7,7 @@ import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { countBuildingPortFilters, getGasSepOutMask } from '@/buildings/ports'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM, ROWS } from '@/data/balance'
 import { getFluidTotal } from '@/simulation/fluid/properties'
+import { isActuator } from '@/simulation/fluid/control'
 import { SAVE_VERSION } from '../version'
 import type { SavedBuilding, SaveData } from './schema'
 
@@ -157,6 +158,9 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         record.bt = { md: b.mode, fm: fluids(b.fluids, 0.005), c: Math.round(b.temp), oq: queue(b.outQueue) }
         break
     }
+  if (isActuator(b) && b.control) record.ctrl = { ...b.control }
+  if (b.type === 'heat_exchanger' && b.isolated) record.isolated = 1
+  if (b.type === 'regulator' && b.throttle) record.throttle = 1
   return record
 }
 

@@ -1,3 +1,4 @@
+import { streamText } from '../heat'
 import { game } from '@/app/session'
 import { formatPower } from '@/core/format'
 import { AMBIENT_TEMP, CELL_MAX_KW, HYDRO_MAX_KW, REGULATOR_MAX_KW, TURBINE_MAX_KW } from '@/data/balance'
@@ -39,11 +40,17 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
     rateEl.textContent = net ? `电网 ${formatPower(net.supply)}/${formatPower(net.demand)}` : '未联网'
   } else if (b.type === 'regulator') {
     const kw = Math.round(b.genKW || 0)
-    el.textContent = kw > 0 ? `高压→低压膨胀发电 +${formatPower(kw)}` : '后接高压管 · 前接低压管'
+    el.textContent =
+      (b.throttle ? '节流' : '做功膨胀') +
+      ' · ' +
+      (b.stream ? streamText(b.stream) : '后接高压管，前接低压管')
     effEl.textContent = Math.round((kw / REGULATOR_MAX_KW) * 100) + '%'
     effEl.className = 'eff-pill ' + (kw > 0 ? 'eff-high' : 'eff-low')
     tagEl.textContent = b.stateTag || '待机'
-    rateEl.textContent = `+${formatPower(kw)} / 最高 ${formatPower(REGULATOR_MAX_KW)}`
+    rateEl.textContent = b.throttle
+      ? '节流 · 不发电'
+      : `+${formatPower(kw)} / 最高 ${formatPower(REGULATOR_MAX_KW)}`
+    if (b.throttle) effEl.textContent = b.stream ? '通流' : '待流'
   } else if (b.type === 'turbine') {
     const kw = Math.round(b.genKW || 0)
     el.textContent =

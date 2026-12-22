@@ -163,7 +163,7 @@ export function pushFluidToTarget(
   // 3a. Direct push into Heat Exchanger (accepts low-pressure liquid OR gas when that side's fluid port is open)
   if (dst.type === 'heat_exchanger') {
     const intoSide = (outDir + 2) % 4
-    if (!isHxFluidOpen(dst, intoSide)) return 0
+    if (dst.isolated || !isHxFluidOpen(dst, intoSide)) return 0
     if (srcKind !== 'liquid' && srcKind !== 'gas') return 0
     const dstMap = ensureFluidsMap(dst)
     const dstKind = getFluidMapKind(dstMap)
@@ -277,6 +277,7 @@ export function pushFluidToTarget(
     accept = true
   }
 
+  if ('control' in dst && dst.control && !dst.control.running) return 0
   if (!accept || !hasIntake(dst)) return 0
   if (!dst.inFluids) dst.inFluids = {}
   const curKind = getFluidMapKind(dst.inFluids)

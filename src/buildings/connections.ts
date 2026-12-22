@@ -22,7 +22,7 @@ export function isHeatPortLockedDir(game: GameState, x: number, y: number, d: nu
   const nb = res ? res.b : null
   if (!nb) return false
   const opp = (d + 2) % 4
-  if (nb.type === 'heat_exchanger') return !isPortClosed(nb, opp)
+  if (nb.type === 'heat_exchanger') return !nb.isolated && !isPortClosed(nb, opp)
   if (nb.type === 'heat_pipe') return !isPortClosed(nb, opp)
   return false
 }
@@ -51,7 +51,13 @@ export function resolveThroughBridge(game: GameState, nx: number, ny: number, di
 }
 
 // Unified Phase 4 Port & Bridge Resolver: resolves fluid/gas source across any bridge(s) and tank_ext while respecting closedMask!
-export function resolveFluidSourceAcrossBridge(game: GameState, x: number, y: number, dir: number) {
+export function resolveFluidSourceAcrossBridge(
+  game: GameState,
+  x: number,
+  y: number,
+  dir: number,
+  bidirectional = false,
+) {
   const startX = x + DX[direction(dir)],
     startY = y + DY[direction(dir)]
   if (!inBounds(startX, startY)) return null
@@ -59,6 +65,7 @@ export function resolveFluidSourceAcrossBridge(game: GameState, x: number, y: nu
   if (!res.b || !inBounds(res.x, res.y)) return null
   const farFace = (dir + 2) % 4
   if (isPortClosed(res.b, farFace)) return null
+  if (res.b.type === 'valve' && (!res.b.open || (!bidirectional && res.b.dir !== farFace))) return null
   if (res.b.type === 'tank_ext') {
     const th = getTankHost(game, res.x, res.y)
     if (!th) return null
@@ -117,6 +124,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
   const nb = getBuildingAt(game, tx, ty)
   if (!nb) return kinds
   if (isPortClosed(nb, intoBridgeDir)) return kinds
+  if (nb.type === 'heat_exchanger' && nb.isolated && nb.fluidClosedMask & (1 << intoBridgeDir)) return kinds
   // Solid / belt-compatible endpoints
   if (
     isBelt(nb) ||
@@ -162,6 +170,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
   }
   // High-pressure fluid endpoints
   if (
+    (nb.type === 'heat_exchanger' && nb.isolated) ||
     nb.type === 'hp_pipe' ||
     nb.type === 'hp_tank' ||
     nb.type === 'compressor' ||
@@ -173,7 +182,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
     kinds.add('high')
   }
   // Thermal conduction endpoints (heat_pipe & heat_exchanger, plus thermal facilities when paired with a thermal conduit)
-  if (canHeatConductTarget(nb.type)) {
+  if (canHeatConductTarget(nb.type) && !(nb.type === 'heat_exchanger' && nb.isolated)) {
     kinds.add('heat')
     if (isConduit(nb)) kinds.add('heat_conduit')
   }

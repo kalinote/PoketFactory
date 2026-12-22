@@ -1,3 +1,4 @@
+import { isActuator, validControl } from '@/simulation/fluid/control'
 import { createBuilding } from '@/buildings/factory'
 import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { setPortFilterList } from '@/buildings/ports'
@@ -193,5 +194,11 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.buf = (s.bf ?? []).map(item)
     b.outQueue = (s.oq ?? []).map(item)
   }
+  if (isActuator(b) && r.ctrl) {
+    if (!validControl(r.ctrl)) throw new Error('自动控制阈值无效')
+    b.control = r.ctrl
+  }
+  if (b.type === 'heat_exchanger' && r.isolated && !b.volL) b.isolated = true
+  if (b.type === 'regulator' && r.throttle) b.throttle = true
   return b
 }

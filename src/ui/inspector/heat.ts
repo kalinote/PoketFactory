@@ -1,5 +1,6 @@
 import { isChamber, isConduit, isTankBuilding } from '@/buildings/guards'
-import type { Building, ThermalReport } from '@/core/types/building'
+import { isActuator, signals } from '@/simulation/fluid/control'
+import type { Building, StreamReading, ThermalReport } from '@/core/types/building'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { thermalStatus } from '@/simulation/thermal/process'
 import { element } from '@/ui/dom'
@@ -19,8 +20,39 @@ function heatSources(r: ThermalReport, exchanger: boolean) {
   return parts.join(' · ')
 }
 
+export function streamText(s: StreamReading) {
+  return `${s.flow.toFixed(1)} ${s.kind === 'gas' ? 'SL' : 'L'}/s · ${s.inlet.toFixed(1)}→${s.outlet.toFixed(1)}°C`
+}
+
 export function updateHeatReport(b: Building) {
   const panel = element('heatReport')
+  if (isActuator(b) && b.control) {
+    const c = b.control
+    const { name, unit } = signals[c.signal]
+    panel.hidden = false
+    const value = b.signalValue
+    const reading = value === null ? '信号丢失' : value === undefined ? '等待读数' : +value.toFixed(1) + unit
+    element('heatTitle').textContent =
+      `${name} (${c.x + 1},${c.y + 1}) · ${reading} · ${c.running ? '允许运行' : '自动停止'}`
+    element('heatDetail').textContent = c.above
+      ? `≥ ${c.high}${unit} 启动 · ≤ ${c.low}${unit} 停止`
+      : `≤ ${c.low}${unit} 启动 · ≥ ${c.high}${unit} 停止`
+    panel.dataset.trend = value === null ? 'limited' : 'stable'
+    return
+  }
+  if (b.type === 'heat_exchanger' && b.isolated) {
+    panel.hidden = false
+    const channel = (i: number) => {
+      const s = b.channels?.[i]
+      return s
+        ? `${sides[(s.dir + 2) % 4]}→${sides[s.dir]}  ${streamText(s)}`
+        : (i === 0 ? '南北' : '东西') + '路 · 待流'
+    }
+    element('heatTitle').textContent = channel(0)
+    element('heatDetail').textContent = channel(1)
+    panel.dataset.trend = 'stable'
+    return
+  }
   const reactor = isChamber(b) || isTankBuilding(b)
   const r = reactor || isConduit(b) ? b.thermal : null
   panel.hidden = !r

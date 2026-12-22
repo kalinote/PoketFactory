@@ -16,6 +16,8 @@ interface FluidDefinition {
   defaultTemp: number
   critTempC?: number
   critPressBar?: number
+  // Approximate throttling response in °C/bar around ambient conditions.
+  jouleThomson?: number
   liqDensity?: number
   liqPress25Bar?: number
 }
@@ -36,6 +38,7 @@ const base = {
     defaultTemp: 20,
   },
   co: {
+    jouleThomson: 0.25,
     name: '一氧化碳',
     formula: 'CO',
     kind: 'gas',
@@ -53,6 +56,7 @@ const base = {
     defaultTemp: 25,
   },
   co2: {
+    jouleThomson: 1.08,
     name: '二氧化碳',
     formula: 'CO₂',
     kind: 'gas',
@@ -72,6 +76,7 @@ const base = {
     defaultTemp: 25,
   },
   steam: {
+    jouleThomson: 0.5,
     name: '水蒸气',
     formula: 'H₂O(g)',
     kind: 'gas',
@@ -87,6 +92,7 @@ const base = {
     defaultTemp: 280,
   },
   o2: {
+    jouleThomson: 0.24,
     name: '氧气',
     formula: 'O₂',
     kind: 'gas',
@@ -104,6 +110,7 @@ const base = {
     defaultTemp: 25,
   },
   h2: {
+    jouleThomson: -0.06,
     name: '氢气',
     formula: 'H₂',
     kind: 'gas',
@@ -191,6 +198,7 @@ const base = {
     defaultTemp: 25,
   },
   so2: {
+    jouleThomson: 1.3,
     name: '二氧化硫',
     formula: 'SO₂',
     kind: 'gas',

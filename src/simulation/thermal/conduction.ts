@@ -12,6 +12,7 @@ import { inBounds } from '@/world/grid'
 import { beginThermalStep } from './process'
 import { isConduit, isChamber, isTankBuilding } from '@/buildings/guards'
 import type { Direction } from '@/core/types/building'
+import { exchangeIsolated } from './isolated'
 import { exchangeAir, exchangeFluids } from './exchanger'
 import { createThermalNodes, type ThermalNode } from './nodes'
 
@@ -40,6 +41,10 @@ function buildNetwork(game: GameState, thermalConduits: Conduits, dt: number) {
   const edgeKeys = new Set<string>()
   const finMult = hasPerk(game, 'hx_fins') ? 1.4 : 1.0
   for (const { x, y, b } of thermalConduits) {
+    if (b.type === 'heat_exchanger' && b.isolated) {
+      exchangeIsolated(game, x, y, b, dt, finMult)
+      continue
+    }
     const selfNode = resolve(x, y, b)
     if (!selfNode) continue
     const report = beginThermalStep(b, selfNode.cap)
@@ -144,6 +149,7 @@ function recordTransfers(
     b.thermal.to = n.bestOutDir
   }
   for (const { x, y, b } of thermalConduits) {
+    if (b.type === 'heat_exchanger' && b.isolated) continue
     const n = nodeMap.get(b)
     const flux = n ? Math.max(n.incoming, n.outgoing, Math.abs(b.thermal?.environment ?? 0) * n.cap * dt) : 0
     const transferKW = dt > 1e-5 ? Math.round((flux / Math.max(0.016, dt)) * 0.018) : 0

@@ -7,6 +7,16 @@ import { element } from '@/ui/dom'
 import { hasPortConfig } from './tabState'
 
 function diagnose(b: Building) {
+  if ('control' in b && b.control && b.signalValue === null)
+    return ['信号源失效，已停止 · 请重选监测设备', '设备参数', 'info']
+  if (b.type === 'regulator' && (b.warmSeconds ?? 0) >= 2)
+    return ['出口偏热 · 若用于制冷，可能散热不足，请检查压差和高压侧换热器', '增加散热', 'heat_exchanger']
+  if (b.type === 'heat_exchanger' && b.isolated && (!b.channels?.[0] || !b.channels[1]))
+    return [
+      b.stateTag.includes('共用') ? b.stateTag : '南北、东西各接一对同压级管道，两路都要有压差',
+      '检查接口',
+      'ports',
+    ]
   if (isChamber(b) || isTankBuilding(b)) {
     const r = b.thermal
     if (r?.limit === 'slow') return ['补热至 ' + r.threshold + '°C 可恢复全速', '铺导热管', 'heat_pipe']

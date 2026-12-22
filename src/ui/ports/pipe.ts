@@ -218,7 +218,7 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
       nb && (nb.type === 'heat_pipe' || nb.type === 'heat_exchanger') && isPortClosed(nb, opp) ? 1 : 0
     nbSig += nb ? `${nb.type}:${nbC},` : '0,'
   }
-  const sig = `HX:${x},${y}:${b.closedMask || 0}:${b.fluidClosedMask || 0}:${nbSig}`
+  const sig = `HX:${b.isolated ? 1 : 0}:${x},${y}:${b.closedMask || 0}:${b.fluidClosedMask || 0}:${nbSig}`
   if (sig === ui.portSignature) return
   ui.portSignature = sig
 
@@ -252,7 +252,15 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
     )
 
     let role, cls, style, roleStyle, arrow, title
-    if (selfHeatClosed) {
+    if (b.isolated) {
+      const closed = selfHeatClosed || selfFluidClosed
+      role = closed ? '已关闭' : d % 2 === 0 ? '南北路' : '东西路'
+      cls = closed ? 'is-closed' : 'is-conn'
+      style = closed ? '' : d % 2 === 0 ? 'border-color:#58bfee' : 'border-color:#ffab75'
+      roleStyle = ''
+      arrow = getPortDirArrow(d, closed ? 'closed' : 'bi')
+      title = '点击切换此侧通流状态'
+    } else if (selfHeatClosed) {
       role = '✕ 已断开'
       cls = 'is-closed'
       style = ''
@@ -326,7 +334,10 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
         const bit = 1 << d
         const cm = b.closedMask || 0
         const fcm = b.fluidClosedMask || 0
-        if (cm & bit) {
+        if (b.isolated) {
+          b.closedMask = cm & ~bit
+          b.fluidClosedMask = (cm | fcm) & bit ? fcm & ~bit : fcm | bit
+        } else if (cm & bit) {
           // Closed -> Heat + Fluid open
           b.closedMask = cm & ~bit
           b.fluidClosedMask = fcm & ~bit
@@ -355,6 +366,8 @@ export function renderHeatExchangerPortBar(x: number, y: number, b: Building<'he
     y,
     b,
     ports,
-    '点击方向循环切换：⇄导热·通流 ↔ 仅导热（隔断流体） ↔ ✕已断开；管内气/液持续与周围空气换热',
+    b.isolated
+      ? '南北与东西独立通流，压差决定方向。两路只交换热量，各自可用高压或低压管。'
+      : '点击方向循环切换：⇄导热·通流 ↔ 仅导热（隔断流体） ↔ ✕已断开；管内气/液持续与周围空气换热',
   )
 }

@@ -76,6 +76,7 @@ export function createThermalNodes(game: GameState) {
       case 'heat_pipe':
         return register(b, x, y, 'hp', 85)
       case 'heat_exchanger':
+        if (b.isolated) return null
         return register(b, x, y, 'hx', 180 + getFluidTotal(b.fluids) * 35)
       case 'cell':
         return register(b, x, y, 'cell', 240)

@@ -68,6 +68,11 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     flow = +(b.lastFlowLS || 0).toFixed(1)
     vol = +getFluidTotal(fm).toFixed(1)
     work = flow > 0.05 ? 1 : 0
+  } else if (b.type === 'regulator' || b.type === 'compressor') {
+    temp = b.stream?.outlet ?? null
+    flow = b.stream?.flow ?? 0
+    if (b.type === 'regulator') kw = b.genKW
+    work = flow > 0 ? 1 : 0
   } else if (b.type === 'turbine') {
     kw = Math.round(b.genKW || 0)
     temp = +(b.lastInTemp ?? AMBIENT_TEMP).toFixed(1)
@@ -87,9 +92,12 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     eff = Math.min(100, Math.round((kw / Math.max(1, CELL_MAX_KW)) * 100))
     work = kw > 0 ? 1 : 0
   } else if (b.type === 'heat_exchanger' || b.type === 'heat_pipe') {
-    kw = Math.round(b.lastTransferKW || 0)
-    temp = +(b.temp ?? AMBIENT_TEMP).toFixed(1)
-    work = kw > 0 ? 1 : 0
+    kw = +(b.lastTransferKW || 0).toFixed(1)
+    if (b.type === 'heat_exchanger' && b.isolated) work = b.channels?.some(Boolean) ? 1 : 0
+    else {
+      temp = +(b.temp ?? AMBIENT_TEMP).toFixed(1)
+      work = kw > 0 ? 1 : 0
+    }
   } else if (b.type === 'caster') {
     temp = +(typeof b.temp === 'number' ? b.temp : (b.inTemp ?? AMBIENT_TEMP)).toFixed(1)
     vol = +getFluidTotal(b.inFluids || {}).toFixed(2)
