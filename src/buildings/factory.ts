@@ -342,7 +342,15 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
     return { type: 'solar', dir: 0, ...stats }
   }
   if (type === 'coal_gen') {
-    return { type: 'coal_gen', dir: 0, fuelQueue: [], burnTimer: 0, burning: false, ...stats }
+    return {
+      type: 'coal_gen',
+      dir: 0,
+      temp: AMBIENT_TEMP,
+      fuelQueue: [],
+      burnTimer: 0,
+      burning: false,
+      ...stats,
+    }
   }
   if (type === 'relay') {
     return { type: 'relay', dir: 0, ...stats }

@@ -1,3 +1,5 @@
+import { HEAT_TO_KW } from '@/data/balance'
+import { ITEMS } from '@/data/items'
 import { isChamber, isConduit, isTankBuilding } from '@/buildings/guards'
 import { isActuator, signals } from '@/simulation/fluid/control'
 import type { Building, StreamReading, ThermalReport } from '@/core/types/building'
@@ -28,9 +30,18 @@ const paths: Record<string, string> = {
   lean: '限氧燃烧',
 }
 function processReadings(r: ThermalReport) {
+  const parts: string[] = []
+  if (r.flue)
+    parts.push(
+      '燃烧供热 ' +
+        rate(r.heating * r.capacity * HEAT_TO_KW) +
+        ' kW · CO₂ ' +
+        rate(r.flue.co2) +
+        ' SL/s ' +
+        (r.flue.collected ? '进入气口' : '排入空气'),
+    )
   const k = r.kinetics
   const separation = r.separation
-  const parts: string[] = []
   if (k?.shares) {
     const shares = Object.entries(k.shares)
       .filter(([, share]) => share >= 0.005)
@@ -80,7 +91,62 @@ export function updateHeatReport(b: Building) {
     element('heatDetail').textContent = c.above
       ? `≥ ${c.high}${unit} 启动 · ≤ ${c.low}${unit} 停止`
       : `≤ ${c.low}${unit} 启动 · ≥ ${c.high}${unit} 停止`
+    if (b.energy?.workKW) {
+      const e = b.energy
+      element('heatDetail').textContent +=
+        ' · 做功 ' +
+        rate(e.workKW) +
+        ' kW · ' +
+        (e.drawKW ? '耗电 ' + rate(e.drawKW) : '发电 ' + rate(e.generationKW)) +
+        ' kW · 余热 ' +
+        rate(e.heatKW) +
+        ' kW'
+    }
     panel.dataset.trend = value === null ? 'limited' : 'stable'
+    return
+  }
+  if (
+    b.energy?.generationKW ||
+    b.energy?.drawKW ||
+    b.energy?.heatKW ||
+    b.type === 'cell' ||
+    b.type === 'coal_gen'
+  ) {
+    const e = b.energy
+    const notes: string[] = []
+    const power: string[] = []
+    if (e) {
+      if (e.drawKW) power.push('耗电 ' + rate(e.drawKW) + ' kW')
+      if (e.workKW) power.push((b.type === 'electrolyzer' ? '电解 ' : '做功 ') + rate(e.workKW) + ' kW')
+      if (e.generationKW) power.push('发电 ' + rate(e.generationKW) + ' kW')
+      if (e.heatKW) power.push('余热 ' + rate(e.heatKW) + ' kW')
+      for (const [k, v] of Object.entries(e.products)) {
+        const fluid = FLUIDS[k]
+        notes.push(
+          (fluid?.formula ?? k) + ' ' + Number(v.toFixed(3)) + (fluid?.kind === 'gas' ? ' SL/s' : ' L/s'),
+        )
+      }
+    }
+    if (b.type === 'coal_gen' || b.type === 'cell') {
+      const r = b.thermal
+      if (r && r.outgoing > 0.001)
+        notes.push('向' + sides[r.to] + '导热 ' + rate(r.outgoing * r.capacity * HEAT_TO_KW) + ' kW')
+      else if (e?.heatKW) notes.push('可接导热管')
+      if (b.type === 'cell') {
+        const label = (items: typeof b.anode) =>
+          items[0]
+            ? ITEMS[items[0].type].name + '×' + items.filter((s) => s.type === items[0]?.type).length
+            : '空'
+        notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
+      } else {
+        notes.unshift('机温 ' + rate(b.temp) + '°C')
+        if (e?.products.co2) notes.push('排入空气')
+      }
+    }
+    panel.hidden = false
+    element('heatTitle').textContent = power.join(' · ') || '待机 · 暂无能量转换'
+    element('heatDetail').textContent = notes.join(' · ') || b.stateTag
+    panel.dataset.trend = e?.heatKW ? 'hot' : 'stable'
     return
   }
   if (b.type === 'heat_exchanger' && b.isolated) {

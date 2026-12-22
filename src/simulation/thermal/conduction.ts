@@ -3,7 +3,14 @@ import { isPortClosed } from '@/buildings/masks'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building, Conduit, Located } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { DX, DY, HEAT_PIPE_AMBIENT_LOSS, HEAT_PIPE_CONDUCT_K, HEAT_PIPE_HOP_LOSS } from '@/data/balance'
+import {
+  DX,
+  DY,
+  HEAT_PIPE_AMBIENT_LOSS,
+  HEAT_PIPE_CONDUCT_K,
+  HEAT_PIPE_HOP_LOSS,
+  HEAT_TO_KW,
+} from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
 import { coolAndEmitEnvHeat, getEnvTemp, getTileThermalCap } from '@/simulation/environment/temperature'
 import { recordBuildingWork } from '@/simulation/telemetry'
@@ -142,7 +149,12 @@ function recordTransfers(
   dt: number,
 ) {
   for (const [b, n] of nodeMap) {
-    if (!(isChamber(b) || isTankBuilding(b) || isConduit(b)) || !b.thermal || dt <= 0) continue
+    if (
+      !(isChamber(b) || isTankBuilding(b) || isConduit(b) || b.type === 'cell' || b.type === 'coal_gen') ||
+      !b.thermal ||
+      dt <= 0
+    )
+      continue
     b.thermal.incoming = n.incoming / (n.cap * dt)
     b.thermal.outgoing = n.outgoing / (n.cap * dt)
     b.thermal.from = n.bestInDir
@@ -152,7 +164,7 @@ function recordTransfers(
     if (b.type === 'heat_exchanger' && b.isolated) continue
     const n = nodeMap.get(b)
     const flux = n ? Math.max(n.incoming, n.outgoing, Math.abs(b.thermal?.environment ?? 0) * n.cap * dt) : 0
-    const transferKW = dt > 1e-5 ? Math.round((flux / Math.max(0.016, dt)) * 0.018) : 0
+    const transferKW = dt > 1e-5 ? Math.round((flux / Math.max(0.016, dt)) * HEAT_TO_KW) : 0
     b.lastTransferKW = transferKW
     if (b.type === 'heat_pipe') {
       b.heatFlowDir = n && n.bestOutFlux > 0.05 ? n.bestOutDir : -1

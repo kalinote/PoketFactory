@@ -1,3 +1,4 @@
+import { cellLimits, media, fuelGases, liquidOutlet } from '@/data/electrochem'
 import {
   getChamberHost,
   getChamberStats,
@@ -223,15 +224,15 @@ export function pushFluidToTarget(
 
   // 3c. Direct push into Electrochemical Cell (electrolyte liquid or H2/O2 fuel gas)
   if (dst.type === 'cell') {
-    if (fromDir === dst.dir) return 0
+    if (fromDir === dst.dir || fromDir === liquidOutlet(dst)) return 0
     if (srcKind === 'liquid') {
       if (!dst.electrolyte) dst.electrolyte = {}
       let movedSum = 0
-      for (const lk of ['h2so4', 'water', 'ch3oh']) {
+      for (const lk of media) {
         const v = srcMap[lk] || 0
         if (v <= 1e-6) continue
         const curTot = getFluidTotal(dst.electrolyte)
-        const room = Math.max(0, 20.0 - curTot)
+        const room = Math.max(0, cellLimits.liquid - curTot)
         const add = Math.min(room, totalSend * (v / srcTot))
         if (add > 1e-6) {
           dst.electrolyte[lk] = (dst.electrolyte[lk] || 0) + add
@@ -242,10 +243,10 @@ export function pushFluidToTarget(
     } else if (srcKind === 'gas') {
       if (!dst.gasIn) dst.gasIn = {}
       let movedSum = 0
-      for (const gk of ['h2', 'o2']) {
+      for (const gk of fuelGases) {
         const v = srcMap[gk] || 0
         if (v <= 1e-6) continue
-        const room = Math.max(0, 1600 - (dst.gasIn[gk] || 0))
+        const room = Math.max(0, cellLimits.gas - (dst.gasIn[gk] || 0))
         const add = Math.min(room, totalSend * (v / srcTot))
         if (add > 1e-6) {
           dst.gasIn[gk] = (dst.gasIn[gk] || 0) + add

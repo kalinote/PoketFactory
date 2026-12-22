@@ -1,3 +1,4 @@
+import { motorLoad, motorRatio } from '../electricity/energy'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
@@ -18,10 +19,11 @@ import { getBuildingAt, inBounds } from '@/world/grid'
 export function stepCompressor(game: GameState, x: number, y: number, b: Building<'compressor'>, dt: number) {
   b.stream = undefined
   if (b.control && !b.control.running) {
+    motorLoad(game, x, y, b, dt, 0)
     recordBuildingWork(b, dt, false, '自动停机')
     return
   }
-  const pFactor = b.powered ? b.powerRatio : 0
+  const pFactor = motorRatio(game, b)
   const inDir = (b.dir + 2) % 4
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
@@ -94,5 +96,6 @@ export function stepCompressor(game: GameState, x: number, y: number, b: Buildin
       tag = '需后接低压源/前接高压设备'
     }
   }
+  motorLoad(game, x, y, b, dt, b.stream ? b.stream.flow / (b.stream.kind === 'gas' ? 520 : 40) : 0)
   recordBuildingWork(b, dt * pFactor, working && pFactor > 0, tag)
 }

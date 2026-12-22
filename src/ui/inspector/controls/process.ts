@@ -1,3 +1,5 @@
+import { unloadPlate } from '@/simulation/electricity/electrodes'
+import { liquidOutlet } from '@/data/electrochem'
 import { game } from '@/app/session'
 import { sfxDemolish, sfxRotate } from '@/audio/effects'
 import { AMBIENT_TEMP, CAST_MOLDS, INTAKE_BASE_RPM, INTAKE_MAX_RPM, INTAKE_MIN_RPM } from '@/data/balance'
@@ -14,7 +16,7 @@ import { ui } from '@/ui/state'
 import type { Building } from '@/core/types/building'
 import type { ControlContext } from './context'
 
-export function addCellControls(b: Building<'cell'>, { controls, refresh }: ControlContext) {
+export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }: ControlContext) {
   const modes = [
     { id: 'auto', label: '自动调峰' },
     { id: 'discharge', label: '强制放电' },
@@ -24,6 +26,7 @@ export function addCellControls(b: Building<'cell'>, { controls, refresh }: Cont
   for (const m of modes) {
     const mBtn = document.createElement('button')
     mBtn.className = 'mini-btn' + (curMode === m.id ? ' selected' : '')
+    mBtn.setAttribute('aria-pressed', String(curMode === m.id))
     mBtn.textContent = m.label
     mBtn.addEventListener('click', () => {
       b.cellMode = m.id
@@ -33,6 +36,40 @@ export function addCellControls(b: Building<'cell'>, { controls, refresh }: Cont
     })
     controls.appendChild(mBtn)
   }
+  const ports = document.createElement('button')
+  ports.className = 'mini-btn' + (b.splitProducts ? ' selected' : '')
+  ports.textContent = '气液分排'
+  ports.setAttribute('aria-pressed', String(!!b.splitProducts))
+  ports.addEventListener('click', () => {
+    b.splitProducts = !b.splitProducts
+    sfxRotate()
+    saveGame(game)
+    refresh()
+  })
+  controls.appendChild(ports)
+  const group = document.createElement('div')
+  group.className = 'flow-modes'
+  const hint = document.createElement('small')
+  hint.style.gridColumn = '1 / -1'
+  const dirs = ['北', '东', '南', '西']
+  hint.textContent =
+    (b.splitProducts
+      ? '排气朝' + dirs[b.dir] + ' · 排液朝' + dirs[liquidOutlet(b)]
+      : '气液共用' + dirs[b.dir] + '侧出口') + ' · 电极可退到相邻缓存箱'
+  group.appendChild(hint)
+  for (const pole of ['anode', 'cathode'] as const) {
+    const btn = document.createElement('button')
+    btn.className = 'mini-btn'
+    btn.textContent = pole === 'anode' ? '取出负极' : '取出正极'
+    btn.addEventListener('click', () => {
+      showToast(unloadPlate(game, x, y, b, pole))
+      saveGame(game)
+      updateHUD()
+      refresh()
+    })
+    group.appendChild(btn)
+  }
+  controls.appendChild(group)
   const clrBtn = document.createElement('button')
   clrBtn.className = 'mini-btn'
   clrBtn.textContent = '清空槽体'
@@ -47,6 +84,10 @@ export function addCellControls(b: Building<'cell'>, { controls, refresh }: Cont
     b.smoothKW = 0
     b.chargeKW = 0
     b.smoothChargeKW = 0
+    b.energy = undefined
+    b.voltageV = 0
+    b.ironConsFrac = 0
+    b.thermal = undefined
     b.pbRxnProg = 0
     b.pbChargeProg = 0
     b.socPct = 0

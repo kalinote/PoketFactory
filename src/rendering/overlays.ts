@@ -44,7 +44,13 @@ function drawThermalOverlay() {
         return th ? (typeof th.b.temp === 'number' ? th.b.temp : AMBIENT_TEMP) : null
       }
       if (isContainer(b)) return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
-      if (b.type === 'heat_pipe' || b.type === 'heat_exchanger' || b.type === 'cell' || b.type === 'caster') {
+      if (
+        b.type === 'heat_pipe' ||
+        b.type === 'heat_exchanger' ||
+        b.type === 'cell' ||
+        b.type === 'coal_gen' ||
+        b.type === 'caster'
+      ) {
         return typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
       }
       if (b.type === 'turbine' && typeof b.lastInTemp === 'number' && (b.genKW || 0) > 0) {

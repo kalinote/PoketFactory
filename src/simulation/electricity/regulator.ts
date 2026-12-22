@@ -1,3 +1,4 @@
+import { generateFromWork } from './energy'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
@@ -111,7 +112,7 @@ export function stepRegulator(game: GameState, x: number, y: number, b: Building
     !b.throttle && b.stream?.kind === 'gas' && b.stream.outlet > AMBIENT_TEMP + 2
       ? Math.min(5, (b.warmSeconds ?? 0) + dt)
       : 0
-  b.genKW = newKW
+  generateFromWork(game, x, y, b, dt, newKW)
   if (Math.round(newKW) !== prevKW) regulatorPowerChanged = true
   recordBuildingWork(b, dt, working, tag)
   return regulatorPowerChanged

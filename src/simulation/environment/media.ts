@@ -16,7 +16,9 @@ const WATER_L = 480
 const STEP = 0.2
 
 export function isAqueous(key: string) {
-  return key === 'water' || key === 'carbonated_water' || key === 'ch3oh' || key === 'h2so4'
+  return (
+    key === 'water' || key === 'carbonated_water' || key === 'ch3oh' || key === 'h2so4' || key === 'feso4'
+  )
 }
 export function sampleMedium(game: GameState, x: number, y: number, water = false) {
   const id = y * COLS + x + (water ? WATER_LAYER : 0)

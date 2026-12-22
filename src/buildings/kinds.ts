@@ -27,6 +27,8 @@ export function isConsumerMachine(type: BuildingId) {
 export function getBuildingPowerDemand(b: Building) {
   if (!b) return 0
   if ((b.type === 'compressor' || b.type === 'pump') && b.control && !b.control.running) return 0
+  if ((b.type === 'compressor' || b.type === 'electrolyzer') && b.energy?.requestKW !== undefined)
+    return b.energy.requestKW
   const base = POWER_DEMAND[b.type] || 0
   if (b.type === 'intake') {
     const sp =
@@ -69,6 +71,7 @@ export function canHeatConductTarget(type: string) {
     isFluidContainer(type) ||
     type === 'tank_ext' ||
     type === 'cell' ||
+    type === 'coal_gen' ||
     type === 'caster' ||
     type === 'bottler'
   )

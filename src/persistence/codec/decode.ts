@@ -1,3 +1,4 @@
+import { COAL_BURN_TIME } from '@/data/buildings'
 import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
 import { createBuilding } from '@/buildings/factory'
@@ -66,7 +67,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const environment = bodyVersion === 5
+  const energy = bodyVersion === 6
+  const environment = energy || bodyVersion === 5
   const bed = environment || bodyVersion === 4
   const modes = bed || bodyVersion === 3
   const phases = modes || bodyVersion === 2
@@ -306,6 +308,12 @@ export function decodeBody(body: Uint8Array) {
       b.h2OutDir = ho < 4 ? ho : -1
       b.o2OutDir = oo < 4 ? oo : -1
       b.closedMask = br.read(4)
+      if (energy) {
+        b.waterInL = br.readVarUint(300000) / 100000
+        const h2 = br.readVarUint(41000000) / 10000,
+          o2 = br.readVarUint(20500000) / 10000
+        if (h2 || o2) b.pendingGas = { h2, o2 }
+      }
     } else if (b.type === 'cell') {
       b.closedMask = br.read(4)
       const cmIdx = br.read(2)
@@ -323,8 +331,13 @@ export function decodeBody(body: Uint8Array) {
         const ik = requiredAt(ITEM_LIST, br.read(4))
         if (ik) b.cathode.push({ type: ik, temp: b.temp })
       }
-      b.electrolyte = readFluidBufCompact(100)
-      b.gasIn = readFluidBufCompact(1)
+      if (energy) {
+        b.splitProducts = br.read(1) === 1
+        b.gasOutBuf = readFluidBufCompact(10000)
+        b.liqOutBuf = readFluidBufCompact(100000)
+      }
+      b.electrolyte = readFluidBufCompact(energy ? 100000 : 100)
+      b.gasIn = readFluidBufCompact(energy ? 10000 : 1)
       b.pbRxnProg = Math.min(0.999, br.readVarUint() / 1000)
       b.pbChargeProg = Math.min(0.999, br.readVarUint() / 1000)
       b.ironConsFrac = Math.min(0.999, br.readVarUint() / 1000)
@@ -347,6 +360,11 @@ export function decodeBody(body: Uint8Array) {
       b.burning = br.read(1) === 1
       const qCnt = br.read(2)
       b.fuelQueue = new Array<string>(qCnt).fill('coal')
+      if (energy) {
+        b.temp = readTempCompact()
+        b.burnTimer = br.readVarUint(COAL_BURN_TIME * 10000) / 10000
+        b.burning = b.burnTimer > 0
+      }
     } else if (b.type === 'miner') {
       b._hasOut = br.read(1) === 1
     } else if (isChamber(b)) {

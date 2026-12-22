@@ -43,6 +43,8 @@ export const hints: Partial<Record<BuildingId, string>> = {
   terminal: '覆盖用电设备',
   relay: '连接两端电网',
   solar: '接入输电端或中继器',
+  coal_gen: '送煤发电，可接导热管回收余热',
+  cell: '送入电极和介质，箭头朝向产物出口',
   chamber_ext: '紧贴反应腔',
   tank_ext: '紧贴储罐',
   assembler: '放置后选配方',

@@ -1,3 +1,4 @@
+import { cellLimits, electrodes, liquidOutlet } from '@/data/electrochem'
 import {
   getChamberHost,
   getChamberStats,
@@ -148,27 +149,19 @@ export function tryInsertItem(
     return true
   }
   if (target.type === 'cell') {
-    if (isPortClosed(target, fromDir) || fromDir === target.dir) return false
-    if (!Array.isArray(target.anode)) target.anode = []
-    if (!Array.isArray(target.cathode)) target.cathode = []
-    if (itemType === 'iron_ingot' || itemType === 'lead_ingot') {
-      if (target.anode.length >= 12) return false
-      target.anode.push({ type: itemType, temp })
-      return true
-    }
-    if (itemType === 'copper_ingot' || itemType === 'pbo2') {
-      if (target.cathode.length >= 12) return false
-      target.cathode.push({ type: itemType, temp })
-      return true
-    }
-    if (itemType === 'coal' || itemType === 'pbso4') {
-      const useAnode = target.anode.length <= target.cathode.length
-      const slot = useAnode ? target.anode : target.cathode
-      if (slot.length >= 12) return false
-      slot.push({ type: itemType, temp })
-      return true
-    }
-    return false
+    if (isPortClosed(target, fromDir) || fromDir === target.dir || fromDir === liquidOutlet(target))
+      return false
+    const role = electrodes[itemType]
+    if (!role) return false
+    const slot =
+      role === 'either'
+        ? target.anode.length < target.cathode.length
+          ? target.anode
+          : target.cathode
+        : target[role]
+    if (slot.length >= cellLimits.plates) return false
+    slot.push({ type: itemType, temp })
+    return true
   }
   if (target.type === 'storage') {
     if (isPortClosed(target, fromDir)) return false

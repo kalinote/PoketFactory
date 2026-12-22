@@ -53,7 +53,16 @@ export async function encodeSaveString(game: GameState) {
       const delta = Math.round((Math.max(-40, Math.min(1200, t)) - getTileBaseTemp(game, x, y)) * 10)
       if (delta) temperatures.push([y * COLS + x, delta])
     }
+  const energy = game.world.grid.some((row) =>
+    row.some(
+      (b) =>
+        b?.type === 'cell' ||
+        b?.type === 'coal_gen' ||
+        (b?.type === 'electrolyzer' && (b.waterInL || b.pendingGas)),
+    ),
+  )
   const environment =
+    energy ||
     temperatures.length > 0 ||
     game.world.media.size > 0 ||
     game.world.grid.some((row) => row.some((b) => b?.type === 'intake' && b.blowMode === 'mixed'))
@@ -77,7 +86,7 @@ export async function encodeSaveString(game: GameState) {
     ) ||
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -373,6 +382,11 @@ export async function encodeSaveString(game: GameState) {
       bw.write(b.h2OutDir >= 0 ? b.h2OutDir & 3 : 4, 3)
       bw.write(b.o2OutDir >= 0 ? b.o2OutDir & 3 : 4, 3)
       bw.write((b.closedMask || 0) & 15, 4)
+      if (energy) {
+        bw.writeVarUint(Math.round(b.waterInL * 100000))
+        bw.writeVarUint(Math.round((b.pendingGas?.h2 ?? 0) * 10000))
+        bw.writeVarUint(Math.round((b.pendingGas?.o2 ?? 0) * 10000))
+      }
     } else if (b.type === 'cell') {
       bw.write((b.closedMask || 0) & 15, 4)
       const cmIdx = b.cellMode === 'discharge' ? 1 : b.cellMode === 'charge' ? 2 : 0
@@ -384,8 +398,11 @@ export async function encodeSaveString(game: GameState) {
       const caL = (b.cathode || []).slice(0, 12).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
       bw.write(caL.length, 4)
       for (const s of caL) bw.write(ITEM_LIST.indexOf(s.type), 4)
-      writeFluidBufCompact(b.electrolyte, 100)
-      writeFluidBufCompact(b.gasIn, 1)
+      bw.write(b.splitProducts ? 1 : 0, 1)
+      writeFluidBufCompact(b.gasOutBuf, 10000)
+      writeFluidBufCompact(b.liqOutBuf, 100000)
+      writeFluidBufCompact(b.electrolyte, 100000)
+      writeFluidBufCompact(b.gasIn, 10000)
       bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.pbRxnProg || 0) * 1000))))
       bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.pbChargeProg || 0) * 1000))))
       bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.ironConsFrac || 0) * 1000))))
@@ -406,6 +423,8 @@ export async function encodeSaveString(game: GameState) {
     } else if (b.type === 'coal_gen') {
       bw.write(b.burning ? 1 : 0, 1)
       bw.write(Math.min(3, b.fuelQueue.length), 2)
+      writeTempCompact(b.temp)
+      bw.writeVarUint(Math.round(b.burnTimer * 10000))
     } else if (b.type === 'miner') {
       bw.write(b.outputItem ? 1 : 0, 1)
     } else if (isChamber(b)) {

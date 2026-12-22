@@ -412,7 +412,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
 ]
 
 // Emergent Electrochemical Cell Systems (通用电化学槽涌现体系)
-interface ElectrochemicalSystem {
+export interface ElectrochemicalSystem {
   id: string
   name: string
   equation: string
@@ -429,13 +429,21 @@ const systems = {
     maxKW: 160,
     desc: '负极通 H₂、正极通 O₂、槽内加硫酸(满功率)或水(65%功率)及任意电极载体，低温高效直流发电并副产纯水',
   },
+  fe_c_voltaic: {
+    id: 'fe_c_voltaic',
+    name: '铁碳原电池',
+    equation: 'Fe + H₂SO₄ → FeSO₄ + H₂↑ + 电能',
+    voltageV: 0.62,
+    maxKW: 70,
+    desc: '铁作负极，煤作正极，硫酸作电解液。额定每块铁锭可用 18 秒，产氢气和硫酸亚铁溶液。',
+  },
   fe_cu_voltaic: {
     id: 'fe_cu_voltaic',
     name: '铁-铜伏打原电池',
     equation: 'Fe + H₂SO₄ → FeSO₄ + H₂↑ + 电能',
     voltageV: 0.78,
     maxKW: 95,
-    desc: '负极装铁锭、正极装铜锭、注入硫酸电解液，消耗铁锭与硫酸稳定发电并持续副产氢气(H₂)',
+    desc: '负极装铁锭、正极装铜锭、注入硫酸电解液，消耗铁锭与硫酸稳定发电并副产氢气和硫酸亚铁溶液',
   },
   lead_acid_battery: {
     id: 'lead_acid_battery',

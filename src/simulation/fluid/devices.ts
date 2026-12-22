@@ -1,3 +1,4 @@
+import { getBuildingPowerDemand } from '@/buildings/kinds'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 import { stepCell } from '@/simulation/electricity/cell'
@@ -21,7 +22,9 @@ export function updateDevices(game: GameState, dt: number) {
       if (!b) continue
 
       if (b.type === 'compressor') {
+        const previous = getBuildingPowerDemand(b)
         stepCompressor(game, x, y, b, dt)
+        if (previous !== getBuildingPowerDemand(b)) regulatorPowerChanged = true
       } else if (b.type === 'regulator') {
         if (stepRegulator(game, x, y, b, dt)) regulatorPowerChanged = true
       } else if (b.type === 'turbine') {
@@ -35,7 +38,9 @@ export function updateDevices(game: GameState, dt: number) {
       } else if (b.type === 'gas_sep') {
         stepSeparator(game, x, y, b, dt)
       } else if (b.type === 'electrolyzer') {
+        const previous = getBuildingPowerDemand(b)
         stepElectrolyzer(game, x, y, b, dt)
+        if (previous !== getBuildingPowerDemand(b)) regulatorPowerChanged = true
       } else if (b.type === 'vent') {
         stepVent(game, x, y, b, dt)
       } else if (b.type === 'steam_trap') {

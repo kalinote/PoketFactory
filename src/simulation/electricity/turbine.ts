@@ -1,3 +1,4 @@
+import { generateFromWork } from './energy'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
@@ -173,7 +174,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
     b.lastThermalKW = 0
     b.lastPressKW = 0
   }
-  b.genKW = finalKW
+  generateFromWork(game, x, y, b, dt, finalKW)
   b.rotorSpeed = Math.min(1, finalKW / Math.max(1, TURBINE_MAX_KW))
   if (finalKW !== prevKW) regulatorPowerChanged = true
   const finalTag = working ? `发电中 +${finalKW}kW` : finalKW > 0 ? `惯性续转 +${finalKW}kW` : tag

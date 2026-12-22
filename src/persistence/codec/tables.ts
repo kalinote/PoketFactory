@@ -70,6 +70,7 @@ export const FLUID_LIST: readonly FluidId[] = [
   'h2so4_vapor',
   'carbonated_water',
   'n2',
+  'feso4',
 ]
 
 export const RECIPE_LIST: readonly RecipeId[] = ['circuit', 'gear', 'core']

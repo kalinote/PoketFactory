@@ -108,6 +108,8 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       { id: 't', label: '出口温度', unit: '°C', color: '#fb923c', chart: 'line' },
       { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
     ]
+    if (b.type === 'compressor')
+      metrics.push({ id: 'kw', label: '用电功率', unit: 'kW', color: '#facc15', chart: 'line' })
     if (b.type === 'regulator')
       metrics.push({ id: 'kw', label: '回收功率', unit: 'kW', color: '#facc15', chart: 'line' })
     return metrics
@@ -182,8 +184,20 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
     ]
   }
+  if (b.type === 'cell' || b.type === 'coal_gen' || b.type === 'electrolyzer') {
+    const metrics: [Metric, ...Metric[]] = [
+      { id: 'kw', label: '净电功率', unit: 'kW', color: '#facc15', chart: 'line' },
+      { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
+    ]
+    if (b.type !== 'electrolyzer')
+      metrics.push(
+        { id: 't', label: '机体温度', unit: '°C', color: '#fb923c', chart: 'line' },
+        { id: 'net_bar', label: '电网供需', unit: 'kW', color: '#4ade80', chart: 'bar', source: 'power_net' },
+      )
+    return metrics
+  }
   if (isPowerFacility(b.type)) {
-    if (b.type === 'solar' || b.type === 'coal_gen') {
+    if (b.type === 'solar') {
       return [
         { id: 'kw', label: '发电功率', unit: 'kW', color: '#facc15', chart: 'line' },
         { id: 'net_bar', label: '电网供需', unit: 'kW', color: '#4ade80', chart: 'bar', source: 'power_net' },

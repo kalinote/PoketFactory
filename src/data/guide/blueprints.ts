@@ -501,6 +501,22 @@ export const BLUEPRINTS = {
     ],
     caption: '水轮发电机后方接入高水压管道或满液储罐底口，前方直排水域或接低压管，利用水压差稳定输出电能。',
   },
+  cogeneration: {
+    title: '煤电余热预热水罐',
+    cols: 4,
+    rows: 2,
+    wires: [{ x1: 1, y1: 0, x2: 1, y2: 1 }],
+    tiles: [
+      { c: 0, r: 0, type: 'belt', dir: 1, name: '煤炭输入', state: '向右送煤' },
+      { c: 1, r: 0, type: 'coal_gen', name: '煤炭发电机', state: '发电并排放 CO₂' },
+      { c: 1, r: 1, type: 'terminal', name: '输电端', state: '接入电网' },
+      { c: 2, r: 0, type: 'heat_pipe', name: '导热管', state: '只传热' },
+      { c: 3, r: 0, type: 'tank', name: '预热储罐', state: '用于下游热加工' },
+      { c: 3, r: 1, type: 'pump', dir: 0, name: '水泵', state: '向上供水' },
+    ],
+    terrains: [{ c: 3, r: 1, kind: 'water' }],
+    caption: '先抽水，再接导热管。对比机温、罐温和传热方向，按需控制水泵，避免冷水持续稀释热水。',
+  },
   power_grid: {
     title: '无线电网骨干覆盖',
     cols: 5,

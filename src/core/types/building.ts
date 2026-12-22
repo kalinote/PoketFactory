@@ -48,7 +48,16 @@ export interface StreamReading {
   outlet: number
   dir: Direction
 }
+export interface EnergyReading {
+  drawKW: number
+  workKW: number
+  generationKW: number
+  heatKW: number
+  products: Amounts
+  requestKW?: number
+}
 interface BuildingBase {
+  energy?: EnergyReading
   dir: Direction
   activeSec: number
   totalSec: number
@@ -87,6 +96,7 @@ export interface DirectIntake {
 
 // Rebuilt on each simulation tick. No additional state is needed in saves.
 export interface ThermalReport {
+  flue?: { co2: number; collected: boolean }
   capacity: number
   heating: number
   reaction: number
@@ -169,6 +179,8 @@ interface Generator extends DirectIntake {
 }
 
 interface CellFields {
+  thermal?: ThermalReport
+  splitProducts?: boolean
   anode: Item[]
   cathode: Item[]
   electrolyte: Amounts
@@ -259,7 +271,13 @@ interface Fields {
   }
   hydro_turbine: Generator & { lastFlowLS?: number }
   gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
-  electrolyzer: { h2OutDir: number; o2OutDir: number; waterInL: number; working: boolean }
+  electrolyzer: {
+    pendingGas?: Amounts
+    h2OutDir: number
+    o2OutDir: number
+    waterInL: number
+    working: boolean
+  }
   vent: { venting: boolean; ventRate: number; dischargedSL?: number }
   heat_pipe: { thermal?: ThermalReport; temp: number; lastTransferKW: number; heatFlowDir: number }
   heat_exchanger: Vessel & {
@@ -271,7 +289,14 @@ interface Fields {
   }
   cell: CellFields
   solar: object
-  coal_gen: { fuelQueue: string[]; burnTimer: number; burning: boolean; activeReactionId?: string | null }
+  coal_gen: {
+    temp: number
+    thermal?: ThermalReport
+    fuelQueue: string[]
+    burnTimer: number
+    burning: boolean
+    activeReactionId?: string | null
+  }
   relay: object
   terminal: object
 }

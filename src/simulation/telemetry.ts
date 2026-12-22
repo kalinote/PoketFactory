@@ -71,7 +71,7 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
   } else if (b.type === 'regulator' || b.type === 'compressor') {
     temp = b.stream?.outlet ?? null
     flow = b.stream?.flow ?? 0
-    if (b.type === 'regulator') kw = b.genKW
+    kw = b.type === 'regulator' ? b.genKW : -(b.energy?.drawKW ?? 0)
     work = flow > 0 ? 1 : 0
   } else if (b.type === 'turbine') {
     kw = Math.round(b.genKW || 0)
@@ -87,10 +87,13 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     eff = Math.min(100, Math.round((kw / Math.max(1, HYDRO_MAX_KW)) * 100))
     work = kw > 0 ? 1 : 0
   } else if (b.type === 'cell') {
-    kw = Math.round(b.genKW || 0)
+    kw = Math.round(b.genKW - b.chargeKW)
     temp = +(b.temp ?? AMBIENT_TEMP).toFixed(1)
-    eff = Math.min(100, Math.round((kw / Math.max(1, CELL_MAX_KW)) * 100))
-    work = kw > 0 ? 1 : 0
+    eff = Math.min(100, Math.round((Math.abs(kw) / Math.max(1, CELL_MAX_KW)) * 100))
+    work = kw !== 0 ? 1 : 0
+  } else if (b.type === 'electrolyzer') {
+    kw = -(b.energy?.drawKW ?? 0)
+    work = b.working ? 1 : 0
   } else if (b.type === 'heat_exchanger' || b.type === 'heat_pipe') {
     kw = +(b.lastTransferKW || 0).toFixed(1)
     if (b.type === 'heat_exchanger' && b.isolated) work = b.channels?.some(Boolean) ? 1 : 0
@@ -122,7 +125,8 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
       eff = 100
       work = 1
     } else if (b.type === 'coal_gen') {
-      kw = b.burning ? COAL_GEN_OUTPUT : 0
+      temp = b.temp
+      kw = b.energy?.generationKW ?? (b.burning ? COAL_GEN_OUTPUT : 0)
       eff = b.burning ? 100 : 0
       work = b.burning ? 1 : 0
     } else {

@@ -429,6 +429,17 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     bp: BLUEPRINTS.iron_co,
   },
   {
+    k: 'coal_gen',
+    name: '煤炭发电机',
+    pwr: '+80 kW',
+    spec: '每块煤 4 秒 · 热电联供',
+    desc: '用输电端并网，接导热管回收余热，向周围空气排出 CO₂。与火炉直烧相比，可同时供电和预热。',
+    cat: 'power',
+    catName: '电力',
+    tip: '发电机、导热管、储罐排成一线。将进气口放在上风侧。',
+    bp: BLUEPRINTS.cogeneration,
+  },
+  {
     k: 'solar',
     cat: 'power',
     catName: '电力',
@@ -446,8 +457,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '电化学槽',
     pwr: `最高 +${formatPower(CELL_MAX_KW)}`,
     spec: '自由装填电极 + 电解液/燃料',
-    desc: '通用电池外壳，按内部装填自动涌现 4 种电化学体系：① 铅(Pb)+二氧化铅(PbO₂)+硫酸 → 可逆铅酸蓄电池(2.05V，+140/-120kW，支持自动调峰/强放/强充)；② 液态甲醇+O₂+硫酸/水 → 直接甲醇燃料电池(最高+185kW，排CO₂与水)；③ H₂+O₂+硫酸/水 → 氢氧燃料电池(最高+160kW)；④ 铁+铜+硫酸 → 铁-铜原电池(+95kW，副产H₂)。',
-    tip: '前向箭头面为副产物(H₂/CO₂/水)排出口，其余三面自由接传送带与管道；铅酸模式下电网余电会自动把 PbSO₄ 与水反向充电还原为 Pb + PbO₂ + 硫酸。',
+    desc: '氢氧或甲醇供料可用燃料电池。铁负极配铜正极发电 95 kW，换煤正极发电 70 kW、铁锭用得更久。铅与二氧化铅配硫酸可用余电反向充电。开启气液分排，正前方排气，右侧排液。',
+    tip: '换电极时让缓存箱的输入面贴紧槽体。未反应完的电极留在槽中，电解液和副产物保留。',
     bp: BLUEPRINTS.electrochem_cell,
   },
   {

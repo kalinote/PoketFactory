@@ -1,5 +1,5 @@
 import { isChamber } from '@/buildings/guards'
-import type { Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
+import type { Building, Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { SMELT_TIME } from '@/data/balance'
 import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
@@ -62,7 +62,10 @@ export function reservedGas(b: Reactor) {
 }
 
 // All rates below are contributions to the vessel temperature in °C/s.
-export function beginThermalStep(b: Reactor | Conduit, capacity: number): ThermalReport {
+export function beginThermalStep(
+  b: Reactor | Conduit | Building<'coal_gen' | 'cell'>,
+  capacity: number,
+): ThermalReport {
   b.thermal = {
     capacity,
     heating: 0,

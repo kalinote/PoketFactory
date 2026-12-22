@@ -107,6 +107,9 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       case 'tank_ext':
         record.te = { mr: b.modRole, tm: b.topPortMask, cm, pf }
         break
+      case 'coal_gen':
+        record.cg = { t: b.temp, remaining: b.burnTimer, queue: b.fuelQueue.length }
+        break
       case 'cell':
         record.cl = {
           an: b.anode.map((s) => s.type),
@@ -118,6 +121,7 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
           t: Math.round(b.temp),
           cm,
           md: b.cellMode,
+          split: flag(!!b.splitProducts),
           pr: nonzero(b.pbRxnProg),
           pc: nonzero(b.pbChargeProg),
           ic: nonzero(b.ironConsFrac),
@@ -130,7 +134,14 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         record.gs = { tg: b.targetGas, po: b.pureOutDir, wo: b.wasteOutDir, om: getGasSepOutMask(b), pf, cm }
         break
       case 'electrolyzer':
-        record.el = { ho: b.h2OutDir, oo: b.o2OutDir, cm }
+        record.el = {
+          ho: b.h2OutDir,
+          oo: b.o2OutDir,
+          water: b.waterInL,
+          h: b.pendingGas?.h2,
+          o: b.pendingGas?.o2,
+          cm,
+        }
         break
       case 'intake':
         if (b.blowMode !== 'auto' || b.speedMult !== 1 || b.targetRpm !== INTAKE_BASE_RPM) {

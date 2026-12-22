@@ -14,7 +14,7 @@ import {
   INTAKE_MIN_RPM,
   PACKER_MAX_ITEMS,
 } from '@/data/balance'
-import { MERGER_MODES } from '@/data/buildings'
+import { COAL_BURN_TIME, MERGER_MODES } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
@@ -155,7 +155,14 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.portFilters = {}
     if (s.pf) restoreFilters(b, s.pf)
     else if (isDirection(b.pureOutDir)) setPortFilterList(b, b.pureOutDir, [b.targetGas])
+  } else if (b.type === 'coal_gen' && r.cg) {
+    b.temp = clamp(r.cg.t, -40, 3200)
+    b.burnTimer = clamp(r.cg.remaining, 0, COAL_BURN_TIME)
+    b.burning = b.burnTimer > 0
+    b.fuelQueue = Array<string>(r.cg.queue).fill('coal')
   } else if (b.type === 'electrolyzer' && r.el) {
+    b.waterInL = clamp(r.el.water ?? 0, 0, 3)
+    if (r.el.h || r.el.o) b.pendingGas = { h2: clamp(r.el.h ?? 0, 0, 4100), o2: clamp(r.el.o ?? 0, 0, 2050) }
     b.h2OutDir = r.el.ho ?? b.h2OutDir
     b.o2OutDir = r.el.oo ?? b.o2OutDir
     b.closedMask = r.el.cm ?? 0
@@ -174,6 +181,7 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.liqOutBuf = s.lo ?? {}
     b.temp = s.t ?? b.temp
     b.closedMask = s.cm ?? 0
+    b.splitProducts = !!s.split
     b.cellMode = s.md ?? b.cellMode
     b.pbRxnProg = progress(s.pr)
     b.pbChargeProg = progress(s.pc)

@@ -93,16 +93,17 @@ export function recomputePowerGrid(game: GameState) {
       if (n.b.type === 'solar') {
         supply += SOLAR_OUTPUT
         baseSupply += SOLAR_OUTPUT
-      } else if (n.b.type === 'coal_gen' && n.b.burning) {
-        supply += COAL_GEN_OUTPUT
-        baseSupply += COAL_GEN_OUTPUT
+      } else if (n.b.type === 'coal_gen') {
+        const kw = n.b.energy?.generationKW ?? (n.b.burning ? COAL_GEN_OUTPUT : 0)
+        supply += kw
+        baseSupply += kw
       } else if (n.b.type === 'regulator' || n.b.type === 'turbine' || n.b.type === 'hydro_turbine') {
         const g = Math.round(n.b.genKW || 0)
         supply += g
         baseSupply += g
       } else if (n.b.type === 'cell') {
-        const g = Math.round(n.b.genKW || 0)
-        const ch = Math.round(n.b.chargeKW || 0)
+        const g = n.b.genKW
+        const ch = n.b.chargeKW
         supply += g
         if (n.b.activeSystemId === 'lead_acid_battery') {
           batteryDischargeKW += g

@@ -7,7 +7,7 @@ import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 
-type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'caster'>
+type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'coal_gen' | 'caster'>
 
 export interface ThermalNode extends Position {
   id: number
@@ -78,6 +78,8 @@ export function createThermalNodes(game: GameState) {
       case 'heat_exchanger':
         if (b.isolated) return null
         return register(b, x, y, 'hx', 180 + getFluidTotal(b.fluids) * 35)
+      case 'coal_gen':
+        return register(b, x, y, 'cell', b.thermal?.capacity ?? 300)
       case 'cell':
         return register(b, x, y, 'cell', 240)
       case 'caster':

@@ -24,13 +24,13 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
       ? `电网 ${formatPower(net.supply)}/${formatPower(net.demand)}`
       : `+${formatPower(SOLAR_OUTPUT)}`
   } else if (b.type === 'coal_gen') {
-    el.textContent = b.burning
-      ? `燃烧发电中 (煤 ${b.fuelQueue.length}/3)`
-      : `等待煤炭 (${b.fuelQueue.length}/3)`
-    effEl.textContent = b.burning ? '100%' : '0%'
-    effEl.className = 'eff-pill ' + (b.burning ? 'eff-high' : 'eff-low')
+    const coalKW = b.energy?.generationKW ?? (b.burning ? COAL_GEN_OUTPUT : 0)
+    el.textContent =
+      coalKW > 0 ? `燃烧发电中 (煤 ${b.fuelQueue.length}/3)` : `等待煤炭 (${b.fuelQueue.length}/3)`
+    effEl.textContent = Math.round((100 * coalKW) / COAL_GEN_OUTPUT) + '%'
+    effEl.className = 'eff-pill ' + (coalKW > 0 ? 'eff-high' : 'eff-low')
     tagEl.textContent = `已连接 ${linkCount} 设施`
-    rateEl.textContent = b.burning ? `+${formatPower(COAL_GEN_OUTPUT)}` : '0kW'
+    rateEl.textContent = coalKW > 0 ? `+${formatPower(coalKW)}` : '0kW'
   } else if (b.type === 'relay') {
     el.textContent = `链接半径 ${RELAY_RANGE} 格 · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0
@@ -81,7 +81,9 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
       ? `${sys.name} (${sys.voltageV}V)${socStr} · 槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · ${pwrStr}`
       : `槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 装入电极(铅/PbO₂/铁/铜/煤)+电解液(硫酸/水)或通入H₂/O₂`
     effEl.textContent =
-      sys && sys.id === 'lead_acid_battery' ? `${b.socPct || 0}%` : Math.round((kw / CELL_MAX_KW) * 100) + '%'
+      sys && sys.id === 'lead_acid_battery'
+        ? `${b.socPct || 0}%`
+        : Math.round((kw / (sys?.maxKW ?? CELL_MAX_KW)) * 100) + '%'
     effEl.className =
       'eff-pill ' +
       (kw >= 80 || ch >= 40 || (b.socPct || 0) >= 60
@@ -91,7 +93,9 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
           : 'eff-low')
     tagEl.textContent = b.stateTag || '等待装填'
     rateEl.textContent =
-      ch > 0 ? `充电 -${formatPower(ch)} / 120kW` : `+${formatPower(kw)} / 最高 ${formatPower(CELL_MAX_KW)}`
+      ch > 0
+        ? `充电 -${formatPower(ch)} / 120kW`
+        : `+${formatPower(kw)} / 最高 ${formatPower(sys?.maxKW ?? CELL_MAX_KW)}`
   } else if (b.type === 'terminal') {
     el.textContent = `供电半径 ${TERMINAL_SUPPLY_RADIUS} 格 · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0

@@ -60,18 +60,12 @@ export function applyHeating(
           const gNb = getBuildingAt(game, gx, gy)
           return (!filter.length || filter.includes('co2')) && (isContainer(gNb) || gNb?.type === 'vent')
         })
-        if (hasFlue && !hasFuelPort) {
-          b.gasOutBuf.co2 = (b.gasOutBuf.co2 || 0) + (fSpec.co2PerUnit / fSpec.burnTime) * burnStep
+        const exhaust = (fSpec.co2PerUnit * burnStep) / fSpec.burnTime
+        report.flue = { co2: dt > 0 ? exhaust / dt : 0, collected: hasFlue && !hasFuelPort }
+        if (report.flue.collected) {
+          b.gasOutBuf.co2 = (b.gasOutBuf.co2 || 0) + exhaust
           b.gasOutTemp = Math.max(450, b.chamberTemp)
-        } else
-          emitGas(
-            game,
-            x,
-            y,
-            { co2: 1 },
-            (fSpec.co2PerUnit * burnStep) / fSpec.burnTime,
-            Math.max(450, b.chamberTemp),
-          )
+        } else emitGas(game, x, y, { co2: 1 }, exhaust, Math.max(450, b.chamberTemp))
       }
     }
   } else if (!isFurnace) {

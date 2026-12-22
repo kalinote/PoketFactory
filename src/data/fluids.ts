@@ -274,6 +274,14 @@ const fluidsDefinitions = {
     darkColor: '#667790',
     defaultTemp: 25,
   },
+  feso4: {
+    ...base.water,
+    name: '硫酸亚铁溶液',
+    formula: 'FeSO₄(aq)',
+    density: 1.15,
+    color: '#87c6a5',
+    darkColor: '#38775c',
+  },
   carbonated_water: {
     ...base.water,
     name: '富碳水溶液',

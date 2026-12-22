@@ -1,3 +1,4 @@
+import { generateFromWork } from './energy'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
@@ -118,7 +119,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
   const alphaH = newKW >= curSmoothH ? Math.min(1, 5.5 * dt) : Math.min(1, 1.5 * dt)
   b.smoothKW = curSmoothH + (newKW - curSmoothH) * alphaH
   const finalHKW = b.smoothKW < 0.8 ? 0 : Math.round(b.smoothKW)
-  b.genKW = finalHKW
+  generateFromWork(game, x, y, b, dt, finalHKW)
   b.rotorSpeed = Math.min(1, finalHKW / Math.max(1, HYDRO_MAX_KW))
   if (finalHKW !== prevKW) regulatorPowerChanged = true
   const finalHTag = working ? `水力发电 +${finalHKW}kW` : finalHKW > 0 ? `惯性续转 +${finalHKW}kW` : tag

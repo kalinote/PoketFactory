@@ -26,7 +26,7 @@ function compare(value: unknown, expected: unknown, path: string) {
   }
 }
 
-test('六条产线的五个时间点沿用 v1 基准，仅采用 SIM-1 的三个温度读数', () => {
+test('六条产线的五个时间点沿用 v1 基准，校验热回流和电解产量', () => {
   const game = createGame({ random: mulberry32(462) })
   setupStarterFactory(game, 'F-2026')
   const actual = runProductionLines({
@@ -44,14 +44,15 @@ test('六条产线的五个时间点沿用 v1 基准，仅采用 SIM-1 的三个
     }),
   })
   // SIM-1 includes gas inventory and the in-flight batch in heat capacity.
-  // Preserve the historical v1 fixture and all non-temperature assertions.
+  // SIM-6 turbine losses now warm the neighbouring boiler. Keep the v1
+  // fixture intact and independently derive oxygen from the 2:1 gas ratio.
   const expected = structuredClone(baseline)
   const temperatures = [
     [795.7926184728965, 599.975083898388, 25],
-    [759.220958808135, 599.5408482612046, 599.9514143753869],
-    [760.5422279399547, 598.3660407684612, 598.9284215983714],
-    [763.8701555625586, 596.3415283381519, 597.2123483692828],
-    [766.1303614091362, 589.6429037652974, 592.0821861870264],
+    [759.220958808135, 599.5408817627998, 599.9514345802834],
+    [760.5422279399547, 598.3674422063684, 598.9294907122438],
+    [763.8701555625586, 596.3500903464543, 597.2192350784991],
+    [766.1303614091362, 589.6946889944952, 592.1233974303547],
   ] as const
   for (const [i, frame] of expected.entries()) {
     const row = temperatures[i]
@@ -59,6 +60,8 @@ test('六条产线的五个时间点沿用 v1 基准，仅采用 SIM-1 的三个
     frame.smelting[0] = row[0]
     frame.steam[0] = row[1]
     frame.steam[4] = row[2]
+    const [, hydrogen, oxygen] = frame.electrolysis as [number, { h2: number }, { o2: number }]
+    oxygen.o2 = hydrogen.h2 / 2
   }
   compare(actual, expected, 'snapshot')
 })
