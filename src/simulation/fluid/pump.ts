@@ -2,7 +2,7 @@ import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, DX, DY, PUMP_RATE_LS, ROWS } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { getFluidCap, getFluidMapKind, getPressureTier } from '@/simulation/fluid/properties'
+import { getFluidCap, getLiquidTotal, getPressureTier } from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
@@ -39,8 +39,7 @@ export function pumpWater(game: GameState, dt: number) {
             if (
               isContainer(target) &&
               getPressureTier(target.type) === 'low' &&
-              getFluidMapKind(target.fluids) === 'liquid' &&
-              target.volL >= getFluidCap(target.type) * 0.7
+              getLiquidTotal(target.fluids) >= getFluidCap(target.type) * 0.7
             ) {
               if (pumpHead > target.pressure) target.pressure = pumpHead
               pressureSeeds.push({ x: nx, y: ny })

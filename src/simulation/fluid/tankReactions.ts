@@ -30,7 +30,7 @@ function consume(fluids: Amounts, inputs?: Amounts | null) {
   if (!inputs) return
   for (const [key, amount] of Object.entries(inputs)) {
     const left = (fluids[key] ?? 0) - amount
-    if (left < 0.005) delete fluids[key]
+    if (left < 1e-8) delete fluids[key]
     else fluids[key] = left
   }
 }
@@ -76,7 +76,7 @@ export function stepTankReaction(tank: Tank, dt: number, speed: number, hasFluid
 
   // 连续流体产量取本步进度差，固体只在完成时入队一次。读档续算也遵循同一规则。
   const cap = tank._capL ?? TANK_CAP_L
-  const liquid = getLiquidTotal(tank.fluids)
+  const liquid = getLiquidTotal(tank.fluids) + getFluidTotal(tank.frozen ?? {})
   const maxGas = (1 + (tank._maxBar ?? getMaxBarForType(tank.type))) * Math.max(80, cap - liquid)
   const gasYield = rule.gasOutputs ? getFluidTotal(rule.gasOutputs) : 0
   const liquidYield = rule.liquidOutputs ? getFluidTotal(rule.liquidOutputs) : 0

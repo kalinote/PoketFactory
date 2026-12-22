@@ -1,3 +1,5 @@
+import { SUBSTANCES, type SubstanceId } from './substances'
+
 interface FluidDefinition {
   name: string
   formula: string
@@ -17,7 +19,7 @@ interface FluidDefinition {
   liqDensity?: number
   liqPress25Bar?: number
 }
-const fluidsDefinitions = {
+const base = {
   water: {
     name: '水',
     formula: 'H₂O',
@@ -223,9 +225,50 @@ const fluidsDefinitions = {
     defaultTemp: 25,
   },
 } satisfies Record<string, FluidDefinition>
+// Keep the original transport keys stable. Derive missing phases from molar data.
+function counterpart(id: SubstanceId, source: FluidDefinition): FluidDefinition {
+  const s = SUBSTANCES[id]
+  const kind = source.kind === 'gas' ? 'liquid' : 'gas'
+  return {
+    ...source,
+    kind,
+    name: kind === 'gas' ? s.name + '蒸气' : '液态' + s.name,
+    formula: s.formula + (kind === 'gas' ? '(g)' : '(l)'),
+    density: kind === 'gas' ? s.molarMass / 24465 : (source.liqDensity ?? s.density.liquid),
+    cp: s.cp[kind] / s.molarMass,
+    color: s.color[kind],
+    defaultTemp: kind === 'gas' ? source.boilC + 20 : Math.max(-40, source.boilC - 5),
+  }
+}
+
+const fluidsDefinitions = {
+  ...base,
+  ch3oh_vapor: counterpart('ch3oh', base.ch3oh),
+  liquid_so2: counterpart('so2', base.so2),
+  liquid_co2: counterpart('co2', base.co2),
+  lead_vapor: counterpart('pb', base.molten_lead),
+  iron_vapor: counterpart('fe', base.molten_iron),
+  copper_vapor: counterpart('cu', base.molten_copper),
+  feo_vapor: counterpart('feo', base.molten_feo),
+  h2so4_vapor: counterpart('h2so4', base.h2so4),
+}
 export type FluidId = keyof typeof fluidsDefinitions
 export const FLUIDS: Readonly<Record<string, FluidDefinition> & Record<FluidId, FluidDefinition>> =
   fluidsDefinitions
+
+// Preserve the water/steam cycle and legacy gas casting yields. Other
+// substances use the ratio of liquid density to standard gas density.
+export const PHASE_PAIRS = [
+  { id: 'h2o', liquid: 'water', gas: 'steam', slPerL: 1358.7 },
+  { id: 'ch3oh', liquid: 'ch3oh', gas: 'ch3oh_vapor' },
+  { id: 'so2', liquid: 'liquid_so2', gas: 'so2', slPerL: 120 },
+  { id: 'co2', liquid: 'liquid_co2', gas: 'co2', slPerL: 120 },
+  { id: 'pb', liquid: 'molten_lead', gas: 'lead_vapor' },
+  { id: 'fe', liquid: 'molten_iron', gas: 'iron_vapor' },
+  { id: 'cu', liquid: 'molten_copper', gas: 'copper_vapor' },
+  { id: 'feo', liquid: 'molten_feo', gas: 'feo_vapor' },
+  { id: 'h2so4', liquid: 'h2so4', gas: 'h2so4_vapor' },
+] as const satisfies readonly { id: SubstanceId; liquid: FluidId; gas: FluidId; slPerL?: number }[]
 
 export function isFluidId(value: string): value is FluidId {
   return Object.hasOwn(FLUIDS, value)

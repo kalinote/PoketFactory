@@ -6,13 +6,17 @@ import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { AMBIENT_TEMP, CAST_MOLDS, DX, DY } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
 import { cToK, kToC } from '@/data/substances'
 import { hasPerk } from '@/progression/contracts'
 import { buildCastMaterial } from '@/simulation/chemistry/materials'
-import { getSubstancePhaseAtC } from '@/simulation/chemistry/substances'
 import { coolAndEmitEnvHeat, getEnvTemp } from '@/simulation/environment/temperature'
-import { ensureFluidsMap, getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
+import {
+  getPhaseSubMap,
+  getLiquidTotal,
+  ensureFluidsMap,
+  getFluidTotal,
+  syncLegacyFluidFields,
+} from '@/simulation/fluid/properties'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 
@@ -33,39 +37,19 @@ export function stepCaster(game: GameState, x: number, y: number, b: Building<'c
     if (!_caSrc) continue
     const nb = _caSrc.b
     if (!nb || !isContainer(nb)) continue
-    const fMap = ensureFluidsMap(nb)
+    const fMap = nb.held && getLiquidTotal(nb.held) ? nb.held : ensureFluidsMap(nb)
     const nbT = typeof nb.temp === 'number' ? nb.temp : AMBIENT_TEMP
-    const nbP = nb.pressure || 0
-    const condMap: Amounts = {}
-    for (const [k, v] of Object.entries(fMap)) {
-      if (v <= 0.005) continue
-      const phNb = getSubstancePhaseAtC(k, nbT, nbP)
-      const phCa = getSubstancePhaseAtC(k, b.temp, 0)
-      if (phNb !== 'gas' || phCa !== 'gas') {
-        condMap[k] = v
-      }
-    }
-    const filtMap = filterTankPortFluidMap(game, _caSrc.x, _caSrc.y, nb, _caSrc.portObj, (d + 2) % 4, condMap)
+    const filtMap = filterTankPortFluidMap(game, _caSrc.x, _caSrc.y, nb, _caSrc.portObj, (d + 2) % 4, fMap)
+    const liquid = getPhaseSubMap(filtMap, 'liquid')
     const curIn = getFluidTotal(b.inFluids)
-    let availL = 0
-    const liqEquiv: Record<string, { eqL: number; isGasStored: boolean }> = {}
-    for (const [k, v] of Object.entries(filtMap)) {
-      const isGasStored = FLUIDS[k]?.kind === 'gas'
-      const eqL = isGasStored ? v / 120 : v
-      if (eqL > 0.002) {
-        liqEquiv[k] = { eqL, isGasStored }
-        availL += eqL
-      }
-    }
+    const availL = getFluidTotal(liquid)
     if (availL > 0.01 && curIn < 6.0) {
       const takeL = Math.min(availL, 6.0 - curIn, 3.0 * dt)
       const frac = takeL / availL
-      for (const [k, info] of Object.entries(liqEquiv)) {
-        const addL = info.eqL * frac
-        const subRaw = info.isGasStored ? addL * 120 : addL
+      for (const [k, volume] of Object.entries(liquid)) {
+        const addL = volume * frac
         b.inFluids[k] = (b.inFluids[k] || 0) + addL
-        fMap[k] = Math.max(0, (fMap[k] || 0) - subRaw)
-        if (fMap[k] < 0.005) delete fMap[k]
+        fMap[k] = Math.max(0, (fMap[k] || 0) - addL)
       }
       b.inTemp = (curIn * (b.inTemp ?? nbT) + takeL * nbT) / (curIn + takeL)
       syncLegacyFluidFields(nb)

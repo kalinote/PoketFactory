@@ -71,7 +71,7 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       loB: fluids(b.liqOutBuf),
     }
   } else if (isContainer(b)) {
-    const fl: NonNullable<SavedBuilding['fl']> = { c: Math.round(b.temp), fm: b.fluids, cm }
+    const fl: NonNullable<SavedBuilding['fl']> = { c: b.temp, fm: b.fluids, fz: b.frozen, held: b.held, cm }
     if (b.type === 'valve') {
       fl.o = flag(b.open)
       fl.fr = b.flowRate

@@ -1,12 +1,11 @@
-import { beginThermalStep, reactorCapacity } from './process'
+import { beginThermalStep, pipeCapacity, reactorCapacity } from './process'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { getTankHost, getTankStats } from '@/buildings/tanks'
 import type { Building, Chamber, Conduit, Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
-import { getFluidTotal, getPrimaryFluidKey } from '@/simulation/fluid/properties'
+import { getFluidTotal } from '@/simulation/fluid/properties'
 
 type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'caster'>
 
@@ -22,12 +21,6 @@ export interface ThermalNode extends Position {
   bestInDir: number
   bestOutFlux: number
   bestOutDir: number
-}
-
-function fluidCapacity(b: Container) {
-  const material = FLUIDS[getPrimaryFluidKey(b.fluids) || 'water'] || FLUIDS.water
-  const massG = b.volL * 1000 * material.density
-  return Math.max(40, Math.min(800, massG * (material.cp || 1) * 0.18))
 }
 
 // Capacity is fixed on first contact this tick. Temperatures stay live across all four substeps.
@@ -76,7 +69,7 @@ export function createThermalNodes(game: GameState) {
       return register(b, x, y, isChamber(b) ? 'smelter' : 'fluid', cap)
     }
     if (isContainer(b)) {
-      if (b.volL > 0.05) return register(b, x, y, 'fluid', fluidCapacity(b))
+      if (b.volL > 0 || b.frozen || b.held) return register(b, x, y, 'fluid', pipeCapacity(b))
       return null
     }
     switch (b.type) {

@@ -63,7 +63,10 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
-  if (br.readVarUint() !== SAVE_VERSION) throw new Error('存档码格式无法识别，请确认存档码有效')
+  const bodyVersion = br.readVarUint()
+  const phases = bodyVersion === 2
+  const fluidBits = phases ? 5 : 4
+  if (!phases && bodyVersion !== SAVE_VERSION) throw new Error('存档码格式无法识别，请确认存档码有效')
   const decodedSeed = validateSeed(br.readText(MAX_SEED_BYTES) || 'F-2026')
   const game = createGame({ random: mulberry32(hashSeed(decodedSeed)) })
   const decodedCoins = br.readVarUint()
@@ -117,7 +120,7 @@ export function decodeBody(body: Uint8Array) {
   }
   const readFluidBufCompact = (scale = 100) => {
     const out: Amounts = {}
-    const n = br.read(4)
+    const n = br.read(fluidBits)
     for (let i = 0; i < n; i++) {
       const fk = requiredAt(FLUID_LIST, br.readVarUint())
       const val = br.readVarUint() / scale
@@ -227,8 +230,16 @@ export function decodeBody(body: Uint8Array) {
         b.open = br.read(1) === 1
         b.flowRate = Math.max(0, Math.min(1, br.read(7) / 100))
       }
-      b.fluids = readFluidBufCompact(10)
-      b.temp = readTempCompact()
+      b.fluids = readFluidBufCompact(phases ? 100000 : 10)
+      if (phases) {
+        const frozen = readFluidBufCompact(100000)
+        if (Object.keys(frozen).length) b.frozen = frozen
+        if (!isTankBuilding(b)) {
+          const held = readFluidBufCompact(100000)
+          if (Object.keys(held).length) b.held = held
+        }
+      }
+      b.temp = phases ? br.readVarUint(4096000) / 1000 - TEMP_ENC_OFFSET : readTempCompact()
       syncLegacyFluidFields(b)
       if (isTankBuilding(b)) {
         b.ventOpen = br.read(1) === 1
@@ -449,9 +460,9 @@ export function decodeBody(body: Uint8Array) {
     if (cnt > 0) decodedDelivered[requiredAt(ITEM_LIST, iIdx)] = cnt
   }
   const decodedDeliveredFluids: Amounts = {}
-  const dfCnt = br.read(4)
+  const dfCnt = br.read(fluidBits)
   for (let i = 0; i < dfCnt; i++) {
-    const fIdx = br.read(4)
+    const fIdx = br.read(fluidBits)
     const volX10 = br.readVarUint()
     if (volX10 > 0) decodedDeliveredFluids[requiredAt(FLUID_LIST, fIdx)] = volX10 / 10
   }

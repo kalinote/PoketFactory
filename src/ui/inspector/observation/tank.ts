@@ -2,7 +2,7 @@ import { game } from '@/app/session'
 import { getTankStats } from '@/buildings/tanks'
 import { requiredAt } from '@/core/collections'
 import { ITEMS } from '@/data/items'
-import { getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
+import { getFluidTotal, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 
 import type { Tank } from '@/core/types/building'
@@ -77,8 +77,10 @@ export function drawTankView(
   drawContents(b, obsCapL, bands, solids, view)
   drawLabels(bands, view)
   if (footer) {
-    const liqPct = ((liqL / obsCapL) * 100).toFixed(1)
+    const frozen = getFluidTotal(b.frozen ?? {})
+    const liqPct = (((liqL + frozen) / obsCapL) * 100).toFixed(1)
     const extra = []
+    if (frozen) extra.push(`凝固 ${+frozen.toFixed(3)}L`)
     if (gasSL > 0.1) extra.push(`气 ${gasSL.toFixed(0)}SL`)
     if (sCnt > 0)
       extra.push(
@@ -88,7 +90,7 @@ export function drawTankView(
       )
     const extraStr = extra.length ? ` · ${extra.join(' · ')}` : ''
     footer.innerHTML = `
-            <div><strong>总量：</strong>${Math.round(liqL).toLocaleString('en-US')} L / ${obsCapL.toLocaleString('en-US')} L (${liqPct}%)${extraStr}</div>
+            <div><strong>总量：</strong>${(liqL + frozen).toLocaleString('en-US')} L / ${obsCapL.toLocaleString('en-US')} L (${liqPct}%)${extraStr}</div>
             <div class="tank-obs-pills">
               <span style="color:#93a4c3;">压力(表压)</span>
               <span class="tank-obs-pill top-p">顶部：${topP.toFixed(2)} bar</span>
@@ -220,6 +222,16 @@ function drawContents(
           ctx.stroke()
         }
       }
+    } else if (bd.isFrozen) {
+      ctx.fillStyle = '#386678'
+      ctx.fillRect(tankX, bd.y0, tankW, bd.y1 - bd.y0)
+      ctx.strokeStyle = bd.color
+      ctx.beginPath()
+      for (let i = tankX; i < tankX + tankW; i += 9) {
+        ctx.moveTo(i, bd.y0)
+        ctx.lineTo(i + 7, bd.y1)
+      }
+      ctx.stroke()
     } else if (bd.isSolid) {
       // Settled granular solid bed at tank floor
       ctx.fillStyle = 'rgba(30, 41, 59, 0.85)'

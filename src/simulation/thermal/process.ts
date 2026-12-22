@@ -1,8 +1,8 @@
 import { isChamber } from '@/buildings/guards'
-import type { Chamber, Conduit, Tank, ThermalReport } from '@/core/types/building'
+import type { Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { SMELT_TIME } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
+import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { CHEMICAL_REACTIONS, type Reaction } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
@@ -25,6 +25,14 @@ function mixtureCapacity(amounts: Amounts | null | undefined) {
   return cap
 }
 
+// Retained condensate and solids remain in thermal contact with the pipe wall.
+export function pipeCapacity(b: Container) {
+  const cap = mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen) + mixtureCapacity(b.held)
+  const wall =
+    b.held || b.frozen || PHASE_PAIRS.some(({ liquid, gas }) => b.fluids[liquid] || b.fluids[gas]) ? 960 : 40
+  return Math.max(wall, Math.min(1200, cap * 1.2))
+}
+
 // The batch was debited on ignition. Its remaining charge still stores heat.
 export function reactorCapacity(b: Reactor, extensions: number) {
   let cap = isChamber(b) ? 320 + extensions * 110 : 300
@@ -35,7 +43,7 @@ export function reactorCapacity(b: Reactor, extensions: number) {
     cap += fluidCapacity('water', b.waterInL) + fluidCapacity('ch3oh', b.ch3ohInL)
     cap += mixtureCapacity(b.gasesIn) + mixtureCapacity(b.gasOutBuf) + mixtureCapacity(b.liqOutBuf)
   } else {
-    cap += mixtureCapacity(b.fluids)
+    cap += mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen)
   }
   const rule = b.activeRuleId && CHEMICAL_REACTIONS[b.activeRuleId]
   if (rule) {
@@ -53,12 +61,13 @@ export function reservedGas(b: Reactor) {
   return rule && rule.gasInputs ? getFluidTotal(rule.gasInputs) * (1 - b.progress) : 0
 }
 
-// All five rates below are contributions to the vessel temperature in °C/s.
+// All rates below are contributions to the vessel temperature in °C/s.
 export function beginThermalStep(b: Reactor | Conduit, capacity: number): ThermalReport {
   b.thermal = {
     capacity,
     heating: 0,
     reaction: 0,
+    phase: 0,
     environment: 0,
     incoming: 0,
     outgoing: 0,
@@ -70,13 +79,18 @@ export function beginThermalStep(b: Reactor | Conduit, capacity: number): Therma
   return b.thermal
 }
 
-export function applyProcessHeat(b: Reactor, q: number, dt: number) {
+export function applyProcessHeat(
+  b: Reactor,
+  q: number,
+  dt: number,
+  source: 'reaction' | 'phase' = 'reaction',
+) {
   const report = b.thermal ?? beginThermalStep(b, reactorCapacity(b, 0))
   const before = isChamber(b) ? b.chamberTemp : b.temp
-  const after = Math.max(-40, Math.min(isChamber(b) ? 3200 : 1600, before + q / report.capacity))
+  const after = Math.max(-40, Math.min(3200, before + q / report.capacity))
   if (isChamber(b)) b.chamberTemp = after
   else b.temp = after
-  if (dt > 0) report.reaction += (after - before) / dt
+  if (dt > 0) report[source] += (after - before) / dt
 }
 
 function activationTemperature(rule: Reaction, pressure: number, reduction?: number) {

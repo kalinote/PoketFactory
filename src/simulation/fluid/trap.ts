@@ -1,52 +1,67 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
-import { isTankPortFluidAllowed } from '@/buildings/ports'
+import { isPortClosed } from '@/buildings/masks'
+import { filterTankPortFluidMap } from '@/buildings/ports'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
+import type { Amounts } from '@/core/types/material'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY, STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
-import { getFluidMapKind, getPressureTier, syncLegacyFluidFields } from '@/simulation/fluid/properties'
+import {
+  getLiquidTotal,
+  getPhaseSubMap,
+  getPressureTier,
+  syncLegacyFluidFields,
+} from '@/simulation/fluid/properties'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
-  // Automatically drains condensed liquid water from adjacent low-P pipes out b.dir to prevent steam liquid-lock
+  // Automatically drains condensate from adjacent low-P pipes out b.dir to prevent steam liquid-lock
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
   const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
   let drained = 0
+  function drain(source: Amounts, liquids: Amounts, temp: number) {
+    const total = getLiquidTotal(liquids)
+    if (!total) return
+    const take = Math.min(total, STEAM_TRAP_RATE_LS * dt - drained)
+    if (take <= 0) return
+    let moved = 0
+    if (!dst || dst.type === 'vent') {
+      moved = take
+      if (dst) dst.venting = true
+    } else if (
+      isContainer(dst) &&
+      getPressureTier(dst.type) === 'low' &&
+      !isPortClosed(dst, (b.dir + 2) % 4)
+    ) {
+      if (dst.type !== 'valve' || (dst.open && dst.dir === b.dir))
+        moved = mixFluidMapInto(dst, liquids, take, temp)
+    }
+    if (!moved) return
+    for (const [key, amount] of Object.entries(liquids)) {
+      const left = amount * (1 - moved / total)
+      if (left < 1e-8) delete source[key]
+      else source[key] = left
+    }
+    drained += moved
+  }
+  if (b.inFluids) drain(b.inFluids, getPhaseSubMap(b.inFluids, 'liquid'), b.inTemp ?? AMBIENT_TEMP)
   for (const d of DIRECTIONS) {
     if (d === b.dir) continue
     const trapSrc = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!trapSrc) continue
     const src = trapSrc.b
     if (!src || !isContainer(src) || getPressureTier(src.type) !== 'low') continue
-    const sTot = syncLegacyFluidFields(src)
-    if (
-      sTot > 0.005 &&
-      getFluidMapKind(src.fluids) === 'liquid' &&
-      (src.fluids.water || 0) > 0.005 &&
-      isTankPortFluidAllowed(game, trapSrc.x, trapSrc.y, src, trapSrc.portObj, (d + 2) % 4, 'water')
-    ) {
-      const takeW = Math.min(src.fluids.water ?? 0, STEAM_TRAP_RATE_LS * dt)
-      let moved = 0
-      if (!dst || dst.type === 'vent') {
-        moved = takeW
-        if (dst && dst.type === 'vent') dst.venting = true
-      } else if (isContainer(dst) && getPressureTier(dst.type) === 'low') {
-        const okV = dst.type !== 'valve' || (dst.open && dst.dir === b.dir)
-        if (okV) {
-          moved = mixFluidMapInto(dst, { water: takeW }, takeW, src.temp ?? AMBIENT_TEMP)
-        }
-      }
-      if (moved > 1e-5) {
-        src.fluids.water = Math.max(0, (src.fluids.water ?? 0) - moved)
-        if (src.fluids.water < 0.005) delete src.fluids.water
-        syncLegacyFluidFields(src)
-        drained += moved
-      }
-    }
+    const out = (d + 2) % 4
+    if (isPortClosed(trapSrc.portObj ?? src, out) || (src.type === 'valve' && (!src.open || src.dir !== out)))
+      continue
+    const source = src.held && getLiquidTotal(src.held) ? src.held : src.fluids
+    const selected = filterTankPortFluidMap(game, trapSrc.x, trapSrc.y, src, trapSrc.portObj, out, source)
+    drain(source, getPhaseSubMap(selected, 'liquid'), src.temp)
+    syncLegacyFluidFields(src)
   }
   b.draining = drained > 1e-5
   b.lastDrainLS = dt > 1e-5 ? drained / dt : 0

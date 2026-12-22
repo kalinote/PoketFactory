@@ -114,6 +114,8 @@ const vessel = v.object({
   f: v.optional(fluidKey),
   v: maybeNumber,
   fm: fluids,
+  fz: fluids,
+  held: fluids,
   c: maybeNumber,
 })
 const storageItem = v.union([

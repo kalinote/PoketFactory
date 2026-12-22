@@ -32,7 +32,7 @@ export function getGasCapSL(type: string) {
 export function ensureFluidsMap(b: FluidVolume) {
   if (!b.fluids || typeof b.fluids !== 'object') {
     b.fluids = {}
-    if (b.fluidType && b.volL > 0.005) {
+    if (b.fluidType && b.volL > 1e-8) {
       b.fluids[b.fluidType] = b.volL
     }
   }
@@ -41,7 +41,7 @@ export function ensureFluidsMap(b: FluidVolume) {
 
 export function getFluidMapKind(fMap: Amounts) {
   for (const [k, v] of Object.entries(fMap || {})) {
-    if (v > 0.005 && FLUIDS[k]) return FLUIDS[k].kind
+    if (v > 1e-8 && FLUIDS[k]) return FLUIDS[k].kind
   }
   return null
 }
@@ -73,7 +73,7 @@ export function getGasTotal(fMap: Amounts) {
 export function getPhaseSubMap(fMap: Amounts, kind: FluidKind) {
   const out: Amounts = {}
   for (const [k, v] of Object.entries(fMap || {})) {
-    if (v > 0.005 && FLUIDS[k] && FLUIDS[k].kind === kind) out[k] = v
+    if (v > 1e-8 && FLUIDS[k] && FLUIDS[k].kind === kind) out[k] = v
   }
   return out
 }
@@ -82,10 +82,6 @@ function getEffectiveFluidDensity(fluidKey: string, tempC = AMBIENT_TEMP, gaugeB
   const def = FLUIDS[fluidKey]
   if (!def) return 1.0
   if (def.kind === 'liquid') return def.density || 1.0
-  const st = getFluidMatterState(fluidKey, tempC, gaugeBar)
-  if (st.id === 'liquid' && typeof def.liqDensity === 'number') {
-    return def.liqDensity
-  }
   const pAbs = Math.max(0.05, P_ATM_BAR + (Number(gaugeBar) || 0))
   const tK = Math.max(50, (Number(tempC) || AMBIENT_TEMP) + 273.15)
   return (def.density || 0.0012) * (pAbs / P_ATM_BAR) * (298.15 / tK)
@@ -98,7 +94,8 @@ export function getTankPortPressure(tank: Tank, dir: number, portObj: Building |
   const maxBar = tank._maxBar || getMaxBarForType(tank.type)
   const capL = tank._capL || TANK_CAP_L
   const gP = tank.gasPress || 0
-  const lH = tank.liqHead || 0
+  // A small condensate pool still drains by gravity into an empty bottom line.
+  const lH = Math.max(tank.liqHead || 0, getLiquidTotal(tank.fluids) > 0.01 ? 0.02 : 0)
   if (isTop) {
     const liqFrac = getLiquidTotal(tank.fluids) / capL
     const overflow = liqFrac > 0.92 ? ((liqFrac - 0.92) / 0.08) * 0.4 : 0
@@ -123,7 +120,7 @@ export function getTankVerticalLayers(tank: Tank) {
   const gasItems = []
 
   for (const [k, v] of Object.entries(fMap)) {
-    if (v <= 0.005 || !FLUIDS[k]) continue
+    if (v <= 1e-8 || !FLUIDS[k]) continue
     const def = FLUIDS[k]
     const rho = getEffectiveFluidDensity(k, tempC, pBar)
     if (def.kind === 'liquid') {
@@ -137,21 +134,7 @@ export function getTankVerticalLayers(tank: Tank) {
         isMix: false,
       })
     } else {
-      const st = getFluidMatterState(k, tempC, pBar)
-      if (st.id === 'liquid' && typeof def.liqDensity === 'number') {
-        // Liquefied gas (e.g. liquid SO2 1.37 g/cm³ sinks under water; liquid CO2 0.77 g/cm³ floats above water)
-        layers.push({
-          id: k,
-          label: `液${def.formula}`,
-          pipeKind: 'gas',
-          density: rho,
-          map: { [k]: v },
-          total: v,
-          isMix: false,
-        })
-      } else {
-        gasItems.push({ k, v, def, rho })
-      }
+      gasItems.push({ k, v, def, rho })
     }
   }
 
@@ -167,7 +150,7 @@ export function getTankVerticalLayers(tank: Tank) {
       isMix: false,
     })
   } else if (gasItems.length > 1) {
-    const m = Math.max(0, Math.min(1, tank.gasMix || 0))
+    const m = tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
     if (m > 0.05) {
       const mixMap: Amounts = {}
       let mixTot = 0
@@ -175,14 +158,14 @@ export function getTankVerticalLayers(tank: Tank) {
       const mixNames = []
       for (const g of gasItems) {
         const mv = g.v * m
-        if (mv > 0.005) {
+        if (mv > 1e-8) {
           mixMap[g.k] = mv
           mixTot += mv
           mixMass += mv * g.rho
           mixNames.push(g.def.formula)
         }
       }
-      if (mixTot > 0.005) {
+      if (mixTot > 1e-8) {
         const mixRho = mixMass / mixTot
         layers.push({
           id: 'mix_gas',
@@ -198,7 +181,7 @@ export function getTankVerticalLayers(tank: Tank) {
     if (m < 0.95) {
       for (const g of gasItems) {
         const uv = g.v * (1 - m)
-        if (uv > 0.005) {
+        if (uv > 1e-8) {
           layers.push({
             id: g.k,
             label: g.def.formula,
@@ -214,7 +197,7 @@ export function getTankVerticalLayers(tank: Tank) {
   }
 
   // Strict buoyancy sort: lowest density floats to top (index 0), highest density sinks to bottom (last index)
-  layers.sort((a, c) => a.density - c.density)
+  layers.sort((a, c) => (a.pipeKind === c.pipeKind ? a.density - c.density : a.pipeKind === 'gas' ? -1 : 1))
   return layers
 }
 
@@ -236,7 +219,7 @@ export function syncLegacyFluidFields(b: FluidVolume) {
   let primary = null,
     bestV = 0
   for (const [k, v] of Object.entries(fMap)) {
-    if (v < 0.005 || !isFluidId(k)) {
+    if (v < 1e-8 || !isFluidId(k)) {
       delete fMap[k]
       continue
     }
@@ -308,8 +291,7 @@ export function applyPressureThermalEffect(
   if (Math.abs(dP) < 1e-4) return tempC
   const oldAbs = Math.max(0.05, P_ATM_BAR + (oldGaugeBar || 0))
   const newAbs = Math.max(0.05, P_ATM_BAR + (newGaugeBar || 0))
-  const st = getFluidMatterState(fluidKey, tempC, oldGaugeBar)
-  if (st.id === 'gas') {
+  if (def.kind === 'gas') {
     // Adiabatic gas compression/expansion: T2 = T1 * (P2/P1)^((gamma-1)/gamma)
     const g = def.gamma || 1.33
     const tK = Math.max(1, tempC + 273.15) * Math.pow(newAbs / oldAbs, (g - 1) / g)

@@ -44,7 +44,13 @@ import {
 
 export async function encodeSaveString(game: GameState) {
   const bw = new BitWriter()
-  bw.writeVarUint(SAVE_VERSION)
+  // Keep starter layouts byte-compatible. Body 2 extends phase inventories and fluid indices.
+  const phases =
+    game.world.grid.some((row) =>
+      row.some((b) => b && isContainer(b) && (b.frozen || b.held || Object.keys(b.fluids).length)),
+    ) || Object.keys(game.economy.deliveredFluids).length > 0
+  const fluidBits = phases ? 5 : 4
+  bw.writeVarUint(phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -156,10 +162,11 @@ export async function encodeSaveString(game: GameState) {
     if (rIdx > 0) bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.progress || 0) * 1000))))
   }
   const writeFluidBufCompact = (map: Amounts | undefined, scale = 100) => {
-    const entries = Object.entries(map || {})
-      .filter((entry): entry is [FluidId, number] => entry[1] > 0.005 && isFluidId(entry[0]))
-      .slice(0, 15)
-    bw.write(entries.length, 4)
+    const entries = Object.entries(map || {}).filter(
+      (entry): entry is [FluidId, number] => Math.round(entry[1] * scale) > 0 && isFluidId(entry[0]),
+    )
+    if (entries.length >= 2 ** fluidBits) throw new Error('流体种类超限')
+    bw.write(entries.length, fluidBits)
     for (const [k, v] of entries) {
       bw.writeVarUint(FLUID_LIST.indexOf(k))
       bw.writeVarUint(Math.max(0, Math.round(v * scale)))
@@ -275,8 +282,13 @@ export async function encodeSaveString(game: GameState) {
         bw.write(b.open ? 1 : 0, 1)
         bw.write(Math.max(0, Math.min(100, Math.round((b.flowRate ?? 1.0) * 100))), 7)
       }
-      writeFluidBufCompact(ensureFluidsMap(b), 10)
-      writeTempCompact(b.temp)
+      writeFluidBufCompact(ensureFluidsMap(b), phases ? 100000 : 10)
+      if (phases) {
+        writeFluidBufCompact(b.frozen, 100000)
+        if (!isTankBuilding(b)) writeFluidBufCompact(b.held, 100000)
+      }
+      if (phases) bw.writeVarUint(Math.round(Math.max(0, b.temp + TEMP_ENC_OFFSET) * 1000))
+      else writeTempCompact(b.temp)
       if (isTankBuilding(b)) {
         bw.write(b.ventOpen ? 1 : 0, 1)
         const tSol = (b.solids || []).slice(0, 256).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
@@ -469,9 +481,9 @@ export async function encodeSaveString(game: GameState) {
   const delivFluidEntries = Object.entries(game.economy.deliveredFluids || {}).filter(
     (entry): entry is [FluidId, number] => entry[1] > 0.05 && isFluidId(entry[0]),
   )
-  bw.write(Math.min(15, delivFluidEntries.length), 4)
-  for (const [k, v] of delivFluidEntries.slice(0, 15)) {
-    bw.write(FLUID_LIST.indexOf(k), 4)
+  bw.write(delivFluidEntries.length, fluidBits)
+  for (const [k, v] of delivFluidEntries) {
+    bw.write(FLUID_LIST.indexOf(k), fluidBits)
     bw.writeVarUint(Math.round(v * 10))
   }
   bw.writeVarUint(game.progress.stageIndex)

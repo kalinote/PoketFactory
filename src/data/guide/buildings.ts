@@ -336,9 +336,9 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     catName: '物流',
     name: '疏水阀',
     pwr: '0kW',
-    spec: `${STEAM_TRAP_RATE_LS}L/s 自动疏水`,
-    desc: '紧贴低压管道放置，自动抽取并排出管内冷凝形成的液态水，保持蒸汽管路畅通。',
-    tip: '长距离蒸汽管道降温冷凝时必备，彻底杜绝液封堵塞。',
+    spec: `${STEAM_TRAP_RATE_LS}L/s 自动排液`,
+    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，留空会直接排放。',
+    tip: '将出口指向储罐，回收甲醇或水等冷凝液。',
     bp: BLUEPRINTS.steam_trap_hx,
   },
   {
@@ -349,7 +349,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${TANK_CAP_L}L · 固${TANK_SOLID_CAP}格 · ${LOW_MAX_BAR}bar`,
     desc: '多相缓冲与反应储罐：支持多种固/液/气共存、密度分层浮沉与常温多相反应（如通入 SO₂+O₂+水合成硫酸 H₂SO₄），带「泄压」与四向顶/底/关管口。',
-    tip: '点详情页「观察」可看实时分层剖面动画；拼「搅拌加速」扩展模块可显著加快硫酸合成速率。',
+    tip: '冷却混合气，顶口排出余气，底口回收冷凝液。凝固物占用罐容，加热熔化后才能抽取。点「观察」查看分层。',
     bp: BLUEPRINTS.tank_reactor,
   },
   {
@@ -360,7 +360,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${TANK_CAP_L}L · 固${TANK_SOLID_CAP}格 · ${HIGH_MAX_BAR}bar`,
     desc: '高压多相储罐与高压釜，支持 CO₂（>64.3bar）与 SO₂（>3.9bar）常温液化储存、高压反应、泄压开盖与四向顶/底/关管口。',
-    tip: '液化 SO₂（1.37 g/cm³）会沉在水底，液化 CO₂（0.77 g/cm³）会浮在水面之上，可用顶/底管口分层抽取。',
+    tip: '气体分压越高越容易冷凝。冷凝放热，持续冷却可提高回收量。用白名单单独抽取液态 CO₂ 或液态 SO₂。',
     bp: BLUEPRINTS.hp_liquefy,
   },
   {

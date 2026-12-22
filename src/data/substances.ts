@@ -365,6 +365,15 @@ export const SUBSTANCE_LIST = Object.keys(SUBSTANCES)
 export const SUBSTANCE_ALIASES: Record<string, SubstanceId> = {
   water: 'h2o',
   steam: 'h2o',
+  ch3oh_vapor: 'ch3oh',
+  liquid_so2: 'so2',
+  liquid_co2: 'co2',
+  lead_vapor: 'pb',
+  iron_vapor: 'fe',
+  copper_vapor: 'cu',
+  feo_vapor: 'feo',
+  h2so4_vapor: 'h2so4',
+
   ice: 'h2o',
   h2o: 'h2o',
   molten_iron: 'fe',

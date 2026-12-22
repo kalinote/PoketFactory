@@ -105,6 +105,8 @@ export function restoreBuilding(record: ParsedBuilding): Building {
       restoreReactor(b, s)
     }
     // The earliest v1 JSON held a single fluid ID and volume.
+    b.frozen = s.fz
+    if (!isTankBuilding(b)) b.held = s.held
     b.fluids = s.fm ?? (s.f ? { [s.f]: s.v ?? 0 } : {})
     b.temp = s.c ?? AMBIENT_TEMP
     syncLegacyFluidFields(b)

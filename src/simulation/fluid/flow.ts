@@ -1,7 +1,7 @@
 import { resolveThroughBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { filterTankPortFluidMap, getPortFilterList } from '@/buildings/ports'
+import { filterTankPortFluidMap } from '@/buildings/ports'
 import { getTankExtensions, getTankHost } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
@@ -67,7 +67,7 @@ export function transferFluids(game: GameState, dt: number) {
                 const frac = Math.min(1, moved / sendMapTot)
                 for (const [k, amount] of Object.entries(sendMap)) {
                   a.fluids[k] = Math.max(0, (a.fluids[k] || 0) - amount * frac)
-                  if ((a.fluids[k] ?? 0) < 0.005) delete a.fluids[k]
+                  if ((a.fluids[k] ?? 0) < 1e-8) delete a.fluids[k]
                 }
                 syncLegacyFluidFields(a)
                 flowed = true
@@ -112,7 +112,7 @@ export function transferFluids(game: GameState, dt: number) {
                   a.type === 'valve' ? (a.flowRate ?? 1.0) : 1.0,
                   rawB.type === 'valve' ? (rawB.flowRate ?? 1.0) : 1.0,
                 ) * getPipeThermalFlowFactor(a)
-              const sendLayerMap = (subMap: Amounts, phaseKind: FluidKind) => {
+              const sendLayerMap = (subMap: Amounts, phaseKind: FluidKind, source = a.fluids) => {
                 const subTot = getFluidTotal(subMap)
                 if (subTot <= 0.01) return false
                 const maxFlow =
@@ -123,8 +123,8 @@ export function transferFluids(game: GameState, dt: number) {
                 if (moved > 1e-5) {
                   const frac = Math.min(1, moved / subTot)
                   for (const [k, amount] of Object.entries(subMap)) {
-                    a.fluids[k] = (a.fluids[k] ?? 0) - amount * frac
-                    if ((a.fluids[k] ?? 0) < 0.005) delete a.fluids[k]
+                    source[k] = (source[k] ?? 0) - amount * frac
+                    if ((source[k] ?? 0) < 1e-8) delete source[k]
                   }
                   syncLegacyFluidFields(a)
                   if (resolved.bridges.length > 0) {
@@ -153,19 +153,7 @@ export function transferFluids(game: GameState, dt: number) {
               }
               if (isTankBuilding(a)) {
                 const isTopPort = (('topPortMask' in st.obj ? st.obj.topPortMask : 0) & (1 << d)) !== 0
-                const portFlt = getPortFilterList(st.obj, d).filter(isFluidId)
-                let claimedTankFluids = null
-                if (portFlt.length === 0) {
-                  claimedTankFluids = new Set<string>()
-                  for (const _st of srcTiles) {
-                    for (let _d = 0; _d < 4; _d++) {
-                      if (isPortClosed(_st.obj, _d)) continue
-                      for (const fk of getPortFilterList(_st.obj, _d)) {
-                        if (FLUIDS[fk]) claimedTankFluids.add(fk)
-                      }
-                    }
-                  }
-                }
+                const selected = filterTankPortFluidMap(game, x, y, a, st.obj, d, a.fluids)
                 const layers = getTankVerticalLayers(a)
                 const ordered = isTopPort ? layers : [...layers].reverse()
                 const bKind = isTankBuilding(b) ? null : getFluidMapKind(ensureFluidsMap(b))
@@ -175,7 +163,7 @@ export function transferFluids(game: GameState, dt: number) {
                   let hasAny = false
                   for (const [fk, fv] of Object.entries(lyr.map)) {
                     if (fv <= 1e-5 || !isFluidId(fk)) continue
-                    if (portFlt.length > 0 ? portFlt.includes(fk) : !claimedTankFluids?.has(fk)) {
+                    if (selected[fk]) {
                       filteredMap[fk] = fv
                       hasAny = true
                     }
@@ -184,13 +172,20 @@ export function transferFluids(game: GameState, dt: number) {
                   if (sendLayerMap(filteredMap, lyr.pipeKind)) break
                 }
               } else {
-                sendLayerMap(a.fluids, aKind)
+                // Retained vapour can escape to a tank or an existing gas line.
+                if (
+                  a.held &&
+                  getFluidMapKind(a.held) === 'gas' &&
+                  (isTankBuilding(b) || getFluidMapKind(b.fluids) === 'gas')
+                ) {
+                  sendLayerMap(a.held, 'gas', a.held)
+                } else sendLayerMap(a.fluids, aKind)
               }
             }
           }
         }
       }
-      if (a.volL > 0) getPipeThermalFlowFactor(a)
+      if (a.volL > 0 || a.frozen) getPipeThermalFlowFactor(a)
       else a.solidifiedWarn = false
       a.lastFlowLS = dt > 1e-5 ? outVolTick / dt : 0
       const tag =

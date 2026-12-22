@@ -36,7 +36,7 @@ export function runContinuousReactions(
       b.waterInL = Math.max(0, b.waterInL - boilL)
       b.gasOutBuf.steam = (b.gasOutBuf.steam || 0) + steamSL
       b.gasOutTemp = b.chamberTemp
-      applyProcessHeat(b, -boilL * WATER_HEAT_PER_L, dt)
+      applyProcessHeat(b, -boilL * WATER_HEAT_PER_L, dt, 'phase')
       b.boilingNow = true
       if (!b.activeRuleId) b.lastRuleId = 'water_vaporization'
     }

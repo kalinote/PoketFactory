@@ -10,7 +10,6 @@ import { getPipeThermalFlowFactor } from '@/simulation/chemistry/remelt'
 import { getEnvTemp, getEnvWindSpeed, getTileThermalCap } from '@/simulation/environment/temperature'
 import {
   ensureFluidsMap,
-  getFluidCap,
   getFluidMapKind,
   getFluidTotal,
   getGasCapSL,
@@ -18,6 +17,7 @@ import {
   getPressureTier,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
+import { phaseCapacity, mixFluidMapInto } from '@/simulation/fluid/mixing'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { inBounds } from '@/world/grid'
 
@@ -31,7 +31,7 @@ function moveFraction(source: Amounts, available: Amounts, fraction: number, tar
     const moved = volume * fraction
     if (target) target[key] = (target[key] || 0) + moved
     source[key] = Math.max(0, (source[key] || 0) - moved)
-    if (source[key] < 0.005) delete source[key]
+    if (source[key] < 1e-8) delete source[key]
   }
 }
 
@@ -85,16 +85,16 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
       nb.type === 'heat_exchanger'
     if (!isLowContainer) continue
     const nbMap = ensureFluidsMap(nb)
-    const nbKind = getFluidMapKind(nbMap)
+    const selected = filterTankPortFluidMap(game, res.x, res.y, nb, res.portObj, opp, nbMap)
+    const nbKind = getFluidMapKind(selected)
     if (hxKind && nbKind && hxKind !== nbKind) continue
     const flowKind = hxKind || nbKind
     if (!flowKind) continue
     const isGasFlow = flowKind === 'gas'
     const unitCp = isGasFlow ? 0.28 : 35
     const hxCapMax = isGasFlow ? getGasCapSL('pipe') : PIPE_CAP_L
-    const nbCap =
-      nb.type === 'heat_exchanger' ? hxCapMax : isGasFlow ? getGasCapSL(nb.type) : getFluidCap(nb.type)
-    const nbVol = getFluidTotal(nbMap)
+    const nbCap = nb.type === 'heat_exchanger' ? hxCapMax : phaseCapacity(nb, flowKind)
+    const nbVol = getFluidTotal(getPhaseSubMap(nbMap, flowKind))
     const hxFill = hxVol / Math.max(1, hxCapMax)
     const nbFill = nbVol / Math.max(1, nbCap)
     const vRate = nb.type === 'valve' ? (nb.flowRate ?? 1.0) : 1.0
@@ -111,25 +111,16 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
       const want = Math.min(hxVol - eqVol, nbCap - nbVol, pushMaxStep)
 
       if (want <= 1e-4) continue
-      const nbOldT = nb.temp ?? AMBIENT_TEMP
-      moveFraction(hxMap, hxMap, Math.min(1, want / hxVol), nbMap)
-      const nbNewTot = getFluidTotal(nbMap)
       if (nb.type === 'heat_exchanger') {
+        moveFraction(hxMap, hxMap, Math.min(1, want / hxVol), nbMap)
         const cOld = 180 + nbVol * unitCp
-        nb.temp = (cOld * nbOldT + want * unitCp * (b.temp ?? AMBIENT_TEMP)) / (cOld + want * unitCp)
-      } else if (nbNewTot > 1e-5) {
-        nb.temp = (nbVol * nbOldT + want * (b.temp ?? AMBIENT_TEMP)) / nbNewTot
+        nb.temp = (cOld * nb.temp + want * unitCp * b.temp) / (cOld + want * unitCp)
+      } else {
+        const moved = mixFluidMapInto(nb, hxMap, want, b.temp)
+        moveFraction(hxMap, hxMap, moved / hxVol)
       }
     } else if (canPullFromNb && nbFill > hxFill && nbVol > minVol) {
-      const filtNb = filterTankPortFluidMap(
-        game,
-        res.x,
-        res.y,
-        nb,
-        res.portObj,
-        opp,
-        getPhaseSubMap(nbMap, flowKind),
-      )
+      const filtNb = getPhaseSubMap(selected, flowKind)
       const filtTot = getFluidTotal(filtNb)
 
       if (filtTot <= minVol) continue

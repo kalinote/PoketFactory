@@ -283,8 +283,8 @@ export const MACHINE_SPECS: {
     name: '疏水阀',
     cat: '物流',
     pwr: '0kW',
-    spec: `${STEAM_TRAP_RATE_LS}L/s 自动疏水`,
-    desc: '自动排出相邻管道中的冷凝液态水，彻底防止蒸汽管道液封堵塞。',
+    spec: `${STEAM_TRAP_RATE_LS}L/s 自动排液`,
+    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，留空会直接排放。',
   },
   {
     k: 'bridge',

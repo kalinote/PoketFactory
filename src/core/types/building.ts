@@ -49,6 +49,10 @@ export interface FluidVolume {
   temp: number
 }
 interface Vessel extends FluidVolume {
+  // Solid inventory in liquid-equivalent litres, keyed by the corresponding liquid.
+  frozen?: Amounts
+  // Incompatible mobile phase held in a single-phase pipe until drained.
+  held?: Amounts
   solidifiedWarn?: boolean
   pressure: number
   lastFlowLS: number
@@ -67,6 +71,7 @@ export interface ThermalReport {
   capacity: number
   heating: number
   reaction: number
+  phase: number
   environment: number
   incoming: number
   outgoing: number

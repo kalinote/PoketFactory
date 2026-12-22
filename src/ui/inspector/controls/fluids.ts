@@ -152,11 +152,14 @@ export function addContainerControls(b: Container, { controls }: ControlContext)
   drainBtn.textContent = isTankBuilding(b) ? '一键清空' : '一键排空'
   drainBtn.addEventListener('click', () => {
     const hasSolids = isTankBuilding(b) && ((b.solids || []).length > 0 || (b.outputQueue || []).length > 0)
-    if ((!b.fluidType || b.volL <= 0) && !hasSolids) {
+    if ((!b.fluidType || b.volL <= 0) && !hasSolids && !b.frozen && !b.held) {
       showToast('当前内部已为空')
       return
     }
     b.fluids = {}
+    b.frozen = undefined
+    b.held = undefined
+    b.lastPhaseEvent = undefined
     b.fluidType = null
     b.volL = 0
     b.pressure = 0

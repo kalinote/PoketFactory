@@ -5,12 +5,11 @@ import { formatMass } from '@/buildings/items'
 import { getTankStats } from '@/buildings/tanks'
 import type { Amounts } from '@/core/types/material'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM, PUMP_RATE_LS } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
+import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import {
   getFluidCap,
   getFluidMapKind,
-  getFluidMatterState,
   getFluidPhasePoints,
   getFluidTotal,
   getGasTotal,
@@ -30,6 +29,19 @@ import { ui } from '@/ui/state'
 import type { Building, Tank } from '@/core/types/building'
 import type { StatusView } from './view'
 
+function litres(n: number) {
+  return n > 0 && n < 0.001 ? '<0.001' : String(+n.toFixed(n < 1 ? 3 : 1))
+}
+
+function formatFrozen(map: Amounts) {
+  return Object.entries(map)
+    .map(([key, volume]) => {
+      const name = PHASE_PAIRS.find((pair) => pair.liquid === key)?.id
+      return `${name === 'h2o' ? '冰' : '固态' + (FLUIDS[key]?.name ?? key).replace(/^液态/, '')} ${litres(volume)}L`
+    })
+    .join(' + ')
+}
+
 export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: StatusView) {
   const tSt = getTankStats(game, x, y)
   const capL = tSt.capL
@@ -43,10 +55,11 @@ export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: Stat
   const allSol = [...inSol, ...outSol]
   const sCnt = allSol.length
   const parts = []
-  if (liqL > 0.01) {
+  if (b.frozen) parts.push(formatFrozen(b.frozen))
+  if (liqL > 0) {
     const lNames = Object.entries(fMap)
-      .filter(([k, v]) => v > 0.01 && FLUIDS[k]?.kind === 'liquid')
-      .map(([k, v]) => `${FLUIDS[k]?.name ?? k} ${v.toFixed(1)}L`)
+      .filter(([k, v]) => v > 0 && FLUIDS[k]?.kind === 'liquid')
+      .map(([k, v]) => `${FLUIDS[k]?.name ?? k} ${litres(v)}L`)
     parts.push(lNames.join('+'))
   }
   if (gasSL > 0.05) {
@@ -76,6 +89,7 @@ export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: Stat
     ((b.pressure || 0) >= maxBar * 0.7 ? 'eff-high' : (b.pressure || 0) > 0.5 ? 'eff-mid' : 'eff-low')
   tagEl.textContent =
     thermalStatus(b) ||
+    b.lastPhaseEvent ||
     (b.ventingNow
       ? '开盖泄压中'
       : b.ventOpen
@@ -87,7 +101,7 @@ export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: Stat
             : b.type === 'hp_tank'
               ? '高压密闭'
               : '低压密闭')
-  rateEl.textContent = `液${liqL.toFixed(0)}/${capL}L · 气${gasSL.toFixed(0)}SL · 固${inSol.length}/${solidCap}${outSol.length ? '+' + outSol.length : ''}`
+  rateEl.textContent = `液${litres(liqL)}/${capL}L · 气${gasSL.toFixed(0)}SL · 固${inSol.length}/${solidCap}${outSol.length ? '+' + outSol.length : ''}`
   const invBoxT = element('storageInvBox')
   if (invBoxT) invBoxT.classList.remove('show')
   if (ui.inspectorTab === 'ports') renderTankPortBar(x, y, b)
@@ -105,8 +119,8 @@ export function showFluidStatus(
   const fluidKey = getPrimaryFluidKey(fMap)
   const kind = getFluidMapKind(fMap)
   const fDef = fluidKey ? FLUIDS[fluidKey] : null
-  if (fluidKey && fDef && tot > 0.01) {
-    const st = getFluidMatterState(fluidKey, b.temp, b.pressure)
+  if (fluidKey && fDef && tot > 0) {
+    const state = kind === 'gas' ? '气态' : '液态'
     if (kind === 'gas') {
       const parts = Object.entries(fMap)
         .filter(([, v]) => v > 0.05)
@@ -116,7 +130,7 @@ export function showFluidStatus(
         (sm, [k, v]) => sm + v * 1000 * (FLUIDS[k] ? FLUIDS[k].density : 0),
         0,
       )
-      el.textContent = `${parts.join(' + ')} · ${st.name} ${b.temp.toFixed(1)}°C`
+      el.textContent = `${parts.join(' + ')} · ${state} ${b.temp.toFixed(1)}°C`
       effEl.textContent = `${b.pressure.toFixed(1)}/${maxBar}bar`
       effEl.className =
         'eff-pill ' + (b.pressure >= maxBar * 0.7 ? 'eff-high' : b.pressure > 0.5 ? 'eff-mid' : 'eff-low')
@@ -134,7 +148,7 @@ export function showFluidStatus(
       const pct = Math.round((tot / geoCap) * 100)
       el.textContent = b.solidifiedWarn
         ? `! ${fDef.name} 低温半凝固 (${b.temp.toFixed(1)}°C < 熔点 ${pts.meltC.toFixed(1)}°C，流速骤降，建议换隔热管或用换热器伴热)`
-        : `${fDef.name}(${fDef.formula}) ${st.name} ${b.temp.toFixed(1)}°C · 沸${pts.boilC.toFixed(1)}°C`
+        : `${fDef.name}(${fDef.formula}) ${state} ${b.temp.toFixed(1)}°C · 沸${pts.boilC.toFixed(1)}°C`
       effEl.textContent = `${b.pressure.toFixed(2)} bar`
       effEl.className =
         'eff-pill ' + (b.pressure >= 1.5 ? 'eff-high' : b.pressure > 0.2 ? 'eff-mid' : 'eff-low')
@@ -155,6 +169,18 @@ export function showFluidStatus(
           ? '高压'
           : '低压'
     rateEl.textContent = `0/${geoCap}L`
+  }
+  if (b.lastPhaseEvent) tagEl.textContent = b.lastPhaseEvent
+  if (b.frozen) {
+    if (!tot) el.textContent = `管内凝固 · ${b.temp.toFixed(1)}°C`
+    rateEl.textContent = formatFrozen(b.frozen) + ' · 加热可熔化'
+  }
+  if (b.held && getFluidTotal(b.held)) {
+    const liquid = getLiquidTotal(b.held) > 0
+    const stock = Object.entries(b.held)
+      .map(([key, v]) => `${FLUIDS[key]?.name} ${litres(v)}${liquid ? 'L' : 'SL'}`)
+      .join(' + ')
+    rateEl.textContent = `滞留 ${stock} · ${liquid ? (b.type === 'hp_pipe' ? '排尽气体后取液' : '接疏水阀回收') : '接排气口或储罐'}`
   }
   const invBoxF = element('storageInvBox')
   if (invBoxF) invBoxF.classList.remove('show')

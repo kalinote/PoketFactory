@@ -47,7 +47,7 @@ export function renderReactionBox(b: Building) {
       }
   }
   const isActive = isSmelter
-    ? !!b.activeRuleId || !!b.boilingNow || (isChamber(b) && !!b.gasifyingNow)
+    ? !!b.activeRuleId || (isChamber(b) && (!!b.boilingNow || !!b.gasifyingNow))
     : b.type === 'electrolyzer'
       ? !!b.working
       : b.type === 'cell'

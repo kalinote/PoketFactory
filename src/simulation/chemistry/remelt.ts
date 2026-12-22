@@ -1,27 +1,19 @@
-import { AMBIENT_TEMP } from '@/data/balance'
-import { isChamber } from '@/buildings/guards'
+import { AMBIENT_TEMP, TANK_CAP_L } from '@/data/balance'
+import { isChamber, isTankBuilding } from '@/buildings/guards'
 import type { Building, Chamber, Container, Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
-import { applyProcessHeat } from '@/simulation/thermal/process'
+import { applyProcessHeat, reactorCapacity } from '@/simulation/thermal/process'
 import { P_ATM_ABS, cToK, kToC } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { getSubstancePhasePointsK, resolveSubstanceId } from '@/simulation/chemistry/substances'
-import { ensureFluidsMap } from '@/simulation/fluid/properties'
-
-const SUB_TO_LIQUID_KEY: Record<string, string> = {
-  h2o: 'water',
-  fe: 'molten_iron',
-  cu: 'molten_copper',
-  pb: 'molten_lead',
-  feo: 'molten_feo',
-  ch3oh: 'methanol',
-}
-
-function substanceToPoolKey(sid: string) {
-  return SUB_TO_LIQUID_KEY[sid] || sid
-}
+import { PHASE_RULES } from '@/simulation/fluid/phaseChange'
+import { ensureFluidsMap, getLiquidTotal, getFluidTotal } from '@/simulation/fluid/properties'
 
 export function getPipeThermalFlowFactor(pipeObj: Container | Building<'heat_exchanger'>) {
+  if (pipeObj?.frozen && !isTankBuilding(pipeObj)) {
+    pipeObj.solidifiedWarn = true
+    return 0.08
+  }
   if (!pipeObj || !pipeObj.fluidType) {
     if (pipeObj) pipeObj.solidifiedWarn = false
     return 1.0
@@ -58,26 +50,36 @@ export function tryRemeltComposedSolids(
   dt: number,
 ) {
   if (!vessel || !Array.isArray(vessel.solids) || vessel.solids.length === 0) return false
+  if (
+    !isChamber(vessel) &&
+    getLiquidTotal(targetLiqMap) + getFluidTotal(vessel.frozen ?? {}) + 2 > (vessel._capL ?? TANK_CAP_L)
+  )
+    return false
   const tempK = cToK(tempC)
   for (let i = 0; i < vessel.solids.length; i++) {
     const s = vessel.solids[i]
-    if (!s || (!s.mat && !s.comp)) continue
+    if (!s || (!s.mat?.comp && !s.comp)) continue
     const ev = evalSolidEntity(s)
     if (tempK >= ev.meltK + 10) {
+      // A cast is a discrete 2 L item. Wait for enough heat to melt all
+      // constituents before removing the item, preserving its composition.
+      const charge = Object.entries(ev.comp).map(([id, share]) => ({
+        rule: PHASE_RULES.find((p) => p.id === id),
+        volume: 2 * share,
+      }))
+      if (!charge.length || charge.some((c) => !c.rule)) continue
+      const heat = charge.reduce((sum, c) => sum + (c.rule?.fusion ?? 0) * c.volume, 0)
+      const capacity = vessel.thermal?.capacity ?? reactorCapacity(vessel, 0)
+      if (heat > (tempK - ev.meltK) * capacity) continue
       vessel.solids.splice(i, 1)
-      const totalL = 2.0
-      for (const [sid, w] of Object.entries(ev.comp)) {
-        const addL = totalL * w
-        if (addL <= 0.005) continue
-        const fk = substanceToPoolKey(sid)
-        if (isChamber(vessel) && fk === 'water') {
-          vessel.waterInL = (vessel.waterInL || 0) + addL
-        } else {
-          targetLiqMap[fk] = (targetLiqMap[fk] || 0) + addL
-        }
+      for (const { rule, volume } of charge) {
+        if (!rule) continue
+        const fk = rule.liquid
+        if (isChamber(vessel) && fk === 'water') vessel.waterInL += volume
+        else targetLiqMap[fk] = (targetLiqMap[fk] ?? 0) + volume
       }
-      // One composed cast occupies 2 L. Use the same heat cost in either host.
-      applyProcessHeat(vessel, -12000, dt)
+      applyProcessHeat(vessel, -heat, dt, 'phase')
+      if (!isChamber(vessel)) vessel.lastPhaseEvent = '铸件熔化'
       if (isChamber(vessel)) vessel.gasOutTemp = vessel.chamberTemp
       return true
     }

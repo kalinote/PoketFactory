@@ -7,11 +7,9 @@ import { AMBIENT_TEMP, DX, DY, TURBINE_MAX_KW } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { hasPerk } from '@/progression/contracts'
 import {
-  ensureFluidsMap,
   getFluidMapKind,
   getFluidPhasePoints,
   getFluidTotal,
-  getPressureTier,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
@@ -67,17 +65,12 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
           dst.venting = true
           dst.ventRate = (dst.ventRate || 0) + (dt > 1e-5 ? moved / dt : 0)
         } else {
-          const isPureSteam = (pullMap.steam || 0) >= sTot * 0.92
-          const dstBoilC = getFluidPhasePoints('water', isContainer(dst) ? dst.pressure || 0 : 0).boilC
+          const isPureSteam = pullMap.steam === sTot
+          const dstBoilC = getFluidPhasePoints('water').boilC
           const dstCanLiq =
-            (isContainer(dst) &&
-              getPressureTier(dst.type) === 'low' &&
-              (!getFluidMapKind(ensureFluidsMap(dst)) || getFluidMapKind(dst.fluids) === 'liquid')) ||
-            dst.type === 'electrolyzer' ||
-            dst.type === 'hydro_turbine' ||
-            dst.type === 'steam_trap'
+            dst.type === 'electrolyzer' || dst.type === 'hydro_turbine' || dst.type === 'steam_trap'
           if (isPureSteam && outTemp < dstBoilC && dstCanLiq) {
-            const waterL = takeRate * 0.000736
+            const waterL = takeRate / 1358.7
             const movedL = pushFluidToTarget(
               game,
               ox,
@@ -89,7 +82,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
               'low',
               outPress,
             )
-            moved = movedL / 0.000736
+            moved = movedL * 1358.7
           } else {
             moved = pushFluidToTarget(game, ox, oy, b.dir, pullMap, takeRate, outTemp, 'low', outPress)
           }

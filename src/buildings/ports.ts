@@ -8,10 +8,11 @@ import { isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getTankExtensions } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
-import type { Building, ChamberTile } from '@/core/types/building'
+import type { Building, ChamberTile, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { FLUIDS, isFluidId } from '@/data/fluids'
+import { getGasTotal, getLiquidTotal, getPhaseSubMap } from '@/simulation/fluid/properties'
 import { ITEMS, isItemId } from '@/data/items'
 
 export function getPortFilterList(b: Building, d: number) {
@@ -107,6 +108,13 @@ function getTankClusterClaimedFluids(game: GameState, tankX: number, tankY: numb
   return claimed
 }
 
+// A whitelist is an explicit intake. Unfiltered ports sample the exposed
+// phase, including on tank extension tiles. Single-phase tanks use either port.
+function exposedPhase(tank: Tank, port: Building, dir: number) {
+  if (!getGasTotal(tank.fluids) || !getLiquidTotal(tank.fluids)) return null
+  return 'topPortMask' in port && port.topPortMask & (1 << dir) ? 'gas' : 'liquid'
+}
+
 export function isTankPortFluidAllowed(
   game: GameState,
   tankX: number,
@@ -121,6 +129,8 @@ export function isTankPortFluidAllowed(
   const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
   if (!isFluidId(fluidKey)) return false
   if (flt.length > 0) return flt.includes(fluidKey)
+  const kind = exposedPhase(tankObj, pObj, outDir)
+  if (kind && FLUIDS[fluidKey].kind !== kind) return false
   return !getTankClusterClaimedFluids(game, tankX, tankY, tankObj).has(fluidKey)
 }
 
@@ -137,11 +147,14 @@ export function filterTankPortFluidMap(
   const pObj = portObj || tankObj
   const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
   const claimed = flt.length === 0 ? getTankClusterClaimedFluids(game, tankX, tankY, tankObj) : null
+  const kind = exposedPhase(tankObj, pObj, outDir)
   const out: Amounts = {}
   for (const [fk, fv] of Object.entries(rawMap || {})) {
     if (fv <= 1e-6 || !isFluidId(fk)) continue
     if (flt.length > 0 ? flt.includes(fk) : !claimed?.has(fk)) out[fk] = fv
   }
+  if (kind && (!flt.length || Object.keys(out).some((k) => FLUIDS[k]?.kind === kind)))
+    return getPhaseSubMap(out, kind)
   return out
 }
 

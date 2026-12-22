@@ -102,3 +102,36 @@ for (const width of [375, 1280]) {
     expect(errors).toEqual([])
   })
 }
+
+for (const width of [375, 1280]) {
+  test(`储罐同时显示冷凝放热、气液分层和凝固库存 · ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 800 })
+    const errors = await openEmptyFactory(page)
+    await page.evaluate(() => {
+      const key = 'pocket_factory_v1'
+      const data = JSON.parse(localStorage.getItem(key) ?? '{}')
+      data.buildings = [
+        {
+          t: 'tank',
+          x: 25,
+          y: 23,
+          d: 0,
+          fl: { c: 15, fm: { water: 400, steam: 10000, o2: 4000 }, fz: { molten_iron: 2 }, tm: 1 },
+        },
+      ]
+      localStorage.setItem(key, JSON.stringify(data))
+    })
+    await page.reload()
+    const point = (await locateTiles(page))(2.5, -0.5)
+    await page.mouse.click(point.x, point.y)
+    await expect(page.locator('#heatTitle')).toContainText('水冷凝')
+    await expect(page.locator('#heatDetail')).toContainText('相变放热')
+    await expect(page.locator('#inspStatus')).toContainText('固态铁 2L')
+    await page.locator('#params').click()
+    await page.locator('#inspTabObserve').click()
+    await expect(page.locator('#tankObserveCanvas')).toBeVisible()
+    await expect(page.locator('#tankObserveFooter')).toContainText('凝固 2L')
+    await expect(page.locator('#tankObserveFooter')).toContainText('SL')
+    expect(errors).toEqual([])
+  })
+}

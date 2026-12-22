@@ -273,12 +273,7 @@ export function pushFluidToTarget(
     const pDir = typeof dst.pureOutDir === 'number' ? dst.pureOutDir : dst.dir
     const wDir = typeof dst.wasteOutDir === 'number' ? dst.wasteOutDir : (dst.dir + 1) % 4
     if (fromDir !== pDir && fromDir !== wDir) accept = true
-  } else if (
-    dst.type === 'steam_trap' &&
-    srcKind === 'liquid' &&
-    (srcMap.water || 0) > 0 &&
-    fromDir !== dst.dir
-  ) {
+  } else if (dst.type === 'steam_trap' && outTier === 'low' && srcKind === 'liquid' && fromDir !== dst.dir) {
     accept = true
   }
 
