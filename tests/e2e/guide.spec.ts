@@ -60,3 +60,48 @@ test('手机端切换批量配方、查物性、返回目录并用化学式搜�
   await page.locator('#closeRecipes').click()
   expect(errors).toEqual([])
 })
+
+test.describe('蒸馏蓝图触屏操作', () => {
+  test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true })
+  test('横竖屏切换后仍能按图查看热源、顶口和仅导热面', async ({ page }) => {
+    const errors = await openEmptyFactory(page)
+    await menuAction(page, 'btnRecipes')
+    await page.locator('#guideTabs [data-tab=guide]').tap()
+    await page.locator('#guideSearchInput').fill('导热管')
+    await page.locator('[data-gid=heat_pipe]').tap()
+    const canvas = page.locator('#guideBpCanvas')
+    const caption = page.locator('#guideBpBox .bp-cap')
+    const details = page.locator('#guideBpInspect')
+    await expect(caption).toContainText('蓝点')
+    await expect(caption).toContainText('橙条')
+    async function tapTile(column: number, row: number) {
+      await expect
+        .poll(() =>
+          canvas.evaluate((el: HTMLCanvasElement) =>
+            Math.abs(el.clientWidth - el.width / Math.min(window.devicePixelRatio, 2)),
+          ),
+        )
+        .toBeLessThan(1)
+      const box = await canvas.boundingBox()
+      if (!box) throw new Error('蒸馏蓝图未绘制')
+      const cell = (box.height - 24) / 2
+      await canvas.tap({
+        position: { x: box.width / 2 + (column - 2) * cell, y: box.height / 2 + (row - 0.5) * cell },
+      })
+    }
+    await tapTile(0, 1)
+    await expect(details).toContainText('煤炭发电机')
+    await tapTile(2, 1)
+    await expect(details).toContainText('右侧设顶口')
+    await page.setViewportSize({ width: 667, height: 375 })
+    await expect(details).toContainText('原液罐')
+    await tapTile(3, 1)
+    await expect(details).toContainText('左侧设顶口')
+    await tapTile(3, 0)
+    await expect(details).toContainText('下侧仅导热')
+    await page.setViewportSize({ width: 375, height: 667 })
+    await tapTile(4, 1)
+    await expect(details).toContainText('左侧仅导热')
+    expect(errors).toEqual([])
+  })
+})

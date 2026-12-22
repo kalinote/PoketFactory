@@ -27,7 +27,7 @@ export function bindIcons() {
 }
 
 // Transport tiles normally draw directly onto the world canvas.
-const symbols: Partial<Record<BuildingId, string>> = {
+export const buildingSymbols: Readonly<Partial<Record<BuildingId, string>>> = {
   belt: 'M2 5H22V19H2Z M6 9L9 12L6 15M13 9L16 12L13 15',
   insulated_belt: 'M2 7H22V17H2ZM7 4H17V20H7Z',
   pipe: 'M1 9H23M1 15H23M6 6V18M18 6V18',
@@ -42,7 +42,7 @@ const symbols: Partial<Record<BuildingId, string>> = {
 }
 const images = new Map<BuildingId, string>()
 export function buildingIcon(id: BuildingId) {
-  const path = symbols[id]
+  const path = buildingSymbols[id]
   if (path)
     return `<svg class="machine-icon ${id}" aria-hidden="true" viewBox="0 0 24 24" fill="#253137" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`
   if (!images.has(id)) {

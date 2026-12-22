@@ -5,6 +5,7 @@ import { DX, DY } from '@/data/balance'
 import type { Blueprint, BlueprintTile } from '@/data/guide/blueprints'
 import { getBuildingSprite } from '@/rendering/sprites'
 import { canvasContext } from '@/ui/dom'
+import { buildingSymbols } from '@/ui/icons'
 
 export function renderBlueprintContainer(bp: Blueprint) {
   if (!bp || !bp.tiles) return ''
@@ -27,9 +28,9 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
   const cols = bp.cols || 5
   const rows = bp.rows || 2
   const rect = canvas.getBoundingClientRect()
-  const cssW = Math.max(260, Math.round(rect.width || 340))
+  const cssW = Math.round(rect.width || 340)
   const pad = 12
-  const ts = Math.max(36, Math.min(52, Math.floor((cssW - pad * 2) / cols)))
+  const ts = Math.max(24, Math.min(52, Math.floor((cssW - pad * 2) / cols)))
   const cssH = rows * ts + pad * 2
   const offX = Math.floor((cssW - cols * ts) / 2)
   const offY = pad
@@ -371,10 +372,13 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       if (t.topPortMask) {
         for (const dd of DIRECTIONS) {
           if (t.topPortMask & (1 << dd)) {
-            c.fillStyle = '#38bdf8'
+            c.fillStyle = '#70deff'
+            c.strokeStyle = '#05283a'
+            c.lineWidth = 1.5
             c.beginPath()
-            c.arc(cx + DX[dd] * ts * 0.42, cy + DY[dd] * ts * 0.42, 2.5, 0, Math.PI * 2)
+            c.arc(cx + DX[dd] * ts * 0.36, cy + DY[dd] * ts * 0.36, 3.5, 0, Math.PI * 2)
             c.fill()
+            c.stroke()
           }
         }
       }
@@ -429,8 +433,8 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.textBaseline = 'middle'
       c.fillText('电槽', cx, cy + ts * 0.16)
       miniArrow(cx + DX[d] * ts * 0.36, cy + DY[d] * ts * 0.36, d, 4.5, '#38bdf8')
-    } else if (t.type === 'solar') {
-      c.drawImage(getBuildingSprite('solar'), px, py, ts, ts)
+    } else if (t.type === 'solar' || t.type === 'heat_exchanger') {
+      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
     } else if (t.type === 'terminal' || t.type === 'relay') {
       c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
       c.fillStyle = t.type === 'terminal' ? '#facc15' : '#38bdf8'
@@ -439,7 +443,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.textBaseline = 'middle'
       c.fillText(t.type === 'terminal' ? 'ϟ' : '◎', cx, cy + 1)
     } else {
-      // Generic authentic tile (assembler, splitter, merger, storage, compressor, regulator, gas_sep, electrolyzer, heat_exchanger, steam_trap, vent)
+      // Match the toolbar when the building has a vector symbol.
       const styles: Record<string, { bg: string; bd: string; col: string; ch: string }> = {
         assembler: { bg: '#1e293b', bd: '#38bdf8', ch: '装', col: '#e0f2fe' },
         splitter: { bg: '#312e81', bd: '#818cf8', ch: '分', col: '#e0e7ff' },
@@ -450,24 +454,52 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
         gas_sep: { bg: '#2e1065', bd: '#a78bfa', ch: '离', col: '#e9d5ff' },
         electrolyzer: { bg: '#172554', bd: '#c084fc', ch: '电', col: '#f3e8ff' },
         heat_pipe: { bg: '#3b150c', bd: '#f97316', ch: '导', col: '#fdba74' },
-        heat_exchanger: { bg: '#2c1810', bd: '#fb923c', ch: '热', col: '#fed7aa' },
+        coal_gen: { bg: '#3f1d0b', bd: '#f59e0b', ch: '煤电', col: '#fbbf24' },
         steam_trap: { bg: '#0f2937', bd: '#38bdf8', ch: '疏', col: '#bae6fd' },
         vent: { bg: '#1e293b', bd: '#94a3b8', ch: '排', col: '#cbd5e1' },
       }
-      const st = styles[t.type] || { bg: '#1e293b', bd: '#64748b', ch: '?', col: '#e2e8f0' }
+      const st = styles[t.type] || { bg: '#1e293b', bd: '#64748b', ch: t.name.slice(0, 2), col: '#e2e8f0' }
       rRect(px + 3, py + 3, ts - 6, ts - 6, 7)
       c.fillStyle = st.bg
       c.fill()
       c.strokeStyle = st.bd
       c.lineWidth = 1.8
       c.stroke()
-      c.fillStyle = st.col
-      c.font = '800 10.5px sans-serif'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      c.fillText(st.ch, cx, cy)
-      if (typeof t.dir === 'number' && !['storage', 'heat_exchanger', 'vent'].includes(t.type)) {
+      const symbol = buildingSymbols[t.type]
+      if (symbol) {
+        c.save()
+        c.translate(px + ts * 0.2, py + ts * 0.2)
+        c.scale(ts / 40, ts / 40)
+        c.lineJoin = 'round'
+        c.lineCap = 'round'
+        c.strokeStyle = st.col
+        c.lineWidth = 1.8
+        c.stroke(new Path2D(symbol))
+        c.restore()
+      } else {
+        c.fillStyle = st.col
+        c.font = '800 10.5px sans-serif'
+        c.textAlign = 'center'
+        c.textBaseline = 'middle'
+        c.fillText(st.ch, cx, cy)
+      }
+      if (typeof t.dir === 'number' && !['storage', 'vent'].includes(t.type)) {
         miniArrow(cx + DX[d] * ts * 0.34, cy + DY[d] * ts * 0.34, d, 4.5, '#fbbf24')
+      }
+    }
+
+    if (t.heatPortMask) {
+      for (const side of DIRECTIONS) {
+        if (!(t.heatPortMask & (1 << side))) continue
+        const x = cx + DX[side] * (ts / 2 - 3)
+        const y = cy + DY[side] * (ts / 2 - 3)
+        const w = DX[side] ? 5 : ts * 0.38
+        const h = DY[side] ? 5 : ts * 0.38
+        c.fillStyle = '#ffae42'
+        c.fillRect(x - w / 2, y - h / 2, w, h)
+        c.lineWidth = 1
+        c.strokeStyle = '#451c08'
+        c.strokeRect(x - w / 2, y - h / 2, w, h)
       }
     }
 
@@ -489,14 +521,19 @@ export function bindGuideBlueprintCanvas(bp: Blueprint) {
   const inspect = document.getElementById('guideBpInspect')
   if (!box || !canvas || !bp) return
   box.addEventListener('click', (e) => e.stopPropagation())
-  let lay: ReturnType<typeof drawMiniMapBlueprint> | undefined
-  requestAnimationFrame(() => {
-    lay = drawMiniMapBlueprint(canvas, bp)
+  let selected = -1
+  let lay = drawMiniMapBlueprint(canvas, bp)
+  let width = canvas.clientWidth
+  const resize = new ResizeObserver(() => {
+    if (!canvas.isConnected) return resize.disconnect()
+    if (!canvas.clientWidth || width === canvas.clientWidth) return
+    width = canvas.clientWidth
+    lay = drawMiniMapBlueprint(canvas, bp, selected)
   })
+  resize.observe(canvas)
   canvas.addEventListener('click', (e) => {
     e.stopPropagation()
 
-    if (!lay) return
     const rect = canvas.getBoundingClientRect()
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
@@ -505,7 +542,8 @@ export function bindGuideBlueprintCanvas(bp: Blueprint) {
     const idx = (bp.tiles || []).findIndex((t) => t.c === col && t.r === row)
     if (idx < 0) return
     sfxRotate()
-    lay = drawMiniMapBlueprint(canvas, bp, idx)
+    selected = idx
+    lay = drawMiniMapBlueprint(canvas, bp, selected)
     const tile = requiredAt(bp.tiles, idx)
     if (inspect) {
       inspect.innerHTML =

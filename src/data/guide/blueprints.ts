@@ -13,6 +13,7 @@ export interface BlueprintTile {
   gOut?: Direction
   sOut?: Direction
   topPortMask?: number
+  heatPortMask?: number
 }
 export interface Blueprint {
   title: string
@@ -508,13 +509,42 @@ export const BLUEPRINTS = {
     tiles: [
       { c: 0, r: 1, type: 'coal_gen', name: '煤炭发电机', state: '持续供煤，让机身升温' },
       { c: 1, r: 1, type: 'heat_pipe', name: '导热管', state: '左右导热，关闭一端可做断热对照' },
-      { c: 2, r: 1, type: 'tank', name: '原液罐', state: '各装 20 L 水和甲醇，右侧设顶口' },
-      { c: 3, r: 1, type: 'tank', name: '冷凝罐', state: '左侧设顶口，接收混合蒸气，观察液相组成' },
-      { c: 4, r: 1, type: 'heat_exchanger', name: '风冷换热器', state: '左侧仅导热，向空气散热' },
-      { c: 3, r: 0, type: 'heat_exchanger', name: '风冷换热器', state: '下侧仅导热，保持冷端温差' },
+      {
+        c: 2,
+        r: 1,
+        type: 'tank',
+        name: '原液罐',
+        topPortMask: 1 << 1,
+        fluidColor: '#b87331',
+        state: '各装 20 L 水和甲醇，右侧设顶口',
+      },
+      {
+        c: 3,
+        r: 1,
+        type: 'tank',
+        name: '冷凝罐',
+        topPortMask: 1 << 3,
+        state: '左侧设顶口，接收混合蒸气，观察液相组成',
+      },
+      {
+        c: 4,
+        r: 1,
+        type: 'heat_exchanger',
+        name: '风冷换热器',
+        heatPortMask: 1 << 3,
+        state: '左侧仅导热，向空气散热',
+      },
+      {
+        c: 3,
+        r: 0,
+        type: 'heat_exchanger',
+        name: '风冷换热器',
+        heatPortMask: 1 << 2,
+        state: '下侧仅导热，保持冷端温差',
+      },
     ],
     caption:
-      '两罐相邻面都设为顶口，只让蒸气通过。关闭朝向交易中心的出液口。持续供煤，比较原液与第一批冷凝液的甲醇占比，再断开导热管观察产率变化。',
+      '蓝点表示两罐相邻面的顶口，只让蒸气通过。橙条表示换热器的仅导热面。关闭朝向交易中心的出液口。持续供煤，比较原液与首批冷凝液的甲醇占比，再断开导热管观察产率变化。',
   },
   cogeneration: {
     title: '煤电余热预热水罐',
