@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 export const offlineURL = pathToFileURL(resolve('release', '口袋自动化工厂.html')).href
 
-export async function openEmptyFactory(page: Page, offline = false) {
+export async function openEmptyFactory(page: Page, offline = false, coins = 250) {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
@@ -16,14 +16,14 @@ export async function openEmptyFactory(page: Page, offline = false) {
       if (/^https?:/.test(req.url())) errors.push(req.url())
     })
   }
-  await page.addInitScript(() => {
+  await page.addInitScript((startingCoins) => {
     const key = 'pocket_factory_v1'
     if (!localStorage.getItem(key))
       localStorage.setItem(
         key,
         JSON.stringify({
           mapSeed: 'F-2026',
-          coins: 250,
+          coins: startingCoins,
           buildings: [],
         }),
       )
@@ -34,7 +34,7 @@ export async function openEmptyFactory(page: Page, offline = false) {
       const root = document.documentElement
       root.dataset.tones = String(Number(root.dataset.tones ?? 0) + 1)
     }
-  })
+  }, coins)
   await page.goto(offline ? offlineURL : '/')
   await page.locator('#btnPause').click()
   await expect(page.locator('#pauseBanner')).toHaveClass(/show/)

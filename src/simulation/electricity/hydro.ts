@@ -19,6 +19,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
   let tag = '等待高压液体'
   let work = 0
   if (input && input.kind !== 'liquid') tag = '仅支持液体驱动'
+  else if (input && input.back > input.pressure + 0.01) tag = '出口背压过高'
   else if (input && input.total > 0.1) {
     const { ox, oy, front, map, temp, pressure, back } = input
     const drop = pressure - back

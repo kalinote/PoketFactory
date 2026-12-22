@@ -1,8 +1,8 @@
 import { motorLoad, motorRatio } from '../electricity/energy'
 import { electricalReading, externalDrive } from '../electricity/circuit'
-import { splitPaths, splitStage } from '@/data/electrochem'
-import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
-import { isChamber, isContainer, isTankBuilding, hasIntake } from '@/buildings/guards'
+import { splitPaths, splitStage, splitPathFor } from '@/data/electrochem'
+import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
+import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { isTankPortFluidAllowed } from '@/buildings/ports'
 import { DIRECTIONS, isDirection } from '@/core/directions'
@@ -11,14 +11,7 @@ import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { DX, DY, ELECTROLYZER_WATER_LS } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import {
-  getFluidMapKind,
-  getFluidTotal,
-  getGasTotal,
-  getPressureTier,
-  syncLegacyFluidFields,
-} from '../fluid/properties'
-import { phaseCapacity } from '../fluid/mixing'
+import { getFluidTotal, getPressureTier, syncLegacyFluidFields } from '../fluid/properties'
 import { pushFluidToTarget } from '../fluid/transfer'
 import { recordBuildingWork } from '../telemetry'
 import { inBounds } from '@/world/grid'
@@ -59,32 +52,17 @@ function outlet(game: GameState, x: number, y: number, b: Splitter, dir: number,
   const tx = x + DX[dir],
     ty = y + DY[dir]
   if (!inBounds(tx, ty)) return null
-  const dst = resolveThroughBridge(game, tx, ty, dir).b
-  if (!dst || isPortClosed(dst, (dir + 2) % 4)) return null
-  if (isContainer(dst)) {
-    if (getPressureTier(dst.type) !== 'low' || (dst.type === 'valve' && (!dst.open || dst.dir !== dir)))
-      return null
-    if (!isTankBuilding(dst) && getFluidMapKind(dst.fluids) === 'liquid') return null
-    if (phaseCapacity(dst, 'gas') - getGasTotal(dst.fluids) < 1e-6) return null
-  } else if (!(
-    dst.type === 'vent' ||
-    dst.type === 'cell' ||
-    isChamber(dst) ||
-    dst.type === 'chamber_ext' ||
-    hasIntake(dst) ||
-    dst.type === 'heat_exchanger' ||
-    dst.type === 'tank_ext'
-  ))
-    return null
-  return (n: number) => pushFluidToTarget(game, tx, ty, dir, { [key]: n }, n, 45, 'low', 1.5)
+  const send = (n: number, mode: 'preview' | 'deliver' = 'deliver') =>
+    pushFluidToTarget(game, tx, ty, dir, { [key]: n }, n, 45, 'low', 1.5, mode)
+  return send(1, 'preview') > 0 ? send : null
 }
 
 export function stepElectrolyzer(game: GameState, x: number, y: number, b: Splitter, dt: number) {
   const power = motorRatio(game, b)
   const voltage = b.biasV ?? splitStage.volts
-  let tag = !b.powered ? '未供电' : power <= 0 ? '电网停电' : '等待通水'
+  let tag = !b.powered ? '未供电' : power <= 0 ? '电网停电' : '等待进液'
   if (dt > 0) pullFeed(game, x, y, b, dt)
-  const path = splitPaths.find((p) => p.feed === (b.feedId ?? 'water'))
+  const path = splitPathFor(b)
   const pending = b.pendingGas ?? {}
   const products: Amounts = {}
   let used = 0
@@ -102,12 +80,13 @@ export function stepElectrolyzer(game: GameState, x: number, y: number, b: Split
         else pending[key] = left
       }
     }
+    const closed = ports.find((p) => !p.push)
     if (getFluidTotal(pending) > 0) {
       const waiting = ports.find((p) => pending[p.key])
       tag = (waiting ? FLUIDS[waiting.key]?.name : '气体') + '缓冲堵塞'
     } else if (power > 0 && b.waterInL > 1e-8) {
       if (!drive) tag = '电解电压不足'
-      else if (!ports.every((p) => p.push)) tag = '气体出口未接或已满'
+      else if (closed) tag = (FLUIDS[closed.key]?.name ?? closed.key) + '出口未接或已满'
       else {
         // One bounded separator stroke. If a destination can only accept a
         // fraction, hold the coproduct until the next successful drain.

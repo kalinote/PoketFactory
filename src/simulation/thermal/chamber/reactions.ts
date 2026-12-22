@@ -17,7 +17,7 @@ export function startReaction(
 ) {
   // 3c. Emergent remelting of composed cast solids (e.g. ice gears -> water, alloy gears -> molten alloy!)
   if (!b.liqOutBuf) b.liqOutBuf = {}
-  tryRemeltComposedSolids(b, b.liqOutBuf, b.chamberTemp, dt)
+  tryRemeltComposedSolids(b, b.liqOutBuf, b.chamberTemp, dt, cStats)
 
   // 4. Emergent chemical rule matching purely by (chamberTemp, chamberPress, reactants, catalyst, C/O ratio)
   b.portWarn = ''

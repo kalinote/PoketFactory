@@ -207,8 +207,11 @@ test('19. 铸造与传送带相变', () => {
     requiredAt(stWater.items, 0).temp <= 0.5,
     `v49 #3: Frozen ice gear demolds at <= 0°C (got ${requiredAt(stWater.items, 0).temp.toFixed(1)}°C)`,
   )
+})
 
-  // 19d. Exposed belt item air heat exchange & generic meltC melting
+// Use the same initial air temperature on each run. An iron casting now
+// releases latent heat next to the belt position used in this experiment.
+test('19d. 传送带上的热锭给空气加热，冰齿轮吸热熔化', () => {
   clearArea(22, 34, 14, 10)
   const bHot = createBuilding('belt', 1)
   bHot.item = { type: 'iron_ingot', temp: 900, progress: 0, fromDir: 3, moved: false }

@@ -76,6 +76,13 @@ export function distill(
   })
   if (components.length < 2) return
   const total = components.reduce((n, c) => n + c.total, 0)
+  // No phase change below the bubble point if there is no vapour to
+  // condense. Increasing the head pressure can only raise the bubble point.
+  if (
+    components.every((c) => c.vapor === 0) &&
+    components.reduce((sum, c) => sum + c.total * saturationPressure(c.s, b.temp), 0) <= total * P_ATM_BAR
+  )
+    return
   function flash(t: number, p: number) {
     let bubble = 0,
       dew = 0

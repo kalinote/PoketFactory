@@ -255,6 +255,7 @@ export function addCasterControls(b: Building<'caster'>, { controls, refresh }: 
     b.activeMat = null
     b.outputItem = null
     b.outputMat = null
+    b.solidFraction = undefined
     b.castTemp = b.temp ?? AMBIENT_TEMP
     sfxDemolish()
     saveGame(game)

@@ -59,12 +59,13 @@ export function motorLoad(
   dt: number,
   load: number,
   products: EnergyReading['products'] = {},
+  rejectedKW = 0,
 ) {
   const rated = motors[b.type].ratedKW
   const ratio = motorRatio(game, b)
   const drawKW = +(rated * Math.max(0, Math.min(load, ratio, 1))).toFixed(10)
   const requestKW = ratio > 0 ? Math.min(rated, Math.max(0, Math.ceil(drawKW / ratio - 1e-8))) : rated
-  const workKW = drawKW * motors[b.type].efficiency
+  const workKW = Math.max(0, drawKW * motors[b.type].efficiency - rejectedKW)
   settleEnergy(game, x, y, b, dt, { drawKW, workKW, heatKW: drawKW - workKW, requestKW, products })
 }
 
@@ -79,10 +80,10 @@ export function generateFromWork(
   releasedHeat = 0,
 ) {
   const part = generators[b.type]
-  const energy = convertWork(work, b.smoothKW ?? 0, dt, part, upgrade)
+  const { rotorKW, ...energy } = convertWork(work, b.smoothKW ?? 0, dt, part, upgrade)
   // smoothKW is the mechanical rotor state. Keep fractional kW for
   // energy accounting and round only at the legacy grid interface.
-  if (part.spinRate) b.smoothKW = energy.workKW < 1e-6 ? 0 : energy.workKW
+  if (part.spinRate) b.smoothKW = rotorKW < 1e-6 ? 0 : rotorKW
   b.genKW = part.spinRate ? Math.round(energy.generationKW) : energy.generationKW
   settleEnergy(game, x, y, b, dt, { ...energy, heatKW: energy.heatKW + releasedHeat })
 }

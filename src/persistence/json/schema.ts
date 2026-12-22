@@ -186,7 +186,23 @@ const building = v.object({
       split: flag,
     }),
   ),
-  ca: v.optional(v.object({ md: key, inf: fluids, it: maybeNumber, t: maybeNumber })),
+  ca: v.optional(
+    v.object({
+      md: key,
+      inf: fluids,
+      it: maybeNumber,
+      t: maybeNumber,
+      casting: v.optional(
+        v.object({
+          mat: innerMaterial,
+          temp: number,
+          progress: v.pipe(amount, v.maxValue(1)),
+          solid: v.optional(v.pipe(amount, v.maxValue(1))),
+        }),
+      ),
+      finished: v.optional(solid),
+    }),
+  ),
   gs: v.optional(v.object({ tg: key, po: port, wo: port, om: mask, pf: filters, cm: mask })),
   el: v.optional(
     v.object({

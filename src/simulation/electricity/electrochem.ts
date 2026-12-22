@@ -4,11 +4,10 @@ import type { Amounts } from '@/core/types/material'
 import { cellLimits, couples, storagePaths, chargeStage, type StoragePath } from '@/data/electrochem'
 import { CELL_MAX_KW } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { resolveSubstanceId } from '@/data/substances'
-import { ELECTROCHEM_SYSTEMS } from '@/data/reactions'
+import { namedSystem } from '@/data/reactions'
 import { hasPerk } from '@/progression/contracts'
 import { getFluidTotal } from '../fluid/properties'
-import { addStock } from '../chemistry/inventory'
+import { addStock, plateWear, setPlateWear } from '../chemistry/inventory'
 import { selectDischarge, terminal, electricalReading, externalDrive, type Discharge } from './circuit'
 
 type Cell = Building<'cell'>
@@ -45,14 +44,11 @@ function loadBudget(game: GameState, b: Cell) {
 
 function storage(game: GameState, b: Cell, dt: number, mult: number, path: StoragePath): Result {
   const { pair, charged, spent } = path
-  const system =
-    pair.negative.id === 'pb' && pair.positive.id === 'pbo2'
-      ? ELECTROCHEM_SYSTEMS.lead_acid_battery
-      : {
-          id: pair.negative.id + '_' + pair.positive.id,
-          name: pair.negative.label + ' / ' + pair.positive.label + '蓄电池',
-          equation: charged.join(' + ') + ' ⇌ ' + spent.join(' + '),
-        }
+  const system = namedSystem(pair) ?? {
+    id: pair.negative.id + '_' + pair.positive.id,
+    name: pair.negative.label + ' / ' + pair.positive.label + '蓄电池',
+    equation: charged.join(' + ') + ' ⇌ ' + spent.join(' + '),
+  }
   const full = count(b, charged),
     empty = count(b, spent),
     total = full + empty
@@ -143,13 +139,9 @@ function storage(game: GameState, b: Cell, dt: number, mult: number, path: Stora
 // Descriptive aliases for existing tutorials and save IDs. No pair in
 // this table is needed for a reaction to be discovered or to run.
 function describe(d: Discharge) {
-  const { negative, positive, acceptor } = d.pair
+  const { negative, positive } = d.pair
   const id = negative.id + '_' + positive.id
-  const surface = resolveSubstanceId(d.collector)
-  const alias = acceptor.hydrogenSurface
-    ? negative.id + '_' + surface + '_voltaic'
-    : ({ h2_o2: 'h2_o2_fuel_cell', methanol_o2: 'dmfc_methanol' } as Record<string, string>)[id]
-  const known = alias && ELECTROCHEM_SYSTEMS[alias]
+  const known = namedSystem(d.pair, d.collector)
   if (known) return known
   const side = (sign: number) =>
     Object.entries(d.pair.change)
@@ -175,15 +167,14 @@ function commit(b: Cell, dt: number, d: Discharge): Result {
   }
   const plate = d.pair.donor.plate
   if (plate && d.wear) {
-    let spent = (plate === 'iron_ingot' ? b.ironConsFrac : (b.electrodeWear?.[plate] ?? 0)) + d.wear
+    let spent = (plateWear(b)[plate] ?? 0) + d.wear
     while (spent >= 1 - 1e-9) {
       const index = b.anode.findIndex((s) => s.type === plate)
       if (index < 0) break
       b.anode.splice(index, 1)
       spent = Math.max(0, spent - 1)
     }
-    if (plate === 'iron_ingot') b.ironConsFrac = spent
-    else (b.electrodeWear ??= {})[plate] = spent
+    setPlateWear(b, plate, spent)
   }
   return {
     system,
@@ -192,7 +183,7 @@ function commit(b: Cell, dt: number, d: Discharge): Result {
       : d.reason || '等待进料',
     generationKW: d.power,
     heatKW: d.heat,
-    electrical: d.electrical,
+    electrical: plate ? { ...d.electrical, wearFraction: plateWear(b)[plate] } : d.electrical,
     products,
   }
 }
@@ -213,7 +204,7 @@ export function reactCell(game: GameState, b: Cell, dt: number): Result {
       cathode: b.cathode.map((s) => s.type),
       gas: b.gasIn,
       liquid: b.electrolyte,
-      wear: { ...b.electrodeWear, iron_ingot: b.ironConsFrac },
+      wear: plateWear(b),
       gasRoom: cellLimits.gasProduct - getFluidTotal(b.gasOutBuf),
       liquidRoom: cellLimits.liquidProduct - getFluidTotal(b.liqOutBuf),
       availableKW: loadBudget(game, b),

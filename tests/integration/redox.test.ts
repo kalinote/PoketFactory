@@ -84,6 +84,12 @@ test('匹配不依赖声明次序，电子最小公倍数给出水电解的两�
   expect(split.cathode.key).toBe('h2')
   expect(split.anode.key).toBe('o2')
   expect(() => compileCouples([...halfReactions, halfReactions[0]!])).toThrow('冲突')
+  const fe = halfReactions.find((h) => h.id === 'fe')!
+  expect(() => compileCouples([{ ...fe, electrons: 0 }])).toThrow('电子数无效')
+  expect(() => compileCouples([{ ...fe, donor: { ...fe.donor!, plate: 'copper_ingot' } }])).toThrow(
+    '电极不匹配',
+  )
+  expect(() => compileCouples([{ ...fe, donor: { ...fe.donor!, currentKA: -1 } }])).toThrow('速率或损耗无效')
 })
 
 test('锌配铜仅复用已有析氢，开路、无介质、限载、排气积压、存读档与疏通均按实结算', async () => {
@@ -113,6 +119,7 @@ test('锌配铜仅复用已有析氢，开路、无介质、限载、排气积�
   expect(cell.genKW).toBeCloseTo(87.5)
   expect(cell.energy?.electrical?.currentKA).toBeCloseTo(125)
   expect(cell.electrodeWear?.zn).toBeCloseTo(1 / 28)
+  expect(cell.energy?.electrical?.wearFraction).toBeCloseTo(1 / 28)
   expect(cell.liqOutBuf.znso4).toBeCloseTo(0.09)
   expect(cell.electrolyte.h2so4).toBeCloseTo(9.91)
   expect(cell.gasOutBuf.h2).toBeCloseTo(cellLimits.gasProduct)

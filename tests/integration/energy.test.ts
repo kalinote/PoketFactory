@@ -144,6 +144,12 @@ test('电解槽只接受部分气体时保留差额，堵塞降到零耗电，�
   stepElectrolyzer(g, 5, 5, el, 0.1)
   expect(el.pendingGas).toBeUndefined()
   expect(1 + h.fluids.h2!).toBeCloseTo(2 * o.fluids.o2!)
+  o.fluids = { o2: getGasCapSL('pipe') }
+  const rem = el.waterInL
+  stepElectrolyzer(g, 5, 5, el, 0.1)
+  expect(el.stateTag).toContain('氧气出口')
+  expect(el.waterInL).toBe(rem)
+  expect(el.energy?.drawKW).toBe(0)
 })
 test('压缩后储气，断开电机再膨胀回电，热损耗与电功分别记录', () => {
   const { g } = setup()

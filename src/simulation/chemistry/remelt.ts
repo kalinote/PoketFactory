@@ -1,6 +1,6 @@
 import { liquidAmount, setLiquid } from './inventory'
 import { EMERGENT_RULES } from '@/data/reactions'
-import { AMBIENT_TEMP, TANK_CAP_L } from '@/data/balance'
+import { AMBIENT_TEMP, CAST_MOLDS, TANK_CAP_L } from '@/data/balance'
 import { isChamber, isTankBuilding } from '@/buildings/guards'
 import type { Building, Chamber, Container, Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
@@ -8,7 +8,8 @@ import { applyProcessHeat, reactorCapacity } from '@/simulation/thermal/process'
 import { P_ATM_ABS, cToK, kToC } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { getSubstancePhasePointsK, resolveSubstanceId } from '@/simulation/chemistry/substances'
-import { PHASE_RULES } from '@/data/phase'
+import { fusionCharge } from '../thermal/fusion'
+import { chambers } from '@/data/vessels'
 import { ensureFluidsMap, getLiquidTotal, getFluidTotal } from '@/simulation/fluid/properties'
 
 export function getPipeThermalFlowFactor(pipeObj: Container | Building<'heat_exchanger'>) {
@@ -51,32 +52,47 @@ export function tryRemeltComposedSolids(
   targetLiqMap: Amounts,
   tempC: number,
   dt: number,
+  limits?: { liquidInCap: number; liquidOutCap: number },
 ) {
   if (!vessel || !Array.isArray(vessel.solids) || vessel.solids.length === 0) return false
-  if (
-    !isChamber(vessel) &&
-    getLiquidTotal(targetLiqMap) + getFluidTotal(vessel.frozen ?? {}) + 2 > (vessel._capL ?? TANK_CAP_L)
-  )
-    return false
   const tempK = cToK(tempC)
   for (let i = 0; i < vessel.solids.length; i++) {
     const s = vessel.solids[i]
     if (!s || (!s.mat?.comp && !s.comp)) continue
     const ev = evalSolidEntity(s)
     if (tempK >= ev.meltK + 10) {
-      // A cast is a discrete 2 L item. Wait for enough heat to melt all
-      // constituents before removing the item, preserving its composition.
-      const charge = Object.entries(ev.comp).map(([id, share]) => ({
-        rule: PHASE_RULES.find((p) => p.id === id),
-        volume: 2 * share,
-      }))
-      if (!charge.length || charge.some((c) => !c.rule)) continue
-      const heat = charge.reduce((sum, c) => sum + (c.rule?.fusion ?? 0) * c.volume, 0)
+      // Remelting a discrete item is atomic. Check every compartment
+      // before taking the charge, including the reactive liquid slots.
+      const mould = CAST_MOLDS.find((m) => m.id === ev.form)
+      const charge = mould && fusionCharge(ev.comp, mould.needL)
+      if (!charge) continue
+      const { heat, parts } = charge
+      if (isChamber(vessel)) {
+        const spec = chambers[vessel.type]
+        const maxFeed = limits?.liquidInCap ?? spec.liquidInL
+        const maxOutput = limits?.liquidOutCap ?? spec.liquidOutL
+        let needed = 0
+        let blocked = false
+        for (const { rule, volume } of parts) {
+          if (liquidReagents.has(rule.liquid))
+            blocked ||= liquidAmount(vessel, rule.liquid) + volume > maxFeed + 1e-8
+          else needed += volume
+        }
+        if (blocked || (needed > 0 && getFluidTotal(targetLiqMap) + needed > maxOutput + 1e-8)) {
+          if (vessel.thermal) vessel.thermal.limit = 'output'
+          continue
+        }
+      } else if (
+        getLiquidTotal(targetLiqMap) + getFluidTotal(vessel.frozen ?? {}) + mould.needL >
+        (vessel._capL ?? TANK_CAP_L) + 1e-8
+      ) {
+        if (vessel.thermal) vessel.thermal.limit = 'output'
+        continue
+      }
       const capacity = vessel.thermal?.capacity ?? reactorCapacity(vessel, 0)
       if (heat > (tempK - ev.meltK) * capacity) continue
       vessel.solids.splice(i, 1)
-      for (const { rule, volume } of charge) {
-        if (!rule) continue
+      for (const { rule, volume } of parts) {
         const fk = rule.liquid
         if (isChamber(vessel) && liquidReagents.has(fk))
           setLiquid(vessel, fk, liquidAmount(vessel, fk) + volume)

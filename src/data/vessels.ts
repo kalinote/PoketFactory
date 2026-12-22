@@ -118,4 +118,11 @@ export const intakes = {
 export interface Wall {
   conductance: number
 }
-export const exchangerWall: Wall = { conductance: 165 }
+// Effective inventory in the finned channel. Calibrated against 35 heat
+// units per L of water and 0.28 per SL of air in the original hardware.
+// Each other fluid keeps its actual volumetric heat capacity ratio.
+export const exchangerWall = {
+  conductance: 165,
+  capacity: 180,
+  contact: { liquid: 35 / 4184, gas: 0.28 / 1.2 },
+}

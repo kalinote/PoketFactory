@@ -75,6 +75,29 @@ export function coolAndEmitEnvHeat(
 }
 
 type Field = number[][]
+type Obstacles = GameState['world']['obstacles']
+type ThermalTerrain = { capacities: Field; water: boolean[][] }
+const terrainCache = new WeakMap<Obstacles, ThermalTerrain & { snapshot: Obstacles }>()
+
+// Terrain usually stays fixed for the entire factory. An editor or a save
+// restore can replace the map or change a single tile in place.
+function thermalTerrain(game: GameState): ThermalTerrain {
+  const obstacles = game.world.obstacles
+  const cached = terrainCache.get(obstacles)
+  if (cached) {
+    const keys = Object.keys(obstacles)
+    if (
+      keys.length === Object.keys(cached.snapshot).length &&
+      keys.every((key) => obstacles[key] === cached.snapshot[key])
+    )
+      return cached
+  }
+  const capacities = game.world.envTempGrid.map((row, y) => row.map((_, x) => getTileThermalCap(game, x, y)))
+  const water = game.world.envTempGrid.map((row, y) => row.map((_, x) => getObstacle(game, x, y) === 'water'))
+  const terrain = { capacities, water, snapshot: { ...obstacles } }
+  terrainCache.set(obstacles, terrain)
+  return terrain
+}
 
 function valueAt(field: Field, x: number, y: number) {
   return requiredAt(requiredAt(field, y), x)
@@ -87,18 +110,22 @@ function addTemperature(field: Field, x: number, y: number, delta: number) {
 
 // Read both endpoints from the previous frame. Accumulation order is right,
 // then down, once for each shared edge of two adjacent tiles.
-function diffuse(game: GameState, dt: number, capacities: Field) {
+function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerrain) {
+  const transfer = (rate: number) => Math.min(0.24, (1 - Math.exp(-rate * dt)) * 0.48)
+  const airFactor = transfer(0.42)
+  const waterFactor = transfer(0.42 * 1.25)
   const current = game.world.envTempGrid
   const next = current.map((row) => row.slice())
 
   function exchange(x: number, y: number, nx: number, ny: number) {
+    const delta = valueAt(current, nx, ny) - valueAt(current, x, y)
+    if (delta === 0) return
     const capA = valueAt(capacities, x, y)
     const capB = valueAt(capacities, nx, ny)
-    const waterEdge = getObstacle(game, x, y) === 'water' || getObstacle(game, nx, ny) === 'water' ? 1.25 : 1
+    const wet = water[y]?.[x] || water[ny]?.[nx]
     const wind = Math.max(getEnvWindSpeed(game, x, y), getEnvWindSpeed(game, nx, ny))
-    const rate = 0.42 * waterEdge * (1 + 1.6 * wind)
-    const factor = Math.min(0.24, (1 - Math.exp(-rate * dt)) * 0.48)
-    const q = factor * (valueAt(current, nx, ny) - valueAt(current, x, y)) * Math.min(capA, capB)
+    const factor = wind ? transfer(0.42 * (wet ? 1.25 : 1) * (1 + 1.6 * wind)) : wet ? waterFactor : airFactor
+    const q = factor * delta * Math.min(capA, capB)
     addTemperature(next, x, y, q / capA)
     addTemperature(next, nx, ny, -q / capB)
   }
@@ -113,7 +140,7 @@ function diffuse(game: GameState, dt: number, capacities: Field) {
 }
 
 function advect(game: GameState, dt: number, capacities: Field, current: Field) {
-  const result = current.map((row) => row.slice())
+  let result: Field | undefined
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const dir = game.world.envWindDir[y]?.[x]
@@ -126,11 +153,12 @@ function advect(game: GameState, dt: number, capacities: Field, current: Field) 
         capB = valueAt(capacities, nx, ny)
       const factor = Math.min(0.45, (1 - Math.exp(-0.85 * wind * dt)) * 0.65)
       const q = factor * (valueAt(current, x, y) - valueAt(current, nx, ny)) * Math.min(capA, capB)
+      result ??= current.map((row) => row.slice())
       addTemperature(result, nx, ny, q / capB)
       addTemperature(result, x, y, -q / capA)
     }
   }
-  return result
+  return result ?? current
 }
 
 export function stepEnvironmentTemperature(game: GameState, dt: number) {
@@ -138,23 +166,27 @@ export function stepEnvironmentTemperature(game: GameState, dt: number) {
   if (world.envTempGrid.length !== ROWS) initEnvTempGrid(game)
   if (dt <= 0) return
 
-  const capacities = world.envTempGrid.map((row, y) => row.map((_, x) => getTileThermalCap(game, x, y)))
-  const next = advect(game, dt, capacities, diffuse(game, dt, capacities))
+  const terrain = thermalTerrain(game)
+  const next = advect(game, dt, terrain.capacities, diffuse(game, dt, terrain))
 
   // Atmospheric dissipation and decay of blower plumes.
   const windDecay = Math.exp(-6 * dt)
+  const airDecay = Math.exp(-0.045 * dt),
+    waterDecay = Math.exp(-0.08 * dt)
   for (let y = 0; y < ROWS; y++) {
     const temperatures = requiredAt(world.envTempGrid, y)
     const speeds = requiredAt(world.envWindBoost, y)
     const directions = requiredAt(world.envWindDir, y)
     for (let x = 0; x < COLS; x++) {
-      const base = getTileBaseTemp(game, x, y)
+      const wet = terrain.water[y]?.[x]
+      const base = wet ? 20 : AMBIENT_TEMP
       const wind = speeds[x] ?? 0
-      const rate =
-        getObstacle(game, x, y) === 'water'
-          ? 0.08 * (1 + 1.2 * wind)
-          : 0.045 * (1 + 2.4 * wind + 0.35 * wind * wind)
-      const t = base + (valueAt(next, x, y) - base) * Math.exp(-rate * dt)
+      let decay = wet ? waterDecay : airDecay
+      if (wind) {
+        const rate = wet ? 0.08 * (1 + 1.2 * wind) : 0.045 * (1 + 2.4 * wind + 0.35 * wind * wind)
+        decay = Math.exp(-rate * dt)
+      }
+      const t = base + (valueAt(next, x, y) - base) * decay
       temperatures[x] = Math.max(-40, Math.min(1200, Math.abs(t - base) < 0.01 ? base : t))
       const remaining = wind * windDecay
       speeds[x] = remaining < 0.02 ? 0 : remaining

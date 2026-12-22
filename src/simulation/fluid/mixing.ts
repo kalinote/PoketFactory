@@ -1,7 +1,8 @@
+import { mixedTemperature, mixtureCapacity } from '../thermal/physics'
 import { isTankBuilding } from '@/buildings/guards'
 import type { Container } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
-import { reservedGas } from '../thermal/process'
+import { reservedGas, solidCapacity } from '../thermal/process'
 import { vessels } from '@/data/vessels'
 import { FLUIDS } from '@/data/fluids'
 import {
@@ -28,7 +29,13 @@ export function phaseCapacity(target: Container, kind: 'liquid' | 'gas') {
   return Math.max(0, head * (maxBar + 1) - getGasTotal(target.held ?? {}) - (tank ? reservedGas(target) : 0))
 }
 
-export function mixFluidMapInto(target: Container, srcMap: Amounts, totalSend: number, addTemp: number) {
+export function mixFluidMapInto(
+  target: Container,
+  srcMap: Amounts,
+  totalSend: number,
+  addTemp: number,
+  preview = false,
+) {
   if (totalSend <= 1e-6) return 0
   const srcKind = getFluidMapKind(srcMap)
   if (!srcKind) return 0
@@ -43,12 +50,18 @@ export function mixFluidMapInto(target: Container, srcMap: Amounts, totalSend: n
   const cap = phaseCapacity(target, srcKind)
   const curPhaseTot = srcKind === 'gas' ? getGasTotal(tMap) : getLiquidTotal(tMap)
   const room = Math.max(0, cap - curPhaseTot)
-  const actual = Math.min(room, totalSend)
-  if (actual <= 1e-6) return 0
-
   const srcTot = getFluidTotal(srcMap)
-  if (srcTot <= 1e-6) return 0
+  const actual = Math.min(room, totalSend, srcTot)
+  if (actual <= 1e-6 || tMap === srcMap) return 0
+  if (preview) return actual
   const frac = actual / srcTot
+  // Contact with a stable wall is handled by conduction. Mix only the
+  // admitted parcel with the retained stock and any suspended solids.
+  const retained =
+    mixtureCapacity(target.frozen) +
+    mixtureCapacity(target.held) +
+    (targetIsTank ? target.solids.reduce((n, s) => n + solidCapacity(s.type), 0) : 0)
+  target.temp = mixedTemperature(target.temp, tMap, addTemp, srcMap, frac, retained)
   for (const [k, v] of Object.entries(srcMap)) {
     if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === srcKind) {
       tMap[k] = (tMap[k] || 0) + v * frac
@@ -62,16 +75,6 @@ export function mixFluidMapInto(target: Container, srcMap: Amounts, totalSend: n
         target.gasMix = (target.gasMix || 0) * keepRatio
       }
     }
-    const wCur =
-      (getLiquidTotal(tMap) + getFluidTotal(target.frozen ?? {})) * 800 +
-      getGasTotal(tMap) * 1.2 +
-      (target.solids ? target.solids.length * 150 : 0)
-    const wAdd = actual * (srcKind === 'liquid' ? 800 : 1.2)
-    const prevW = Math.max(1, wCur - wAdd)
-    target.temp = (prevW * (target.temp ?? addTemp) + wAdd * addTemp) / (prevW + wAdd)
-  } else {
-    const newTot = curPhaseTot + actual
-    target.temp = (curPhaseTot * (target.temp ?? addTemp) + actual * addTemp) / newTot
   }
   syncLegacyFluidFields(target)
   return actual

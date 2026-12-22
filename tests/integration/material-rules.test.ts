@@ -1,7 +1,11 @@
 import { expect, test, vi } from 'vitest'
 import { createBuilding } from '@/buildings/factory'
 import { compileFluids, FLUIDS } from '@/data/fluids'
-import { ITEMS } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
+import { CHEMICAL_REACTIONS } from '@/data/reactions'
+import { rankedBatches } from '@/simulation/chemistry/kinetics'
+import { beginThermalStep } from '@/simulation/thermal/process'
+import { stepTankReaction } from '@/simulation/fluid/tankReactions'
 import { SUBSTANCES, resolveSubstanceId } from '@/data/substances'
 import { liquidRules } from '@/data/phase'
 import { isAqueous } from '@/simulation/environment/media'
@@ -32,6 +36,49 @@ vi.mock('@/data/species', async (importOriginal) => {
       incomplete: fluid('incomplete', 0),
     },
   }
+})
+
+vi.mock('@/data/items', async (original) => {
+  const m = await original<typeof import('@/data/items')>()
+  return {
+    ...m,
+    ITEMS: { ...m.ITEMS, test_x: { ...m.ITEMS.iron_ingot, name: '示踪冰' } },
+    isItemId: (k: string) => k === 'test_x' || m.isItemId(k),
+  }
+})
+
+test('新固体登记后自动获得熔化路径，部分熔化和继续供热共用同一份潜热', () => {
+  const tank = createBuilding('tank', 0)
+  tank.solids = [{ type: 'test_x' as ItemId, temp: -2 }]
+  tank.fluids.test_x = 0.1
+  expect(rankedBatches(tank).map((r) => r.id)).toEqual(['test_x_melting'])
+  tank.fluids = {}
+  const rule = CHEMICAL_REACTIONS.test_x_melting!
+  const heat = liquidRules.get('test_x')!.fusion
+  expect(rule.heatPerBatch).toBe(-heat)
+  expect(rule.minTempC).toBe(0)
+  function step(temp: number) {
+    tank.temp = temp
+    beginThermalStep(tank, 500)
+    stepTankReaction(tank, 1, 1, true)
+    return 500 * (temp - tank.temp)
+  }
+  expect(step(-2)).toBe(0)
+  expect(tank.solids).toHaveLength(1)
+  const used = step(1)
+  expect(tank.progress).toBeGreaterThan(0)
+  expect(tank.progress).toBeLessThan(1)
+  expect(used).toBeCloseTo(heat * tank.progress)
+  expect(step(35) + used).toBeCloseTo(heat)
+  expect(tank.solids).toHaveLength(0)
+  expect(tank.fluids.test_x).toBeCloseTo(1)
+  for (const [id, liquid] of [
+    ['iron_melting', 'molten_iron'],
+    ['copper_melting', 'molten_copper'],
+    ['lead_melting', 'molten_lead'],
+    ['feo_melting', 'molten_feo'],
+  ] as const)
+    expect(CHEMICAL_REACTIONS[id]?.heatPerBatch).toBe(-liquidRules.get(liquid)!.fusion)
 })
 
 test('同一物质不同库存共用物性和相界，未知物质不会取得水的沸点', () => {
@@ -99,6 +146,8 @@ test('三组分混液共同分压与冷凝，旧溶质不被当作水带走', ()
 })
 
 test('冲突库存和不可解析的溶剂在编译目录时被拒绝', () => {
+  expect(() => compileFluids({ bad: { ...SUBSTANCES.n2, gamma: 0.8 } }, {})).toThrow(/物性/)
+  expect(() => compileFluids({ bad: { ...SUBSTANCES.h2o, boilK: NaN } }, {})).toThrow(/相界/)
   expect(() => compileFluids({ a: SUBSTANCES.h2o, b: SUBSTANCES.h2o }, {})).toThrow(/冲突/)
   expect(() =>
     compileFluids(

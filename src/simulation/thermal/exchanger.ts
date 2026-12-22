@@ -1,4 +1,6 @@
 import { contactHeat } from './physics'
+import { channelTemperature, channelCapacity } from './wall'
+import { exchangerWall } from '@/data/vessels'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -95,7 +97,6 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
     const flowKind = hxKind || nbKind
     if (!flowKind) continue
     const isGasFlow = flowKind === 'gas'
-    const unitCp = isGasFlow ? 0.28 : 35
     const hxCapMax = isGasFlow ? getGasCapSL('pipe') : PIPE_CAP_L
     const nbCap = nb.type === 'heat_exchanger' ? hxCapMax : phaseCapacity(nb, flowKind)
     const nbVol = getFluidTotal(getPhaseSubMap(nbMap, flowKind))
@@ -116,9 +117,9 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
 
       if (want <= 1e-4) continue
       if (nb.type === 'heat_exchanger') {
-        moveFraction(hxMap, hxMap, Math.min(1, want / hxVol), nbMap)
-        const cOld = 180 + nbVol * unitCp
-        nb.temp = (cOld * nb.temp + want * unitCp * b.temp) / (cOld + want * unitCp)
+        const fraction = Math.min(1, want / hxVol)
+        nb.temp = channelTemperature(nb.temp, nbMap, b.temp, hxMap, fraction)
+        moveFraction(hxMap, hxMap, fraction, nbMap)
       } else {
         const moved = mixFluidMapInto(nb, hxMap, want, b.temp)
         moveFraction(hxMap, hxMap, moved / hxVol)
@@ -131,10 +132,9 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
       const want = Math.min(eqVol - hxVol, hxCapMax - hxVol, filtTot, pullMaxStep)
 
       if (want <= 1e-4) continue
-      const cOld = 180 + hxVol * unitCp
-      moveFraction(nbMap, filtNb, Math.min(1, want / filtTot), hxMap)
-      b.temp =
-        (cOld * (b.temp ?? AMBIENT_TEMP) + want * unitCp * (nb.temp ?? AMBIENT_TEMP)) / (cOld + want * unitCp)
+      const fraction = Math.min(1, want / filtTot)
+      b.temp = channelTemperature(b.temp, hxMap, nb.temp, filtNb, fraction)
+      moveFraction(nbMap, filtNb, fraction, hxMap)
     } else continue
     syncLegacyFluidFields(b)
     syncLegacyFluidFields(nb)
@@ -152,8 +152,7 @@ export function exchangeAir(
   finMult: number,
 ) {
   const hxMap = b.fluids
-  const hxKindNow = getFluidMapKind(hxMap)
-  const hxCap = 180 + getFluidTotal(hxMap) * (hxKindNow === 'gas' ? 0.28 : 35)
+  const hxCap = exchangerWall.capacity + channelCapacity(hxMap)
   const wb = getEnvWindSpeed(game, x, y)
   const hxWindMult = 1 + 2.2 * wb
   const tBefore = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP

@@ -1,6 +1,8 @@
+import { splitPathFor } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import { liquidRules } from '@/data/phase'
-import { thermalStatus } from '@/simulation/thermal/process'
+import { getChamberStats } from '@/buildings/chambers'
+import { activationTemperature, thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { ensureAudio } from '@/audio/effects'
 import { isChamber, isTankBuilding } from '@/buildings/guards'
@@ -46,7 +48,7 @@ export function renderReactionBox(b: Building) {
   } else if (b.type === 'coal_gen' && b.activeReactionId) {
     rxn = CHEMICAL_REACTIONS[b.activeReactionId]
   } else if (b.type === 'electrolyzer') {
-    rxn = CHEMICAL_REACTIONS.water_electrolysis
+    rxn = splitPathFor(b)?.reaction
   } else if (b.type === 'cell' && b.activeSystemId) {
     const es = ELECTROCHEM_SYSTEMS[b.activeSystemId]
     if (!es && b.reactionLabel && b.reactionEquation)
@@ -104,7 +106,7 @@ export function renderReactionBox(b: Building) {
     const hintEq =
       b.type === 'coal_gen'
         ? (CHEMICAL_REACTIONS.coal_combustion?.equation ?? '')
-        : '按腔温与腔内物质自动触发（点此查看全部物理/化学规则）'
+        : '按温压与容器内物质自动触发（点此查看全部物理/化学规则）'
     box.innerHTML = `
             <div class="reaction-head">
               <span>反应待机</span>
@@ -124,19 +126,23 @@ function renderReactionPickerList() {
   if (!listEl) return
   const b = ui.reactionPickerTarget
   const q = (reactionSearch.value || '').trim().toLowerCase()
-  const curT = b ? Math.round(b.chamberTemp ?? AMBIENT_TEMP) : null
+  const curT = b ? ((isChamber(b) ? b.chamberTemp : b.temp) ?? AMBIENT_TEMP) : null
+  const pressure = b ? (isChamber(b) ? b.chamberPress : b.pressure) : 0
+  const pos = ui.selectedCell
+  const reduction = pos && isChamber(b) ? getChamberStats(game, pos.x, pos.y).tempReduction : 0
 
   const items = []
   for (const r of EMERGENT_RULES) {
     const hay = `${r.name} ${r.equation} ${r.condition} ${r.summary || ''}`.toLowerCase()
     if (q && !hay.includes(q)) continue
     const isCur = b && b.activeRuleId === r.id
-    const tempOk = curT !== null && curT >= r.minTempC
+    const threshold = activationTemperature(r, pressure, reduction)
+    const tempOk = curT !== null && curT + 0.5 >= threshold
     const badge = isCur
       ? '<span style="color:#34d399;font-weight:700;">● 正在触发</span>'
       : tempOk
         ? '<span style="color:#38bdf8;">温度已达标</span>'
-        : `<span style="color:#94a3b8;">需 ≥${r.minTempC}°C</span>`
+        : `<span style="color:#94a3b8;">需 ≥${+threshold.toFixed(2)}°C</span>`
     items.push(`
             <div class="recipe-card ${isCur ? 'expanded' : ''}" style="cursor:default;">
               <div class="recipe-card-top">
@@ -162,7 +168,7 @@ export function bindUiDialogsReactions() {
   element('reactionBox').addEventListener('click', () => {
     if (!ui.selectedCell) return
     const b = getBuildingAt(game, ui.selectedCell.x, ui.selectedCell.y)
-    if (!b || !isChamber(b)) return
+    if (!b || !(isChamber(b) || isTankBuilding(b))) return
     ensureAudio()
     ui.reactionPickerTarget = b
     reactionSearch.value = ''

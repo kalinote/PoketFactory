@@ -1,6 +1,6 @@
 import { FLUIDS, PHASE_PAIRS } from './fluids'
 import { SUBSTANCES } from './substances'
-import { WATER_HEAT_PER_L } from './reactions'
+export const WATER_HEAT_PER_L = 64000
 
 // Preserve the game's energy scale and the original water/steam conversion.
 // Each transition uses the same latent heat and volume ratio in both directions.

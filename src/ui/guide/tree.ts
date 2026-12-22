@@ -32,7 +32,6 @@ export function productionTree(recipe: GuideRecipe, count = 1) {
 const processFluids: Record<string, string[]> = {
   fluid_water: ['water'],
   fluid_o2: ['o2'],
-  rxn_electrolysis: ['water', 'h2', 'o2'],
   rxn_co2_absorption: ['water', 'co2', 'carbonated_water'],
   rxn_distillation: ['water', 'steam', 'ch3oh', 'ch3oh_vapor'],
   rxn_water_cond: ['water', 'steam'],
@@ -56,7 +55,7 @@ export function relatedMaterials(rec: GuideRecipe) {
   if (rec.output) solids.add(rec.output)
   const fluids = new Set([
     ...Object.keys({ ...r?.gasInputs, ...r?.liquidInputs, ...r?.gasOutputs, ...r?.liquidOutputs }),
-    ...(processFluids[rec.id] ?? []),
+    ...(rec.fluids ?? processFluids[rec.id] ?? []),
   ])
   return { solids, fluids }
 }

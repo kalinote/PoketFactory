@@ -1,3 +1,6 @@
+import { castingDie } from '@/data/components'
+import { channelTemperature } from '../thermal/wall'
+import { mixedTemperature } from '../thermal/physics'
 import { fillSplitFeed } from '../production/splitFeed'
 import { fillCellFeed, fillChamber, canCast, directCapacity } from './feed'
 import { liquidOutlet } from '@/data/electrochem'
@@ -42,14 +45,20 @@ export function pushFluidToTarget(
   addTemp: number,
   outTier = 'low',
   outPress = 0,
+  mode: 'preview' | 'deliver' = 'deliver',
 ): number {
+  // A sender with multiple coproducts checks every port before making
+  // the first delivery. Preview follows exactly the same admission rules.
+  const preview = mode === 'preview'
   if (totalSend <= 1e-6 || !inBounds(tx, ty)) return 0
   const srcKind = getFluidMapKind(srcMap)
   if (!srcKind) return 0
   const srcTot = getFluidTotal(srcMap)
   if (srcTot <= 1e-6) return 0
+  totalSend = Math.min(totalSend, srcTot)
   for (const k in srcMap) if (srcMap[k] && FLUIDS[k]?.kind !== srcKind) return 0
   if (isHub(game, tx, ty)) {
+    if (preview) return totalSend
     return deliverFluidToHub(game, srcMap, totalSend, tx, ty)
   }
   const dst = getBuildingAt(game, tx, ty)
@@ -67,8 +76,9 @@ export function pushFluidToTarget(
       addTemp,
       outTier,
       outPress,
+      mode,
     )
-    if (moved > 1e-5) {
+    if (!preview && moved > 1e-5) {
       const pKey = getPrimaryFluidKey(srcMap)
       const col = pKey && FLUIDS[pKey] ? FLUIDS[pKey].color : outTier === 'high' ? '#f59e0b' : '#38bdf8'
       for (const br of dest.bridges) {
@@ -89,6 +99,7 @@ export function pushFluidToTarget(
   // 1. Exhaust vent (gas only)
   if (dst.type === 'vent') {
     if (srcKind !== 'gas') return 0
+    if (preview) return totalSend
     dst.venting = true
     emitGas(game, tx, ty, srcMap, totalSend, addTemp)
     dst.dischargedSL = (dst.dischargedSL ?? 0) + totalSend
@@ -100,14 +111,14 @@ export function pushFluidToTarget(
     const th = getTankHost(game, tx, ty)
     if (!th || getPressureTier(th.b.type) !== outTier) return 0
     refreshTankLimits(game, th.x, th.y, th.b)
-    return mixFluidMapInto(th.b, srcMap, totalSend, addTemp)
+    return mixFluidMapInto(th.b, srcMap, totalSend, addTemp, preview)
   }
   if (isContainer(dst)) {
     if (getPressureTier(dst.type) !== outTier) return 0
     if (dst.type === 'valve' && (!dst.open || dst.dir !== outDir)) return 0
     if (isTankBuilding(dst)) refreshTankLimits(game, tx, ty, dst)
     const vMult = dst.type === 'valve' ? (dst.flowRate ?? 1.0) : 1.0
-    return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp)
+    return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp, preview)
   }
 
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)
@@ -121,7 +132,7 @@ export function pushFluidToTarget(
     const host = isChamber(dst) ? { x: tx, y: ty, b: dst } : getChamberHost(game, tx, ty)
     if (!host) return 0
     const st = getChamberStats(game, host.x, host.y)
-    return fillChamber(host.b, st, srcMap, srcKind, totalSend, outTier, addTemp)
+    return fillChamber(host.b, st, srcMap, srcKind, totalSend, outTier, addTemp, preview)
   }
 
   // 3a. Direct push into Heat Exchanger (accepts low-pressure liquid OR gas when that side's fluid port is open)
@@ -137,15 +148,12 @@ export function pushFluidToTarget(
     const room = Math.max(0, capMax - curTot)
     const actual = Math.min(room, totalSend)
     if (actual <= 1e-5) return 0
+    if (preview) return actual
     const frac = actual / srcTot
+    dst.temp = channelTemperature(dst.temp, dstMap, addTemp, srcMap, frac)
     for (const [k, v] of Object.entries(srcMap)) {
       dstMap[k] = (dstMap[k] || 0) + v * frac
     }
-    const unitCp = srcKind === 'gas' ? 0.28 : 35
-    const cCore = 180 + curTot * unitCp
-    const cAdd = actual * unitCp
-    dst.temp =
-      (cCore * (typeof dst.temp === 'number' ? dst.temp : AMBIENT_TEMP) + cAdd * addTemp) / (cCore + cAdd)
     syncLegacyFluidFields(dst)
     return actual
   }
@@ -153,25 +161,26 @@ export function pushFluidToTarget(
   // 3b. Direct push into Casting Machine (liquid with a solid phase)
   if (dst.type === 'caster') {
     if (srcKind !== 'liquid' || fromDir === dst.dir || !canCast(srcMap)) return 0
-    if (!dst.inFluids) dst.inFluids = {}
-    const curTot = getFluidTotal(dst.inFluids)
-    const room = Math.max(0, 6.0 - curTot)
+    const curTot = getFluidTotal(dst.inFluids ?? {})
+    const room = Math.max(0, castingDie.bufferL - curTot)
     const actual = Math.min(room, totalSend)
     if (actual <= 1e-5) return 0
+    if (preview) return actual
     const frac = actual / srcTot
+    dst.inFluids ??= {}
+    dst.inTemp = mixedTemperature(dst.inTemp ?? addTemp, dst.inFluids, addTemp, srcMap, frac)
     for (const [k, v] of Object.entries(srcMap)) {
       if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === 'liquid') {
         dst.inFluids[k] = (dst.inFluids[k] || 0) + v * frac
       }
     }
-    dst.inTemp = (curTot * (dst.inTemp ?? addTemp) + actual * addTemp) / (curTot + actual)
     return actual
   }
 
   // 3c. Direct push into Electrochemical Cell (any compatible medium or reactant gas)
   if (dst.type === 'cell') {
     if (fromDir === dst.dir || fromDir === liquidOutlet(dst)) return 0
-    return fillCellFeed(dst, srcKind, srcMap, totalSend)
+    return fillCellFeed(dst, srcKind, srcMap, totalSend, preview)
   }
 
   // A single liquid inlet cannot silently extract one solute from a stream.
@@ -185,7 +194,7 @@ export function pushFluidToTarget(
       fromDir === dst.o2OutDir
     )
       return 0
-    return fillSplitFeed(dst, key, totalSend)
+    return fillSplitFeed(dst, key, totalSend, preview)
   }
 
   // 5. Direct serial chaining into fluid machines via built-in intake manifold (inFluids)
@@ -193,20 +202,21 @@ export function pushFluidToTarget(
   if (!hasIntake(dst)) return 0
   const inCap = directCapacity(dst, fromDir, outTier, srcKind)
   if (!inCap) return 0
-  if (!dst.inFluids) dst.inFluids = {}
-  const curKind = getFluidMapKind(dst.inFluids)
+  const curKind = getFluidMapKind(dst.inFluids ?? {})
   if (curKind && curKind !== srcKind) return 0
-  const curTot = getFluidTotal(dst.inFluids)
+  const curTot = getFluidTotal(dst.inFluids ?? {})
   const room = Math.max(0, inCap - curTot)
   const actual = Math.min(room, totalSend)
   if (actual <= 1e-6) return 0
+  if (preview) return actual
+  dst.inFluids ??= {}
   const frac = actual / srcTot
+  dst.inTemp = mixedTemperature(dst.inTemp ?? addTemp, dst.inFluids, addTemp, srcMap, frac)
   for (const [k, v] of Object.entries(srcMap)) {
     if (v > 0) dst.inFluids[k] = (dst.inFluids[k] || 0) + v * frac
   }
-  const newTot = curTot + actual
-  dst.inTemp = (curTot * (dst.inTemp ?? addTemp) + actual * addTemp) / newTot
-  dst.inPress = Math.max(dst.inPress || 0, outPress)
+  dst.inPress =
+    curTot > 1e-8 ? ((dst.inPress ?? 0) * curTot + outPress * actual) / (curTot + actual) : outPress
   return actual
 }
 

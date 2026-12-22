@@ -41,6 +41,13 @@ const tracer: ProcessRule = {
 }
 
 test('更换反应组分后通用平衡模型仍按浓度和温度选择方向，催化不会逆转方向', () => {
+  expect(() => indexRules([{ ...tracer, contact: { medium: 'steam', minArea: 1, minL: 1 } }])).toThrow('介质')
+  expect(() =>
+    indexRules([{ ...tracer, equilibrium: { ...tracer.equilibrium!, gas: { unknown: 1 } } }]),
+  ).toThrow('平衡组分')
+  expect(() => indexRules([{ ...tracer, equilibrium: { ...tracer.equilibrium!, referenceK: 0 } }])).toThrow(
+    '平衡参数',
+  )
   const balanced = { ...reference, gas: { n2: 550, o2: 450 } }
   const index = indexRules([tracer])
   expect(drivingForce(balanced, tracer)).toBe(0)
@@ -54,6 +61,25 @@ test('更换反应组分后通用平衡模型仍按浓度和温度选择方向�
   expect(
     rankRoutes({ ...reference, gas: { n2: 550 }, liquid: { water: 1 } }, indexRules([wet])).rules,
   ).toEqual([wet])
+})
+
+test('原料齐备但缺少接触介质或接触面时给出诊断，恢复后无需重复进料', () => {
+  const b = createBuilding('tank', 0)
+  const rule = { ...tracer, contact: { medium: 'water', minL: 0.5, minArea: 1 } }
+  b.fluids = { n2: 500 }
+  function candidates(area: number) {
+    beginThermalStep(b, 800)
+    contact(b, gasInventory(b), area, 1, 500)
+    return rankedBatches(b, 1, [rule])
+  }
+  expect(candidates(1)).toEqual([])
+  expect(b.thermal).toMatchObject({ limit: 'contact', candidate: rule.id })
+  b.fluids.water = 0.5
+  expect(candidates(0)).toEqual([])
+  expect(b.thermal?.limit).toBe('contact')
+  expect(candidates(1)).toEqual([rule])
+  expect(b.thermal?.limit).toBeNull()
+  expect(b.fluids).toEqual({ n2: 500, water: 0.5 })
 })
 
 test('相同局部条件在炉腔和罐内有相同的变换方向、速率和分压', () => {
@@ -123,5 +149,6 @@ test('连续反应可按另一固体和介质结算，产物容量同时限制�
   expect(plan.gas.n2! * plan.scale).toBeCloseTo(2)
   expect(plan.heat * plan.scale).toBeCloseTo(0.4)
   expect(plan.solids.iron_ingot! * plan.scale).toBeCloseTo(0.02)
+  expect(() => indexRules([{ ...path, gasInputs: { o2: 1 } }])).toThrow('反应表面')
   expect(() => indexRules([...EMERGENT_RULES, { ...path, gasInputs: { water: 100 } }])).toThrow(/相态/)
 })

@@ -2,6 +2,7 @@ import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
+import { plateWear } from '../chemistry/inventory'
 import { installedStorage } from './electrochem'
 import { getBuildingAt, inBounds } from '@/world/grid'
 import { tryInsertItem } from '../logistics/transfer'
@@ -19,14 +20,12 @@ export function unloadPlate(
   const plates = b[pole]
   if (!plates.length) return '此处没有电极'
   const index = pole === 'anode' ? 0 : 1
-  const leadPair = installedStorage(b)
+  const storage = installedStorage(b)
+  const wear = plateWear(b)
   const reserved =
-    b.pbRxnProg > 0 ? leadPair?.charged[index] : b.pbChargeProg > 0 ? leadPair?.spent[index] : null
+    b.pbRxnProg > 0 ? storage?.charged[index] : b.pbChargeProg > 0 ? storage?.spent[index] : null
   const plateIndex = plates.findIndex((s, i) => {
-    const locked =
-      reserved === s.type ||
-      (b.ironConsFrac > 0 && s.type === 'iron_ingot') ||
-      (b.electrodeWear?.[s.type] ?? 0) > 0
+    const locked = reserved === s.type || (pole === 'anode' && (wear[s.type] ?? 0) > 0)
     return !locked || plates.findIndex((p) => p.type === s.type) !== i
   })
   const plate = plates[plateIndex]

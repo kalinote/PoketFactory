@@ -61,6 +61,7 @@ export interface EnergyReading {
     oxidation: string
     reduction: string
     lossV: number
+    wearFraction?: number
   }
   heatKW: number
   products: Amounts
@@ -276,6 +277,7 @@ interface Fields {
     inFluids: Amounts
     inTemp: number
     castTemp: number
+    solidFraction?: number
     crafting: boolean
     progress: number
     activeMat: Material | null

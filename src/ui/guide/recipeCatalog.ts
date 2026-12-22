@@ -16,10 +16,11 @@ import { splitPaths } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import type { ProcessRule } from '@/data/reactions'
-import { CHEMICAL_REACTIONS, ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/reactions'
+import { ELECTROCHEM_SYSTEMS, EMERGENT_RULES } from '@/data/reactions'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 
 interface RecipeBase {
+  fluids?: string[]
   rule?: ProcessRule
   id: string
   category: string
@@ -92,7 +93,7 @@ function createRecipeList() {
     const heat = rule.heatPerBatch
     const cat = rule.isPhysical ? 'phase' : heat >= 0 ? 'exothermic' : 'endothermic'
     const condition = rule.condition + (rule.catalytic ? ' · 可用催化加速区' : '')
-    const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : `T≥${rule.minTempC}°C`
+    const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : rule.useMeltPoint ? 'T≥熔点(P)' : `T≥${rule.minTempC}°C`
     const tagPrefix = rule.isPhysical ? '物理相变' : heat >= 0 ? '放热' : '吸热'
     const badgeText = heat >= 0 ? '放热' : '吸热'
     const badgeColor = rule.isPhysical ? '#7dd3fc' : heat >= 0 ? '#fb923c' : '#38bdf8'
@@ -134,12 +135,6 @@ function createRecipeList() {
 
   // 2. Non-chamber physical phase / thermodynamic laws (derived from FLUIDS constants)
   const wDef = FLUIDS.water
-  const split = splitPaths.find((p) => p.feed === 'water')
-  const outputs = split
-    ? [split.cathode, split.anode]
-        .map((p) => `${(p.amount * ELECTROLYZER_WATER_LS).toFixed(0)}SL ${FLUIDS[p.key]?.formula}`)
-        .join(' + ')
-    : '缺少可逆反应'
   const co2Def = FLUIDS.co2
   const o2Def = FLUIDS.o2
   list.push(
@@ -221,19 +216,25 @@ function createRecipeList() {
       customMeta: `触发条件：消耗分离电能 ${formatPower(POWER_DEMAND.gas_sep)}，按目标组分物理分离`,
       customEq: 'Mix(A, B, ...) → Pure(A) + Rest(B, ...)',
     },
-    {
-      id: 'rxn_electrolysis',
-      category: 'electro',
-      tagLabel: '电化学 · 直流电解',
-      badgeText: `${ELECTROLYZER_WATER_LS}L/s`,
-      badgeColor: '#f472b6',
-      time: 1.0,
-      inputs: {},
-      output: null,
-      customFormula: `液态水 ${wDef.formula}(l) ${ELECTROLYZER_WATER_LS}L/s → ${outputs}`,
-      customMeta: `触发条件：液态水通电电解（${formatPower(POWER_DEMAND.electrolyzer)}）· 严格 2:1 摩尔比`,
-      customEq: CHEMICAL_REACTIONS.water_electrolysis.equation,
-    },
+    ...splitPaths.map(({ feed, feedName, anode, cathode, guideId, reaction }): GuideRecipe => {
+      const outputs = [cathode, anode]
+        .map((p) => `${+(p.amount * ELECTROLYZER_WATER_LS).toFixed(2)} SL ${FLUIDS[p.key]?.formula}`)
+        .join(' + ')
+      return {
+        id: guideId,
+        fluids: [feed, cathode.key, anode.key],
+        category: 'electro',
+        tagLabel: '电化学 · ' + reaction.name,
+        badgeText: `${ELECTROLYZER_WATER_LS} L/s`,
+        badgeColor: '#f472b6',
+        time: 1,
+        inputs: {},
+        output: null,
+        customFormula: `${feedName} ${ELECTROLYZER_WATER_LS} L → ${outputs}`,
+        customMeta: `${reaction.condition} · 满载 ${formatPower(POWER_DEMAND.electrolyzer)}`,
+        customEq: reaction.equation,
+      }
+    }),
     {
       id: 'ec_h2_o2',
       category: 'electro',

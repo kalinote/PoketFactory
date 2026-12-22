@@ -1,6 +1,6 @@
 import type { Building } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
-import { hasIntake, isChamber } from '@/buildings/guards'
+import { hasIntake, isChamber, isTankBuilding } from '@/buildings/guards'
 import { fireboxes } from '@/data/components'
 import { fuelFor } from '@/simulation/chemistry/combustion'
 import { splitPaths, splitStage } from '@/data/electrochem'
@@ -13,6 +13,9 @@ export function hasRotor(b: Building): b is Building<'regulator' | 'turbine' | '
 // factories can still round-trip through the original decoder unchanged.
 export function needsProcessState(b: Building | null) {
   if (!b) return false
+  if (isTankBuilding(b)) return b.activeRuleId || b.outputQueue.length || b.solids.length > 256
+  if (b.type === 'caster') return b.crafting || b.outputItem || Object.keys(b.inFluids).length
+  if (b.type === 'heat_exchanger' || b.type === 'bottler') return Object.keys(b.fluids).length
   if (b.type === 'coal_gen')
     return (b.activeFuelId && b.activeFuelId !== 'coal') || b.fuelQueue.some((k) => k !== 'coal')
   if (b.type === 'cell')
@@ -27,6 +30,8 @@ export function needsProcessState(b: Building | null) {
   if (b.type === 'electrolyzer') return b.biasV !== undefined || (b.feedId && b.feedId !== 'water')
   if (isChamber(b))
     return (
+      b.solids.length > 15 ||
+      b.outputQueue.length > 15 ||
       b.burnTimer ||
       b.liquidFeed ||
       b.surfaceStock ||

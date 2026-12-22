@@ -1,4 +1,4 @@
-import { thermalCasings } from '@/data/components'
+import { castingDie, thermalCasings } from '@/data/components'
 import { beginThermalStep, pipeCapacity, reactorCapacity } from './process'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -6,7 +6,8 @@ import { getTankHost, getTankStats } from '@/buildings/tanks'
 import type { Building, Chamber, Conduit, Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
-import { getFluidTotal } from '@/simulation/fluid/properties'
+import { channelCapacity } from './wall'
+import { exchangerWall } from '@/data/vessels'
 
 type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'coal_gen' | 'caster'>
 
@@ -78,12 +79,12 @@ export function createThermalNodes(game: GameState) {
         return register(b, x, y, 'hp', 85)
       case 'heat_exchanger':
         if (b.isolated) return null
-        return register(b, x, y, 'hx', 180 + getFluidTotal(b.fluids) * 35)
+        return register(b, x, y, 'hx', exchangerWall.capacity + channelCapacity(b.fluids))
       case 'coal_gen':
       case 'cell':
         return register(b, x, y, 'cell', b.thermal?.capacity ?? thermalCasings[b.type].capacity)
       case 'caster':
-        return register(b, x, y, 'caster', 260)
+        return register(b, x, y, 'caster', castingDie.capacity)
       default:
         return null
     }

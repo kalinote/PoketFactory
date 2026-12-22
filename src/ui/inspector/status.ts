@@ -226,7 +226,7 @@ export function updateInspectorStatusOnly() {
       .map(([k, v]) => `${FLUIDS[k]?.name || k} ${v.toFixed(1)}L`)
       .join(' + ')
     const castStr = b.crafting
-      ? `${b.activeMat ? b.activeMat.fullName : mold.name} 模腔${Math.round(b.castTemp ?? bodyT)}°C(需≤${b.activeMat ? b.activeMat.meltC : 0}°C)`
+      ? `${b.activeMat ? b.activeMat.fullName : mold.name} 模腔${Math.round(b.castTemp ?? bodyT)}°C(需≤${b.activeMat ? b.activeMat.meltC : 0}°C) · 凝固 ${Math.floor(100 * (b.solidFraction ?? 0))}%`
       : compStr
         ? `坩埚: ${compStr} (${tot.toFixed(1)}/${mold.needL}L)`
         : `通入液体 (${tot.toFixed(1)}/${mold.needL}L)`

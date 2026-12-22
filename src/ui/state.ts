@@ -1,4 +1,4 @@
-import type { Box, Chamber, Direction, Position } from '@/core/types/building'
+import type { Box, Chamber, Direction, Position, Tank } from '@/core/types/building'
 import type { Tool } from '@/data/tools'
 import type { RoutePlan } from '@/world/plan'
 
@@ -53,7 +53,7 @@ export interface UIState {
   lastVisibleSelection: string
   observationTime: number
   reactionBoxLastSig: string
-  reactionPickerTarget: Chamber | null
+  reactionPickerTarget: Chamber | Tank | null
   storageCustomItemKey: string | null
   storageLastSig: string
   portSignature: string

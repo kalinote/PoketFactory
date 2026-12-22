@@ -7,7 +7,7 @@ import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
 import type { Building, Chamber, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import type { Amounts, Material } from '@/core/types/material'
+import type { Amounts, Material, Item } from '@/core/types/material'
 import {
   AMBIENT_TEMP,
   COLS,
@@ -268,6 +268,19 @@ export async function encodeSaveString(game: GameState) {
     bw.writeVarUint(pIdx)
   }
 
+  // V7 uses one encoding for both sides of a reactor. A blocked
+  // product queue must not disappear on export or after adding extensions.
+  const writeStock = (items: readonly Item[]) => {
+    if (items.length > 4096) throw new Error('固体库存超限')
+    bw.writeVarUint(items.length)
+    for (const item of items) {
+      const id = ITEM_LIST.indexOf(item.type)
+      if (id < 0) throw new Error('未知物品编号')
+      bw.writeVarUint(id)
+      writeTempCompact(item.temp)
+      writeMatCompact(item.mat)
+    }
+  }
   bw.writeVarUint(list.length)
   for (const { pos, b } of list) {
     const tIdx = BTYPE_LIST.indexOf(b.type)
@@ -373,13 +386,8 @@ export async function encodeSaveString(game: GameState) {
       else writeTempCompact(b.temp)
       if (isTankBuilding(b)) {
         bw.write(b.ventOpen ? 1 : 0, 1)
-        const tSol = (b.solids || []).slice(0, 256).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
-        bw.writeVarUint(tSol.length)
-        for (const s of tSol) {
-          bw.writeVarUint(ITEM_LIST.indexOf(s.type))
-          writeTempCompact(typeof s.temp === 'number' ? s.temp : b.temp)
-          writeMatCompact(s.mat)
-        }
+        writeStock(b.solids)
+        if (rules) writeStock(b.outputQueue)
         bw.write((b.topPortMask || 0) & 15, 4)
         bw.write((b.closedMask || 0) & 15, 4)
         writePortFiltersCompact(b)
@@ -407,7 +415,7 @@ export async function encodeSaveString(game: GameState) {
       writeTempCompact(b.temp)
       bw.write((b.closedMask || 0) & 15, 4)
       bw.write((b.fluidClosedMask || 0) & 15, 4)
-      writeFluidBufCompact(ensureFluidsMap(b), 10)
+      writeFluidBufCompact(ensureFluidsMap(b), rules ? 100000 : 10)
     } else if (b.type === 'electrolyzer') {
       bw.write(b.h2OutDir >= 0 ? b.h2OutDir & 3 : 4, 3)
       bw.write(b.o2OutDir >= 0 ? b.o2OutDir & 3 : 4, 3)
@@ -484,12 +492,15 @@ export async function encodeSaveString(game: GameState) {
       bw.writeVarUint(Math.max(0, Math.round((b.backPressBar || 0) * 10)))
       writeTempCompact(b.chamberTemp)
       if (bed) bw.writeVarUint(Math.round((b.gasifyCoalRem ?? 0) * 1000000))
-      const sList = (b.solids || []).slice(0, 15).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
-      bw.write(sList.length, 4)
-      for (const s of sList) {
-        bw.write(ITEM_LIST.indexOf(s.type), 4)
-        writeTempCompact(s.temp)
-        writeMatCompact(s.mat)
+      if (rules) writeStock(b.solids)
+      else {
+        const sList = b.solids
+        bw.write(sList.length, 4)
+        for (const s of sList) {
+          bw.write(ITEM_LIST.indexOf(s.type), 4)
+          writeTempCompact(s.temp)
+          writeMatCompact(s.mat)
+        }
       }
       const fList = (b.fuelBuf || []).slice(0, 15).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
       bw.write(fList.length, 4)
@@ -511,24 +522,28 @@ export async function encodeSaveString(game: GameState) {
       writeFluidBufCompact(b.gasesIn, scale)
       writeFluidBufCompact(b.gasOutBuf, scale)
       writeFluidBufCompact(b.liqOutBuf, scale)
-      const oqList = (b.outputQueue || []).slice(0, 15).filter((s) => s && ITEM_LIST.indexOf(s.type) >= 0)
-      bw.write(oqList.length, 4)
-      for (const s of oqList) {
-        bw.writeVarUint(ITEM_LIST.indexOf(s.type))
-        writeTempCompact(typeof s.temp === 'number' ? s.temp : b.chamberTemp)
-        writeMatCompact(s.mat)
+      if (rules) writeStock(b.outputQueue)
+      else {
+        const oqList = b.outputQueue
+        bw.write(oqList.length, 4)
+        for (const s of oqList) {
+          bw.writeVarUint(ITEM_LIST.indexOf(s.type))
+          writeTempCompact(typeof s.temp === 'number' ? s.temp : b.chamberTemp)
+          writeMatCompact(s.mat)
+        }
       }
     } else if (b.type === 'caster') {
       const mdIdx = Math.max(0, MOLD_LIST.indexOf(b.mold || 'gear'))
       bw.write(mdIdx, 3)
       writeTempCompact(b.temp)
-      writeFluidBufCompact(b.inFluids, 10)
+      writeFluidBufCompact(b.inFluids, rules ? 100000 : 10)
       writeTempCompact(b.inTemp)
       bw.write(b.crafting && b.activeMat ? 1 : 0, 1)
       if (b.crafting && b.activeMat) {
         writeMatCompact(b.activeMat)
         writeTempCompact(b.castTemp)
-        bw.writeVarUint(Math.max(0, Math.min(1000, Math.round((b.progress || 0) * 1000))))
+        if (rules) bw.writeVarUint(Math.round((b.solidFraction ?? 0) * extentScale))
+        bw.writeVarUint(Math.max(0, Math.min(extentScale, Math.round((b.progress || 0) * extentScale))))
       }
       const oIdx = b.outputItem ? ITEM_LIST.indexOf(b.outputItem) + 1 : 0
       bw.write(oIdx, 4)
@@ -574,7 +589,7 @@ export async function encodeSaveString(game: GameState) {
     } else if (b.type === 'bottler') {
       bw.write(b.mode === 'empty' ? 1 : 0, 1)
       writeTempCompact(b.temp)
-      writeFluidBufCompact(ensureFluidsMap(b), 100)
+      writeFluidBufCompact(ensureFluidsMap(b), rules ? 100000 : 100)
       const oq = (b.outQueue || []).slice(0, 4)
       bw.writeVarUint(oq.length)
       for (const it of oq) {

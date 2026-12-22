@@ -1,3 +1,5 @@
+import { hasIntake } from '@/buildings/guards'
+import { intakes } from '@/data/vessels'
 import { generateFromWork } from './energy'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -21,12 +23,13 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
     releasedHeat = 0
   b.lastFlowSLs = b.lastThermalKW = b.lastPressKW = 0
   if (input?.kind === 'liquid') tag = '仅支持气体驱动'
+  else if (input && input.back > input.pressure + 0.01) tag = '排气背压过高'
   else if (input && input.total > 0.1) {
     const { map, total, ox, oy, front, destination, pressure, back, temp } = input
     b.lastInTemp = temp
     b.lastInPress = pressure
-    const nextStage = destination && 'inFluids' in destination
-    const exhaustPressure = nextStage ? pressure * stage.exhaustFraction : back
+    const nextStage = hasIntake(destination)
+    const exhaustPressure = nextStage ? Math.max(back, pressure * stage.exhaustFraction) : back
     const { outlet, sensible, head, driving } = hotExpansion(input, exhaustPressure, stage)
     const take = Math.min(total * (driving ? 0.55 : 0.6), stage.maxGas * dt)
     let moved: number
@@ -40,10 +43,8 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
       // inlet directly. An ordinary pipe keeps the vapour and resolves
       // its own two-phase equilibrium on the following tick.
       const liquidOnly =
-        destination &&
-        (destination.type === 'electrolyzer' ||
-          destination.type === 'hydro_turbine' ||
-          destination.type === 'steam_trap')
+        destination?.type === 'electrolyzer' ||
+        (nextStage && !intakes[destination.type].gasSL && intakes[destination.type].liquidL > 0)
       if (rule && liquidOnly && outlet < getFluidPhasePoints(rule.id, back).boilC) {
         const liquid = take / rule.slPerL
         const accepted = pushFluidToTarget(

@@ -15,7 +15,7 @@ export function stepRegulator(game: GameState, x: number, y: number, b: Building
   let work = 0
   const stopped = b.control && !b.control.running
   let tag = stopped ? '自动关闭' : '等待高压源'
-  const input = !stopped && dt > 0 ? stagePorts(game, x, y, b, 'high') : null
+  const input = !stopped && dt > 0 ? stagePorts(game, x, y, b) : null
   if (input) {
     const drop = input.pressure - input.back
     if (!input.front) tag = '需后接高压源/前接低压设备'

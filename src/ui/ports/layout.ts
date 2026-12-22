@@ -29,7 +29,7 @@ export const PORT_MACHINE_META: Partial<Record<BuildingId, { name: string; sub: 
   hp_tank: { name: '高压储罐', sub: '顶/底分层口' },
   tank_ext: { name: '储罐扩展', sub: '共享储罐接口' },
   gas_sep: { name: '气体分离阀', sub: '纯气/余气分流' },
-  electrolyzer: { name: '电解槽', sub: '水入 · H₂/O₂出' },
+  electrolyzer: { name: '电解槽', sub: '原液入 · 两极分排' },
   storage: { name: '缓存箱', sub: '4向收发配置' },
   pipe: { name: '低压管道', sub: '4向通断配置' },
   hp_pipe: { name: '高压管道', sub: '4向通断配置' },

@@ -1,5 +1,9 @@
+import { splitPaths, type Couple } from './electrochem'
 import { halfReactions } from './redox'
-import type { ItemId } from '@/data/items'
+import { ITEMS, type ItemId } from '@/data/items'
+import { resolveSubstanceId, SUBSTANCES } from './substances'
+import { liquidRules, WATER_HEAT_PER_L } from './phase'
+export { WATER_HEAT_PER_L } from './phase'
 import type { Amounts } from '@/core/types/material'
 export interface Reaction {
   id: string
@@ -19,6 +23,7 @@ export interface Reaction {
   gasOutputs?: Amounts | null
   liquidOutputs?: Amounts | null
   useBoilPoint?: string
+  useMeltPoint?: string
   summary?: string
   badgeText?: string
   badgeColor?: string
@@ -55,7 +60,51 @@ export interface ProcessRule extends Reaction {
 }
 // Relative heat per completed batch. Reference load C=480 preserves the
 // original tuning for chemical reactions. Boiling uses the continuous model.
-export const WATER_HEAT_PER_L = 64000
+// Keep stable save IDs and handling times for the existing stock shapes.
+// One discrete charge yields one game litre, just as in pre-R1 factories.
+// Melting temperature and heat come from the same phase pair as refreezing.
+const chargeProfiles: Record<string, { id: string; duration: number; note?: string }> = {
+  iron_ingot: { id: 'iron_melting', duration: 1.4, note: '熔化后经隔热管送入铸造机，或与其他熔融金属混合。' },
+  copper_ingot: {
+    id: 'copper_melting',
+    duration: 1.2,
+    note: '可单独铸造铜齿轮，或与液态铁混合铸造铁铜合金齿轮。',
+  },
+  feo: { id: 'feo_melting', duration: 1.3 },
+  lead_ingot: { id: 'lead_melting', duration: 1, note: '通氧时可能发生氧化。要获得液态铅，先隔绝氧气。' },
+}
+
+function meltingRules(): ProcessRule[] {
+  const rules: ProcessRule[] = []
+  for (const key of Object.keys(ITEMS)) {
+    const id = resolveSubstanceId(key)
+    if (!id) continue
+    const s = SUBSTANCES[id]
+    const phase = s.liquid && liquidRules.get(s.liquid.key)
+    if (!phase || !(phase.fusion > 0) || s.sublimes) continue
+    const profile = chargeProfiles[key]
+    const meltC = +(s.meltK - 273.15).toFixed(4)
+    rules.push({
+      id: profile?.id ?? key + '_melting',
+      name: s.name + '熔化',
+      isPhysical: true,
+      equation: s.formula + '(s) === ' + s.formula + '(l)',
+      condition: `常压熔点 ${meltC}°C · 随压力变化 · 吸热`,
+      minTempC: meltC,
+      useMeltPoint: phase.liquid,
+      duration: profile?.duration ?? 1,
+      solidInputs: { [key]: 1 },
+      liquidOutputs: { [phase.liquid]: 1 },
+      heatPerBatch: -phase.fusion,
+      badgeText: '物理相变',
+      badgeColor: s.color.liquid,
+      note: profile?.note,
+    })
+  }
+  return rules
+}
+
+const steamPerBatch = 0.5 * liquidRules.get('water')!.slPerL
 export const EMERGENT_RULES: ProcessRule[] = [
   {
     id: 'water_vaporization',
@@ -68,57 +117,13 @@ export const EMERGENT_RULES: ProcessRule[] = [
     liquidInputs: { water: 0.5 }, // 500g H2O(l) = 27.75 mol
     gasInputs: null,
     primaryOutput: null,
-    gasOutputs: { steam: 680 }, // 680 SL H2O(g) ≈ 500g (mass conserved)
+    gasOutputs: { steam: steamPerBatch },
     heatPerBatch: -0.5 * WATER_HEAT_PER_L,
     equation: 'H₂O(l) === H₂O(g)',
     condition: 'T ≥ 沸点(P) · 物理相变 · 吸热',
-    summary: '0.5L 水(500g) → 680SL 高温水蒸气（质量严格守恒）',
+    summary: `0.5 L 水 → ${steamPerBatch} SL 水蒸气`,
   },
-  {
-    id: 'iron_melting',
-    name: '铁熔化',
-    isPhysical: true,
-    equation: 'Fe(s) === Fe(l)',
-    condition: 'T ≥ 1538°C · 物理相变 · 吸热',
-    minTempC: 1538,
-    duration: 1.4,
-    solidInputs: { iron_ingot: 1 },
-    liquidOutputs: { molten_iron: 1.0 },
-    heatPerBatch: -19200,
-    badgeText: '物理相变',
-    badgeColor: '#fb7185',
-    note: '电热腔设 1750°C 或「无上限」即可将铁锭熔为液态铁，经隔热管送入铸造机成型或与其他金属混成合金。',
-  },
-  {
-    id: 'copper_melting',
-    name: '铜熔化',
-    isPhysical: true,
-    equation: 'Cu(s) === Cu(l)',
-    condition: 'T ≥ 1085°C · 物理相变 · 吸热',
-    minTempC: 1085,
-    duration: 1.2,
-    solidInputs: { copper_ingot: 1 },
-    liquidOutputs: { molten_copper: 1.0 },
-    heatPerBatch: -14400,
-    badgeText: '物理相变',
-    badgeColor: '#f97316',
-    note: '电热腔设 1300°C 及以上即可熔化铜锭，可单独铸造铜齿轮或与液态铁混合铸造铁铜合金齿轮。',
-  },
-  {
-    id: 'feo_melting',
-    name: '氧化亚铁熔化',
-    isPhysical: true,
-    equation: 'FeO(s) === FeO(l)',
-    condition: 'T ≥ 1377°C · 物理相变 · 吸热',
-    minTempC: 1377,
-    duration: 1.3,
-    solidInputs: { feo: 1 },
-    liquidOutputs: { molten_feo: 1.0 },
-    heatPerBatch: -16800,
-    badgeText: '物理相变',
-    badgeColor: '#a8a29e',
-    note: '高温熔融氧化亚铁，可直接浇铸或与其他熔融介质混合。',
-  },
+  ...meltingRules(),
   {
     id: 'galena_smelting',
     name: '方铅矿氧化炼铅',
@@ -152,21 +157,6 @@ export const EMERGENT_RULES: ProcessRule[] = [
     equation: 'Pb + O₂ === PbO₂',
     condition: 'T ≥ 260°C · 需通 O₂ · 制备铅酸电池正极活性料',
     summary: '铅锭(866g) + 180SL O₂ → 二氧化铅(998g)',
-  },
-  {
-    id: 'lead_melting',
-    name: '铅熔化',
-    isPhysical: true,
-    equation: 'Pb(s) === Pb(l)',
-    condition: 'T ≥ 328°C · 无氧熔化 · 吸热',
-    minTempC: 328,
-    duration: 1.0,
-    solidInputs: { lead_ingot: 1 },
-    liquidOutputs: { molten_lead: 1.0 },
-    heatPerBatch: -7200,
-    badgeText: '物理相变',
-    badgeColor: '#6366f1',
-    note: '低熔点金属铅在 328°C 无氧环境下熔化为液态铅，可用于铸造铅合金齿轮。',
   },
   {
     id: 'iron_smelting',
@@ -511,8 +501,23 @@ const systems = {
 }
 
 export const ELECTROCHEM_SYSTEMS: Record<string, ElectrochemicalSystem> & typeof systems = systems
-export const CHEMICAL_REACTIONS: Record<string, Reaction> &
-  Record<'coal_combustion' | 'water_electrolysis', Reaction> = {
+// Historical UI labels only. The solver does not consult this list
+// when matching half-reactions, calculating potentials or debiting stocks.
+const namedSystems: Partial<Record<string, keyof typeof systems>> = {
+  h2_o2: 'h2_o2_fuel_cell',
+  methanol_o2: 'dmfc_methanol',
+  pb_pbo2: 'lead_acid_battery',
+  fe_h2_c: 'fe_c_voltaic',
+  fe_h2_cu: 'fe_cu_voltaic',
+}
+export function namedSystem(pair: Couple, collector?: string) {
+  const surface = collector && resolveSubstanceId(collector)
+  const key = pair.negative.id + '_' + pair.positive.id
+  const alias = (surface && namedSystems[key + '_' + surface]) || namedSystems[key]
+  return alias ? systems[alias] : undefined
+}
+
+export const CHEMICAL_REACTIONS: Record<string, Reaction> & Record<'coal_combustion', Reaction> = {
   coal_combustion: {
     id: 'coal_combustion',
     name: '煤炭完全燃烧',
@@ -522,16 +527,8 @@ export const CHEMICAL_REACTIONS: Record<string, Reaction> &
     equation: 'C + O₂ === CO₂',
     condition: '点燃 · 发电 80kW',
   },
-  water_electrolysis: {
-    id: 'water_electrolysis',
-    name: '水电解制氢氧',
-    machine: 'electrolyzer',
-    triggerInput: null,
-    primaryOutput: null,
-    equation: '2H₂O(l) === 2H₂↑ + O₂↑',
-    condition: '通电 40kW · 2:1 摩尔比',
-  },
 }
+for (const { reaction } of splitPaths) CHEMICAL_REACTIONS[reaction.id] = reaction
 
 for (const r of EMERGENT_RULES) {
   CHEMICAL_REACTIONS[r.id] = {

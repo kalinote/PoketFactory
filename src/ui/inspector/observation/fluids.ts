@@ -1,5 +1,6 @@
 import type { Building } from '@/core/types/building'
 import { AMBIENT_TEMP } from '@/data/balance'
+import { splitPathFor, splitStage } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import {
   getFluidCap,
@@ -115,6 +116,7 @@ export function drawElectrolyzerView(
   b: Building<'electrolyzer'>,
   { ctx, W, H, t, setFooter }: ObservationFrame,
 ) {
+  const path = splitPathFor(b)
   const wL = b.waterInL || 0
   const cx = W / 2,
     topY = 26,
@@ -124,7 +126,7 @@ export function drawElectrolyzerView(
     th = botY - topY
   ctx.fillStyle = '#070d19'
   ctx.fillRect(tx, topY, tw, th)
-  const wh = Math.max(12, Math.min(th * 0.72, (wL / 2.0) * th * 0.72))
+  const wh = Math.max(12, Math.min(th * 0.72, (wL / splitStage.capacity) * th * 0.72))
   ctx.fillStyle = 'rgba(56,189,248,0.55)'
   ctx.fillRect(tx, botY - wh, tw, wh)
   // Two electrodes
@@ -134,8 +136,8 @@ export function drawElectrolyzerView(
   ctx.fillStyle = '#f8fafc'
   ctx.font = '700 10px sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('- 2H₂', tx + 40, topY + 12)
-  ctx.fillText('+ O₂', tx + tw - 40, topY + 12)
+  ctx.fillText('− ' + (path?.negative ?? '阴极'), tx + 40, topY + 12)
+  ctx.fillText('+ ' + (path?.positive ?? '阳极'), tx + tw - 40, topY + 12)
   if (b.working) {
     for (let i = 0; i < 6; i++) {
       const by = botY - 10 - ((t * 42 + i * 24) % Math.max(20, th - 26))
@@ -153,8 +155,8 @@ export function drawElectrolyzerView(
   ctx.lineWidth = 2
   ctx.strokeRect(tx, topY, tw, th)
   setFooter(
-    `<strong>电解池存水：</strong>${(wL * 1000).toFixed(0)} mL`,
-    '2H₂O → 2H₂ + O₂',
+    `<strong>槽内${path?.feedName ?? '原液'} </strong>${(wL * 1000).toFixed(0)} mL`,
+    path?.reaction.equation ?? '缺少可逆反应',
     b.working ? '电解产气中' : '待机',
   )
 }

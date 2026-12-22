@@ -1,5 +1,5 @@
 import { isChamber } from '@/buildings/guards'
-import type { Chamber, Tank } from '@/core/types/building'
+import type { Building, Chamber, Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { FLUIDS } from '@/data/fluids'
 import type { Reaction } from '@/data/reactions'
@@ -24,8 +24,19 @@ export function takeFrom(map: Amounts, key: string, amount: number) {
   return amount - taken
 }
 
-// Only this adapter knows the two named liquid slots and the fractional
-// coal field of PF 1–6. Additional charge types share the generic maps.
+// The first dissolving plate has a dedicated slot in PF 1–6. Include it
+// in the same inventory as every later metal when solving or unloading.
+export function plateWear(b: Building<'cell'>): Amounts {
+  return { ...b.electrodeWear, iron_ingot: b.ironConsFrac }
+}
+export function setPlateWear(b: Building<'cell'>, key: string, n: number) {
+  if (key === 'iron_ingot') b.ironConsFrac = n
+  else if (n > 0) (b.electrodeWear ??= {})[key] = n
+  else if (b.electrodeWear) delete b.electrodeWear[key]
+}
+
+// PF 1–6 have two named liquid slots and one fractional coal field.
+// Other feeds and bed materials use the same generic maps.
 export function liquidAmount(b: Chamber, key: string) {
   if (key === 'water') return b.waterInL
   if (key === 'ch3oh') return b.ch3ohInL

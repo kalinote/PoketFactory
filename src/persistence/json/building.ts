@@ -25,7 +25,7 @@ import type { ParsedBuilding, ParsedChamber, ParsedSolid } from './schema'
 
 const bit = (dir: number) => (isDirection(dir) ? 1 << dir : 0)
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
-const progress = (n?: number) => clamp(n ?? 0, 0, 0.9999)
+const progress = (n?: number) => clamp(n ?? 0, 0, 1 - Number.EPSILON)
 const rawItem = (type: ItemId): Item => ({ type, temp: AMBIENT_TEMP })
 const item = (s: ParsedSolid): Item => ({
   type: s.t,
@@ -180,6 +180,20 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.inFluids = r.ca.inf ?? {}
     b.inTemp = r.ca.it ?? b.inTemp
     b.temp = r.ca.t ?? b.temp
+    const { casting, finished } = r.ca
+    if (casting) {
+      if (!casting.mat?.comp || finished) throw new Error('铸造状态无效')
+      b.activeMat = casting.mat
+      b.crafting = true
+      b.castTemp = casting.temp
+      b.solidFraction = casting.solid ?? 0
+      b.progress = casting.progress
+    }
+    if (finished) {
+      b.outputItem = finished.t
+      b.outputTemp = finished.c ?? b.temp
+      b.outputMat = finished.mt ?? null
+    }
   } else if (b.type === 'cell' && r.cl) {
     const s = r.cl
     b.anode = (s.an ?? []).slice(0, 12).map(rawItem)

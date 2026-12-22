@@ -192,3 +192,25 @@ test('换热器从热尾气取热，同时冷却当地空气，不消耗组分',
   expect(cooled.temp).toBeGreaterThan(hx.temp)
   expect(cooled.fractions).toEqual(air.fractions)
 })
+
+test('温度场缓存随岸线原地变化和地形替换失效，热扩散与重新建图一致', () => {
+  const current = factory()
+  function compare() {
+    const fresh = factory()
+    fresh.world.obstacles = { ...current.world.obstacles }
+    for (const g of [current, fresh]) {
+      initEnvTempGrid(g)
+      g.world.envTempGrid[5]![5] = 80
+      stepEnvironmentTemperature(g, 0.2)
+    }
+    expect(current.world.envTempGrid).toEqual(fresh.world.envTempGrid)
+  }
+  compare()
+  current.world.obstacles['5,5'] = 'rock'
+  compare()
+  delete current.world.obstacles['5,5']
+  current.world.obstacles['4,5'] = 'water'
+  compare()
+  current.world.obstacles = {}
+  compare()
+})

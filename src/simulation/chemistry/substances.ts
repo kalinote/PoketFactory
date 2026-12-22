@@ -57,7 +57,7 @@ export function normalizeComp(rawComp: Amounts) {
   let tot = 0
   for (const [k, v] of Object.entries(rawComp || {})) {
     const nv = Number(v) || 0
-    if (nv <= 1e-4) continue
+    if (!Number.isFinite(nv) || nv <= 1e-4) continue
     const sid = resolveSubstanceId(k)
     if (!sid) continue
     acc[sid] = (acc[sid] || 0) + nv
@@ -65,15 +65,22 @@ export function normalizeComp(rawComp: Amounts) {
   }
   if (tot <= 1e-6) return { fe: 1 }
   const out: Amounts = {}
-  const sorted = Object.entries(acc).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  let sum = 0
-  for (const [i, [sid, val]] of sorted.entries()) {
-    const w = i === sorted.length - 1 ? +Math.max(0.01, 1 - sum).toFixed(2) : +(val / tot).toFixed(2)
-    if (w > 0) {
-      out[sid] = w
-      sum += w
-    }
+  // The save palette stores whole percentages. Apportion the remainder
+  // once, so a trace constituent cannot turn a 2 L casting into 2.02 L.
+  const parts = Object.entries(acc).map(([id, n]) => {
+    const pct = (n / tot) * 100
+    return { id, units: Math.floor(pct), remainder: pct - Math.floor(pct) }
+  })
+  let left = 100 - parts.reduce((sum, p) => sum + p.units, 0)
+  const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  parts.sort((a, b) => b.remainder - a.remainder || byId(a, b))
+  for (const part of parts) {
+    if (left <= 0) break
+    part.units++
+    left--
   }
+  parts.sort((a, b) => b.units - a.units || byId(a, b))
+  for (const part of parts) if (part.units > 0) out[part.id] = part.units / 100
   return out
 }
 

@@ -90,8 +90,7 @@ export function updateHeatReport(b: Building) {
     const info = document.getElementById('electricReading')
     const e = b.energy?.electrical
     if (info) {
-      const wear =
-        b.type === 'cell' ? b.ironConsFrac || Math.max(0, ...Object.values(b.electrodeWear ?? {})) : 0
+      const wear = e?.wearFraction
       info.textContent = e
         ? `${e.oxidation}氧化 · ${e.reduction}还原 · 电势差 ${e.openV.toFixed(2)} V · 端电压 ${e.terminalV.toFixed(2)} V · 电流 ${e.currentKA.toFixed(2)} kA` +
           (e.currentKA ? ` · 损耗 ${e.lossV.toFixed(2)} V` : '') +
@@ -163,7 +162,7 @@ export function updateHeatReport(b: Building) {
         notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
       } else {
         notes.unshift('机温 ' + rate(b.temp) + '°C')
-        if (e?.products.co2) notes.push('排入空气')
+        if (e && Object.keys(e.products).length) notes.push('排入空气')
       }
     }
     panel.hidden = false

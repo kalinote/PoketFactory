@@ -106,7 +106,7 @@ export function decodeBody(body: Uint8Array) {
   const TEMP_ENC_OFFSET = 274
   const readTempCompact = () =>
     rules
-      ? br.readVarUint(4095000) / 1000 - TEMP_ENC_OFFSET
+      ? (br.readVarUint(4095000) - TEMP_ENC_OFFSET * 1000) / 1000
       : br.read(1) === 1
         ? br.read(12) - TEMP_ENC_OFFSET
         : AMBIENT_TEMP
@@ -193,6 +193,12 @@ export function decodeBody(body: Uint8Array) {
     return evalSolidEntity({ form, comp })
   }
 
+  const readStock = (length = br.readVarUint(4096), shortId = false) =>
+    Array.from({ length }, () => ({
+      type: requiredAt(ITEM_LIST, shortId ? br.read(4) : br.readVarUint()),
+      temp: readTempCompact(),
+      mat: readMatCompact(),
+    }))
   const bCount = br.readVarUint()
   if (bCount > COLS * ROWS) throw new Error('建筑数量异常')
 
@@ -305,18 +311,12 @@ export function decodeBody(body: Uint8Array) {
           if (Object.keys(held).length) b.held = held
         }
       }
-      b.temp = phases ? br.readVarUint(4096000) / 1000 - TEMP_ENC_OFFSET : readTempCompact()
+      b.temp = phases ? (br.readVarUint(4096000) - TEMP_ENC_OFFSET * 1000) / 1000 : readTempCompact()
       syncLegacyFluidFields(b)
       if (isTankBuilding(b)) {
         b.ventOpen = br.read(1) === 1
-        const sLen = br.readVarUint(256)
-        b.solids = []
-        for (let s = 0; s < sLen; s++) {
-          const iKey = requiredAt(ITEM_LIST, br.readVarUint())
-          const sTemp = readTempCompact()
-          const sMat = readMatCompact()
-          if (iKey) b.solids.push({ type: iKey, temp: sTemp, mat: sMat })
-        }
+        b.solids = readStock(br.readVarUint(rules ? 4096 : 256))
+        if (rules) b.outputQueue = readStock()
         b.topPortMask = br.read(4)
         b.closedMask = br.read(4)
         readPortFiltersCompact(b)
@@ -341,7 +341,7 @@ export function decodeBody(body: Uint8Array) {
       b.temp = readTempCompact()
       b.closedMask = br.read(4)
       b.fluidClosedMask = br.read(4)
-      b.fluids = readFluidBufCompact(10)
+      b.fluids = readFluidBufCompact(rules ? 100000 : 10)
       syncLegacyFluidFields(b)
     } else if (b.type === 'electrolyzer') {
       const ho = br.read(3)
@@ -427,14 +427,7 @@ export function decodeBody(body: Uint8Array) {
       b.backPressBar = br.readVarUint() / 10
       b.chamberTemp = readTempCompact()
       if (bed) b.gasifyCoalRem = br.readVarUint(1000000) / 1000000
-      const sLen = br.read(4)
-      b.solids = []
-      for (let s = 0; s < sLen; s++) {
-        const iKey = requiredAt(ITEM_LIST, br.read(4))
-        const sTemp = readTempCompact()
-        const sMat = readMatCompact()
-        if (iKey) b.solids.push({ type: iKey, temp: sTemp, mat: sMat })
-      }
+      b.solids = rules ? readStock() : readStock(br.read(4), true)
       const fLen = br.read(4)
       b.fuelBuf = []
       for (let f = 0; f < fLen; f++) {
@@ -459,25 +452,19 @@ export function decodeBody(body: Uint8Array) {
       b.gasesIn = readFluidBufCompact(scale)
       b.gasOutBuf = readFluidBufCompact(scale)
       b.liqOutBuf = readFluidBufCompact(scale)
-      const oqLen = br.read(4)
-      b.outputQueue = []
-      for (let q = 0; q < oqLen; q++) {
-        const iKey = requiredAt(ITEM_LIST, br.readVarUint())
-        const qTemp = readTempCompact()
-        const qMat = readMatCompact()
-        if (iKey) b.outputQueue.push({ type: iKey, temp: qTemp, mat: qMat })
-      }
+      b.outputQueue = rules ? readStock() : readStock(br.read(4))
     } else if (b.type === 'caster') {
       const mdIdx = br.read(3)
       b.mold = requiredAt(MOLD_LIST, mdIdx)
       b.temp = readTempCompact()
-      b.inFluids = readFluidBufCompact(10)
+      b.inFluids = readFluidBufCompact(rules ? 100000 : 10)
       b.inTemp = readTempCompact()
       if (br.read(1) === 1) {
         b.crafting = true
         b.activeMat = readMatCompact()
         b.castTemp = readTempCompact()
-        b.progress = Math.min(1, br.readVarUint() / 1000)
+        b.solidFraction = rules ? br.readVarUint(extentScale) / extentScale : 0
+        b.progress = Math.min(1, br.readVarUint() / extentScale)
       }
       const oIdx = br.read(4)
       if (oIdx > 0) {
@@ -520,7 +507,7 @@ export function decodeBody(body: Uint8Array) {
     } else if (b.type === 'bottler') {
       b.mode = br.read(1) === 1 ? 'empty' : 'fill'
       b.temp = readTempCompact()
-      b.fluids = readFluidBufCompact(100)
+      b.fluids = readFluidBufCompact(rules ? 100000 : 100)
       syncLegacyFluidFields(b)
       const oqN = br.readVarUint(4)
       for (let j = 0; j < oqN; j++) {

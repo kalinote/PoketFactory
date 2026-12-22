@@ -1,9 +1,8 @@
 import { liquidInventory } from '../chemistry/inventory'
-import { fluidHeatCapacity } from './physics'
+import { mixtureCapacity } from './physics'
 import { chambers, vessels } from '@/data/vessels'
 import { isChamber } from '@/buildings/guards'
 import type { Building, Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
-import type { Amounts } from '@/core/types/material'
 import { SMELT_TIME } from '@/data/balance'
 import { PHASE_PAIRS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
@@ -12,13 +11,9 @@ import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/propertie
 
 type Reactor = Chamber | Tank
 
-function solidCapacity(key: string) {
+export function solidCapacity(key: string) {
   const item = ITEMS[key]
   return item ? item.massG * (item.cp || 0.5) * 0.22 : 0
-}
-
-function mixtureCapacity(amounts: Amounts | null | undefined) {
-  return amounts ? fluidHeatCapacity(amounts) * 0.15 : 0
 }
 
 // Retained condensate and solids remain in thermal contact with the pipe wall.
@@ -98,7 +93,8 @@ export function applyProcessHeat(
   if (dt > 0) report[source] += (after - before) / dt
 }
 
-function activationTemperature(rule: Reaction, pressure: number, reduction?: number) {
+export function activationTemperature(rule: Reaction, pressure: number, reduction?: number) {
+  if (rule.useMeltPoint) return getFluidPhasePoints(rule.useMeltPoint, pressure).meltC
   if (rule.useBoilPoint) return getFluidPhasePoints(rule.useBoilPoint, pressure).boilC
   const t = rule.minTempC ?? 0
   return rule.catalytic ? Math.max(0, t - (reduction ?? 0)) : t
@@ -170,7 +166,7 @@ export function advanceBatch(
   const next = Math.min(1, previous + Math.max(0, Math.min(allowed, outputRoom)))
   b.progress = next
   const delta = next - previous
-  if (delta > 0 && heat) applyProcessHeat(b, heat * delta, dt)
+  if (delta > 0 && heat) applyProcessHeat(b, heat * delta, dt, rule.isPhysical ? 'phase' : 'reaction')
   if (next >= 1) report.limit = null
   return delta
 }

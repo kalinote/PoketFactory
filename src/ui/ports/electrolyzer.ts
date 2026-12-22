@@ -1,3 +1,4 @@
+import { splitPathFor } from '@/data/electrochem'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { getHeatPortLockedMask } from '@/buildings/connections'
@@ -20,7 +21,12 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
   const oDir = typeof b.o2OutDir === 'number' ? b.o2OutDir : rotate(b.dir, 1)
   const cm = b.closedMask || 0
   const heatMask = getHeatPortLockedMask(game, x, y)
-  const sig = `EL:${x},${y}:${forced}:${heatMask}:${cm}:${hDir}:${oDir}`
+  const path = splitPathFor(b)
+  const inlet = (path?.feedName ?? '液') + '入',
+    negative = (path?.negative ?? '阴极') + '出',
+    positive = (path?.positive ?? '阳极') + '出'
+  const choices = `${inlet} → ${negative} → ${positive} → 关`
+  const sig = `EL:${choices}:${x},${y}:${forced}:${heatMask}:${cm}:${hDir}:${oDir}`
   if (sig === ui.portSignature) return
   ui.portSignature = sig
 
@@ -47,7 +53,7 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
     const isH2 = !isClosed && !isForced && d === hDir
     const isO2 = !isClosed && !isForced && d === oDir
     const mode = isClosed ? 'closed' : isH2 || isO2 ? 'out' : 'in'
-    const role = isClosed ? '关' : isForced ? '入·固定' : isH2 ? 'H₂出' : isO2 ? 'O₂出' : '水入'
+    const role = isClosed ? '关' : isForced ? '入·固定' : isH2 ? negative : isO2 ? positive : inlet
     const cls = isClosed ? 'is-closed' : isForced ? 'is-locked' : isH2 || isO2 ? 'is-out' : ''
     let style = ''
     let roleStyle = ''
@@ -65,7 +71,7 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
       style,
       roleStyle,
       nb: getNeighborPortTag(x, y, d),
-      title: '点击切换：水入 → H₂出 → O₂出 → 关',
+      title: '点击切换：' + choices,
       onClick: () => {
         ensureAudio()
         if (isForced) {
@@ -92,5 +98,5 @@ export function renderElectrolyzerPortBar(x: number, y: number, b: Building<'ele
       },
     })
   }
-  renderPortCrossDiagram(x, y, b, ports, '点击方向节点切换：水入 → H₂出 → O₂出 → 关')
+  renderPortCrossDiagram(x, y, b, ports, '点击方向节点切换：' + choices)
 }

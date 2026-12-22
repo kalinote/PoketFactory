@@ -56,7 +56,7 @@ function contains(stock: Amounts, required?: Amounts | null) {
   return true
 }
 
-export function matches(state: ReactionState, r: Reaction) {
+function hasCharge(state: ReactionState, r: Reaction) {
   if (
     !contains(state.solids, r.solidInputs) ||
     !contains(state.gas, r.gasInputs) ||
@@ -64,6 +64,10 @@ export function matches(state: ReactionState, r: Reaction) {
   )
     return false
   if (r.maxGasIn) for (const k in r.maxGasIn) if ((state.gas[k] ?? 0) >= (r.maxGasIn[k] ?? 0)) return false
+  return true
+}
+
+function hasContact(state: ReactionState, r: Reaction) {
   if (r.contact && ((state.liquid[r.contact.medium] ?? 0) < r.contact.minL || state.area < r.contact.minArea))
     return false
   return state.area > 0
@@ -75,9 +79,16 @@ export function indexRules(rules: readonly ProcessRule[]) {
   const index = new Map<string, ProcessRule[]>()
   const ids = new Set<string>()
   for (const rule of rules) {
-    if (ids.has(rule.id) || !(rule.duration > 0) || !Number.isFinite(rule.heatPerBatch))
+    if (
+      !rule.id ||
+      ids.has(rule.id) ||
+      !(rule.duration > 0) ||
+      ![rule.duration, rule.minTempC, rule.heatPerBatch, rule.minPressBar ?? 0].every(Number.isFinite)
+    )
       throw new Error('反应数据无效 ' + rule.id)
     ids.add(rule.id)
+    if ((rule.primaryOutput && !isItemId(rule.primaryOutput)) || rule.solidOutputs?.some((k) => !isItemId(k)))
+      throw new Error('反应产物无效 ' + rule.id)
     for (const kind of ['liquid', 'gas', 'solid'] as const) {
       const inputs = rule[`${kind}Inputs`]
       const outputs = kind === 'solid' ? null : rule[`${kind}Outputs`]
@@ -91,6 +102,37 @@ export function indexRules(rules: readonly ProcessRule[]) {
               throw new Error('反应组分或相态无效 ' + rule.id + ' ' + k)
           }
     }
+    const { contact, surface, equilibrium } = rule
+    if (
+      contact &&
+      (FLUIDS[contact.medium]?.kind !== 'liquid' ||
+        ![contact.minL, contact.minArea].every((n) => Number.isFinite(n) && n >= 0))
+    )
+      throw new Error('反应介质或接触面无效 ' + rule.id)
+    if (
+      surface &&
+      (!rule.solidInputs?.[surface.solid] ||
+        !rule.gasInputs?.[surface.gas] ||
+        !(surface.halfPressure > 0 && Number.isFinite(surface.halfPressure)))
+    )
+      throw new Error('反应表面无效 ' + rule.id)
+    if (equilibrium) {
+      if (
+        !(equilibrium.referenceK > 0 && equilibrium.band >= 0 && equilibrium.band < 1) ||
+        ![equilibrium.referenceK, equilibrium.logK, equilibrium.slope].every(Number.isFinite)
+      )
+        throw new Error('平衡参数无效 ' + rule.id)
+      for (const kind of ['liquid', 'gas'] as const) {
+        for (const [key, order] of Object.entries(equilibrium[kind] ?? {})) {
+          if (
+            !Number.isFinite(order) ||
+            FLUIDS[key]?.kind !== kind ||
+            !(rule[`${kind}Inputs`]?.[key] || rule[`${kind}Outputs`]?.[key])
+          )
+            throw new Error('平衡组分无效 ' + rule.id + ' ' + key)
+        }
+      }
+    }
     const anchor =
       Object.keys(rule.solidInputs ?? {})[0] ??
       Object.keys(rule.liquidInputs ?? {})[0] ??
@@ -103,14 +145,21 @@ export function indexRules(rules: readonly ProcessRule[]) {
 
 export function rankRoutes(state: ReactionState, index: ReadonlyMap<string, readonly ProcessRule[]>) {
   const routes: { rule: ProcessRule; score: number }[] = []
-  let blocked: ProcessRule | undefined
-  function visit(stock: Amounts) {
+  let blocked: ProcessRule | undefined, contact: ProcessRule | undefined
+  function visit(stock: Amounts, kind: 'solidInputs' | 'liquidInputs' | 'gasInputs') {
     for (const key in stock) {
       if (!stock[key]) continue
       const candidates = index.get(key)
       if (!candidates) continue
       for (const rule of candidates) {
-        if (rule.useBoilPoint || (state.surface && rule.surface) || !matches(state, rule)) continue
+        // An item ID can also be the ID of its liquid inventory. Only
+        // the phase that supplied the anchor can nominate this rule.
+        if (!rule[kind]?.[key]) continue
+        if (rule.useBoilPoint || (state.surface && rule.surface) || !hasCharge(state, rule)) continue
+        if (!hasContact(state, rule)) {
+          if (!contact || rule.id < contact.id) contact = rule
+          continue
+        }
         const force = drivingForce(state, rule)
         if (force <= 0) {
           if (!blocked || rule.id < blocked.id) blocked = rule
@@ -132,11 +181,11 @@ export function rankRoutes(state: ReactionState, index: ReadonlyMap<string, read
       }
     }
   }
-  visit(state.solids)
-  visit(state.liquid)
-  visit(state.gas)
+  visit(state.solids, 'solidInputs')
+  visit(state.liquid, 'liquidInputs')
+  visit(state.gas, 'gasInputs')
   routes.sort((a, b) => b.score - a.score || a.rule.id.localeCompare(b.rule.id))
-  return { rules: routes.map((r) => r.rule), blocked }
+  return { rules: routes.map((r) => r.rule), blocked, contact }
 }
 
 export function surfacePreference(rule: Reaction, gas: Amounts, stock: number, temp: number) {

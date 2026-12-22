@@ -46,16 +46,17 @@ test('六条产线的五个时间点沿用 v1 基准，校验热回流和电解�
   // SIM-1 includes gas inventory and the in-flight batch in heat capacity.
   // SIM-6 turbine losses now warm the neighbouring boiler. Keep the v1
   // fixture intact and independently derive oxygen from the 2:1 gas ratio.
-  // SIM-R2 converts shaft work before grid rounding and lowers the
-  // exhaust temperature. Only the two temperature columns move (<0.001 °C).
+  // SIM-R2 converts shaft work before grid rounding. Work in excess of
+  // the rotor rating now heats the turbine tile instead of vanishing.
+  // Two temperature columns change (<0.026 °C over these 240 steps).
   // Generated power, boiled volume and the other five lines are unchanged.
   const expected = structuredClone(baseline)
   const temperatures = [
     [795.7926184728965, 599.975083898388, 25],
-    [759.220958808135, 599.5408793966593, 599.9514329433778],
-    [760.5422279399547, 598.3674187149544, 598.9294706324248],
-    [763.8701555625586, 596.3500334818686, 597.2191838014077],
-    [766.1303614091362, 589.6945740156061, 592.123292138101],
+    [759.220958808135, 599.5409002666826, 599.9514455113296],
+    [760.5422279399547, 598.3681971667028, 598.9300698276853],
+    [763.8701555625586, 596.3545105976596, 597.2228070148518],
+    [766.1303614091362, 589.7199277604747, 592.1436585863981],
   ] as const
   for (const [i, frame] of expected.entries()) {
     const row = temperatures[i]

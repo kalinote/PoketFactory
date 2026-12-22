@@ -15,13 +15,36 @@ export function contactHeat(diff: number, a: number, b: number, conductance: num
   return diff * transfer
 }
 
-export function fluidHeatCapacity(map: Amounts) {
+export function fluidHeatCapacity(map: Amounts, contact?: Record<FluidKind, number>) {
   let heat = 0
   for (const key in map) {
     const f = FLUIDS[key]
-    if (f) heat += (map[key] ?? 0) * 1000 * f.density * f.cp
+    if (f) heat += (map[key] ?? 0) * 1000 * f.density * f.cp * (contact?.[f.kind] ?? 1)
   }
   return heat
+}
+
+// Shared game heat scale for a batch of fluid. SL and L become grams
+// through the density of that specific phase, before averaging temperatures.
+export function mixtureCapacity(amounts: Amounts | null | undefined) {
+  return amounts ? fluidHeatCapacity(amounts) * 0.15 : 0
+}
+
+export function mixedTemperature(
+  initial: number,
+  current: Amounts,
+  feed: number,
+  source: Amounts,
+  fraction: number,
+  stationaryCapacity = 0,
+  capacity: (map: Amounts) => number = mixtureCapacity,
+) {
+  if (initial === feed || fraction <= 0) return initial
+  const before = stationaryCapacity + capacity(current)
+  const added = capacity(source) * fraction
+  if (!added) return initial
+  if (!before) return feed
+  return initial + (feed - initial) * (added / (before + added))
 }
 
 export function gasResponse(map: Amounts, total: number, throttle = false) {
@@ -35,9 +58,9 @@ export function gasResponse(map: Amounts, total: number, throttle = false) {
   return response
 }
 
-export function adiabaticC(inlet: number, pIn: number, pOut: number, exponent: number, maxRatio = Infinity) {
+export function adiabaticC(inlet: number, pIn: number, pOut: number, exponent: number) {
   const ratio = Math.max(0.05, pOut + P_ATM_BAR) / Math.max(0.05, pIn + P_ATM_BAR)
-  return Math.max(1, inlet + 273.15) * Math.pow(Math.min(maxRatio, ratio), exponent) - 273.15
+  return Math.max(1, inlet + 273.15) * Math.pow(ratio, exponent) - 273.15
 }
 
 // Gameplay conversion scales, shared between the forward and reverse paths.
@@ -56,27 +79,27 @@ export interface FlowState {
 export function compression(
   input: FlowState,
   pOut: number,
-  stage: { maxGas: number; maxLiquid: number; maxTemp: number; maxRatio: number },
+  stage: { maxGas: number; maxLiquid: number; maxTemp: number },
   motor: Motor,
   power: number,
 ) {
   const { map, total, kind, temp, pressure } = input
   const gas = kind === 'gas'
-  if (total <= 0 || power <= 0) return { outlet: temp, flow: 0, loadPerUnit: 0 }
-  const ideal = gas
-    ? adiabaticC(temp, pressure, Math.max(pressure, pOut), gasResponse(map, total), stage.maxRatio)
-    : temp
+  if (total <= 0 || power <= 0) return { outlet: temp, flow: 0, loadPerUnit: 0, rejectedPerUnit: 0 }
+  const ideal = gas ? adiabaticC(temp, pressure, Math.max(pressure, pOut), gasResponse(map, total)) : temp
   const outlet = Math.max(temp, Math.min(stage.maxTemp, ideal))
-  const specific = gas
-    ? (fluidHeatCapacity(map) / total) * (ideal - temp) * gasWork
-    : Math.max(0, pOut - pressure) * hydraulicWork
+  // If the outlet temperature is clamped by the aftercooler, the motor
+  // still pays for the entire pressure rise. Reject the excess locally.
+  const coeff = gas ? (fluidHeatCapacity(map) / total) * gasWork : 0
+  const rejectedPerUnit = coeff * Math.max(0, ideal - outlet)
+  const specific = gas ? coeff * (ideal - temp) : Math.max(0, pOut - pressure) * hydraulicWork
   const rating = motor.efficiency * motor.ratedKW
   const maxFlow = gas ? stage.maxGas : stage.maxLiquid
   // Friction remains even at equal pressures. A hotter or denser charge
   // needs more work per unit, reducing throughput before either side moves.
   const unitWork = Math.max((rating / maxFlow) * 0.06, specific)
   const flow = Math.min(maxFlow * power, (rating * power) / unitWork)
-  return { outlet, flow, loadPerUnit: unitWork / rating }
+  return { outlet, flow, loadPerUnit: unitWork / rating, rejectedPerUnit }
 }
 
 export function expansion(input: FlowState, pOut: number, throttle: boolean, minTemp: number) {
@@ -115,9 +138,12 @@ export function hotExpansion(
 // unconverted work during spin-up and releases it at the SAME rate on coast.
 export function convertWork(work: number, rotor: number, dt: number, part: Generator, upgrade = 1) {
   const cap = part.ratedKW * upgrade
-  const input = Math.max(0, Math.min(cap / part.efficiency, work * upgrade))
+  const available = Math.max(0, work * upgrade)
+  const input = Math.min(cap / part.efficiency, available)
   const alpha = part.spinRate ? Math.min(1, part.spinRate * dt) : 1
-  const workKW = rotor + (input - rotor) * alpha
-  const generationKW = workKW * part.efficiency
-  return { workKW, generationKW, heatKW: workKW - generationKW }
+  const rotorKW = rotor + (input - rotor) * alpha
+  const generationKW = rotorKW * part.efficiency
+  // Work that cannot enter the rated rotor dissipates at the stage.
+  const workKW = rotorKW + (available - input)
+  return { rotorKW, workKW, generationKW, heatKW: workKW - generationKW }
 }

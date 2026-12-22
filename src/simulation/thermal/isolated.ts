@@ -8,7 +8,7 @@ import type { GameState } from '@/core/types/game'
 import { HEAT_TO_KW } from '@/data/balance'
 import { exchangerWall } from '@/data/vessels'
 import { throughWall } from './wall'
-import { fluidHeatCapacity } from './physics'
+import { mixtureCapacity } from './physics'
 import { getPipeThermalFlowFactor } from '../chemistry/remelt'
 import { phaseCapacity, mixFluidMapInto } from '../fluid/mixing'
 import {
@@ -62,7 +62,7 @@ function plan(game: GameState, x: number, y: number, hx: Exchanger, side: Direct
   const rate = gas ? Math.min(900, dp * 450) : Math.min(12, dp * 60)
   const amount = Math.min(total * 0.5, room, rate * dt * opening * getPipeThermalFlowFactor(src))
   if (amount <= 1e-6) return null
-  const capacity = ((fluidHeatCapacity(map) * amount) / total) * 0.15
+  const capacity = (mixtureCapacity(map) * amount) / total
   if (capacity <= 0) return null
   const reading: StreamReading = { kind, dir, inlet: src.temp, outlet: src.temp, flow: amount / dt }
   return { src, dst, map, total, amount, capacity, reading }

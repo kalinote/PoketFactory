@@ -27,8 +27,20 @@ export const thermalCasings = {
   cell: { capacity: 240, cooling: 0.035 },
 } satisfies Partial<Record<BuildingId, { capacity: number; cooling: number }>>
 
+export const castingDie = {
+  capacity: 260,
+  cooling: 0.032,
+  bufferL: 6,
+  inletRate: 3,
+  phaseConductance: 500,
+  crucibleRate: 0.08,
+  mouldRate: 0.42,
+  crucibleCapacityPerL: 32,
+  mouldCapacityPerL: 42,
+}
+
 export const pressureStages = {
-  compressor: { maxRatio: 5, deliveryBar: 12, maxGas: 520, maxLiquid: 40, maxTemp: 260 },
+  compressor: { nominalRatio: 5, deliveryBar: 12, maxGas: 520, maxLiquid: 40, maxTemp: 260 },
   regulator: { minDrop: 0.3, maxGas: 2000, maxLiquid: 45, minTemp: -40 },
   turbine: { minDrop: 0.4, minTemp: 110, maxGas: 1100, exhaustFraction: 0.3, minExhaust: 45 },
   hydro_turbine: { minDrop: 0.25, maxLiquid: 38 },

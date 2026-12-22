@@ -1,26 +1,34 @@
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
-import { isContainer, isTankBuilding } from '@/buildings/guards'
+import { getTankHost } from '@/buildings/tanks'
+import { intakes } from '@/data/vessels'
+import { hasIntake, isContainer, isTankBuilding } from '@/buildings/guards'
 import { filterTankPortFluidMap } from '@/buildings/ports'
 import { isPortClosed } from '@/buildings/masks'
 import type { IntakeMachine } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
 import { getBuildingAt, inBounds } from '@/world/grid'
-import { getFluidTotal, getFluidMapKind, getPressureTier, syncLegacyFluidFields } from './properties'
+import {
+  getFluidTotal,
+  getFluidMapKind,
+  getPressureTier,
+  getTankPortPressure,
+  syncLegacyFluidFields,
+} from './properties'
 import { getDirectIntakeProxy } from './transfer'
 
 // Read a view of the material exposed by one inlet. A port filter can
 // expose only one layer of a large tank. Debit that layer only after the
 // outlet has confirmed the amount it actually accepted.
-export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachine, tier?: 'low' | 'high') {
+export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachine) {
+  const tier = intakes[b.type].tier
   const inlet = (b.dir + 2) % 4
   if (isPortClosed(b, inlet) || isPortClosed(b, b.dir)) return null
   const connection = resolveFluidSourceAcrossBridge(game, x, y, inlet)
   const rear = connection?.b
   const source =
-    rear && isContainer(rear) && (!tier || getPressureTier(rear.type) === tier)
-      ? rear
-      : getDirectIntakeProxy(b)
+    getDirectIntakeProxy(b) ??
+    (rear && isContainer(rear) && (tier === 'both' || getPressureTier(rear.type) === tier) ? rear : null)
   if (!source) return null
   if (!source.isDirect) syncLegacyFluidFields(source)
   const map =
@@ -41,9 +49,17 @@ export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachi
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
   const front = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
-  const destination = front?.type === 'bridge' ? resolveThroughBridge(game, ox, oy, b.dir).b : front
+  const exit =
+    front?.type === 'bridge' ? resolveThroughBridge(game, ox, oy, b.dir) : { b: front, x: ox, y: oy }
+  const destination = exit.b?.type === 'tank_ext' ? (getTankHost(game, exit.x, exit.y)?.b ?? null) : exit.b
   if (destination === source) return null
-  const back = destination && isContainer(destination) ? destination.pressure : 0
+  const back = isTankBuilding(destination)
+    ? getTankPortPressure(destination, inlet, exit.b)
+    : isContainer(destination)
+      ? destination.pressure
+      : hasIntake(destination) && destination.inFluids && getFluidTotal(destination.inFluids) > 1e-8
+        ? (destination.inPress ?? 0)
+        : 0
   function debit(amount: number) {
     if (!source || amount <= 0) return
     const fraction = Math.min(1, amount / total)
@@ -59,7 +75,10 @@ export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachi
     total,
     kind,
     temp: source.temp,
-    pressure: source.pressure,
+    pressure:
+      !source.isDirect && isTankBuilding(source) && connection
+        ? getTankPortPressure(source, b.dir, connection.portObj)
+        : source.pressure,
     back,
     ox,
     oy,

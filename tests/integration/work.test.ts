@@ -23,6 +23,17 @@ test('压缩按实际压比和功率限流，压缩后立即回电不能产生�
   expect(run(1).loadPerUnit).toBeLessThan(full.loadPerUnit)
   expect(run(4, 0).flow).toBe(0)
   expect(run(4, 0.5).flow).toBeCloseTo(full.flow / 2)
+  const high = run(50)
+  expect(high.flow).toBeLessThan(full.flow)
+  expect(high.rejectedPerUnit).toBeGreaterThan(0)
+  const recovered = expansion({ ...inlet, temp: high.outlet, pressure: 50 }, 0, false, -40)
+  const spent = high.loadPerUnit * motors.compressor.ratedKW * motors.compressor.efficiency
+  expect(recovered.unitWork).toBeLessThan(spent)
+  // Expansion ended below the original inlet temperature. Restoring it to
+  // 25 °C draws a measurable amount of sensible heat from the cold load.
+  const absorbed = (recovered.unitWork * (inlet.temp - recovered.outlet)) / (high.outlet - recovered.outlet)
+  expect(absorbed).toBeGreaterThan(0)
+  expect(recovered.unitWork + high.rejectedPerUnit).toBeCloseTo(spent + absorbed, 10)
   const hot = { ...inlet, temp: full.outlet, pressure: 4 }
   const reverse = expansion(hot, 0, false, -40)
   expect(reverse.outlet).toBeCloseTo(25)
@@ -44,11 +55,15 @@ test('热交换与转子在零输入时不放大可用能量', () => {
     released = 0
   for (let i = 0; i < 240; i++) {
     const e = convertWork(i < 30 ? 20 : 0, rotor, 1 / 30, generators.turbine)
-    rotor = e.workKW
+    rotor = e.rotorKW
     released += (e.generationKW + e.heatKW) / 30
   }
   expect(rotor).toBeCloseTo(0)
   expect(released).toBeCloseTo(20)
+  const saturated = convertWork(1000, 0, 1, generators.regulator)
+  expect(saturated.generationKW).toBeCloseTo(generators.regulator.ratedKW)
+  expect(saturated.generationKW + saturated.heatKW).toBeCloseTo(1000)
+  expect(saturated.rotorKW).toBeLessThan(1000)
 })
 
 function setup() {

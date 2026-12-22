@@ -16,10 +16,10 @@ import type { SavedBuilding, SaveData } from './schema'
 const flag = (on: boolean) => (on ? 1 : 0)
 const nonzero = (n: number | undefined, threshold = 0.0001, digits = 4) =>
   n !== undefined && n > threshold ? Number(n.toFixed(digits)) : undefined
-const fluids = (map: Amounts, threshold = 0.01) => (getFluidTotal(map) > threshold ? map : undefined)
+const fluids = (map: Amounts, threshold = 0) => (getFluidTotal(map) > threshold ? map : undefined)
 
 function solid(item: Item) {
-  return { t: storageItemKey(item), c: Math.round(storageItemTemp(item)), mt: item.mat ?? undefined }
+  return { t: storageItemKey(item), c: storageItemTemp(item), mt: item.mat ?? undefined }
 }
 
 function queue(items: Item[]) {
@@ -42,7 +42,7 @@ function chamberPorts(b: ChamberTile) {
 function reactor(b: Chamber | Tank) {
   return {
     ar: b.activeRuleId ?? undefined,
-    pr: b.activeRuleId ? nonzero(b.progress) : undefined,
+    pr: b.activeRuleId ? b.progress : undefined,
     sl: queue(b.solids),
     oQ: queue(b.outputQueue),
   }
@@ -145,7 +145,19 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         }
         break
       case 'caster':
-        record.ca = { md: b.mold, inf: fluids(b.inFluids), it: b.inTemp, t: b.temp }
+        record.ca = {
+          md: b.mold,
+          inf: fluids(b.inFluids),
+          it: b.inTemp,
+          t: b.temp,
+          casting:
+            b.crafting && b.activeMat
+              ? { mat: b.activeMat, temp: b.castTemp, progress: b.progress, solid: b.solidFraction }
+              : undefined,
+          finished: b.outputItem
+            ? solid({ type: b.outputItem, temp: b.outputTemp, mat: b.outputMat })
+            : undefined,
+        }
         break
       case 'gas_sep':
         record.gs = { tg: b.targetGas, po: b.pureOutDir, wo: b.wasteOutDir, om: getGasSepOutMask(b), pf, cm }

@@ -49,12 +49,17 @@ export function reactionState(b: Vessel, catalyst = 1): ReactionState {
 }
 
 export function rankedBatches(b: Vessel, catalyst = 1, rules: readonly ProcessRule[] = EMERGENT_RULES) {
+  const index = rules === EMERGENT_RULES ? ruleIndex : indexRules(rules)
+  if (!isChamber(b) && !b.solids.length && !Object.keys(b.fluids).some((id) => index.has(id))) return []
   const state = reactionState(b, catalyst)
-  const result = rankRoutes(state, rules === EMERGENT_RULES ? ruleIndex : indexRules(rules))
+  const result = rankRoutes(state, index)
   if (!result.rules.length && result.blocked && b.thermal) {
     b.thermal.drive = drivingForce(state, result.blocked)
     b.thermal.limit = 'equilibrium'
     b.thermal.candidate = result.blocked.id
+  } else if (!result.rules.length && result.contact && b.thermal) {
+    b.thermal.limit = 'contact'
+    b.thermal.candidate = result.contact.id
   }
   return result.rules
 }

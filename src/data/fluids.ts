@@ -70,8 +70,26 @@ export function compileFluids(
     fluids[key] = def
   }
   for (const [id, s] of Object.entries(substances)) {
+    if (
+      (s.gas || s.liquid) &&
+      (!Number.isFinite(s.molarMass) ||
+        !(s.molarMass > 0) ||
+        (s.gas && !(s.gamma >= 1 && Number.isFinite(s.gamma))) ||
+        (s.jouleThomson !== undefined && !Number.isFinite(s.jouleThomson)) ||
+        (s.tripleCurve &&
+          ![s.tripleCurve.below, s.tripleCurve.above, s.triplePBar ?? 0].every(
+            (n) => Number.isFinite(n) && n > 0,
+          )))
+    )
+      throw new Error('流体物性无效 ' + id)
+    if (s.liquid && s.gas && ![s.meltK, s.boilK].every((n) => Number.isFinite(n) && n > 0))
+      throw new Error('相界温度无效 ' + id)
     const phaseLimit =
-      !s.liquid || !s.gas ? '仅支持单相输送' : !(s.dHvap > 0 && s.dHfus > 0) ? '缺少相变潜热' : undefined
+      !s.liquid || !s.gas
+        ? '仅支持单相输送'
+        : ![s.dHvap, s.dHfus].every((n) => Number.isFinite(n) && n > 0)
+          ? '缺少相变潜热'
+          : undefined
     for (const kind of ['liquid', 'gas'] as const) {
       const form = s[kind]
       if (!form) continue
@@ -121,7 +139,10 @@ export function compileFluids(
     if (
       solvent?.kind !== 'liquid' ||
       solvent.solvent ||
-      (a && (fluids[a.gas]?.kind !== 'gas' || !(a.slPerL > 0)))
+      (a &&
+        (fluids[a.gas]?.kind !== 'gas' ||
+          ![a.slPerL, a.affinity, a.tempScale, a.rate].every((n) => Number.isFinite(n) && n > 0) ||
+          !Number.isFinite(a.heat)))
     )
       throw new Error('溶液组分无效 ' + id)
     add(id, {
