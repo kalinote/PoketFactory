@@ -41,6 +41,8 @@ export function stepCaster(game: GameState, x: number, y: number, b: Building<'c
     const nbT = typeof nb.temp === 'number' ? nb.temp : AMBIENT_TEMP
     const filtMap = filterTankPortFluidMap(game, _caSrc.x, _caSrc.y, nb, _caSrc.portObj, (d + 2) % 4, fMap)
     const liquid = getPhaseSubMap(filtMap, 'liquid')
+    // Loaded solvent must first release its gas in a tank.
+    if (liquid.carbonated_water) continue
     const curIn = getFluidTotal(b.inFluids)
     const availL = getFluidTotal(liquid)
     if (availL > 0.01 && curIn < 6.0) {

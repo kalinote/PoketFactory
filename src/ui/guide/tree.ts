@@ -33,6 +33,8 @@ const processFluids: Record<string, string[]> = {
   fluid_water: ['water'],
   fluid_o2: ['o2'],
   rxn_electrolysis: ['water', 'h2', 'o2'],
+  rxn_co2_absorption: ['water', 'co2', 'carbonated_water'],
+  rxn_distillation: ['water', 'steam', 'ch3oh', 'ch3oh_vapor'],
   rxn_water_cond: ['water', 'steam'],
   rxn_co2_liq: ['co2'],
   ec_h2_o2: ['h2', 'o2', 'water', 'h2so4'],
@@ -68,6 +70,8 @@ const specials: Record<string, string> = {
   rxn_electrolysis: '水电解',
   rxn_co2_liq: '二氧化碳液化',
   rxn_thermal_exp: '气体膨胀发电',
+  rxn_co2_absorption: '二氧化碳吸收与解吸',
+  rxn_distillation: '水与甲醇蒸馏',
   rxn_water_cond: '蒸汽冷凝',
   rxn_gas_sep: '混合气分离',
 }

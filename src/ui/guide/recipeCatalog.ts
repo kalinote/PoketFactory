@@ -90,6 +90,7 @@ function createRecipeList() {
   for (const rule of EMERGENT_RULES) {
     const heat = rule.heatPerBatch
     const cat = rule.isPhysical ? 'phase' : heat >= 0 ? 'exothermic' : 'endothermic'
+    const condition = rule.condition + (rule.catalytic ? ' · 可用催化加速区' : '')
     const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : `T≥${rule.minTempC}°C`
     const tagPrefix = rule.isPhysical ? '物理相变' : heat >= 0 ? '放热' : '吸热'
     const badgeText = heat >= 0 ? '放热' : '吸热'
@@ -110,7 +111,7 @@ function createRecipeList() {
         output: rule.primaryOutput,
         gasNeed: rule.gasInputs || null,
         gasProd: rule.gasOutputs || null,
-        note: `${rule.condition}`,
+        note: condition,
       })
     } else {
       list.push({
@@ -124,7 +125,7 @@ function createRecipeList() {
         inputs: rule.solidInputs ? { ...rule.solidInputs } : {},
         output: null,
         customFormula: formatEmergentRuleFormula(rule),
-        customMeta: `${rule.name} · ${rule.condition}`,
+        customMeta: `${rule.name} · ${condition}`,
         customEq: rule.equation,
       })
     }
@@ -135,6 +136,32 @@ function createRecipeList() {
   const co2Def = FLUIDS.co2
   const o2Def = FLUIDS.o2
   list.push(
+    {
+      id: 'rxn_co2_absorption',
+      category: 'phase',
+      tagLabel: '储罐 · 可逆吸收',
+      badgeText: '吸收放热',
+      badgeColor: '#22d3aa',
+      time: 1,
+      inputs: {},
+      output: null,
+      customFormula: '水 + CO₂ ⇌ 富碳水溶液',
+      customMeta:
+        '低温、高 CO₂ 分压有利吸收。底口送液到另一只罐，升温或泄压可回收气体。每升富碳水溶液携带 4 SL CO₂。',
+    },
+    {
+      id: 'rxn_distillation',
+      category: 'phase',
+      tagLabel: '储罐 · 分级冷凝',
+      badgeText: '气液平衡',
+      badgeColor: '#7dd3fc',
+      time: 1,
+      inputs: {},
+      output: null,
+      customFormula: '水 + 甲醇 ⇌ 富甲醇蒸气 + 富水残液',
+      customMeta:
+        '加热混液，顶口接冷凝罐。回送部分冷凝液，再比较蒸气中甲醇的比例。搅拌增加接触，降低气体流量可延长停留时间。',
+    },
     {
       id: 'rxn_water_cond',
       category: 'phase',

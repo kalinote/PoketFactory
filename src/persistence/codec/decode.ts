@@ -65,7 +65,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const modes = bodyVersion === 3
+  const bed = bodyVersion === 4
+  const modes = bed || bodyVersion === 3
   const phases = modes || bodyVersion === 2
   const fluidBits = phases ? 5 : 4
   if (!phases && bodyVersion !== SAVE_VERSION) throw new Error('存档码格式无法识别，请确认存档码有效')
@@ -352,6 +353,7 @@ export function decodeBody(body: Uint8Array) {
       b.targetTempC = Math.min(SMELTER_MAX_TEMP_C, br.readVarUint())
       b.backPressBar = br.readVarUint() / 10
       b.chamberTemp = readTempCompact()
+      if (bed) b.gasifyCoalRem = br.readVarUint(1000000) / 1000000
       const sLen = br.read(4)
       b.solids = []
       for (let s = 0; s < sLen; s++) {

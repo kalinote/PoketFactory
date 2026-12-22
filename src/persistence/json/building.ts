@@ -86,7 +86,7 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.targetTempC = s.tt ?? b.targetTempC
     b.burnEnabled = s.be !== 0
     b.chamberTemp = s.ct ?? b.chamberTemp
-    b.gasifyCoalRem = s.gc ?? 0
+    b.gasifyCoalRem = clamp(s.gc ?? 0, 0, 1)
     b.waterInL = s.wIn ?? 0
     b.ch3ohInL = s.mIn ?? 0
     b.gasesIn = s.gIn ?? {}

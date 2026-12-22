@@ -104,6 +104,18 @@ export function pushFluidToTarget(
     return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp)
   }
 
+  // A machine which consumes only the water fraction would destroy the
+  // dissolved charge when the source debits this mixture proportionally.
+  if (
+    srcMap.carbonated_water &&
+    (isChamber(dst) ||
+      dst.type === 'chamber_ext' ||
+      dst.type === 'caster' ||
+      dst.type === 'cell' ||
+      dst.type === 'electrolyzer')
+  )
+    return 0
+
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)
   if (isChamber(dst) || dst.type === 'chamber_ext') {
     if (

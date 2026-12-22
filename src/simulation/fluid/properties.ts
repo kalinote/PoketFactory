@@ -129,12 +129,21 @@ export function getTankVerticalLayers(tank: Tank) {
     isMix: boolean
   }[] = []
   const gasItems = []
+  const aqueous: Amounts = {}
+  let aqueousMass = 0,
+    aqueousVolume = 0
 
   for (const [k, v] of Object.entries(fMap)) {
     if (v <= 1e-8 || !FLUIDS[k]) continue
     const def = FLUIDS[k]
     const rho = getEffectiveFluidDensity(k, tempC, pBar)
     if (def.kind === 'liquid') {
+      if (k === 'water' || k === 'ch3oh' || k === 'carbonated_water') {
+        aqueous[k] = v
+        aqueousVolume += v
+        aqueousMass += rho * v
+        continue
+      }
       layers.push({
         id: k,
         label: def.name,
@@ -149,6 +158,20 @@ export function getTankVerticalLayers(tank: Tank) {
     }
   }
 
+  if (aqueousVolume) {
+    const keys = Object.keys(aqueous)
+    const mix = keys.length > 1
+    const key = requiredAt(keys, 0)
+    layers.push({
+      id: mix ? 'solution' : key,
+      label: mix ? '混合溶液' : (FLUIDS[key]?.name ?? key),
+      pipeKind: 'liquid',
+      density: aqueousMass / aqueousVolume,
+      map: aqueous,
+      total: aqueousVolume,
+      isMix: mix,
+    })
+  }
   if (gasItems.length === 1) {
     const g = requiredAt(gasItems, 0)
     layers.push({
@@ -161,7 +184,9 @@ export function getTankVerticalLayers(tank: Tank) {
       isMix: false,
     })
   } else if (gasItems.length > 1) {
-    const m = tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
+    // Co-evaporated vapours leave together, like the liquid solution below.
+    const binary = gasItems.length === 2 && fMap.steam && fMap.ch3oh_vapor
+    const m = binary ? 1 : tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
     if (m > 0.05) {
       const mixMap: Amounts = {}
       let mixTot = 0

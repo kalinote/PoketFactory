@@ -95,7 +95,11 @@ export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, to
         isGas: false,
         isLiquid: true,
         color: getLayerDisplayColor(l),
-        name: `${FLUIDS[l.id]?.name || l.label} (${FLUIDS[l.id]?.formula || ''})`,
+        name: l.isMix
+          ? Object.keys(l.map)
+              .map((key) => FLUIDS[key]?.formula)
+              .join(' + ')
+          : `${FLUIDS[l.id]?.name || l.label} (${FLUIDS[l.id]?.formula || ''})`,
         shortName: l.label,
         amountText: `${+l.total.toFixed(3)} L (${pctOfTank.toFixed(1)}%)`,
         pressText: `压力(底部)：${cumP.toFixed(2)} bar`,

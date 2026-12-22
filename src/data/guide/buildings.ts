@@ -70,7 +70,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
     spec: `转速 ${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/吹风`,
     desc: '支持无级调节目标转速（RPM）的工业鼓风机，吸入环境氧气（O₂）向管道/反应腔供氧，也可切换或自动向地面环境吹风加速局部对流散热。',
-    tip: '调低转速或串接管道阀可精准限氧制 CO；对着热区或水边高转速吹风可形成强对流散热风道。',
+    tip: '降低供氧量可让煤床多产 CO，提高供氧量则多产 CO₂；对着热区或水边高转速吹风可形成强对流散热风道。',
     bp: BLUEPRINTS.iron_co,
   },
   {
@@ -102,7 +102,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '扩展腔体模块',
     pwr: '0kW (无源)',
     spec: `+${CHAMBER_EXT_VOL_L}L/格 · 3种模式`,
-    desc: '从火炉或电热腔详情页紧贴拼接，不额外耗电。可切换：接口扩容区、催化加速区（-80°C活化温/+35%速率）、保温增压区（散热减半/+5bar耐压）。',
+    desc: '从火炉或电热腔详情页紧贴拼接，不额外耗电。可切换：接口扩容区、选择性催化区（氢还原、碳床气化、水煤气变换和甲醇反应）、保温增压区（散热减半/+5bar耐压）。',
     tip: '所有扩展格与主腔共享物料，外部面可自由配置固出/流出与按产物筛选。',
     bp: BLUEPRINTS.copper_ext,
   },
@@ -349,7 +349,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${TANK_CAP_L}L · 固${TANK_SOLID_CAP}格 · ${LOW_MAX_BAR}bar`,
     desc: '多相缓冲与反应储罐：支持多种固/液/气共存、密度分层浮沉与常温多相反应（如通入 SO₂+O₂+水合成硫酸 H₂SO₄），带「泄压」与四向顶/底/关管口。',
-    tip: '冷却混合气，顶口排出余气，底口回收冷凝液。凝固物占用罐容，加热熔化后才能抽取。点「观察」查看分层。',
+    tip: '冷水吸收 CO₂，升温或泄压可析出。蒸馏水和甲醇时用顶口取蒸气、底口回流冷凝液，观察气相甲醇占比。',
     bp: BLUEPRINTS.tank_reactor,
   },
   {
@@ -371,7 +371,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW (无源)',
     spec: '扩容 / 承压 / 搅拌 3 模式',
     desc: '从普通储罐或高压储罐详情页紧贴拼接，自动继承主罐低压/高压属性，可切换扩容增容(+2000L/+12固)、保温承压(+5/+20bar)或搅拌加速(+35%反应速率)。',
-    tip: '所有外露面均可独立设置顶/底/关管口，点击「观察」页按总容积实时绘图。',
+    tip: '搅拌可扩大气液接触面积。流量过大时试着关小阀门，让气体在罐内停留更久。',
     bp: BLUEPRINTS.tank_reactor,
   },
   {

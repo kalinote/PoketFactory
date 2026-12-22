@@ -2,6 +2,7 @@ import { beginThermalStep, reactorCapacity, reservedGas } from '../thermal/proce
 import { refreshTankLimits } from '@/buildings/tanks'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
+import { contact, gasInventory } from '../chemistry/kinetics'
 import { exchangePhases } from './phaseChange'
 import { FLUIDS } from '@/data/fluids'
 import { tryRemeltComposedSolids } from '@/simulation/chemistry/remelt'
@@ -26,9 +27,13 @@ export function updateTankPressure(game: GameState, x: number, y: number, b: Tan
   b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, (0.015 * stats.coolMult * 300) / report.capacity, 0.25)
   if (dt > 0) report.environment = (b.temp - initial) / dt
   vent(b, stats, dt)
-  exchangePhases(b, dt, report.capacity)
+  measurePressure(b, stats, hasSolids)
+  const area = Math.min(4, stats.mixMult)
+  const exposure = contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
+  exchangePhases(b, dt, report.capacity, exposure)
   tryRemeltComposedSolids(b, b.fluids, b.temp, dt)
   measurePressure(b, stats, hasSolids)
+  contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
   stepTankReaction(b, dt, stats.speedMult, b.volL > 0.01)
   sendTankSolids(game, x, y, b, stats)
   updateGasMixture(b, stats, dt)

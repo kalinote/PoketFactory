@@ -1,6 +1,7 @@
 import { isChamber, isConduit, isTankBuilding } from '@/buildings/guards'
 import { isActuator, signals } from '@/simulation/fluid/control'
 import type { Building, StreamReading, ThermalReport } from '@/core/types/building'
+import { FLUIDS } from '@/data/fluids'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { thermalStatus } from '@/simulation/thermal/process'
 import { element } from '@/ui/dom'
@@ -17,6 +18,48 @@ function heatSources(r: ThermalReport, exchanger: boolean) {
   if (r.outgoing >= 0.05) parts.push('传出 ' + rate(r.outgoing) + ' · 主要流向' + sides[r.to] + '侧')
   if (Math.abs(r.environment) >= 0.05)
     parts.push((r.environment > 0 ? '环境供热 ' : '环境散热 ') + rate(r.environment))
+  return parts.join(' · ')
+}
+
+const paths: Record<string, string> = {
+  steam: '蒸汽气化',
+  co2: 'CO₂ 还原',
+  rich: '完全燃烧',
+  lean: '限氧燃烧',
+}
+function processReadings(r: ThermalReport) {
+  const k = r.kinetics
+  const separation = r.separation
+  const parts: string[] = []
+  if (k?.shares) {
+    const shares = Object.entries(k.shares)
+      .filter(([, share]) => share >= 0.005)
+      .map(([id, share]) => {
+        const path = CHEMICAL_REACTIONS[id]?.coalBed
+        return (path ? paths[path] : id) + ' ' + Math.round(share * 100) + '%'
+      })
+    parts.push('耗碳占比 ' + shares.join(' / '))
+  }
+  if (k?.catalyzed) parts.push('催化生效')
+  if (separation?.absorbedSL !== undefined)
+    parts.push(
+      'CO₂ ' + (separation.absorbedSL > 0 ? '吸收 ' : '析出 ') + rate(separation.absorbedSL) + ' SL/s',
+    )
+  if (separation?.methanolFraction !== undefined)
+    parts.push('水醇蒸气中甲醇 ' + rate(100 * separation.methanolFraction) + '%')
+  if (k && (k.shares || separation || k.catalyzed || Object.keys(k.partial).length > 1)) {
+    const partial = Object.entries(k.partial)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+    if (partial.length)
+      parts.push(
+        '分压 ' +
+          partial.map(([key, v]) => (FLUIDS[key]?.formula ?? key) + ' ' + v.toFixed(2)).join(' / ') +
+          ' bar',
+      )
+    if (k.area > 1) parts.push('接触面积 ×' + rate(k.area))
+    if (Number.isFinite(k.residence)) parts.push('预计停留 ' + rate(k.residence) + ' s')
+  }
   return parts.join(' · ')
 }
 
@@ -72,7 +115,7 @@ export function updateHeatReport(b: Building) {
   const detail = element('heatDetail')
   const label = [title, status, value].filter(Boolean).join(' · ')
   if (head.textContent !== label) head.textContent = label
-  const note = source ? '°C/s  ' + source : '暂无明显热交换'
+  const note = [processReadings(r), source ? '°C/s  ' + source : '暂无明显热交换'].filter(Boolean).join(' · ')
   if (detail.textContent !== note) detail.textContent = note
   panel.dataset.trend = r.limit ? 'limited' : net >= 0.05 ? 'hot' : net <= -0.05 ? 'cold' : 'stable'
 }

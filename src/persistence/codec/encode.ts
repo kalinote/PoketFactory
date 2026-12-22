@@ -46,15 +46,18 @@ import {
 export async function encodeSaveString(game: GameState) {
   const bw = new BitWriter()
   // Keep starter layouts byte-compatible. Body 2 extends phase inventories and fluid indices.
-  const modes = game.world.grid.some((row) =>
-    row.some(
-      (b) =>
-        b &&
-        ((isActuator(b) && b.control) ||
-          (b.type === 'heat_exchanger' && b.isolated) ||
-          (b.type === 'regulator' && b.throttle)),
-    ),
-  )
+  const bed = game.world.grid.some((row) => row.some((b) => b && isChamber(b) && b.gasifyCoalRem))
+  const modes =
+    bed ||
+    game.world.grid.some((row) =>
+      row.some(
+        (b) =>
+          b &&
+          ((isActuator(b) && b.control) ||
+            (b.type === 'heat_exchanger' && b.isolated) ||
+            (b.type === 'regulator' && b.throttle)),
+      ),
+    )
   const phases =
     modes ||
     game.world.grid.some((row) =>
@@ -62,7 +65,7 @@ export async function encodeSaveString(game: GameState) {
     ) ||
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(modes ? 3 : phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -404,6 +407,7 @@ export async function encodeSaveString(game: GameState) {
       )
       bw.writeVarUint(Math.max(0, Math.round((b.backPressBar || 0) * 10)))
       writeTempCompact(b.chamberTemp)
+      if (bed) bw.writeVarUint(Math.round((b.gasifyCoalRem ?? 0) * 1000000))
       const sList = (b.solids || []).slice(0, 15).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
       bw.write(sList.length, 4)
       for (const s of sList) {

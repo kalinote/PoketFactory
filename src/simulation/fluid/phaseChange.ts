@@ -5,6 +5,7 @@ import { P_ATM_BAR } from '@/data/balance'
 import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
 import { WATER_HEAT_PER_L } from '@/data/reactions'
 import { SUBSTANCES } from '@/data/substances'
+import { exchangeCO2, distill } from './separation'
 import { reservedGas } from '../thermal/process'
 import {
   getFluidCap,
@@ -34,6 +35,9 @@ export const PHASE_RULES = PHASE_PAIRS.map((pair) => {
   }
 })
 
+const waterRule = PHASE_RULES.find((r) => r.liquid === 'water')
+const alcoholRule = PHASE_RULES.find((r) => r.liquid === 'ch3oh')
+
 function debit(map: Amounts, key: string, amount: number) {
   const left = (map[key] ?? 0) - amount
   if (left < 1e-10) delete map[key]
@@ -54,7 +58,7 @@ function limitToEquilibrium(max: number, possible: (amount: number) => boolean) 
   return lo
 }
 
-export function exchangePhases(b: Container, dt: number, capacity: number) {
+export function exchangePhases(b: Container, dt: number, capacity: number, exposure = 1) {
   const tank = isTankBuilding(b)
   b.lastPhaseEvent = undefined
   if (tank) b.boilingNow = false
@@ -65,12 +69,14 @@ export function exchangePhases(b: Container, dt: number, capacity: number) {
     for (const [key, amount] of Object.entries(b.held)) pool[key] = (pool[key] ?? 0) + amount
     b.held = undefined
   }
+  const start = b.temp
+  if (tank) exchangeCO2(b, dt, capacity, exposure)
   const frozen = b.frozen ?? {}
   const cap = (tank && b._capL) || getFluidCap(b.type)
   const maxBar = (tank && b._maxBar) || getMaxBarForType(b.type)
   let occupied = getLiquidTotal(pool) + getFluidTotal(frozen)
   let gas = getGasTotal(pool) + (tank ? reservedGas(b) : 0)
-  const start = b.temp
+  const mixture = tank && (pool.water || pool.steam) && (pool.ch3oh || pool.ch3oh_vapor)
   // A short pipe can flash its entire charge. Tanks exchange across a limited surface.
   const rate = tank ? 0.42 * dt : 15 * dt
   for (const rule of PHASE_RULES) {
@@ -97,6 +103,7 @@ export function exchangePhases(b: Container, dt: number, capacity: number) {
       pool[liquid] = (pool[liquid] ?? 0) + amount
       change('熔化', -amount * fusion)
     }
+    if (mixture && (liquid === 'water' || liquid === 'ch3oh')) continue
     const vaporSL = pool[vapor] ?? 0
     if (!pool[liquid] && !vaporSL) continue
     const critical = FLUIDS[vapor].critTempC ?? Infinity
@@ -144,6 +151,9 @@ export function exchangePhases(b: Container, dt: number, capacity: number) {
   }
   b.frozen = Object.keys(frozen).length ? frozen : undefined
   if (tank) {
+    if (mixture && waterRule && alcoholRule) {
+      distill(b, dt, capacity, exposure, waterRule, alcoholRule, gas, cap - occupied, maxBar)
+    }
     if (b.thermal) b.thermal.phase = (b.temp - start) / dt
   } else if (getGasTotal(pool) && getLiquidTotal(pool)) {
     const mobile = initialKind ?? 'gas'

@@ -64,7 +64,7 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       tt: b.targetTempC,
       be: flag(b.burnEnabled),
       ct: Math.round(b.chamberTemp),
-      gc: nonzero(b.gasifyCoalRem, 0.005),
+      gc: nonzero(b.gasifyCoalRem, 0.0000005, 6),
       wIn: nonzero(b.waterInL, 0.01, 2),
       mIn: nonzero(b.ch3ohInL, 0.01, 2),
       gIn: fluids(b.gasesIn, 0.1),

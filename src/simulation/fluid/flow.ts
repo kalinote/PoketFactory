@@ -31,7 +31,8 @@ export function transferFluids(game: GameState, dt: number) {
       const a = getBuildingAt(game, x, y)
       if (!a || !isContainer(a)) continue
       let flowed = false
-      let outVolTick = 0
+      let outVolTick = 0,
+        gasSent = 0
       const initTot = syncLegacyFluidFields(a)
       const aKind = getFluidMapKind(a.fluids)
       if (aKind && initTot > 0.01) {
@@ -72,6 +73,7 @@ export function transferFluids(game: GameState, dt: number) {
                 syncLegacyFluidFields(a)
                 flowed = true
                 outVolTick += moved
+                if (sendKind === 'gas') gasSent += moved
                 if (resolved.bridges && resolved.bridges.length) {
                   const pKey = getPrimaryFluidKey(a.fluids) || a.fluidType
                   const col = pKey && FLUIDS[pKey] ? FLUIDS[pKey].color : '#38bdf8'
@@ -146,6 +148,7 @@ export function transferFluids(game: GameState, dt: number) {
                     }
                   }
                   outVolTick += moved
+                  if (phaseKind === 'gas') gasSent += moved
                   flowed = true
                   return true
                 }
@@ -187,6 +190,7 @@ export function transferFluids(game: GameState, dt: number) {
       }
       if (a.volL > 0 || a.frozen) getPipeThermalFlowFactor(a)
       else a.solidifiedWarn = false
+      if (isTankBuilding(a)) a.lastGasFlow = dt > 0 ? gasSent / dt : 0
       a.lastFlowLS = dt > 1e-5 ? outVolTick / dt : 0
       const tag =
         a.type === 'valve' && !a.open

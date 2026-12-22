@@ -96,7 +96,7 @@ export function applyProcessHeat(
 function activationTemperature(rule: Reaction, pressure: number, reduction?: number) {
   if (rule.useBoilPoint) return getFluidPhasePoints(rule.useBoilPoint, pressure).boilC
   const t = rule.minTempC ?? 0
-  return reduction === undefined ? t : Math.max(150, t - reduction)
+  return reduction === undefined ? t : Math.max(150, t - (rule.catalytic ? reduction : 0))
 }
 
 // Called only after material checks. A later viable route takes precedence

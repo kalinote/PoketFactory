@@ -22,7 +22,9 @@ export interface Reaction {
   badgeText?: string
   badgeColor?: string
   note?: string
-  highCarbonOrLimitedO2?: boolean
+  catalytic?: boolean
+  coalBed?: 'steam' | 'co2' | 'lean' | 'rich'
+  shift?: 'forward' | 'reverse'
   minPressBar?: number
   maxGasIn?: Amounts
   machine?: string
@@ -167,6 +169,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'iron_h2_reduction',
+    catalytic: true,
     name: '赤铁矿绿氢直接还原',
     isPhysical: false,
     minTempC: 650,
@@ -217,6 +220,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'feo_h2_reduction',
+    catalytic: true,
     name: '氧化亚铁绿氢还原炼铁',
     isPhysical: false,
     minTempC: 600,
@@ -234,6 +238,8 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'water_gas_reaction',
+    catalytic: true,
+    coalBed: 'steam',
     name: '高温碳水煤气反应',
     isPhysical: false,
     minTempC: 800,
@@ -250,6 +256,8 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'boudouard_reaction',
+    catalytic: true,
+    coalBed: 'co2',
     name: '布杜阿尔高温还原',
     isPhysical: false,
     minTempC: 850,
@@ -266,6 +274,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'coal_partial_combustion',
+    coalBed: 'lean',
     name: '煤炭限氧不完全燃烧',
     isPhysical: false,
     minTempC: 550,
@@ -273,16 +282,16 @@ export const EMERGENT_RULES: ProcessRule[] = [
     solidInputs: { coal: 1 },
     liquidInputs: null,
     gasInputs: { o2: 510 }, // 510 SL O2 (1020 O-atoms) -> 1020 SL CO (strict O & C conservation)
-    highCarbonOrLimitedO2: true, // triggers if 510<=O2<1020 OR (coal>=2 && T>=650°C)
     primaryOutput: null,
     gasOutputs: { co: 1020 },
     heatPerBatch: 40800,
     equation: '2C + O₂ === 2CO',
-    condition: 'T ≥ 550°C · 限氧(510~1020SL)或高碳氧比(≥2煤且≥650°C) · 放热',
+    condition: 'T ≥ 550°C · 氧煤比低时占优 · 放热',
     summary: '煤炭(500g) + 510SL O₂ → 1020SL 纯 CO（可用管道阀节流或高碳量触发）',
   },
   {
     id: 'coal_complete_combustion',
+    coalBed: 'rich',
     name: '煤炭富氧完全燃烧',
     isPhysical: false,
     minTempC: 450,
@@ -294,7 +303,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
     gasOutputs: { co2: 1020 },
     heatPerBatch: 91200,
     equation: 'C + O₂ === CO₂',
-    condition: 'T ≥ 450°C · 富氧(O₂ ≥ 1020SL) · 强放热',
+    condition: 'T ≥ 450°C · 氧煤比高时占优 · 强放热',
     summary: '煤炭(500g) + 1020SL O₂ → 1020SL CO₂（高放热可自维持腔温）',
   },
   {
@@ -315,6 +324,8 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'co2_h2_reduction',
+    shift: 'reverse',
+    catalytic: true,
     name: '逆水煤气变换（CO₂碳循环）',
     isPhysical: false,
     minTempC: 700,
@@ -325,8 +336,8 @@ export const EMERGENT_RULES: ProcessRule[] = [
     primaryOutput: null,
     gasOutputs: { co: 430, steam: 430 },
     heatPerBatch: -14400,
-    equation: 'CO₂ + H₂ === CO + H₂O(g)',
-    condition: 'T ≥ 700°C · 吸热 · 废气再生',
+    equation: 'CO₂ + H₂ ⇌ CO + H₂O(g)',
+    condition: 'T ≥ 700°C · 高温或富 CO₂、H₂ 时逆向吸热',
     summary: '430SL CO₂ + 430SL H₂ → 430SL CO + 430SL 水蒸气',
   },
   {
@@ -348,6 +359,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'methanol_synthesis',
+    catalytic: true,
     name: '高压合成气制甲醇',
     isPhysical: false,
     minTempC: 240,
@@ -366,6 +378,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'methanol_reforming',
+    catalytic: true,
     name: '甲醇水蒸气重整制氢',
     isPhysical: false,
     minTempC: 260,
@@ -380,6 +393,21 @@ export const EMERGENT_RULES: ProcessRule[] = [
     equation: 'CH₃OH + H₂O(g) === CO₂ + 3H₂',
     condition: 'T ≥ 260°C · 吸热 · 液态储氢按需重整',
     summary: '1.0L 甲醇 + 450SL 水蒸气 → 260SL CO₂ + 780SL H₂',
+  },
+  {
+    id: 'water_gas_shift',
+    name: '水煤气变换制氢',
+    isPhysical: false,
+    catalytic: true,
+    shift: 'forward',
+    minTempC: 350,
+    duration: 1.4,
+    gasInputs: { co: 430, steam: 430 },
+    gasOutputs: { co2: 430, h2: 430 },
+    heatPerBatch: 14400,
+    equation: 'CO + H₂O(g) ⇌ CO₂ + H₂',
+    condition: 'T ≥ 350°C · 低温或富 CO、水蒸气时正向放热',
+    summary: '430SL CO + 430SL 蒸汽 ⇌ 430SL CO₂ + 430SL H₂。排出产物可推动变换继续。',
   },
 ]
 

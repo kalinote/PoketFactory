@@ -113,7 +113,7 @@ export const CHAMBER_MOD_ROLES = [
     name: '催化加速区',
     short: '催化加速',
     color: '#c084fc',
-    desc: '化学反应活化温度 -80°C、反应速率 +35%（可叠加）',
+    desc: '选择性催化氢还原、碳床气化、水煤气变换及甲醇反应，启动温度 −80°C、速率 +35%',
   },
   {
     id: 'insulate',
@@ -144,7 +144,7 @@ export const TANK_MOD_ROLES = [
     name: '搅拌反应区',
     short: '搅拌加速',
     color: '#c084fc',
-    desc: '罐内化学反应速率 +35%、气体混合加速 ×2.5，容积+1000L',
+    desc: '扩大气液接触面积，加快吸收与蒸馏。反应速率 +35%，容积 +1000L',
   },
 ]
 

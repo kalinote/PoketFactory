@@ -113,7 +113,8 @@ export function getChamberStats(game: GameState, sx: number, sy: number) {
     geoVolL,
     maxBar,
     tempReduction: Math.min(200, catCnt * 80),
-    speedMult: (1 + Math.min(1.5, catCnt * 0.35)) * (hasPerk(game, 'catalyst_bed') ? 1.3 : 1.0),
+    catalystMult: 1 + Math.min(1.5, catCnt * 0.35),
+    speedMult: hasPerk(game, 'catalyst_bed') ? 1.3 : 1.0,
     coolMult: Math.pow(0.5, insCnt),
   }
 }

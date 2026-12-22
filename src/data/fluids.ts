@@ -259,6 +259,14 @@ const fluidsDefinitions = {
   copper_vapor: counterpart('cu', base.molten_copper),
   feo_vapor: counterpart('feo', base.molten_feo),
   h2so4_vapor: counterpart('h2so4', base.h2so4),
+  carbonated_water: {
+    ...base.water,
+    name: '富碳水溶液',
+    formula: 'CO₂(aq)',
+    density: 1.007,
+    color: '#22d3aa',
+    darkColor: '#0f766e',
+  },
 }
 export type FluidId = keyof typeof fluidsDefinitions
 export const FLUIDS: Readonly<Record<string, FluidDefinition> & Record<FluidId, FluidDefinition>> =

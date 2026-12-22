@@ -2,29 +2,9 @@ import type { Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { TANK_CAP_L } from '@/data/balance'
 import { canIgnite, advanceBatch } from '../thermal/process'
-import { CHEMICAL_REACTIONS, EMERGENT_RULES, type ProcessRule } from '@/data/reactions'
+import { rankedBatches, batchSpeed } from '../chemistry/kinetics'
+import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { getLiquidTotal, getGasTotal, getFluidTotal, getMaxBarForType } from './properties'
-
-function hasInputs(fluids: Amounts, inputs?: Amounts | null) {
-  return !inputs || Object.entries(inputs).every(([key, amount]) => (fluids[key] ?? 0) >= amount)
-}
-
-function matches(tank: Tank, rule: ProcessRule) {
-  if (rule.id === 'water_vaporization') return false
-  if (!hasInputs(tank.fluids, rule.liquidInputs) || !hasInputs(tank.fluids, rule.gasInputs)) return false
-
-  const count = (type: string) => tank.solids.filter((item) => item.type === type).length
-  if (rule.solidInputs && Object.entries(rule.solidInputs).some(([type, n]) => count(type) < n)) return false
-  if (
-    rule.highCarbonOrLimitedO2 &&
-    (tank.fluids.o2 ?? 0) >= 1020 &&
-    !(count('coal') >= 2 && tank.temp >= 650)
-  )
-    return false
-  if (rule.maxGasIn && Object.entries(rule.maxGasIn).some(([key, max]) => (tank.fluids[key] ?? 0) >= max))
-    return false
-  return canIgnite(tank, rule)
-}
 
 function consume(fluids: Amounts, inputs?: Amounts | null) {
   if (!inputs) return
@@ -36,8 +16,7 @@ function consume(fluids: Amounts, inputs?: Amounts | null) {
 }
 
 function startReaction(tank: Tank) {
-  // 多个配方同时满足时，首版按配置顺序选中第一条。
-  const rule = EMERGENT_RULES.find((candidate) => matches(tank, candidate))
+  const rule = rankedBatches(tank).find((candidate) => canIgnite(tank, candidate))
   if (!rule) return
   consume(tank.fluids, rule.liquidInputs)
   if (rule.solidInputs) {
@@ -84,7 +63,7 @@ export function stepTankReaction(tank: Tank, dt: number, speed: number, hasFluid
     gasYield ? (maxGas - getGasTotal(tank.fluids)) / gasYield : 1,
     liquidYield ? (cap - liquid) / liquidYield : 1,
   )
-  const delta = advanceBatch(tank, rule, dt, speed, undefined, room)
+  const delta = advanceBatch(tank, rule, dt, batchSpeed(tank, rule, speed), undefined, room)
   if (delta > 0) {
     produce(tank.fluids, delta, rule.gasOutputs)
     produce(tank.fluids, delta, rule.liquidOutputs)

@@ -68,6 +68,7 @@ export const FLUID_LIST: readonly FluidId[] = [
   'copper_vapor',
   'feo_vapor',
   'h2so4_vapor',
+  'carbonated_water',
 ]
 
 export const RECIPE_LIST: readonly RecipeId[] = ['circuit', 'gear', 'core']
@@ -145,6 +146,7 @@ export const RULE_LIST: readonly string[] = [
   'sulfuric_acid_synthesis',
   'methanol_synthesis',
   'methanol_reforming',
+  'water_gas_shift',
 ]
 
 export const MERGER_LIST: readonly string[] = [

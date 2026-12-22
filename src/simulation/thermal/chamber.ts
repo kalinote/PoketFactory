@@ -4,6 +4,7 @@ import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { recordBuildingWork } from '@/simulation/telemetry'
 
+import { getFluidTotal } from '../fluid/properties'
 import { thermalStatus } from './process'
 import type { ChamberStep } from './chamber/context'
 import { runContinuousReactions, superheatGas } from './chamber/continuous'
@@ -31,9 +32,11 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
   const step: ChamberStep = { game, x, y, b, dt, targetT, isFurnace, pFactor, cStats, chamberTiles }
   pullReactants(step)
   const outlets = collectGasOutlets(step)
+  const before = getFluidTotal(b.gasOutBuf)
   sendFluids(step, outlets)
+  const exhaust = dt > 0 ? (before - getFluidTotal(b.gasOutBuf)) / dt : 0
   const { heating, effHeatCap } = applyHeating(step, outlets)
-  const gasBlocked = runContinuousReactions(step, outlets, effHeatCap)
+  const gasBlocked = runContinuousReactions(step, outlets, effHeatCap, exhaust)
   const exits = collectExits(step)
   const outQueueFull = startReaction(step, outlets, exits, gasBlocked)
   const working = advanceReaction(step)

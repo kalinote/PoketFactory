@@ -99,6 +99,8 @@ export interface ThermalReport {
   limit: 'cold' | 'slow' | 'pressure' | 'output' | null
   threshold: number
   candidate?: string
+  kinetics?: { area: number; residence: number; partial: Amounts; shares?: Amounts; catalyzed?: boolean }
+  separation?: { methanolFraction?: number; absorbedSL?: number; contact: number }
 }
 interface Reactor {
   thermal?: ThermalReport
@@ -114,6 +116,7 @@ interface TankFields extends Reactor, Vessel {
   _capL?: number
   _maxBar?: number
   topPortMask: number
+  lastGasFlow?: number
   gasMix: number
   gasPress: number
   liqHead: number

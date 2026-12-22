@@ -1,5 +1,6 @@
 import { AMBIENT_TEMP } from '@/data/balance'
-import { CHEMICAL_REACTIONS, EMERGENT_RULES } from '@/data/reactions'
+import { CHEMICAL_REACTIONS } from '@/data/reactions'
+import { rankedBatches, batchSpeed } from '@/simulation/chemistry/kinetics'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { tryRemeltComposedSolids } from '@/simulation/chemistry/remelt'
 import { getFluidTotal } from '@/simulation/fluid/properties'
@@ -22,15 +23,7 @@ export function startReaction(
   b.pendingRuleId = null
   const outQueueFull = b.outputQueue.length >= 4 + cStats.extCount * 2
   if (!b.activeRuleId && !outQueueFull) {
-    for (const rule of EMERGENT_RULES) {
-      if (
-        rule.id === 'water_vaporization' ||
-        rule.id === 'water_gas_reaction' ||
-        rule.id === 'boudouard_reaction' ||
-        rule.id === 'coal_partial_combustion' ||
-        rule.id === 'coal_complete_combustion'
-      )
-        continue // handled continuously in step 3b/3b2/3b3/3b4 above
+    for (const rule of rankedBatches(b, cStats.catalystMult)) {
       if (gasBlocked) {
         if (!rule.gasInputs) continue
         let drawFromOut = 0
@@ -42,53 +35,7 @@ export function startReaction(
           !rule.gasOutputs || Object.keys(rule.gasOutputs).every((gk: string) => canExportGasViaPorts(gk))
         if (drawFromOut <= 0.5 || (outGasSum > drawFromOut + 0.5 && !outAllExportable)) continue
       }
-      let ok = true
-      if (rule.liquidInputs) {
-        for (const [lk, amt] of Object.entries(rule.liquidInputs)) {
-          if (lk === 'water' && (b.waterInL || 0) < amt) {
-            ok = false
-            break
-          }
-          if (lk === 'ch3oh' && (b.ch3ohInL || 0) < amt) {
-            ok = false
-            break
-          }
-        }
-      }
-      if (ok && rule.solidInputs) {
-        for (const [sk, cnt] of Object.entries(rule.solidInputs)) {
-          const have = b.solids.filter((s) => s.type === sk).length
-          if (have < cnt) {
-            ok = false
-            break
-          }
-        }
-      }
-      const availGas = (gk: string) => (b.gasesIn[gk] || 0) + (b.gasOutBuf[gk] || 0)
-      if (ok && rule.gasInputs) {
-        for (const [gk, amt] of Object.entries(rule.gasInputs)) {
-          if (availGas(gk) < amt) {
-            ok = false
-            break
-          }
-        }
-      }
-      if (ok && rule.highCarbonOrLimitedO2) {
-        const o2Now = availGas('o2')
-        const coalNow = b.solids.filter((s) => s.type === 'coal').length
-        const isLimitedO2 = o2Now < 1020
-        const isHighCarbon = coalNow >= 2 && b.chamberTemp >= 650
-        if (!isLimitedO2 && !isHighCarbon) ok = false
-      }
-      if (ok && rule.maxGasIn) {
-        for (const [gk, maxAmt] of Object.entries(rule.maxGasIn)) {
-          if (availGas(gk) >= maxAmt) {
-            ok = false
-            break
-          }
-        }
-      }
-      if (ok && canIgnite(b, rule, cStats.tempReduction)) {
+      if (canIgnite(b, rule, cStats.tempReduction)) {
         // Check if output species count exceeds usable output ports -> prompt player to add extension modules!
         const outSolidsList = rule.solidOutputs
           ? rule.solidOutputs
@@ -152,6 +99,8 @@ export function startReaction(
             }
           }
         }
+        b.pendingRuleId = null
+        b.portWarn = ''
         b.activeRuleId = rule.id
         b.lastRuleId = rule.id
         b.progress = 0
@@ -188,7 +137,14 @@ export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
         gasYield ? gasRoom / gasYield : 1,
         liquidYield ? (10 + 5 * cStats.extCount - getFluidTotal(b.liqOutBuf)) / liquidYield : 1,
       )
-      const dProg = advanceBatch(b, rule, dt, cStats.speedMult, cStats.tempReduction, room)
+      const dProg = advanceBatch(
+        b,
+        rule,
+        dt,
+        batchSpeed(b, rule, cStats.speedMult, cStats.catalystMult),
+        cStats.tempReduction,
+        room,
+      )
       if (dProg > 0) {
         working = true
         if (rule.gasOutputs) {
