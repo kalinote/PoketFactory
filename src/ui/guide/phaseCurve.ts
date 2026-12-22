@@ -8,6 +8,7 @@ interface PhaseProperties {
   decompC?: number
   critTempC?: number
   critPressBar?: number
+  triplePBar?: number
 }
 function fmtTempVal(v: number | null | undefined) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—'
@@ -28,14 +29,8 @@ export function renderPhaseCurveSvg(kind: 'fluid' | 'solid', key: string, def: P
       allTemps.push(pts.meltC)
     }
     if (typeof pts.boilC === 'number' && Number.isFinite(pts.boilC)) {
-      // For CO2, boiling curve only exists between triple point (~4.17 bar gauge) and critical point (~72.8 bar gauge)
-      if (key === 'co2') {
-        const pAbs = P_ATM_BAR + p
-        if (pAbs >= 5.18 && pAbs <= 73.8) {
-          boilPts.push({ p, t: pts.boilC })
-          allTemps.push(pts.boilC)
-        }
-      } else {
+      const pAbs = P_ATM_BAR + p
+      if (pAbs >= (def.triplePBar ?? 0) && pAbs <= (def.critPressBar ?? Infinity)) {
         boilPts.push({ p, t: pts.boilC })
         allTemps.push(pts.boilC)
       }
@@ -130,10 +125,10 @@ export function renderPhaseCurveSvg(kind: 'fluid' | 'solid', key: string, def: P
   const tableRows = xTicks.map((pv) => {
     const pts = kind === 'fluid' ? getFluidPhasePoints(key, pv) : getSubstancePhasePoints(key, pv)
     let boilStr = fmtTempVal(pts.boilC)
-    if (key === 'co2') {
+    if (def.triplePBar || def.critPressBar) {
       const pAbs = P_ATM_BAR + pv
-      if (pAbs < 5.18) boilStr = '-78.5°C(升华)'
-      else if (pAbs > 73.8) boilStr = '超临界'
+      if (pAbs < (def.triplePBar ?? 0)) boilStr += '(升华)'
+      else if (pAbs > (def.critPressBar ?? Infinity)) boilStr = '超过临界压力'
     }
     const meltStr = hasSublime ? '升华' : fmtTempVal(pts.meltC)
     return { p: pv, meltStr, boilStr }

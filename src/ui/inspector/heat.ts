@@ -54,10 +54,19 @@ function processReadings(r: ThermalReport) {
   if (k?.catalyzed) parts.push('催化生效')
   if (separation?.absorbedSL !== undefined)
     parts.push(
-      'CO₂ ' + (separation.absorbedSL > 0 ? '吸收 ' : '析出 ') + rate(separation.absorbedSL) + ' SL/s',
+      (FLUIDS[separation.gas ?? '']?.formula ?? '') +
+        ' ' +
+        (separation.absorbedSL > 0 ? '吸收 ' : '析出 ') +
+        rate(separation.absorbedSL) +
+        ' SL/s',
     )
-  if (separation?.methanolFraction !== undefined)
-    parts.push('水醇蒸气中甲醇 ' + rate(100 * separation.methanolFraction) + '%')
+  if (separation?.vaporFractions)
+    parts.push(
+      '蒸气 ' +
+        Object.entries(separation.vaporFractions)
+          .map(([id, f]) => (FLUIDS[id]?.name ?? id) + ' ' + rate(100 * f) + '%')
+          .join(' / '),
+    )
   if (k && (k.shares || separation || k.catalyzed || Object.keys(k.partial).length > 1)) {
     const partial = Object.entries(k.partial)
       .sort((a, b) => b[1] - a[1])

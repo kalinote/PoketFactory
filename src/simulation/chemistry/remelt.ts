@@ -6,7 +6,7 @@ import { applyProcessHeat, reactorCapacity } from '@/simulation/thermal/process'
 import { P_ATM_ABS, cToK, kToC } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { getSubstancePhasePointsK, resolveSubstanceId } from '@/simulation/chemistry/substances'
-import { PHASE_RULES } from '@/simulation/fluid/phaseChange'
+import { PHASE_RULES } from '@/data/phase'
 import { ensureFluidsMap, getLiquidTotal, getFluidTotal } from '@/simulation/fluid/properties'
 
 export function getPipeThermalFlowFactor(pipeObj: Container | Building<'heat_exchanger'>) {

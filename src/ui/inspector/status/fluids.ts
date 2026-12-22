@@ -149,7 +149,7 @@ export function showFluidStatus(
       const pct = Math.round((tot / geoCap) * 100)
       el.textContent = b.solidifiedWarn
         ? `! ${fDef.name} 低温半凝固 (${b.temp.toFixed(1)}°C < 熔点 ${pts.meltC.toFixed(1)}°C，流速骤降，建议换隔热管或用换热器伴热)`
-        : `${fDef.name}(${fDef.formula}) ${state} ${b.temp.toFixed(1)}°C · 沸${pts.boilC.toFixed(1)}°C`
+        : `${fDef.name}(${fDef.formula}) ${state} ${b.temp.toFixed(1)}°C · ${fDef.phaseLimit ?? `沸${pts.boilC.toFixed(1)}°C`}`
       effEl.textContent = `${b.pressure.toFixed(2)} bar`
       effEl.className =
         'eff-pill ' + (b.pressure >= 1.5 ? 'eff-high' : b.pressure > 0.2 ? 'eff-mid' : 'eff-low')

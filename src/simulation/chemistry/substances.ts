@@ -1,19 +1,13 @@
 import type { Amounts } from '@/core/types/material'
-import { AMBIENT_TEMP } from '@/data/balance'
-import { AMBIENT_K, P_ATM_ABS, SUBSTANCES, SUBSTANCE_ALIASES, cToK } from '@/data/substances'
-
-export function resolveSubstanceId(key: string) {
-  if (!key) return null
-  if (SUBSTANCES[key]) return key
-  return SUBSTANCE_ALIASES[key] || null
-}
-
+import { AMBIENT_TEMP, GAS_R } from '@/data/balance'
+import { AMBIENT_K, P_ATM_ABS, SUBSTANCES, resolveSubstanceId, cToK } from '@/data/substances'
+export { resolveSubstanceId }
 // Real-time Kelvin phase points at absolute pressure pAbsBar
 export function getSubstancePhasePointsK(key: string, pAbsBar = P_ATM_ABS) {
   const sid = resolveSubstanceId(key)
   const def = sid ? SUBSTANCES[sid] : null
   const pAbs = Math.max(0.05, Number(pAbsBar) || P_ATM_ABS)
-  if (!def) return { meltK: 273.15, boilK: 373.15, sublimeK: null, decompK: null, pAbs }
+  if (!def) return { meltK: NaN, boilK: NaN, sublimeK: null, decompK: null, pAbs }
   if (def.sublimes && def.sublimeK !== undefined) {
     return {
       meltK: def.sublimeK,
@@ -25,14 +19,13 @@ export function getSubstancePhasePointsK(key: string, pAbsBar = P_ATM_ABS) {
   }
   const meltK = def.meltK + (def.meltSlope || 0) * (pAbs - P_ATM_ABS)
   let boilK = def.boilK
-  if (sid === 'co2') {
+  if (def.tripleCurve && def.triplePBar) {
     boilK =
-      pAbs < (def.triplePBar || 5.18)
-        ? 194.65 + 18 * Math.log(Math.max(0.1, pAbs))
-        : 216.58 + 31 * Math.log(pAbs / 5.18)
+      pAbs < def.triplePBar
+        ? def.boilK + def.tripleCurve.below * Math.log(pAbs / P_ATM_ABS)
+        : def.meltK + def.tripleCurve.above * Math.log(pAbs / def.triplePBar)
   } else if (def.dHvap && def.boilK > 10) {
-    const R = 8.31446
-    const invT = 1 / def.boilK - (R / def.dHvap) * Math.log(pAbs / P_ATM_ABS)
+    const invT = 1 / def.boilK - (GAS_R / def.dHvap) * Math.log(pAbs / P_ATM_ABS)
     if (invT > 1e-6) boilK = Math.max(meltK + 1, Math.min(6000, 1 / invT))
   }
   return { meltK, boilK, sublimeK: null, decompK: def.decompK || null, pAbs }
@@ -42,17 +35,13 @@ export function getSubstancePhasePointsK(key: string, pAbsBar = P_ATM_ABS) {
 export function getSubstancePhase(key: string, tempK = AMBIENT_K, pAbsBar = P_ATM_ABS) {
   const sid = resolveSubstanceId(key)
   const def = sid ? SUBSTANCES[sid] : null
-  if (!def || !sid) return 'liquid'
+  if (!def || !sid) return 'unknown'
   const pts = getSubstancePhasePointsK(sid, pAbsBar)
   if (pts.sublimeK !== null) return tempK >= pts.sublimeK ? 'gas' : 'solid'
-  if (sid === 'co2') {
-    if (pts.pAbs >= (def.triplePBar || 5.18)) {
-      if (tempK < pts.meltK) return 'solid'
-      if (tempK <= pts.boilK) return 'liquid'
-      return pts.pAbs >= 73.8 && tempK >= 304.13 ? 'supercritical' : 'gas'
-    }
-    return tempK < pts.boilK ? 'solid' : 'gas'
-  }
+  if (def.critical && pts.pAbs >= def.critical.bar && tempK >= cToK(def.critical.tempC))
+    return 'supercritical'
+  if (def.triplePBar && pts.pAbs < def.triplePBar) return tempK < pts.boilK ? 'solid' : 'gas'
+  if (def.critical && tempK >= cToK(def.critical.tempC)) return 'gas'
   if (tempK < pts.meltK) return 'solid'
   if (tempK >= pts.boilK) return 'gas'
   return 'liquid'

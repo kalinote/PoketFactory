@@ -2,10 +2,9 @@ import { isTankBuilding } from '@/buildings/guards'
 import type { Container } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { P_ATM_BAR } from '@/data/balance'
-import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
-import { WATER_HEAT_PER_L } from '@/data/reactions'
+import { FLUIDS } from '@/data/fluids'
 import { SUBSTANCES } from '@/data/substances'
-import { exchangeCO2, distill } from './separation'
+import { exchangeSolutes, distill } from './separation'
 import { reservedGas } from '../thermal/process'
 import {
   getFluidCap,
@@ -18,25 +17,24 @@ import {
   getPhaseSubMap,
 } from './properties'
 
-// Preserve the game's energy scale and the original water/steam conversion.
-// Each transition uses the same latent heat and volume ratio in both directions.
-const energyScale = (WATER_HEAT_PER_L * SUBSTANCES.h2o.molarMass) / SUBSTANCES.h2o.dHvap
-export const PHASE_RULES = PHASE_PAIRS.map((pair) => {
-  const s = SUBSTANCES[pair.id]
-  const density = FLUIDS[pair.liquid].density
-  const slPerL = 'slPerL' in pair ? pair.slPerL : density / FLUIDS[pair.gas].density
-  const scale = (energyScale * density) / s.molarMass
-  return {
-    ...pair,
-    name: s.name,
-    fusion: s.dHfus * scale,
-    vaporization: s.dHvap * scale,
-    slPerL,
-  }
-})
+import { PHASE_RULES } from '@/data/phase'
+export { PHASE_RULES }
 
-const waterRule = PHASE_RULES.find((r) => r.liquid === 'water')
-const alcoholRule = PHASE_RULES.find((r) => r.liquid === 'ch3oh')
+const groups = new Map<string, typeof PHASE_RULES>()
+for (const rule of PHASE_RULES) {
+  const group = FLUIDS[rule.liquid].flashGroup
+  if (group) groups.set(group, [...(groups.get(group) ?? []), rule])
+}
+const flashGroups = [...groups.values()].filter((g) => g.length > 1)
+function mixingGroup(pool: Amounts, group: typeof PHASE_RULES) {
+  let found = false
+  for (const { liquid, gas } of group)
+    if (pool[liquid] || pool[gas]) {
+      if (found) return true
+      found = true
+    }
+  return false
+}
 
 function debit(map: Amounts, key: string, amount: number) {
   const left = (map[key] ?? 0) - amount
@@ -70,13 +68,13 @@ export function exchangePhases(b: Container, dt: number, capacity: number, expos
     b.held = undefined
   }
   const start = b.temp
-  if (tank) exchangeCO2(b, dt, capacity, exposure)
+  if (tank) exchangeSolutes(b, dt, capacity, exposure)
   const frozen = b.frozen ?? {}
   const cap = (tank && b._capL) || getFluidCap(b.type)
   const maxBar = (tank && b._maxBar) || getMaxBarForType(b.type)
   let occupied = getLiquidTotal(pool) + getFluidTotal(frozen)
   let gas = getGasTotal(pool) + (tank ? reservedGas(b) : 0)
-  const mixture = tank && (pool.water || pool.steam) && (pool.ch3oh || pool.ch3oh_vapor)
+  const mixtures = tank ? flashGroups.filter((g) => mixingGroup(pool, g)) : []
   // A short pipe can flash its entire charge. Tanks exchange across a limited surface.
   const rate = tank ? 0.42 * dt : 15 * dt
   for (const rule of PHASE_RULES) {
@@ -103,7 +101,7 @@ export function exchangePhases(b: Container, dt: number, capacity: number, expos
       pool[liquid] = (pool[liquid] ?? 0) + amount
       change('熔化', -amount * fusion)
     }
-    if (mixture && (liquid === 'water' || liquid === 'ch3oh')) continue
+    if (mixtures.length && mixtures.some((g) => g.includes(rule))) continue
     const vaporSL = pool[vapor] ?? 0
     if (!pool[liquid] && !vaporSL) continue
     const critical = FLUIDS[vapor].critTempC ?? Infinity
@@ -129,7 +127,7 @@ export function exchangePhases(b: Container, dt: number, capacity: number, expos
       change('汽化', -amount * vaporization)
       if (tank) {
         b.boilingNow = true
-        if (id === 'h2o' && !b.activeRuleId) b.lastRuleId = 'water_vaporization'
+        if (SUBSTANCES[id].legacyBoilRule && !b.activeRuleId) b.lastRuleId = SUBSTANCES[id].legacyBoilRule
       }
     } else if (vaporSL && partialP + P_ATM_BAR >= triple && b.temp < dew - 0.1) {
       // Diffusion through the other gases slows condensation in narrow pipes.
@@ -151,8 +149,17 @@ export function exchangePhases(b: Container, dt: number, capacity: number, expos
   }
   b.frozen = Object.keys(frozen).length ? frozen : undefined
   if (tank) {
-    if (mixture && waterRule && alcoholRule) {
-      distill(b, dt, capacity, exposure, waterRule, alcoholRule, gas, cap - occupied, maxBar)
+    for (const group of mixtures) {
+      distill(
+        b,
+        dt,
+        capacity,
+        exposure,
+        group,
+        getGasTotal(pool) + reservedGas(b),
+        cap - getLiquidTotal(pool) - getFluidTotal(frozen),
+        maxBar,
+      )
     }
     if (b.thermal) b.thermal.phase = (b.temp - start) / dt
   } else if (getGasTotal(pool) && getLiquidTotal(pool)) {

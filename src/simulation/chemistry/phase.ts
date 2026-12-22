@@ -1,9 +1,22 @@
 import { AMBIENT_TEMP, GAS_R, P_ATM_BAR } from '@/data/balance'
+import { getSubstancePhasePointsK, resolveSubstanceId } from './substances'
 import { ITEMS } from '@/data/items'
 
 export function getSubstancePhasePoints(itemKey: string, gaugeBar = 0) {
+  const id = resolveSubstanceId(itemKey)
+  if (id) {
+    const points = getSubstancePhasePointsK(id, P_ATM_BAR + gaugeBar)
+    const deg = (k: number) => +(k - 273.15).toFixed(6)
+    return {
+      meltC: points.sublimeK ? null : deg(points.meltK),
+      boilC: points.sublimeK ? null : deg(points.boilK),
+      sublimeC: points.sublimeK ? deg(points.sublimeK) : null,
+      decompC: points.decompK ? deg(points.decompK) : null,
+    }
+  }
+  // Composite products without a single constituent have a nominal design limit.
   const def = ITEMS[itemKey]
-  if (!def) return { meltC: 0, boilC: null, sublimeC: null, decompC: null }
+  if (!def) return { meltC: null, boilC: null, sublimeC: null, decompC: null }
   const pAbs = Math.max(0.05, P_ATM_BAR + (Number(gaugeBar) || 0))
   if (def.sublimes) {
     return { meltC: null, boilC: null, sublimeC: def.sublimeC ?? null, decompC: null }

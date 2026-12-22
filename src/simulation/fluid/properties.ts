@@ -3,7 +3,7 @@ import type { Building, FluidVolume, Tank } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import { AMBIENT_TEMP, HIGH_MAX_BAR, LOW_MAX_BAR, PIPE_CAP_L, P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
 import { FLUIDS, isFluidId } from '@/data/fluids'
-import { P_ATM_ABS, SUBSTANCES, cToK, kToC } from '@/data/substances'
+import { P_ATM_ABS, SUBSTANCES, cToK } from '@/data/substances'
 import {
   getSubstancePhase,
   getSubstancePhasePointsK,
@@ -129,19 +129,19 @@ export function getTankVerticalLayers(tank: Tank) {
     isMix: boolean
   }[] = []
   const gasItems = []
-  const aqueous: Amounts = {}
-  let aqueousMass = 0,
-    aqueousVolume = 0
+  const mixtures = new Map<string, { map: Amounts; mass: number; volume: number }>()
 
   for (const [k, v] of Object.entries(fMap)) {
     if (v <= 1e-8 || !FLUIDS[k]) continue
     const def = FLUIDS[k]
     const rho = getEffectiveFluidDensity(k, tempC, pBar)
     if (def.kind === 'liquid') {
-      if (k === 'water' || k === 'ch3oh' || k === 'carbonated_water') {
-        aqueous[k] = v
-        aqueousVolume += v
-        aqueousMass += rho * v
+      if (def.miscible) {
+        const group = mixtures.get(def.miscible) ?? { map: {} as Amounts, mass: 0, volume: 0 }
+        group.map[k] = v
+        group.volume += v
+        group.mass += rho * v
+        mixtures.set(def.miscible, group)
         continue
       }
       layers.push({
@@ -158,7 +158,7 @@ export function getTankVerticalLayers(tank: Tank) {
     }
   }
 
-  if (aqueousVolume) {
+  for (const { map: aqueous, mass: aqueousMass, volume: aqueousVolume } of mixtures.values()) {
     const keys = Object.keys(aqueous)
     const mix = keys.length > 1
     const key = requiredAt(keys, 0)
@@ -185,7 +185,8 @@ export function getTankVerticalLayers(tank: Tank) {
     })
   } else if (gasItems.length > 1) {
     // Co-evaporated vapours leave together, like the liquid solution below.
-    const binary = gasItems.length === 2 && fMap.steam && fMap.ch3oh_vapor
+    const group = gasItems[0]?.def.flashGroup
+    const binary = group && gasItems.every((g) => g.def.flashGroup === group)
     const m = binary ? 1 : tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
     if (m > 0.05) {
       const mixMap: Amounts = {}
@@ -274,8 +275,8 @@ export function getFluidPhasePoints(fluidKey: string, gaugeBar = 0) {
   const pAbs = Math.max(0.05, P_ATM_ABS + (Number(gaugeBar) || 0))
   const ptsK = getSubstancePhasePointsK(fluidKey, pAbs)
   return {
-    meltC: kToC(ptsK.meltK),
-    boilC: kToC(ptsK.boilK),
+    meltC: ptsK.meltK - 273.15,
+    boilC: ptsK.boilK - 273.15,
     meltK: ptsK.meltK,
     boilK: ptsK.boilK,
     pAbs: ptsK.pAbs,
@@ -287,16 +288,8 @@ export function getFluidMatterState(fluidKey: string, tempC: number, gaugeBar = 
   const sDef = sid ? SUBSTANCES[sid] : null
   const fDef = FLUIDS[fluidKey]
   const pAbs = Math.max(0.05, P_ATM_ABS + (Number(gaugeBar) || 0))
-  if (
-    fDef &&
-    typeof fDef.critTempC === 'number' &&
-    typeof fDef.critPressBar === 'number' &&
-    tempC >= fDef.critTempC &&
-    pAbs >= fDef.critPressBar
-  ) {
-    return { id: 'gas', phase: 'supercritical', name: '超临界', color: '#c084fc' }
-  }
-  const phase = getSubstancePhase(sid || fluidKey, cToK(tempC), pAbs)
+  const phase = fDef?.phaseLimit ? fDef.kind : getSubstancePhase(sid || fluidKey, cToK(tempC), pAbs)
+  if (phase === 'unknown') return { id: 'unknown', phase, name: '缺少物性', color: '#94a3b8' }
   if (phase === 'supercritical') return { id: 'gas', phase, name: '超临界', color: '#c084fc' }
   if (phase === 'solid')
     return { id: 'solid', phase, name: '固态', color: (sDef && sDef.color.solid) || '#cbd5e1' }

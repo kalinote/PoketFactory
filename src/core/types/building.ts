@@ -110,7 +110,13 @@ export interface ThermalReport {
   threshold: number
   candidate?: string
   kinetics?: { area: number; residence: number; partial: Amounts; shares?: Amounts; catalyzed?: boolean }
-  separation?: { methanolFraction?: number; absorbedSL?: number; contact: number }
+  separation?: {
+    vaporFractions?: Amounts
+    gas?: string
+    methanolFraction?: number
+    absorbedSL?: number
+    contact: number
+  }
 }
 interface Reactor {
   thermal?: ThermalReport

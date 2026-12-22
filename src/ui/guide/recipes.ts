@@ -69,7 +69,7 @@ function recipeDetail(r: GuideRecipe) {
  <div id="batchPlan">${renderPlan(r, 1)}</div>
  ${byproducts.length ? `<h3>单次副产物</h3><div class="material-list">${byproducts.join('')}</div>` : ''}
  ${r.rule ? `<div class="equation">${r.rule.equation}</div>` : ''}
- <details class="property-fold"><summary>物性与质量</summary>单件 ${formatMass(out.massG)} · ${formatVolume(getItemVolumeCm3(r.output))} · 密度 ${out.density} g/cm³<br>${phase} · 比热 ${out.cp ?? 0.5} J/(g·K)</details>
+ <details class="property-fold"><summary>物性与质量</summary>单件 ${formatMass(out.massG)} · ${formatVolume(getItemVolumeCm3(r.output))} · 密度 ${out.density} g/cm³<br>${phase} · 比热 ${+out.cp.toFixed(4)} J/(g·K)</details>
  ${more.length ? `<h3>其他路线与用途</h3><div class="link-strip">${more.map((rec) => `<button data-to-recipe="${rec.id}">${recipeTitle(rec)} ›</button>`).join('')}</div>` : ''}
  </div>`
 }

@@ -48,7 +48,7 @@ function getWikiEntries() {
       title: `${def.name} (${def.formula})`,
       badge: `ρ ${def.density >= 0.01 ? def.density.toFixed(2) : def.density}`,
       badgeColor: def.color,
-      sub: `cp ${def.cp} J/(g·K) · 熔 ${def.meltC}°C · 沸 ${def.boilC}°C`,
+      sub: `cp ${+def.cp.toFixed(4)} J/(g·K) · ${def.solvent ? def.phaseLimit : `熔 ${def.meltC}°C · ${def.triplePBar ? '升华' : '沸'} ${def.boilC}°C`}`,
       searchText: `${def.name} ${def.formula} ${k} ${kindName} 流体 气体 沸点 熔点`,
       renderDetail: () => `
               <div class="recipe-chain">
@@ -56,14 +56,15 @@ function getWikiEntries() {
                   <div class="wiki-prop"><span class="wiki-prop-k">化学式</span><span class="wiki-prop-v">${def.formula}</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">默认温度</span><span class="wiki-prop-v">${def.defaultTemp}°C</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">标准密度 ρ</span><span class="wiki-prop-v">${def.density} g/cm³</span></div>
-                  <div class="wiki-prop"><span class="wiki-prop-k">比热容 cₚ</span><span class="wiki-prop-v">${def.cp} J/(g·K)</span></div>
-                  <div class="wiki-prop"><span class="wiki-prop-k">汽化焓 ΔH_vap</span><span class="wiki-prop-v">${def.dHvap} J/mol</span></div>
+                  <div class="wiki-prop"><span class="wiki-prop-k">比热容 cₚ</span><span class="wiki-prop-v">${+def.cp.toFixed(4)} J/(g·K)</span></div>
+                  <div class="wiki-prop"><span class="wiki-prop-k">汽化焓 ΔH_vap</span><span class="wiki-prop-v">${def.dHvap ? def.dHvap + ' J/mol' : '无独立数据'}</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">绝热指数 γ</span><span class="wiki-prop-v">${def.gamma}</span></div>
                   ${typeof def.critTempC === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">临界温度</span><span class="wiki-prop-v">${def.critTempC}°C</span></div>` : ''}
                   ${typeof def.critPressBar === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">临界压力</span><span class="wiki-prop-v">${def.critPressBar} bar</span></div>` : ''}
                   ${typeof def.liqDensity === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">液态密度</span><span class="wiki-prop-v">${def.liqDensity} g/cm³</span></div>` : ''}
                 </div>
-                ${renderPhaseCurveSvg('fluid', k, def)}
+                ${def.phaseLimit ? `<div class="chain-row">${def.phaseLimit}</div>` : ''}
+                ${def.solvent ? '' : renderPhaseCurveSvg('fluid', k, def)}
               </div>
             `,
     })
@@ -80,7 +81,7 @@ function getWikiEntries() {
       title: def.formula ? `${def.name} (${def.formula})` : def.name,
       badge: `$${def.value} · ${formatMass(def.massG)}`,
       badgeColor: def.color,
-      sub: `ρ ${def.density} g/cm³ · ${formatVolume(vol)} · cp ${def.cp} J/(g·K)`,
+      sub: `ρ ${def.density} g/cm³ · ${formatVolume(vol)} · cp ${+def.cp.toFixed(4)} J/(g·K)`,
       searchText: `${def.name} ${def.formula || ''} ${k} 固体 矿石 金属 产物`,
       renderDetail: () => `
               <div class="recipe-chain">
@@ -88,7 +89,7 @@ function getWikiEntries() {
                   <div class="wiki-prop"><span class="wiki-prop-k">单件质量</span><span class="wiki-prop-v">${formatMass(def.massG)}</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">单件体积</span><span class="wiki-prop-v">${formatVolume(vol)}</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">密度 ρ</span><span class="wiki-prop-v">${def.density} g/cm³</span></div>
-                  <div class="wiki-prop"><span class="wiki-prop-k">比热容 cₚ</span><span class="wiki-prop-v">${def.cp} J/(g·K)</span></div>
+                  <div class="wiki-prop"><span class="wiki-prop-k">比热容 cₚ</span><span class="wiki-prop-v">${+def.cp.toFixed(4)} J/(g·K)</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">交易单价</span><span class="wiki-prop-v" style="color:#fbbf24;">$${def.value}</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">常压相变</span><span class="wiki-prop-v">${def.sublimes ? `升华 ${def.sublimeC}°C` : `熔 ${def.meltC}°C`}</span></div>
                   ${typeof def.decompC === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">热分解温度</span><span class="wiki-prop-v">~${def.decompC}°C</span></div>` : ''}

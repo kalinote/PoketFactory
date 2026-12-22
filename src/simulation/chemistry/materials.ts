@@ -33,13 +33,10 @@ function inferEntityFormAndComp(itemObj: EntityInput | string): { form: string; 
     return { form, comp: normalizeComp(itemObj.mat.comp) }
   }
   if (t === 'gear') return { form: 'gear', comp: { fe: 1 } }
-  if (t === 'iron_ingot') return { form: 'ingot', comp: { fe: 1 } }
-  if (t === 'copper_ingot') return { form: 'ingot', comp: { cu: 1 } }
-  if (t === 'lead_ingot') return { form: 'ingot', comp: { pb: 1 } }
   if (t === 'circuit') return { form: 'circuit', comp: { cu: 0.6, fe: 0.4 } }
   if (t === 'core') return { form: 'core', comp: { cu: 0.5, fe: 0.5 } }
   const sid = resolveSubstanceId(t)
-  if (sid) return { form: 'chunk', comp: { [sid]: 1 } }
+  if (sid) return { form: ITEMS[t]?.shape === 'ingot' ? 'ingot' : 'chunk', comp: { [sid]: 1 } }
   return { form: 'chunk', comp: { fe: 1 } }
 }
 

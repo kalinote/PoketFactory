@@ -112,6 +112,7 @@ export const SUBSTANCE_LIST: readonly string[] = [
   'h2so4',
   'pbo2',
   'pbso4',
+  'n2',
 ] satisfies SubstanceId[]
 
 export const FORM_LIST: readonly string[] = ['chunk', 'ingot', 'gear', 'circuit', 'core']
