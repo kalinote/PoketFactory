@@ -1,3 +1,4 @@
+import { thermalCasings } from '@/data/components'
 import { beginThermalStep, pipeCapacity, reactorCapacity } from './process'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -79,9 +80,8 @@ export function createThermalNodes(game: GameState) {
         if (b.isolated) return null
         return register(b, x, y, 'hx', 180 + getFluidTotal(b.fluids) * 35)
       case 'coal_gen':
-        return register(b, x, y, 'cell', b.thermal?.capacity ?? 300)
       case 'cell':
-        return register(b, x, y, 'cell', 240)
+        return register(b, x, y, 'cell', b.thermal?.capacity ?? thermalCasings[b.type].capacity)
       case 'caster':
         return register(b, x, y, 'caster', 260)
       default:

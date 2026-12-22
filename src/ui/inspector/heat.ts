@@ -128,6 +128,8 @@ export function updateHeatReport(b: Building) {
       if (e.drawKW) power.push('耗电 ' + rate(e.drawKW) + ' kW')
       if (e.workKW) power.push((b.type === 'electrolyzer' ? '电解 ' : '做功 ') + rate(e.workKW) + ' kW')
       if (e.generationKW) power.push('发电 ' + rate(e.generationKW) + ' kW')
+      if (e.curtailedKW && e.curtailedKW > 0.05)
+        power.push('用电 ' + rate(e.usedKW ?? 0) + ' · 弃电 ' + rate(e.curtailedKW) + ' kW')
       if (e.heatKW) power.push('余热 ' + rate(e.heatKW) + ' kW')
       for (const [k, v] of Object.entries(e.products)) {
         const fluid = FLUIDS[k]

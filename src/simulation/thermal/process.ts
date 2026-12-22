@@ -1,3 +1,4 @@
+import { fluidHeatCapacity } from './physics'
 import { isChamber } from '@/buildings/guards'
 import type { Building, Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
@@ -20,9 +21,7 @@ function fluidCapacity(key: string, amount: number) {
 }
 
 function mixtureCapacity(amounts: Amounts | null | undefined) {
-  let cap = 0
-  if (amounts) for (const key in amounts) cap += fluidCapacity(key, amounts[key] ?? 0)
-  return cap
+  return amounts ? fluidHeatCapacity(amounts) * 0.15 : 0
 }
 
 // Retained condensate and solids remain in thermal contact with the pipe wall.

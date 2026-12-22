@@ -5,7 +5,8 @@ import { filterTankPortFluidMap } from '@/buildings/ports'
 import { rotate } from '@/core/directions'
 import type { Building, Direction, StreamReading } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { FLUIDS } from '@/data/fluids'
+import { HEAT_TO_KW } from '@/data/balance'
+import { contactHeat, fluidHeatCapacity } from './physics'
 import { getPipeThermalFlowFactor } from '../chemistry/remelt'
 import { phaseCapacity, mixFluidMapInto } from '../fluid/mixing'
 import {
@@ -59,10 +60,7 @@ function plan(game: GameState, x: number, y: number, hx: Exchanger, side: Direct
   const rate = gas ? Math.min(900, dp * 450) : Math.min(12, dp * 60)
   const amount = Math.min(total * 0.5, room, rate * dt * opening * getPipeThermalFlowFactor(src))
   if (amount <= 1e-6) return null
-  const capacity = Object.entries(map).reduce((sum, [key, v]) => {
-    const f = FLUIDS[key]
-    return f ? sum + (v / total) * amount * 1000 * f.density * f.cp * 0.15 : sum
-  }, 0)
+  const capacity = ((fluidHeatCapacity(map) * amount) / total) * 0.15
   if (capacity <= 0) return null
   const reading: StreamReading = { kind, dir, inlet: src.temp, outlet: src.temp, flow: amount / dt }
   return { src, dst, map, total, amount, capacity, reading }
@@ -97,11 +95,10 @@ export function exchangeIsolated(
       return
     }
     const diff = ns.reading.inlet - ew.reading.inlet
-    const reduced = (ns.capacity * ew.capacity) / (ns.capacity + ew.capacity)
-    const heat = diff * reduced * (1 - Math.exp((-165 * finMult * dt) / reduced))
+    const heat = contactHeat(diff, ns.capacity, ew.capacity, 165 * finMult, dt)
     ns.reading.outlet -= heat / ns.capacity
     ew.reading.outlet += heat / ew.capacity
-    hx.lastTransferKW = (Math.abs(heat) / dt) * 0.018
+    hx.lastTransferKW = (Math.abs(heat) / dt) * HEAT_TO_KW
   }
   if (ns) move(ns)
   if (ew) move(ew)

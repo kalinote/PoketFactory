@@ -1,9 +1,14 @@
 import type { Building, EnergyReading } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { POWER_DEMAND } from '@/data/buildings'
+import { generators, motors, thermalCasings } from '@/data/components'
+import { convertWork } from '../thermal/physics'
 import { addEnvHeat, coolAndEmitEnvHeat } from '../environment/temperature'
 import { HEAT_TO_KW } from '@/data/balance'
 import { beginThermalStep } from '../thermal/process'
+
+function hasCasing(b: Building): b is Building<keyof typeof thermalCasings> {
+  return Object.hasOwn(thermalCasings, b.type)
+}
 
 export function settleEnergy(
   game: GameState,
@@ -15,11 +20,11 @@ export function settleEnergy(
 ) {
   const energy: EnergyReading = { generationKW: 0, heatKW: 0, drawKW: 0, workKW: 0, products: {}, ...reading }
   b.energy = energy
-  if (b.type === 'coal_gen' || b.type === 'cell') {
-    const coal = b.type === 'coal_gen'
-    const r = beginThermalStep(b, coal ? 300 : 240)
+  if (hasCasing(b)) {
+    const casing = thermalCasings[b.type]
+    const r = beginThermalStep(b, casing.capacity)
     const before = b.temp
-    const cooled = coolAndEmitEnvHeat(game, x, y, b.temp, dt, coal ? 0.025 : 0.035, 0.22)
+    const cooled = coolAndEmitEnvHeat(game, x, y, b.temp, dt, casing.cooling, 0.22)
     b.temp = Math.min(3200, cooled + (energy.heatKW * dt) / (HEAT_TO_KW * r.capacity))
     if (dt > 0) {
       r.environment = (cooled - before) / dt
@@ -36,7 +41,7 @@ export function settleEnergy(
 export function motorRatio(game: GameState, b: Building<'electrolyzer' | 'compressor'>) {
   if (!b.powered) return 0
   const net = game.world.powerState.networks[b.netId]
-  const rated = POWER_DEMAND[b.type] ?? 0
+  const rated = motors[b.type].ratedKW
   if (!net || b.energy?.requestKW === undefined || b.energy.requestKW >= rated) return b.powerRatio
   return Math.min(b.powerRatio, net.supply / (net.demand + rated - b.energy.requestKW))
 }
@@ -50,11 +55,11 @@ export function motorLoad(
   load: number,
   products: EnergyReading['products'] = {},
 ) {
-  const rated = POWER_DEMAND[b.type] ?? 0
+  const rated = motors[b.type].ratedKW
   const ratio = motorRatio(game, b)
-  const drawKW = rated * Math.max(0, Math.min(load, ratio, 1))
+  const drawKW = +(rated * Math.max(0, Math.min(load, ratio, 1))).toFixed(10)
   const requestKW = ratio > 0 ? Math.min(rated, Math.max(0, Math.ceil(drawKW / ratio - 1e-8))) : rated
-  const workKW = drawKW * (b.type === 'compressor' ? 0.85 : 0.8)
+  const workKW = drawKW * motors[b.type].efficiency
   settleEnergy(game, x, y, b, dt, { drawKW, workKW, heatKW: drawKW - workKW, requestKW, products })
 }
 
@@ -64,10 +69,15 @@ export function generateFromWork(
   y: number,
   b: Building<'regulator' | 'turbine' | 'hydro_turbine'>,
   dt: number,
-  output: number,
+  work: number,
+  upgrade = 1,
+  releasedHeat = 0,
 ) {
-  const efficiency = b.type === 'hydro_turbine' ? 0.9 : 0.85
-  const workKW = output / efficiency
-  b.genKW = output
-  settleEnergy(game, x, y, b, dt, { workKW, generationKW: output, heatKW: workKW - output })
+  const part = generators[b.type]
+  const energy = convertWork(work, b.smoothKW ?? 0, dt, part, upgrade)
+  // smoothKW is the mechanical rotor state. Keep fractional kW for
+  // energy accounting and round only at the legacy grid interface.
+  if (part.spinRate) b.smoothKW = energy.workKW < 1e-6 ? 0 : energy.workKW
+  b.genKW = part.spinRate ? Math.round(energy.generationKW) : energy.generationKW
+  settleEnergy(game, x, y, b, dt, { ...energy, heatKW: energy.heatKW + releasedHeat })
 }

@@ -52,6 +52,8 @@ export interface EnergyReading {
   drawKW: number
   workKW: number
   generationKW: number
+  usedKW?: number
+  curtailedKW?: number
   heatKW: number
   products: Amounts
   requestKW?: number

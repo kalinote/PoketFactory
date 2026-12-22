@@ -1,3 +1,4 @@
+import { contactHeat } from './physics'
 import { resolveThroughBridge } from '@/buildings/connections'
 import { isPortClosed } from '@/buildings/masks'
 import { DIRECTIONS, rotate } from '@/core/directions'
@@ -108,9 +109,7 @@ function conductHeat(game: GameState, edges: readonly ThermalEdge[], dt: number)
       const hot = aHot ? e.a : e.b
       const cold = aHot ? e.b : e.a
       const absDiff = Math.abs(diff)
-      const cEff = (hot.cap * cold.cap) / (hot.cap + cold.cap)
-      const qMax = cEff * absDiff * 0.85
-      const qOut = Math.min(qMax, e.k * absDiff * subDt)
+      const qOut = contactHeat(absDiff, hot.cap, cold.cap, e.k, subDt, 0.85)
       if (qOut <= 1e-5) continue
       const lossFrac = e.hasHP ? HEAT_PIPE_HOP_LOSS : 0
       const qIn = qOut * (1 - lossFrac)

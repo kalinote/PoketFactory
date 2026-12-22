@@ -1,6 +1,7 @@
+import { liquidRules } from '@/data/phase'
 import { FLUIDS } from '@/data/fluids'
 import { applyProcessHeat } from '../process'
-import { EMERGENT_RULES, WATER_HEAT_PER_L } from '@/data/reactions'
+import { EMERGENT_RULES } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
 
 import { contact, gasInventory } from '../../chemistry/kinetics'
@@ -15,21 +16,22 @@ export function runContinuousReactions(
 ) {
   // 3b. Continuous smooth boiling for liquid water (realistic boiler physics, zero 1.2s pulsing!)
   const gasBlocked = getFluidTotal(b.gasOutBuf) >= cStats.gasOutBlock
+  const water = liquidRules.get('water')
   const boilPtC = getFluidPhasePoints('water', b.chamberPress || 0).boilC
   b.boilingNow = false
-  if ((b.waterInL || 0) > 0.002 && b.chamberTemp >= boilPtC + 0.5 && !gasBlocked) {
+  if (water && (b.waterInL || 0) > 0.002 && b.chamberTemp >= boilPtC + 0.5 && !gasBlocked) {
     const superheat = Math.min(2.4, Math.max(0.45, (b.chamberTemp - boilPtC) / 180))
     const boilL = Math.min(
       b.waterInL,
       0.42 * superheat * dt,
-      ((b.chamberTemp - boilPtC) * effHeatCap) / WATER_HEAT_PER_L,
+      ((b.chamberTemp - boilPtC) * effHeatCap) / water.vaporization,
     )
     if (boilL > 1e-5) {
-      const steamSL = boilL * 1358.7 // exact mass conservation: 1 L water = 1358.7 SL steam
+      const steamSL = boilL * water.slPerL
       b.waterInL = Math.max(0, b.waterInL - boilL)
       b.gasOutBuf.steam = (b.gasOutBuf.steam || 0) + steamSL
       b.gasOutTemp = b.chamberTemp
-      applyProcessHeat(b, -boilL * WATER_HEAT_PER_L, dt, 'phase')
+      applyProcessHeat(b, -boilL * water.vaporization, dt, 'phase')
       b.boilingNow = true
       if (!b.activeRuleId) b.lastRuleId = 'water_vaporization'
     }

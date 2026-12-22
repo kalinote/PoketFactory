@@ -275,12 +275,7 @@ export function pushFluidToTarget(
   let inCap = srcKind === 'gas' ? 1400 : 100
   if (dst.type === 'turbine' && fromDir === (dst.dir + 2) % 4 && srcKind === 'gas') {
     accept = true
-  } else if (
-    dst.type === 'hydro_turbine' &&
-    fromDir === (dst.dir + 2) % 4 &&
-    srcKind === 'liquid' &&
-    (srcMap.water || 0) > 0
-  ) {
+  } else if (dst.type === 'hydro_turbine' && fromDir === (dst.dir + 2) % 4 && srcKind === 'liquid') {
     accept = true
   } else if (dst.type === 'compressor' && fromDir === (dst.dir + 2) % 4 && outTier === 'low') {
     accept = true
@@ -317,7 +312,7 @@ export function pushFluidToTarget(
 export function getDirectIntakeProxy(b: DirectIntake): DirectSource | null {
   if (!b.inFluids) return null
   const tot = getFluidTotal(b.inFluids)
-  if (tot <= 0.01) {
+  if (tot <= 1e-8) {
     b.inFluids = {}
     b.inPress = 0
     return null

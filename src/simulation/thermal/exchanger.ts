@@ -1,3 +1,4 @@
+import { contactHeat } from './physics'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -158,11 +159,7 @@ export function exchangeAir(
   const tBefore = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
   const envT = getEnvTemp(game, x, y)
   const envCap = 120 * getTileThermalCap(game, x, y)
-  const cEffEnv = (hxCap * envCap) / (hxCap + envCap)
-  const qEnv = Math.min(
-    cEffEnv * Math.abs(tBefore - envT) * 0.82,
-    135 * finMult * hxWindMult * Math.abs(tBefore - envT) * dt,
-  )
+  const qEnv = contactHeat(Math.abs(tBefore - envT), hxCap, envCap, 135 * finMult * hxWindMult, dt, 0.82)
   if (qEnv > 1e-4) {
     const sgn = tBefore > envT ? 1 : -1
     b.temp = Math.max(-40, Math.min(3200, tBefore - sgn * (qEnv / hxCap)))

@@ -10,16 +10,8 @@ import {
   resolveSubstanceId,
 } from '@/simulation/chemistry/substances'
 
-// Volume fractions approximate gas mole fractions in standard litres.
-export function gasResponse(map: Amounts, total: number, throttle = false) {
-  let response = 0
-  for (const [key, v] of Object.entries(map)) {
-    const f = FLUIDS[key]
-    const gamma = f?.gamma ?? 1.33
-    response += (v / total) * (throttle ? (f?.jouleThomson ?? 0.3) : (gamma - 1) / gamma)
-  }
-  return response
-}
+import { adiabaticC } from '../thermal/physics'
+export { gasResponse } from '../thermal/physics'
 
 export function getPressureTier(type: string): 'high' | 'low' | null {
   if (type === 'hp_pipe' || type === 'hp_tank') return 'high'
@@ -318,14 +310,7 @@ export function applyPressureThermalEffect(
   if (!def) return tempC
   const dP = (newGaugeBar || 0) - (oldGaugeBar || 0)
   if (Math.abs(dP) < 1e-4) return tempC
-  const oldAbs = Math.max(0.05, P_ATM_BAR + (oldGaugeBar || 0))
-  const newAbs = Math.max(0.05, P_ATM_BAR + (newGaugeBar || 0))
-  if (def.kind === 'gas') {
-    // Adiabatic gas compression/expansion: T2 = T1 * (P2/P1)^((gamma-1)/gamma)
-    const g = def.gamma || 1.33
-    const tK = Math.max(1, tempC + 273.15) * Math.pow(newAbs / oldAbs, (g - 1) / g)
-    return tK - 273.15
-  }
+  if (def.kind === 'gas') return adiabaticC(tempC, oldGaugeBar, newGaugeBar, (def.gamma - 1) / def.gamma)
   // Real liquid isentropic compression heating: dT/dP = (alpha*T)/(rho*cp) ≈ 0.0015°C/bar for 20°C water
   return tempC + dP * 0.0015
 }

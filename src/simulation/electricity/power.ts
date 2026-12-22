@@ -157,6 +157,14 @@ export function recomputePowerGrid(game: GameState) {
   let totalDemand = 0
   for (const net of networks) {
     net.ratio = net.demand > 0 ? Math.min(1, net.supply / net.demand) : net.supply > 0 ? 1 : 0
+    // Unregulated generators may still spin against a dump load.
+    // Attribute their unused output pro rata without feeding it back as supply.
+    const utilization = net.supply > 0 ? Math.min(1, net.demand / net.supply) : 0
+    for (const { b } of net.nodes)
+      if (b.energy?.generationKW) {
+        b.energy.usedKW = b.energy.generationKW * utilization
+        b.energy.curtailedKW = b.energy.generationKW - b.energy.usedKW
+      }
     totalSupply += net.supply
     totalDemand += net.demand
   }
