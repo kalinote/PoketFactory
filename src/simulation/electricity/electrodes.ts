@@ -2,7 +2,7 @@ import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { DX, DY } from '@/data/balance'
-import { leadPair } from '@/data/electrochem'
+import { installedStorage } from './electrochem'
 import { getBuildingAt, inBounds } from '@/world/grid'
 import { tryInsertItem } from '../logistics/transfer'
 import { recomputePowerGrid } from './power'
@@ -19,10 +19,14 @@ export function unloadPlate(
   const plates = b[pole]
   if (!plates.length) return '此处没有电极'
   const index = pole === 'anode' ? 0 : 1
+  const leadPair = installedStorage(b)
   const reserved =
-    b.pbRxnProg > 0 ? leadPair.charged[index] : b.pbChargeProg > 0 ? leadPair.spent[index] : null
+    b.pbRxnProg > 0 ? leadPair?.charged[index] : b.pbChargeProg > 0 ? leadPair?.spent[index] : null
   const plateIndex = plates.findIndex((s, i) => {
-    const locked = reserved === s.type || (b.ironConsFrac > 0 && s.type === 'iron_ingot')
+    const locked =
+      reserved === s.type ||
+      (b.ironConsFrac > 0 && s.type === 'iron_ingot') ||
+      (b.electrodeWear?.[s.type] ?? 0) > 0
     return !locked || plates.findIndex((p) => p.type === s.type) !== i
   })
   const plate = plates[plateIndex]
@@ -34,6 +38,8 @@ export function unloadPlate(
     if (!tryInsertItem(game, nx, ny, plate.type, d, b.temp, plate.mat)) continue
     plates.splice(plateIndex, 1)
     b.activeSystemId = null
+    b.storageActive = false
+    b.reactionLabel = b.reactionEquation = undefined
     b.socPct = b.genKW = b.chargeKW = b.voltageV = 0
     b.energy = undefined
     b.thermal = undefined

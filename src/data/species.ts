@@ -20,6 +20,9 @@ export interface SubstanceDefinition {
   miscible?: string
   flashGroup?: string
   aqueous?: boolean
+  // Effective electrical contact and transport properties at room temperature.
+  electrolyte?: { acid: boolean; resistance: number }
+  electrode?: { slot: 'anode' | 'cathode' | 'either'; hydrogen?: { lossV: number; wear: number } }
   legacyBoilRule?: string
   name: string
   formula: string
@@ -63,6 +66,7 @@ const substancesDefinitions = {
     critical: { tempC: -146.95, bar: 33.96 },
   },
   h2o: {
+    electrolyte: { acid: false, resistance: 1 },
     liquid: { key: 'water', name: '水', formula: 'H₂O', defaultTemp: 20, darkColor: '#0284c7' },
     gas: {
       key: 'steam',
@@ -96,6 +100,7 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   fe: {
+    electrode: { slot: 'anode' },
     liquid: { key: 'molten_iron', defaultTemp: 1580, darkColor: '#e11d48' },
     gas: { key: 'iron_vapor', defaultTemp: 2882 },
     name: '铁',
@@ -115,6 +120,7 @@ const substancesDefinitions = {
     baseValue: 18,
   },
   cu: {
+    electrode: { slot: 'cathode', hydrogen: { lossV: 0.04, wear: 1 } },
     liquid: { key: 'molten_copper', defaultTemp: 1120, darkColor: '#c2410c' },
     gas: { key: 'copper_vapor', defaultTemp: 2582 },
     name: '铜',
@@ -134,6 +140,7 @@ const substancesDefinitions = {
     baseValue: 22,
   },
   pb: {
+    electrode: { slot: 'anode' },
     liquid: { key: 'molten_lead', defaultTemp: 380, darkColor: '#3730a3' },
     gas: { key: 'lead_vapor', defaultTemp: 1769 },
     name: '铅',
@@ -226,6 +233,7 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   c: {
+    electrode: { slot: 'either', hydrogen: { lossV: 0.14, wear: 14 / 18 } },
     name: '碳',
     formula: 'C',
     molarMass: 12.011,
@@ -377,6 +385,7 @@ const substancesDefinitions = {
     baseValue: 16,
   },
   h2so4: {
+    electrolyte: { acid: true, resistance: 0 },
     liquid: { key: 'h2so4', name: '硫酸', formula: 'H₂SO₄', defaultTemp: 25, darkColor: '#65a30d' },
     gas: { key: 'h2so4_vapor', defaultTemp: 357 },
     aqueous: true,
@@ -397,6 +406,7 @@ const substancesDefinitions = {
     baseValue: 18,
   },
   pbo2: {
+    electrode: { slot: 'cathode' },
     name: '二氧化铅',
     formula: 'PbO₂',
     molarMass: 239.2,
@@ -415,6 +425,7 @@ const substancesDefinitions = {
     baseValue: 16,
   },
   pbso4: {
+    electrode: { slot: 'either' },
     name: '硫酸铅',
     formula: 'PbSO₄',
     molarMass: 303.26,

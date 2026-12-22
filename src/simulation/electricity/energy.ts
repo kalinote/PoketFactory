@@ -19,6 +19,11 @@ export function settleEnergy(
   reading: Partial<EnergyReading>,
 ) {
   const energy: EnergyReading = { generationKW: 0, heatKW: 0, drawKW: 0, workKW: 0, products: {}, ...reading }
+  const net = game.world.powerState.networks[b.netId]
+  if (energy.generationKW > 0 && net) {
+    energy.usedKW = net.supply > 0 ? energy.generationKW * Math.min(1, net.demand / net.supply) : 0
+    energy.curtailedKW = energy.generationKW - energy.usedKW
+  }
   b.energy = energy
   if (hasCasing(b)) {
     const casing = thermalCasings[b.type]

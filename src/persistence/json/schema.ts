@@ -25,6 +25,7 @@ const fluidKey = v.pipe(identifier, v.guard(isFluidId))
 const amount = v.pipe(number, v.minValue(0))
 const quantities = v.record(identifier, amount)
 const fluids = v.optional(v.record(fluidKey, amount))
+const remainders = v.optional(v.record(itemKey, v.pipe(amount, v.maxValue(1))))
 const mask = v.optional(v.pipe(count, v.maxValue(15)))
 const flag = v.optional(v.picklist([0, 1]))
 const port = v.optional(v.pipe(number, v.integer(), v.minValue(-1), v.maxValue(3)))
@@ -99,6 +100,8 @@ const chamber = v.object({
   gc: maybeNumber,
   wIn: maybeNumber,
   mIn: maybeNumber,
+  lf: fluids,
+  ss: remainders,
   gIn: fluids,
   goB: fluids,
   loB: fluids,
@@ -125,6 +128,9 @@ const storageItem = v.union([
 ])
 const building = v.object({
   isolated: flag,
+  stage: v.optional(
+    v.object({ f: fluids, t: maybeNumber, p: v.optional(amount), rotor: v.optional(amount) }),
+  ),
   throttle: flag,
   ctrl: v.optional(
     v.object({
@@ -172,13 +178,26 @@ const building = v.object({
       pr: maybeNumber,
       pc: maybeNumber,
       ic: maybeNumber,
+      circuit: v.optional(v.picklist(['rated', 'grid', 'open'])),
+      volts: maybeNumber,
+      wear: remainders,
       split: flag,
     }),
   ),
   ca: v.optional(v.object({ md: key, inf: fluids, it: maybeNumber, t: maybeNumber })),
   gs: v.optional(v.object({ tg: key, po: port, wo: port, om: mask, pf: filters, cm: mask })),
   el: v.optional(
-    v.object({ ho: port, oo: port, cm: mask, water: maybeNumber, h: maybeNumber, o: maybeNumber }),
+    v.object({
+      ho: port,
+      oo: port,
+      cm: mask,
+      water: maybeNumber,
+      h: maybeNumber,
+      o: maybeNumber,
+      feed: v.optional(fluidKey),
+      volts: maybeNumber,
+      pending: fluids,
+    }),
   ),
   cg: v.optional(v.object({ t: number, remaining: number, queue: v.pipe(count, v.maxValue(3)) })),
   ik: v.optional(v.object({ bm: key, sp: maybeNumber, rpm: maybeNumber })),

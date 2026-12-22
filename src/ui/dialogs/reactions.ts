@@ -35,14 +35,22 @@ export function renderReactionBox(b: Building) {
     rxn = CHEMICAL_REACTIONS.coal_combustion
   } else if (b.type === 'electrolyzer') {
     rxn = CHEMICAL_REACTIONS.water_electrolysis
-  } else if (b.type === 'cell' && b.activeSystemId && ELECTROCHEM_SYSTEMS[b.activeSystemId]) {
+  } else if (b.type === 'cell' && b.activeSystemId) {
     const es = ELECTROCHEM_SYSTEMS[b.activeSystemId]
+    if (!es && b.reactionLabel && b.reactionEquation)
+      rxn = {
+        id: b.activeSystemId,
+        name: b.reactionLabel,
+        equation: b.reactionEquation,
+        condition: '按电极与介质配对',
+        isPhysical: false,
+      }
     if (es)
       rxn = {
         id: es.id,
         name: es.name,
         equation: es.equation,
-        condition: `${es.voltageV}V · 最高 ${formatPower(es.maxKW)}`,
+        condition: `开路 ${es.voltageV}V · 额定 ${formatPower(es.maxKW)}`,
         isPhysical: false,
       }
   }

@@ -54,6 +54,14 @@ export interface EnergyReading {
   generationKW: number
   usedKW?: number
   curtailedKW?: number
+  electrical?: {
+    openV: number
+    terminalV: number
+    currentKA: number
+    oxidation: string
+    reduction: string
+    lossV: number
+  }
   heatKW: number
   products: Amounts
   requestKW?: number
@@ -190,6 +198,12 @@ interface Generator extends DirectIntake {
 }
 
 interface CellFields {
+  circuit?: 'rated' | 'grid' | 'open'
+  biasV?: number
+  electrodeWear?: Amounts
+  reactionLabel?: string
+  reactionEquation?: string
+  storageActive?: boolean
   thermal?: ThermalReport
   splitProducts?: boolean
   anode: Item[]
@@ -283,6 +297,8 @@ interface Fields {
   hydro_turbine: Generator & { lastFlowLS?: number }
   gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
   electrolyzer: {
+    feedId?: string
+    biasV?: number
     pendingGas?: Amounts
     h2OutDir: number
     o2OutDir: number

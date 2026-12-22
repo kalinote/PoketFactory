@@ -16,7 +16,7 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepCell(game: GameState, x: number, y: number, b: Building<'cell'>, dt: number) {
-  const wasBattery = b.activeSystemId === 'lead_acid_battery'
+  const wasBattery = !!b.storageActive
   const prevKW = b.genKW
   const prevChKW = b.chargeKW
   if (!Array.isArray(b.anode)) b.anode = []
@@ -111,10 +111,13 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     }
   }
 
-  const { system, tag, ...reading } = reactCell(game, b, dt)
+  const { system, storage, tag, ...reading } = reactCell(game, b, dt)
   settleEnergy(game, x, y, b, dt, reading)
   b.activeSystemId = system?.id ?? null
-  b.voltageV = system?.voltageV ?? 0
+  b.voltageV = reading.electrical?.terminalV ?? 0
+  b.reactionLabel = system?.name
+  b.reactionEquation = system?.equation
+  b.storageActive = !!storage
   b.genKW = reading.generationKW ?? 0
   b.chargeKW = reading.drawKW ?? 0
   const active = b.genKW > 0 || b.chargeKW > 0
@@ -122,6 +125,6 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
   return (
     Math.abs(prevKW - b.genKW) > 1e-6 ||
     Math.abs(prevChKW - b.chargeKW) > 1e-6 ||
-    wasBattery !== (b.activeSystemId === 'lead_acid_battery')
+    wasBattery !== b.storageActive
   )
 }

@@ -12,6 +12,7 @@ import {
   TURBINE_MAX_KW,
 } from '@/data/balance'
 import { POWER_DEMAND } from '@/data/buildings'
+import { splitPaths } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import type { ProcessRule } from '@/data/reactions'
@@ -133,6 +134,12 @@ function createRecipeList() {
 
   // 2. Non-chamber physical phase / thermodynamic laws (derived from FLUIDS constants)
   const wDef = FLUIDS.water
+  const split = splitPaths.find((p) => p.feed === 'water')
+  const outputs = split
+    ? [split.cathode, split.anode]
+        .map((p) => `${(p.amount * ELECTROLYZER_WATER_LS).toFixed(0)}SL ${FLUIDS[p.key]?.formula}`)
+        .join(' + ')
+    : '缺少可逆反应'
   const co2Def = FLUIDS.co2
   const o2Def = FLUIDS.o2
   list.push(
@@ -223,7 +230,7 @@ function createRecipeList() {
       time: 1.0,
       inputs: {},
       output: null,
-      customFormula: `液态水 ${wDef.formula}(l) ${ELECTROLYZER_WATER_LS}L/s → ${(ELECTROLYZER_WATER_LS * 1358.7).toFixed(0)}SL H₂ + ${(ELECTROLYZER_WATER_LS * 679.35).toFixed(0)}SL O₂`,
+      customFormula: `液态水 ${wDef.formula}(l) ${ELECTROLYZER_WATER_LS}L/s → ${outputs}`,
       customMeta: `触发条件：液态水通电电解（${formatPower(POWER_DEMAND.electrolyzer)}）· 严格 2:1 摩尔比`,
       customEq: CHEMICAL_REACTIONS.water_electrolysis.equation,
     },
@@ -270,7 +277,7 @@ function createRecipeList() {
       id: 'ec_fe_c',
       category: 'electro',
       tagLabel: '电化学槽 · 铁碳原电池',
-      badgeText: '0.62V · +70kW',
+      badgeText: `${ELECTROCHEM_SYSTEMS.fe_c_voltaic.voltageV}V · +${ELECTROCHEM_SYSTEMS.fe_c_voltaic.maxKW}kW`,
       badgeColor: '#87c6a5',
       time: 1,
       inputs: {},

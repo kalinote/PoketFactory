@@ -1,7 +1,8 @@
 import { isFluidId, type FluidId } from '@/data/fluids'
 import { isItemId, type ItemId } from '@/data/items'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
-import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
+import { hasRotor, needsProcessState } from '../process'
+import { hasIntake, isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
 import type { Building, Chamber, Tank } from '@/core/types/building'
@@ -53,14 +54,18 @@ export async function encodeSaveString(game: GameState) {
       const delta = Math.round((Math.max(-40, Math.min(1200, t)) - getTileBaseTemp(game, x, y)) * 10)
       if (delta) temperatures.push([y * COLS + x, delta])
     }
-  const energy = game.world.grid.some((row) =>
-    row.some(
-      (b) =>
-        b?.type === 'cell' ||
-        b?.type === 'coal_gen' ||
-        (b?.type === 'electrolyzer' && (b.waterInL || b.pendingGas)),
-    ),
-  )
+  const rules = game.world.grid.some((row) => row.some(needsProcessState))
+  const extentScale = rules ? 1000000 : 1000
+  const energy =
+    rules ||
+    game.world.grid.some((row) =>
+      row.some(
+        (b) =>
+          b?.type === 'cell' ||
+          b?.type === 'coal_gen' ||
+          (b?.type === 'electrolyzer' && (b.waterInL || b.pendingGas)),
+      ),
+    )
   const environment =
     energy ||
     temperatures.length > 0 ||
@@ -86,7 +91,7 @@ export async function encodeSaveString(game: GameState) {
     ) ||
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(rules ? 7 : energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -160,6 +165,10 @@ export async function encodeSaveString(game: GameState) {
 
   const TEMP_ENC_OFFSET = 274 // Covers -273°C (0 K) .. +3821°C in 12 bits
   const writeTempCompact = (t: number | undefined) => {
+    if (rules) {
+      bw.writeVarUint(Math.round(Math.max(0, Math.min(4095, (t ?? AMBIENT_TEMP) + TEMP_ENC_OFFSET)) * 1000))
+      return
+    }
     const clamped = Math.max(
       -TEMP_ENC_OFFSET,
       Math.min(4095 - TEMP_ENC_OFFSET, Math.round(typeof t === 'number' ? t : AMBIENT_TEMP)),
@@ -195,7 +204,8 @@ export async function encodeSaveString(game: GameState) {
   const writeActiveRuleCompact = (b: Tank | Chamber) => {
     const rIdx = b.activeRuleId ? RULE_LIST.indexOf(b.activeRuleId) + 1 : 0
     bw.writeVarUint(rIdx)
-    if (rIdx > 0) bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.progress || 0) * 1000))))
+    if (rIdx > 0)
+      bw.writeVarUint(Math.max(0, Math.min(extentScale - 1, Math.round((b.progress || 0) * extentScale))))
   }
   const writeFluidBufCompact = (map: Amounts | undefined, scale = 100) => {
     const entries = Object.entries(map || {}).filter(
@@ -206,6 +216,15 @@ export async function encodeSaveString(game: GameState) {
     for (const [k, v] of entries) {
       bw.writeVarUint(FLUID_LIST.indexOf(k))
       bw.writeVarUint(Math.max(0, Math.round(v * scale)))
+    }
+  }
+  const writeRemainders = (amounts: Amounts | undefined) => {
+    const entries = Object.entries(amounts ?? {}).filter(([, n]) => n > 0)
+    bw.writeVarUint(entries.length)
+    for (const [key, n] of entries) {
+      if (!isItemId(key) || ITEM_LIST.indexOf(key) < 0) throw new Error('未知固体余量')
+      bw.writeVarUint(ITEM_LIST.indexOf(key))
+      bw.writeVarUint(Math.round(n * 1000000))
     }
   }
   const writeMatCompact = (mat: Material | null | undefined): void => {
@@ -251,6 +270,12 @@ export async function encodeSaveString(game: GameState) {
     if (tIdx < 0) throw new Error('不支持的建筑类型')
     bw.write(tIdx, 6)
     bw.write(b.dir & 3, 2)
+    if (rules && hasIntake(b)) {
+      writeFluidBufCompact(b.inFluids, 100000)
+      writeTempCompact(b.inTemp)
+      bw.writeVarUint(Math.round((b.inPress ?? 0) * 100000))
+      if (hasRotor(b)) bw.writeVarUint(Math.round((b.smoothKW ?? 0) * 1000000))
+    }
     if (modes) {
       if (b.type === 'heat_exchanger') bw.write(b.isolated ? 1 : 0, 1)
       if (b.type === 'regulator') bw.write(b.throttle ? 1 : 0, 1)
@@ -384,8 +409,15 @@ export async function encodeSaveString(game: GameState) {
       bw.write((b.closedMask || 0) & 15, 4)
       if (energy) {
         bw.writeVarUint(Math.round(b.waterInL * 100000))
-        bw.writeVarUint(Math.round((b.pendingGas?.h2 ?? 0) * 10000))
-        bw.writeVarUint(Math.round((b.pendingGas?.o2 ?? 0) * 10000))
+        if (rules) {
+          bw.writeVarUint(b.biasV === undefined ? 0 : 1 + Math.round(b.biasV * 10))
+          const idx = b.feedId && isFluidId(b.feedId) ? FLUID_LIST.indexOf(b.feedId) : -1
+          bw.writeVarUint(idx + 1)
+          writeFluidBufCompact(b.pendingGas, 10000)
+        } else {
+          bw.writeVarUint(Math.round((b.pendingGas?.h2 ?? 0) * 10000))
+          bw.writeVarUint(Math.round((b.pendingGas?.o2 ?? 0) * 10000))
+        }
       }
     } else if (b.type === 'cell') {
       bw.write((b.closedMask || 0) & 15, 4)
@@ -403,9 +435,13 @@ export async function encodeSaveString(game: GameState) {
       writeFluidBufCompact(b.liqOutBuf, 100000)
       writeFluidBufCompact(b.electrolyte, 100000)
       writeFluidBufCompact(b.gasIn, 10000)
-      bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.pbRxnProg || 0) * 1000))))
-      bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.pbChargeProg || 0) * 1000))))
-      bw.writeVarUint(Math.max(0, Math.min(999, Math.round((b.ironConsFrac || 0) * 1000))))
+      for (const n of [b.pbRxnProg, b.pbChargeProg, b.ironConsFrac])
+        bw.writeVarUint(Math.max(0, Math.min(extentScale - 1, Math.round((n || 0) * extentScale))))
+      if (rules) {
+        bw.write(b.circuit === 'open' ? 2 : b.circuit === 'grid' ? 1 : 0, 2)
+        bw.writeVarUint(b.biasV === undefined ? 0 : 1 + Math.round(b.biasV * 10))
+        writeRemainders(b.electrodeWear)
+      }
     } else if (b.type === 'tank_ext') {
       const mrIdx = Math.max(0, ROLE_TANK_LIST.indexOf(b.modRole || 'cap'))
       bw.write(mrIdx, 2)
@@ -449,16 +485,21 @@ export async function encodeSaveString(game: GameState) {
       const fList = (b.fuelBuf || []).slice(0, 15).filter((s) => ITEM_LIST.indexOf(s.type) >= 0)
       bw.write(fList.length, 4)
       for (const s of fList) bw.write(ITEM_LIST.indexOf(s.type), 4)
-      bw.writeVarUint(Math.max(0, Math.round((b.waterInL || 0) * 100)))
-      bw.writeVarUint(Math.max(0, Math.round((b.ch3ohInL || 0) * 100)))
+      if (rules) {
+        writeFluidBufCompact(b.liquidFeed, 100000)
+        writeRemainders(b.surfaceStock)
+      }
+      const scale = rules ? 100000 : 100
+      bw.writeVarUint(Math.max(0, Math.round((b.waterInL || 0) * scale)))
+      bw.writeVarUint(Math.max(0, Math.round((b.ch3ohInL || 0) * scale)))
       bw.write(getChamberSolidOutMask(b), 4)
       bw.write(getChamberGasOutMask(b), 4)
       bw.write(getChamberFuelInMask(b), 4)
       writePortFiltersCompact(b)
       writeActiveRuleCompact(b)
-      writeFluidBufCompact(b.gasesIn, 100)
-      writeFluidBufCompact(b.gasOutBuf, 100)
-      writeFluidBufCompact(b.liqOutBuf, 100)
+      writeFluidBufCompact(b.gasesIn, scale)
+      writeFluidBufCompact(b.gasOutBuf, scale)
+      writeFluidBufCompact(b.liqOutBuf, scale)
       const oqList = (b.outputQueue || []).slice(0, 15).filter((s) => s && ITEM_LIST.indexOf(s.type) >= 0)
       bw.write(oqList.length, 4)
       for (const s of oqList) {

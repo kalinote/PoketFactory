@@ -1,3 +1,4 @@
+import { halfReactions } from './redox'
 import type { ItemId } from '@/data/items'
 import type { Amounts } from '@/core/types/material'
 export interface Reaction {
@@ -460,12 +461,18 @@ export interface ElectrochemicalSystem {
   maxKW: number
   desc: string
 }
+function referenceVoltage(a: string, c: string) {
+  const neg = halfReactions.find((r) => r.id === a),
+    pos = halfReactions.find((r) => r.id === c)
+  if (!neg || !pos) throw new Error('未定义的电极电势')
+  return +(pos.potentialV - neg.potentialV).toFixed(4)
+}
 const systems = {
   h2_o2_fuel_cell: {
     id: 'h2_o2_fuel_cell',
     name: '氢氧燃料电池',
     equation: '2H₂ + O₂ → 2H₂O + 电能',
-    voltageV: 1.23,
+    voltageV: referenceVoltage('h2', 'o2'),
     maxKW: 160,
     desc: '负极通 H₂、正极通 O₂、槽内加硫酸(满功率)或水(65%功率)及任意电极载体，低温高效直流发电并副产纯水',
   },
@@ -473,7 +480,7 @@ const systems = {
     id: 'fe_c_voltaic',
     name: '铁碳原电池',
     equation: 'Fe + H₂SO₄ → FeSO₄ + H₂↑ + 电能',
-    voltageV: 0.62,
+    voltageV: referenceVoltage('fe', 'h2'),
     maxKW: 70,
     desc: '铁作负极，煤作正极，硫酸作电解液。额定每块铁锭可用 18 秒，产氢气和硫酸亚铁溶液。',
   },
@@ -481,7 +488,7 @@ const systems = {
     id: 'fe_cu_voltaic',
     name: '铁-铜伏打原电池',
     equation: 'Fe + H₂SO₄ → FeSO₄ + H₂↑ + 电能',
-    voltageV: 0.78,
+    voltageV: referenceVoltage('fe', 'h2'),
     maxKW: 95,
     desc: '负极装铁锭、正极装铜锭、注入硫酸电解液，消耗铁锭与硫酸稳定发电并副产氢气和硫酸亚铁溶液',
   },
@@ -489,7 +496,7 @@ const systems = {
     id: 'lead_acid_battery',
     name: '铅酸蓄电池',
     equation: 'Pb + PbO₂ + 2H₂SO₄ ⇌ 2PbSO₄ + 2H₂O + 电能',
-    voltageV: 2.05,
+    voltageV: referenceVoltage('pb', 'pbo2'),
     maxKW: 140,
     desc: '负极装铅锭(Pb)、正极装二氧化铅(PbO₂)、注入硫酸电解液；电网缺电时放电生成硫酸铅与水，电网盈余时自动逆反应充电再生电极与硫酸',
   },
@@ -497,7 +504,7 @@ const systems = {
     id: 'dmfc_methanol',
     name: '直接甲醇燃料电池',
     equation: '2CH₃OH + 3O₂ → 2CO₂ + 4H₂O + 电能',
-    voltageV: 1.21,
+    voltageV: referenceVoltage('methanol', 'o2'),
     maxKW: 185,
     desc: '槽内注入液态甲醇(CH₃OH)、通入氧气(O₂)、加硫酸(满功率185kW)或水(130kW)及任意电极载体，高能量密度液态燃料直流发电并排出 CO₂ 与水',
   },

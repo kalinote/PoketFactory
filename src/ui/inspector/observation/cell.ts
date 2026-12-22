@@ -4,7 +4,6 @@ import type { Building } from '@/core/types/building'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { ELECTROCHEM_SYSTEMS } from '@/data/reactions'
 import { getFluidTotal, getPrimaryFluidKey } from '@/simulation/fluid/properties'
 
 import { type ObservationFrame } from './callout'
@@ -110,12 +109,11 @@ export function drawCellView(b: Building<'cell'>, { ctx, W, H, t, setFooter }: O
   ctx.strokeStyle = isCharging ? '#38bdf8' : isDischarging ? '#a3e635' : '#475569'
   ctx.lineWidth = 2
   ctx.strokeRect(tx, topY, tw, th)
-  const sys = b.activeSystemId ? ELECTROCHEM_SYSTEMS[b.activeSystemId] : null
   const elStr = elTot > 0.02 ? `${FLUIDS[elKey]?.name || elKey} ${elTot.toFixed(1)}L` : '无电解液'
   const gasH2 = Math.round(b.gasIn?.h2 || 0),
     gasO2 = Math.round(b.gasIn?.o2 || 0)
   const gasStr = gasH2 > 0 || gasO2 > 0 ? ` · H₂:${gasH2} O₂:${gasO2}SL` : ''
-  const socLbl = sys && sys.id === 'lead_acid_battery' ? ` · SOC ${b.socPct || 0}%` : ''
+  const socLbl = b.storageActive ? ` · SOC ${b.socPct || 0}%` : ''
   const statLbl = isCharging
     ? `充电 -${formatPower(b.chargeKW)} · ${Math.round(b.temp ?? AMBIENT_TEMP)}°C`
     : isDischarging
@@ -123,7 +121,7 @@ export function drawCellView(b: Building<'cell'>, { ctx, W, H, t, setFooter }: O
       : '待机'
   setFooter(
     `<strong>电解质：</strong>${elStr}${gasStr}`,
-    sys ? `${sys.name} (${sys.voltageV}V)${socLbl}` : '待装填电极/电解质',
+    b.reactionLabel ? `${b.reactionLabel} (${b.voltageV.toFixed(2)}V)${socLbl}` : '待装填电极/电解质',
     statLbl,
   )
 }

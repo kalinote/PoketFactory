@@ -1,6 +1,8 @@
 import { isActuator, validControl } from '@/simulation/fluid/control'
 import { createBuilding } from '@/buildings/factory'
-import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { chargeStage, splitStage } from '@/data/electrochem'
+import { hasRotor, restoreSplitFeed } from '../process'
+import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { setPortFilterList } from '@/buildings/ports'
 import { DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building'
@@ -89,6 +91,8 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.gasifyCoalRem = clamp(s.gc ?? 0, 0, 1)
     b.waterInL = s.wIn ?? 0
     b.ch3ohInL = s.mIn ?? 0
+    b.liquidFeed = s.lf
+    b.surfaceStock = s.ss
     b.gasesIn = s.gIn ?? {}
     b.gasOutBuf = s.goB ?? {}
     b.liqOutBuf = s.loB ?? {}
@@ -162,7 +166,12 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.fuelQueue = Array<string>(r.cg.queue).fill('coal')
   } else if (b.type === 'electrolyzer' && r.el) {
     b.waterInL = clamp(r.el.water ?? 0, 0, 3)
-    if (r.el.h || r.el.o) b.pendingGas = { h2: clamp(r.el.h ?? 0, 0, 4100), o2: clamp(r.el.o ?? 0, 0, 2050) }
+    b.biasV = r.el.volts === undefined ? undefined : clamp(r.el.volts, 0, splitStage.volts)
+    restoreSplitFeed(
+      b,
+      r.el.feed,
+      r.el.pending ?? { h2: clamp(r.el.h ?? 0, 0, 4100), o2: clamp(r.el.o ?? 0, 0, 2050) },
+    )
     b.h2OutDir = r.el.ho ?? b.h2OutDir
     b.o2OutDir = r.el.oo ?? b.o2OutDir
     b.closedMask = r.el.cm ?? 0
@@ -185,6 +194,9 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.cellMode = s.md ?? b.cellMode
     b.pbRxnProg = progress(s.pr)
     b.pbChargeProg = progress(s.pc)
+    b.circuit = s.circuit
+    b.biasV = s.volts === undefined ? undefined : clamp(s.volts, 0, chargeStage.volts)
+    b.electrodeWear = s.wear
     b.ironConsFrac = progress(s.ic)
   } else if (b.type === 'bottler' && r.bt) {
     b.mode = r.bt.md === 'empty' ? 'empty' : 'fill'
@@ -201,6 +213,12 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.packTimer = Math.max(0, s.tm ?? 0)
     b.buf = (s.bf ?? []).map(item)
     b.outQueue = (s.oq ?? []).map(item)
+  }
+  if (hasIntake(b) && r.stage) {
+    b.inFluids = r.stage.f
+    b.inTemp = r.stage.t
+    b.inPress = r.stage.p
+    if (hasRotor(b)) b.smoothKW = r.stage.rotor
   }
   if (isActuator(b) && r.ctrl) {
     if (!validControl(r.ctrl)) throw new Error('自动控制阈值无效')

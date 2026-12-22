@@ -184,7 +184,8 @@ export function updateInspectorStatusOnly() {
       fltSet.length > 0 ? fltSet.map((k) => FLUIDS[k]?.formula ?? k).join(', ') : '未设过滤(按端口分流)'
     el.textContent = `气体过滤: ${fltTxt} · 仅气体出入 · ${pwrText}`
   } else if (b.type === 'electrolyzer') {
-    el.textContent = `存水 ${((b.waterInL || 0) * 1000).toFixed(0)}mL · 2H₂O → 2H₂ + O₂ · ${pwrText}`
+    const feed = FLUIDS[b.feedId ?? 'water']
+    el.textContent = `${feed?.name ?? '原液'} ${((b.waterInL || 0) * 1000).toFixed(0)}mL · ${b.energy?.electrical?.terminalV.toFixed(1) ?? '—'} V · ${pwrText}`
   } else if (b.type === 'vent') {
     el.textContent = b.venting
       ? `正在排空管网气体 (${(b.ventRate || 0).toFixed(1)}SL/s)`

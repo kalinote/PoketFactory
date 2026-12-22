@@ -84,6 +84,19 @@ export function streamText(s: StreamReading) {
 }
 
 export function updateHeatReport(b: Building) {
+  if (b.type === 'cell' || b.type === 'electrolyzer') {
+    const info = document.getElementById('electricReading')
+    const e = b.energy?.electrical
+    if (info) {
+      const wear =
+        b.type === 'cell' ? b.ironConsFrac || Math.max(0, ...Object.values(b.electrodeWear ?? {})) : 0
+      info.textContent = e
+        ? `${e.oxidation}氧化 · ${e.reduction}还原 · 电势差 ${e.openV.toFixed(2)} V · 端电压 ${e.terminalV.toFixed(2)} V · 电流 ${e.currentKA.toFixed(2)} kA` +
+          (e.currentKA ? ` · 损耗 ${e.lossV.toFixed(2)} V` : '') +
+          (wear ? ` · 负极已耗 ${(100 * wear).toFixed(1)}%` : '')
+        : b.stateTag || '等待反应条件'
+    }
+  }
   const panel = element('heatReport')
   if (isActuator(b) && b.control) {
     const c = b.control
@@ -111,6 +124,7 @@ export function updateHeatReport(b: Building) {
     return
   }
   if (
+    b.energy?.electrical ||
     b.energy?.generationKW ||
     b.energy?.drawKW ||
     b.energy?.heatKW ||

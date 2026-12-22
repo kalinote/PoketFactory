@@ -1,67 +1,134 @@
 import { rotate } from '@/core/directions'
-import type { ItemId } from './items'
 import type { Amounts } from '@/core/types/material'
 import type { Building } from '@/core/types/building'
-import { ELECTROCHEM_SYSTEMS } from './reactions'
+import { ITEMS, type ItemId } from './items'
+import { FLUIDS } from './fluids'
+import { SUBSTANCES, resolveSubstanceId } from './substances'
+import { halfReactions, type HalfReaction } from './redox'
 
-export const electrodes: Partial<Record<ItemId, 'anode' | 'cathode' | 'either'>> = {
-  iron_ingot: 'anode',
-  lead_ingot: 'anode',
-  copper_ingot: 'cathode',
-  pbo2: 'cathode',
-  coal: 'either',
-  pbso4: 'either',
+export function electrodeProperties(key: string) {
+  const id = resolveSubstanceId(key)
+  return id ? SUBSTANCES[id].electrode : undefined
 }
-export const media = ['h2so4', 'water', 'ch3oh'] as const
-export const fuelGases = ['h2', 'o2'] as const
+export const electrodes: Partial<Record<ItemId, 'anode' | 'cathode' | 'either'>> = {}
+for (const key of Object.keys(ITEMS)) {
+  const profile = electrodeProperties(key)
+  if (profile) electrodes[key as ItemId] = profile.slot
+}
+
 export const cellLimits = { liquid: 20, gas: 1600, liquidProduct: 12, gasProduct: 1200, plates: 12 }
+export const chargeStage = { volts: 2.4, maxKA: 50, seconds: 21, headroom: 0.3 }
+export const splitStage = { volts: 1.8, headroom: 0.3, capacity: 3 }
 export function liquidOutlet(b: Building<'cell'>) {
   return b.splitProducts ? rotate(b.dir, 1) : b.dir
 }
-export const electrolysis = { water: 1, h2: 1358.7, o2: 1358.7 / 2 }
-export const leadPair = {
-  charged: ['lead_ingot', 'pbo2'],
-  spent: ['pbso4', 'pbso4'],
-  acid: 1.2,
-  water: 0.8,
-  dischargeSeconds: 18,
-  chargeSeconds: 21,
-  chargeKW: 120,
-  dischargeHeat: 8.64,
-  chargeHeat: 11.23,
-} as const
 
-// Flow rates at nominal load, in liquid L/s, gas SL/s and game kW.
-export interface CellReaction {
-  system: keyof typeof ELECTROCHEM_SYSTEMS
-  pair?: { negative: ItemId; positive: ItemId; life: number }
-  solvent?: { minimum: number; waterKW: number }
-  inputs: Amounts
-  outputs: Amounts
-  heat: number
+export interface Couple {
+  negative: HalfReaction
+  positive: HalfReaction
+  donor: NonNullable<HalfReaction['donor']>
+  acceptor: NonNullable<HalfReaction['acceptor']>
+  electrons: number
+  openV: number
+  change: Amounts
+  reversible: boolean
 }
-const iron = { inputs: { h2so4: 0.18 }, outputs: { h2: 180, feso4: 0.18 }, heat: 16.416 }
-export const cellReactions: CellReaction[] = [
-  {
-    system: 'h2_o2_fuel_cell',
-    solvent: { minimum: 0.3, waterKW: 105 },
-    inputs: { h2: 260, o2: 130 },
-    outputs: { water: 260 / electrolysis.h2 },
-    heat: 10.368,
-  },
-  {
-    system: 'dmfc_methanol',
-    solvent: { minimum: 0.2, waterKW: 130 },
-    inputs: { ch3oh: 0.22, o2: 180 },
-    outputs: { co2: 120, water: 0.22 * 0.89 },
-    heat: 12.96,
-  },
-  { ...iron, system: 'fe_cu_voltaic', pair: { negative: 'iron_ingot', positive: 'copper_ingot', life: 14 } },
-  {
-    ...iron,
-    system: 'fe_c_voltaic',
-    pair: { negative: 'iron_ingot', positive: 'coal', life: 18 },
-    heat: 13.6,
-  },
-]
-export const storageSystem = ELECTROCHEM_SYSTEMS.lead_acid_battery
+function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a
+}
+
+export function coupleHalves(negative: HalfReaction, positive: HalfReaction): Couple | null {
+  const donor = negative.donor,
+    acceptor = positive.acceptor
+  if (!donor || !acceptor || negative.channel !== positive.channel || negative.id === positive.id) return null
+  const openV = positive.potentialV - negative.potentialV
+  if (!(openV > 0)) return null
+  for (const half of [negative, positive]) {
+    if (!Number.isSafeInteger(half.electrons) || half.electrons < 1)
+      throw new Error('半反应电子数无效 ' + half.id)
+  }
+  const electrons = (negative.electrons / gcd(negative.electrons, positive.electrons)) * positive.electrons
+  const change: Amounts = {}
+  for (const [half, sign] of [
+    [negative, -1],
+    [positive, 1],
+  ] as const) {
+    const factor = (sign * electrons) / half.electrons
+    for (const [key, value] of Object.entries(half.reduction)) {
+      const n = (change[key] ?? 0) + value * factor
+      if (Math.abs(n) < 1e-12) delete change[key]
+      else change[key] = n
+    }
+  }
+  return {
+    negative,
+    positive,
+    donor,
+    acceptor,
+    openV,
+    change,
+    electrons,
+    reversible: !!(negative.reversible && positive.reversible),
+  }
+}
+
+export function compileCouples(rules: readonly HalfReaction[]) {
+  const pairs: Couple[] = []
+  const ids = new Set<string>()
+  for (const rule of rules) {
+    if (ids.has(rule.id) || !Number.isFinite(rule.potentialV)) throw new Error('半反应定义冲突 ' + rule.id)
+    ids.add(rule.id)
+    for (const [k, v] of Object.entries(rule.reduction))
+      if (!FLUIDS[k] || !Number.isFinite(v)) throw new Error('半反应组分无效 ' + k)
+    for (const other of rules) {
+      const pair = coupleHalves(rule, other)
+      if (pair) pairs.push(pair)
+    }
+  }
+  return pairs.sort(
+    (a, b) =>
+      b.openV - a.openV ||
+      a.negative.id.localeCompare(b.negative.id) ||
+      a.positive.id.localeCompare(b.positive.id),
+  )
+}
+export const couples = compileCouples(halfReactions)
+const inputs = new Set(
+  couples.flatMap((c) => Object.keys(c.change).filter((k) => (c.change[k] ?? 0) < 0 || c.reversible)),
+)
+export const media = Object.keys(FLUIDS).filter(
+  (k) => FLUIDS[k]?.kind === 'liquid' && (FLUIDS[k]?.electrolyte || inputs.has(k)),
+)
+export const fuelGases = Object.keys(FLUIDS).filter((k) => FLUIDS[k]?.kind === 'gas' && inputs.has(k))
+
+// A two-outlet porous electrolyzer can reverse a couple converting two
+// gases into a single liquid. No independent splitting recipe is needed.
+export function splitProducts(pair: Couple) {
+  if (!pair.reversible || pair.donor.plate || pair.acceptor.plate) return null
+  const entries = Object.entries(pair.change)
+  const feed = entries.filter(([k, v]) => v > 0 && FLUIDS[k]?.kind === 'liquid')
+  const gases = entries.filter(([k, v]) => v < 0 && FLUIDS[k]?.kind === 'gas')
+  const liquid = feed[0]
+  if (!liquid || gases.length !== 2 || entries.length !== 3) return null
+  const product = (half: HalfReaction) => {
+    const item = gases.find(([key]) => half.reduction[key])
+    return item ? { key: item[0], amount: -item[1] / liquid[1] } : null
+  }
+  const cathode = product(pair.negative),
+    anode = product(pair.positive)
+  if (!cathode || !anode || anode.key === cathode.key) return null
+  return { feed: liquid[0], cathode, anode, pair }
+}
+export const splitPaths = couples.flatMap((c) => splitProducts(c) ?? [])
+
+export function storagePlates(pair: Couple) {
+  const { negative, positive, donor, acceptor } = pair
+  if (!pair.reversible || !donor.plate || !acceptor.plate || !negative.spent || !positive.spent) return null
+  return {
+    charged: [donor.plate, acceptor.plate] as const,
+    spent: [negative.spent, positive.spent] as const,
+    pair,
+  }
+}
+export const storagePaths = couples.flatMap((c) => storagePlates(c) ?? [])
+export type StoragePath = (typeof storagePaths)[number]

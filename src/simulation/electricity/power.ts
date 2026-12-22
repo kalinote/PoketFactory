@@ -84,6 +84,8 @@ export function recomputePowerGrid(game: GameState) {
     const netId = networks.length
     let supply = 0
     let baseSupply = 0
+    let dispatchKW = 0,
+      dispatchCount = 0
     let batteryDischargeKW = 0
     let batteryChargeKW = 0
     let batteryCount = 0
@@ -105,12 +107,16 @@ export function recomputePowerGrid(game: GameState) {
         const g = n.b.genKW
         const ch = n.b.chargeKW
         supply += g
-        if (n.b.activeSystemId === 'lead_acid_battery') {
+        if (n.b.storageActive) {
           batteryDischargeKW += g
           batteryChargeKW += ch
           batteryCount += 1
         } else {
           baseSupply += g
+          if (n.b.circuit === 'grid') {
+            dispatchKW += g
+            dispatchCount++
+          }
         }
       } else if (n.b.type === 'terminal') terminals.push(n)
     }
@@ -120,6 +126,8 @@ export function recomputePowerGrid(game: GameState) {
       terminals,
       supply,
       baseSupply,
+      dispatchKW,
+      dispatchCount,
       batteryDischargeKW,
       batteryChargeKW,
       batteryCount,

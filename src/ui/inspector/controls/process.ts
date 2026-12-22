@@ -1,5 +1,5 @@
 import { unloadPlate } from '@/simulation/electricity/electrodes'
-import { liquidOutlet } from '@/data/electrochem'
+import { chargeStage, liquidOutlet, splitStage } from '@/data/electrochem'
 import { game } from '@/app/session'
 import { sfxDemolish, sfxRotate } from '@/audio/effects'
 import { AMBIENT_TEMP, CAST_MOLDS, INTAKE_BASE_RPM, INTAKE_MAX_RPM, INTAKE_MIN_RPM } from '@/data/balance'
@@ -15,6 +15,63 @@ import { ui } from '@/ui/state'
 
 import type { Building } from '@/core/types/building'
 import type { ControlContext } from './context'
+
+export function addElectricalControls(
+  b: Building<'cell' | 'electrolyzer'>,
+  { controls, refresh }: ControlContext,
+) {
+  const summary = document.createElement('div')
+  summary.className = 'flow-modes circuit-settings'
+  const info = document.createElement('small')
+  info.id = 'electricReading'
+  summary.appendChild(info)
+  if (b.type === 'cell') {
+    const modes = [
+      ['rated', '满载运行', '固定负载消耗余电，蓄电池按下方模式工作'],
+      ['grid', '跟随电网', '只补电网缺口，无负载时停止放电'],
+      ['open', '开路', '仅测量电势，停止充放电和电极消耗'],
+    ] as const
+    const help = document.createElement('small')
+    for (const [id, name, description] of modes) {
+      const btn = document.createElement('button')
+      const on = id === (b.circuit ?? 'rated')
+      btn.className = 'mini-btn' + (on ? ' selected' : '')
+      btn.textContent = name
+      btn.setAttribute('aria-pressed', String(on))
+      if (on) help.textContent = description
+      btn.addEventListener('click', () => {
+        b.circuit = id
+        if (id === 'open') {
+          b.genKW = b.chargeKW = 0
+          b.energy = undefined
+          b.stateTag = '开路 · 电流为零'
+        }
+        recomputePowerGrid(game)
+        saveGame(game)
+        refresh()
+      })
+      summary.appendChild(btn)
+    }
+    summary.appendChild(help)
+  }
+  controls.appendChild(summary)
+  const storage = b.type === 'cell'
+  const max = storage ? chargeStage.volts : splitStage.volts
+  controls.appendChild(
+    createSliderInputControl({
+      label: storage ? '蓄电池充电电压' : '电解电压',
+      unit: 'V',
+      min: 0,
+      max,
+      step: 0.1,
+      value: b.biasV ?? max,
+      onChange(value, commit) {
+        b.biasV = value
+        if (commit) saveGame(game)
+      },
+    }),
+  )
+}
 
 export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }: ControlContext) {
   const modes = [
@@ -87,6 +144,9 @@ export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }
     b.energy = undefined
     b.voltageV = 0
     b.ironConsFrac = 0
+    b.electrodeWear = undefined
+    b.storageActive = false
+    b.reactionLabel = b.reactionEquation = undefined
     b.thermal = undefined
     b.pbRxnProg = 0
     b.pbChargeProg = 0

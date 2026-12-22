@@ -13,6 +13,8 @@ export interface PowerNetwork {
   terminals: PowerNode[]
   supply: number
   baseSupply: number
+  dispatchKW: number
+  dispatchCount: number
   batteryDischargeKW: number
   batteryChargeKW: number
   batteryCount: number

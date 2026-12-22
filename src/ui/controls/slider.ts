@@ -36,6 +36,7 @@ export function createSliderInputControl(opts: SliderOptions) {
 
   const range = document.createElement('input')
   range.type = 'range'
+  range.setAttribute('aria-label', opts.label)
   range.className = 'ctrl-slider-range'
   range.min = String(opts.min)
   range.max = String(opts.max)
@@ -44,6 +45,7 @@ export function createSliderInputControl(opts: SliderOptions) {
 
   const num = document.createElement('input')
   num.type = 'number'
+  num.setAttribute('aria-label', opts.label)
   num.className = 'ctrl-slider-num'
   num.min = String(opts.min)
   num.max = String(opts.max)

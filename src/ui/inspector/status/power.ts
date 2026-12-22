@@ -65,8 +65,8 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
     const kw = Math.round(b.genKW || 0)
     el.textContent =
       kw > 0
-        ? `进水 ${(b.lastInPress || 0).toFixed(1)}bar · 水压动能发电 +${formatPower(kw)}`
-        : '后接高压水管 · 前接低压水管或水域排水'
+        ? `进液 ${(b.lastInPress || 0).toFixed(1)}bar · 压差发电 +${formatPower(kw)}`
+        : '后接高压液管 · 前接低压液管或兼容水体'
     effEl.textContent = Math.round((kw / HYDRO_MAX_KW) * 100) + '%'
     effEl.className = 'eff-pill ' + (kw >= 25 ? 'eff-high' : kw > 0 ? 'eff-mid' : 'eff-low')
     tagEl.textContent = b.stateTag || '待机'
@@ -75,15 +75,14 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
     const kw = Math.round(b.genKW || 0)
     const ch = Math.round(b.chargeKW || 0)
     const sys = b.activeSystemId ? ELECTROCHEM_SYSTEMS[b.activeSystemId] : null
-    const socStr = sys && sys.id === 'lead_acid_battery' ? ` · 电量 ${b.socPct || 0}%` : ''
+    const socStr = b.storageActive ? ` · 电量 ${b.socPct || 0}%` : ''
     const pwrStr = ch > 0 ? `充电 -${formatPower(ch)}` : `发电 +${formatPower(kw)}`
-    el.textContent = sys
-      ? `${sys.name} (${sys.voltageV}V)${socStr} · 槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · ${pwrStr}`
+    el.textContent = b.reactionLabel
+      ? `${b.reactionLabel} (${b.voltageV.toFixed(2)}V)${socStr} · 槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · ${pwrStr}`
       : `槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 装入电极(铅/PbO₂/铁/铜/煤)+电解液(硫酸/水)或通入H₂/O₂`
-    effEl.textContent =
-      sys && sys.id === 'lead_acid_battery'
-        ? `${b.socPct || 0}%`
-        : Math.round((kw / (sys?.maxKW ?? CELL_MAX_KW)) * 100) + '%'
+    effEl.textContent = b.storageActive
+      ? `${b.socPct || 0}%`
+      : Math.round((kw / (sys?.maxKW ?? CELL_MAX_KW)) * 100) + '%'
     effEl.className =
       'eff-pill ' +
       (kw >= 80 || ch >= 40 || (b.socPct || 0) >= 60

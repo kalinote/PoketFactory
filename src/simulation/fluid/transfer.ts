@@ -1,3 +1,4 @@
+import { fillSplitFeed } from '../production/splitFeed'
 import { cellLimits, media, fuelGases, liquidOutlet } from '@/data/electrochem'
 import {
   getChamberHost,
@@ -258,16 +259,18 @@ export function pushFluidToTarget(
     return 0
   }
 
-  // 4. Direct push into Electrolyzer (liquid water only)
+  // A single liquid inlet cannot silently extract one solute from a stream.
   if (dst.type === 'electrolyzer') {
-    if (srcKind !== 'liquid' || (srcMap.water ?? 0) <= 0) return 0
-    const hDir = typeof dst.h2OutDir === 'number' ? dst.h2OutDir : dst.dir
-    const oDir = typeof dst.o2OutDir === 'number' ? dst.o2OutDir : (dst.dir + 1) % 4
-    if (fromDir === hDir || fromDir === oDir) return 0
-    const room = Math.max(0, 3.0 - (dst.waterInL || 0))
-    const actual = Math.min(room, totalSend * ((srcMap.water || 0) / srcTot))
-    if (actual > 1e-6) dst.waterInL = (dst.waterInL || 0) + actual
-    return actual
+    const key = getPrimaryFluidKey(srcMap)
+    if (
+      srcKind !== 'liquid' ||
+      !key ||
+      srcMap[key] !== srcTot ||
+      fromDir === dst.h2OutDir ||
+      fromDir === dst.o2OutDir
+    )
+      return 0
+    return fillSplitFeed(dst, key, totalSend)
   }
 
   // 5. Direct serial chaining into fluid machines via built-in intake manifold (inFluids)

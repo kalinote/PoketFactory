@@ -2,7 +2,9 @@ import { COAL_BURN_TIME } from '@/data/buildings'
 import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
 import { createBuilding } from '@/buildings/factory'
-import { isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
+import { chargeStage, splitStage } from '@/data/electrochem'
+import { hasRotor, restoreSplitFeed } from '../process'
+import { hasIntake, isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
 import { requiredAt } from '@/core/collections'
 import type { Building, Chamber, Located, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -67,7 +69,9 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const energy = bodyVersion === 6
+  const rules = bodyVersion === 7
+  const extentScale = rules ? 1000000 : 1000
+  const energy = rules || bodyVersion === 6
   const environment = energy || bodyVersion === 5
   const bed = environment || bodyVersion === 4
   const modes = bed || bodyVersion === 3
@@ -100,7 +104,12 @@ export function decodeBody(body: Uint8Array) {
   }
 
   const TEMP_ENC_OFFSET = 274
-  const readTempCompact = () => (br.read(1) === 1 ? br.read(12) - TEMP_ENC_OFFSET : AMBIENT_TEMP)
+  const readTempCompact = () =>
+    rules
+      ? br.readVarUint(4095000) / 1000 - TEMP_ENC_OFFSET
+      : br.read(1) === 1
+        ? br.read(12) - TEMP_ENC_OFFSET
+        : AMBIENT_TEMP
   const readPortFiltersCompact = (b: Building) => {
     const mask = br.read(4)
     b.portFilters = {}
@@ -122,7 +131,7 @@ export function decodeBody(body: Uint8Array) {
     if (rIdx > 0) {
       b.activeRuleId = requiredAt(RULE_LIST, rIdx - 1)
       b.lastRuleId = b.activeRuleId
-      b.progress = Math.min(0.999, br.readVarUint() / 1000)
+      b.progress = Math.min(1 - 1 / extentScale, br.readVarUint() / extentScale)
     }
   }
   const readFluidBufCompact = (scale = 100) => {
@@ -134,6 +143,20 @@ export function decodeBody(body: Uint8Array) {
       if (fk && val > 0) out[fk] = val
     }
     return out
+  }
+  const readRemainders = () => {
+    const amounts: Amounts = {}
+    const length = br.readVarUint(ITEM_LIST.length)
+    for (let i = 0; i < length; i++) {
+      const id = requiredAt(ITEM_LIST, br.readVarUint())
+      if (Object.hasOwn(amounts, id)) throw new Error('固体余量重复')
+      amounts[id] = br.readVarUint(1000000) / 1000000
+    }
+    return length ? amounts : undefined
+  }
+  const readBias = (max: number) => {
+    const volts = br.readVarUint(1 + Math.round(max * 10))
+    return volts ? (volts - 1) / 10 : undefined
   }
   const readMatCompact = (depth = 0): Material | null => {
     const tag = br.read(2)
@@ -179,6 +202,17 @@ export function decodeBody(body: Uint8Array) {
     const x = pos % COLS
     const y = Math.floor(pos / COLS)
     const b = createBuilding(type, dir)
+    if (rules && hasIntake(b)) {
+      const feed = readFluidBufCompact(100000)
+      const temp = readTempCompact()
+      const pressure = br.readVarUint() / 100000
+      if (Object.keys(feed).length) {
+        b.inFluids = feed
+        b.inTemp = temp
+        b.inPress = pressure
+      }
+      if (hasRotor(b)) b.smoothKW = br.readVarUint() / 1000000
+    }
     if (modes) {
       if (b.type === 'heat_exchanger') b.isolated = br.read(1) === 1
       if (b.type === 'regulator') b.throttle = br.read(1) === 1
@@ -310,9 +344,15 @@ export function decodeBody(body: Uint8Array) {
       b.closedMask = br.read(4)
       if (energy) {
         b.waterInL = br.readVarUint(300000) / 100000
-        const h2 = br.readVarUint(41000000) / 10000,
-          o2 = br.readVarUint(20500000) / 10000
-        if (h2 || o2) b.pendingGas = { h2, o2 }
+        if (rules) {
+          b.biasV = readBias(splitStage.volts)
+          const idx = br.readVarUint(FLUID_LIST.length)
+          restoreSplitFeed(b, idx ? requiredAt(FLUID_LIST, idx - 1) : undefined, readFluidBufCompact(10000))
+        } else {
+          const h2 = br.readVarUint(41000000) / 10000,
+            o2 = br.readVarUint(20500000) / 10000
+          if (h2 || o2) b.pendingGas = { h2, o2 }
+        }
       }
     } else if (b.type === 'cell') {
       b.closedMask = br.read(4)
@@ -338,9 +378,14 @@ export function decodeBody(body: Uint8Array) {
       }
       b.electrolyte = readFluidBufCompact(energy ? 100000 : 100)
       b.gasIn = readFluidBufCompact(energy ? 10000 : 1)
-      b.pbRxnProg = Math.min(0.999, br.readVarUint() / 1000)
-      b.pbChargeProg = Math.min(0.999, br.readVarUint() / 1000)
-      b.ironConsFrac = Math.min(0.999, br.readVarUint() / 1000)
+      b.pbRxnProg = Math.min(1 - 1 / extentScale, br.readVarUint() / extentScale)
+      b.pbChargeProg = Math.min(1 - 1 / extentScale, br.readVarUint() / extentScale)
+      b.ironConsFrac = Math.min(1 - 1 / extentScale, br.readVarUint() / extentScale)
+      if (rules) {
+        b.circuit = requiredAt(['rated', 'grid', 'open'] as const, br.read(2))
+        b.biasV = readBias(chargeStage.volts)
+        b.electrodeWear = readRemainders()
+      }
     } else if (b.type === 'tank_ext') {
       const mrIdx = br.read(2)
       b.modRole = requiredAt(ROLE_TANK_LIST, mrIdx)
@@ -388,17 +433,23 @@ export function decodeBody(body: Uint8Array) {
         const fKey = requiredAt(ITEM_LIST, br.read(4))
         if (fKey) b.fuelBuf.push({ type: fKey, temp: AMBIENT_TEMP })
       }
-      b.waterInL = br.readVarUint() / 100
-      b.ch3ohInL = br.readVarUint() / 100
+      if (rules) {
+        const liquid = readFluidBufCompact(100000)
+        if (Object.keys(liquid).length) b.liquidFeed = liquid
+        b.surfaceStock = readRemainders()
+      }
+      const scale = rules ? 100000 : 100
+      b.waterInL = br.readVarUint() / scale
+      b.ch3ohInL = br.readVarUint() / scale
       b.solidOutMask = br.read(4)
       b.gasOutMask = br.read(4)
       b.fuelInMask = br.read(4)
       readPortFiltersCompact(b)
       syncLegacyChamberDirs(b)
       readActiveRuleCompact(b)
-      b.gasesIn = readFluidBufCompact(100)
-      b.gasOutBuf = readFluidBufCompact(100)
-      b.liqOutBuf = readFluidBufCompact(100)
+      b.gasesIn = readFluidBufCompact(scale)
+      b.gasOutBuf = readFluidBufCompact(scale)
+      b.liqOutBuf = readFluidBufCompact(scale)
       const oqLen = br.read(4)
       b.outputQueue = []
       for (let q = 0; q < oqLen; q++) {

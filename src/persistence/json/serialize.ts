@@ -2,7 +2,8 @@ import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building
 import type { GameState } from '@/core/types/game'
 import type { Amounts, Item } from '@/core/types/material'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
-import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { hasRotor } from '../process'
+import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
 import { countBuildingPortFilters, getGasSepOutMask } from '@/buildings/ports'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM, ROWS } from '@/data/balance'
@@ -48,6 +49,8 @@ function reactor(b: Chamber | Tank) {
 
 function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
   const record: SavedBuilding = { x, y, t: b.type, d: b.dir }
+  if (hasIntake(b) && ((b.inFluids && getFluidTotal(b.inFluids)) || (hasRotor(b) && b.smoothKW)))
+    record.stage = { f: b.inFluids, t: b.inTemp, p: b.inPress, rotor: hasRotor(b) ? b.smoothKW : undefined }
   const cm = b.closedMask ?? 0
   const pf = countBuildingPortFilters(b) > 0 ? b.portFilters : undefined
 
@@ -63,13 +66,15 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       bp: b.backPressBar,
       tt: b.targetTempC,
       be: flag(b.burnEnabled),
-      ct: Math.round(b.chamberTemp),
+      ct: b.chamberTemp,
       gc: nonzero(b.gasifyCoalRem, 0.0000005, 6),
-      wIn: nonzero(b.waterInL, 0.01, 2),
-      mIn: nonzero(b.ch3ohInL, 0.01, 2),
-      gIn: fluids(b.gasesIn, 0.1),
-      goB: fluids(b.gasOutBuf, 0.1),
-      loB: fluids(b.liqOutBuf),
+      lf: b.liquidFeed,
+      ss: b.surfaceStock,
+      wIn: b.waterInL || undefined,
+      mIn: b.ch3ohInL || undefined,
+      gIn: fluids(b.gasesIn, 0),
+      goB: fluids(b.gasOutBuf, 0),
+      loB: fluids(b.liqOutBuf, 0),
     }
   } else if (isContainer(b)) {
     const fl: NonNullable<SavedBuilding['fl']> = { c: b.temp, fm: b.fluids, fz: b.frozen, held: b.held, cm }
@@ -118,13 +123,16 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
           gi: b.gasIn,
           go: b.gasOutBuf,
           lo: b.liqOutBuf,
-          t: Math.round(b.temp),
+          t: b.temp,
           cm,
           md: b.cellMode,
           split: flag(!!b.splitProducts),
-          pr: nonzero(b.pbRxnProg),
-          pc: nonzero(b.pbChargeProg),
-          ic: nonzero(b.ironConsFrac),
+          circuit: b.circuit,
+          volts: b.biasV,
+          wear: b.electrodeWear,
+          pr: b.pbRxnProg || undefined,
+          pc: b.pbChargeProg || undefined,
+          ic: b.ironConsFrac || undefined,
         }
         break
       case 'caster':
@@ -138,6 +146,9 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
           ho: b.h2OutDir,
           oo: b.o2OutDir,
           water: b.waterInL,
+          volts: b.biasV,
+          feed: b.feedId,
+          pending: b.feedId && b.feedId !== 'water' ? b.pendingGas : undefined,
           h: b.pendingGas?.h2,
           o: b.pendingGas?.o2,
           cm,

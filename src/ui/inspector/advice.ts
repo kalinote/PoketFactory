@@ -17,8 +17,14 @@ function diagnose(b: Building) {
       '检查接口',
       'ports',
     ]
+  if ((b.type === 'electrolyzer' || b.type === 'cell') && b.stateTag?.includes('电压不足'))
+    return [b.stateTag + '，调高外加电压', '设备参数', 'info']
+  if (b.type === 'cell' && b.circuit === 'grid' && b.stateTag?.includes('等待负载'))
+    return ['电网暂无缺口，接入用电设备或切换满载', '设备参数', 'info']
   if (isChamber(b) || isTankBuilding(b)) {
     const r = b.thermal
+    if (r?.limit === 'contact') return ['接触条件不足，检查介质和接触面', '检查接口', 'ports']
+    if (r?.limit === 'equilibrium') return ['接近平衡，分离产物或改变温压', '检查接口', 'ports']
     if (r?.limit === 'slow') return ['补热至 ' + r.threshold + '°C 可恢复全速', '铺导热管', 'heat_pipe']
     if (r?.limit === 'cold')
       return ['补热至 ' + r.threshold + '°C 以上，或用导热管接入余热', '铺导热管', 'heat_pipe']

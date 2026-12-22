@@ -36,6 +36,7 @@ import {
   addAssemblerControls,
   addCasterControls,
   addCellControls,
+  addElectricalControls,
   addGasSepControls,
   addIntakeControls,
 } from './controls/process'
@@ -131,6 +132,7 @@ function updateInspectorImpl() {
   }
 
   const view = { x, y, controls, refresh: updateInspector }
+  if (b.type === 'cell' || b.type === 'electrolyzer') addElectricalControls(b, view)
   if (b.type === 'cell') addCellControls(b, view)
   if (b.type === 'intake') addIntakeControls(b, view)
   if (b.type === 'heat_exchanger') addHeatExchangerControls(b, view)
