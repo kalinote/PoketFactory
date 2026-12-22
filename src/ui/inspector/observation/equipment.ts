@@ -19,7 +19,8 @@ import {
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
-import { getEnvTemp, getEnvWindSpeed } from '@/simulation/environment/temperature'
+import { sampleMedium } from '@/simulation/environment/media'
+import { getEnvWindSpeed } from '@/simulation/environment/temperature'
 import { getFluidMapKind, getFluidTotal } from '@/simulation/fluid/properties'
 import { getOre } from '@/world/grid'
 
@@ -178,7 +179,7 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
     const hxVolO = getFluidTotal(b.fluids || {})
     const hxWbO = getEnvWindSpeed(game, gx, gy)
     topTxt =
-      `换热核心：${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 空气 ${Math.round(getEnvTemp(game, gx, gy))}°C` +
+      `换热核心：${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 空气 ${Math.round(sampleMedium(game, gx, gy).temp)}°C` +
       (hxWbO > 0.1 ? ` · 风速 ${hxWbO.toFixed(1)}×` : '')
     const hxKindO = getFluidMapKind(b.fluids || {})
     const hxUnitO = hxKindO === 'gas' ? 'SL' : 'L'
@@ -238,8 +239,8 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
       : `开采进度 ${Math.round((b.timer / MINER_TIME) * 100)}%`
   } else if (b.type === 'pump' || b.type === 'intake') {
     if (b.type === 'pump') {
-      topTxt = '叶轮抽水：水 (H₂O)'
-      botTxt = b.powered ? '供电正常 · 持续加压输出' : '未供电 · 待机'
+      topTxt = '就地取水'
+      botTxt = b.powered ? '供电正常 · 按水源成分取水' : '未供电 · 待机'
     } else {
       const tRpmO = Math.round(
         typeof b.targetRpm === 'number' ? b.targetRpm : (b.speedMult || 1) * INTAKE_BASE_RPM,
@@ -249,7 +250,9 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
       botTxt = b.blowingEnv
         ? '环境鼓风扩散中（风速决定周围散热效率）'
         : b.powered
-          ? '向出口管路供氧 (O₂)'
+          ? b.blowMode === 'mixed'
+            ? '采集当地混合气体'
+            : '向出口管路供氧 (O₂)'
           : '未供电 · 待机'
     }
   } else {

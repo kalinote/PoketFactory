@@ -9,6 +9,11 @@ export function resetMovement(game: GameState, dt: number) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b) continue
+      if (b.type === 'vent') {
+        b.venting = false
+        b.ventRate = 0
+        b.dischargedSL = 0
+      }
       if (b.type === 'bridge') {
         const passing = b.nsPulse > 0 || b.ewPulse > 0
         recordBuildingWork(b, dt, passing, passing ? '通行中' : '待机')

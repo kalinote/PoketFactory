@@ -13,6 +13,7 @@ import {
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
+import { emitGas } from '../environment/media'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
@@ -88,6 +89,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
           }
         }
         if (moved > 1e-4) {
+          if (!dst || dst.type === 'vent') emitGas(game, ox, oy, pullMap, moved, outTemp)
           let volCp = 0
           for (const [fk, fv] of Object.entries(pullMap)) {
             if (fv > 0 && FLUIDS[fk]) {
@@ -138,7 +140,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
             ox,
             oy,
             b.dir,
-            src.fluids,
+            pullMap,
             passRate,
             inTemp,
             'low',
@@ -146,9 +148,10 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
           )
         }
         if (passed > 1e-4) {
+          if (!dst || dst.type === 'vent') emitGas(game, ox, oy, pullMap, passed, inTemp)
           const frac = Math.min(1, passed / sTot)
-          for (const [k, amount] of Object.entries(src.fluids)) {
-            const left = amount - amount * frac
+          for (const [k, amount] of Object.entries(pullMap)) {
+            const left = (src.fluids[k] ?? 0) - amount * frac
             if (left < 0.005) delete src.fluids[k]
             else src.fluids[k] = left
           }

@@ -25,6 +25,7 @@ import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { normalizeComp } from '@/simulation/chemistry/substances'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getObstacle, getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
+import { restoreParcel } from '../media'
 import { generateMapFromSeed } from '@/world/map'
 import { isActuator, SIGNAL_LIST, validControl } from '@/simulation/fluid/control'
 import { SAVE_VERSION } from '../version'
@@ -65,7 +66,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const bed = bodyVersion === 4
+  const environment = bodyVersion === 5
+  const bed = environment || bodyVersion === 4
   const modes = bed || bodyVersion === 3
   const phases = modes || bodyVersion === 2
   const fluidBits = phases ? 5 : 4
@@ -282,7 +284,7 @@ export function decodeBody(body: Uint8Array) {
       }
     } else if (b.type === 'intake') {
       const bmIdx = br.read(2)
-      b.blowMode = bmIdx === 1 ? 'env' : bmIdx === 2 ? 'pipe' : 'auto'
+      b.blowMode = environment && bmIdx === 3 ? 'mixed' : bmIdx === 1 ? 'env' : bmIdx === 2 ? 'pipe' : 'auto'
       b.targetRpm = Math.max(INTAKE_MIN_RPM, Math.min(INTAKE_MAX_RPM, br.readVarUint()))
       b.speedMult = b.targetRpm / INTAKE_BASE_RPM
     } else if (b.type === 'gas_sep') {
@@ -507,6 +509,25 @@ export function decodeBody(body: Uint8Array) {
   for (let i = 0; i < pkCnt; i++) {
     const id = requiredAt(PERK_LIST, br.readVarUint())
     if (!game.progress.activePerks.includes(id)) game.progress.activePerks.push(id)
+  }
+  if (environment) {
+    const temperatures = br.readVarUint(COLS * ROWS)
+    let index = -1
+    for (let i = 0; i < temperatures; i++) {
+      index += 1 + br.readVarUint(COLS * ROWS - index - 2)
+      const row = requiredAt(game.world.envTempGrid, Math.floor(index / COLS))
+      const code = br.readVarUint(24800)
+      const value = requiredAt(row, index % COLS) + (code % 2 ? -(code + 1) : code) / 20
+      if (value < -40 || value > 1200) throw new Error('环境温度无效')
+      row[index % COLS] = value
+    }
+    game.world.mixingTime = br.readVarUint(200000) / 1000000
+    const count = br.readVarUint(2 * COLS * ROWS)
+    for (let i = 0; i < count; i++) {
+      const id = br.readVarUint(2 * COLS * ROWS - 1)
+      const excess = br.readVarUint(248000) / 100 - 1240
+      restoreParcel(game, id, { excess, fractions: readFluidBufCompact(1000000) })
+    }
   }
   br.finish()
   if (game.progress.stageIndex >= MAIN_STAGES.length) ensureFreeContracts(game)

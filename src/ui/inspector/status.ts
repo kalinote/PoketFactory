@@ -1,3 +1,4 @@
+import { mediumText } from '@/ui/inspector/environment'
 import { streamText, updateHeatReport } from './heat'
 import { updateAdvice } from './advice'
 import { game } from '@/app/session'
@@ -14,6 +15,8 @@ import { DIRECTIONS } from '@/core/directions'
 import { formatPower } from '@/core/format'
 import {
   AMBIENT_TEMP,
+  DX,
+  DY,
   CAST_MOLDS,
   CHAMBER_MOD_ROLES,
   PACKER_DEFAULT_COUNT,
@@ -38,7 +41,7 @@ import { hasPortConfig } from '@/ui/inspector/tabState'
 import { renderPortsTabView } from '@/ui/ports/diagram'
 import { renderTankPortBar } from '@/ui/ports/tank'
 import { ui } from '@/ui/state'
-import { getBuildingAt, getOre } from '@/world/grid'
+import { getBuildingAt, getObstacle, inBounds, getOre } from '@/world/grid'
 import { showFluidStatus, showPumpStatus, showTankStatus } from './status/fluids'
 import { showPowerStatus } from './status/power'
 
@@ -186,6 +189,7 @@ export function updateInspectorStatusOnly() {
     el.textContent = b.venting
       ? `正在排空管网气体 (${(b.ventRate || 0).toFixed(1)}SL/s)`
       : '接在管道/反应腔气口自动排气'
+    el.textContent += ' · ' + mediumText(x, y)
   } else if (b.type === 'heat_pipe') {
     el.textContent = `管体温度 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 导热 ${Math.round(b.lastTransferKW || 0)}kW · 仅导热不传料（随距离有热损）`
   } else if (b.type === 'heat_exchanger') {
@@ -206,6 +210,10 @@ export function updateInspectorStatusOnly() {
     el.textContent = b.draining
       ? `正在排出冷凝液 (${(b.lastDrainLS || 0).toFixed(1)}L/s)`
       : '从相邻低压管道或储罐回收液体'
+    const nx = x + DX[b.dir],
+      ny = y + DY[b.dir]
+    if (inBounds(nx, ny) && getObstacle(game, nx, ny) === 'water')
+      el.textContent += ' · 回排水域 · ' + mediumText(nx, ny, true)
   } else if (b.type === 'caster') {
     const mold = CAST_MOLDS.find((m) => m.id === (b.mold || 'gear')) || requiredAt(CAST_MOLDS, 0)
     const fMap = b.inFluids || {}

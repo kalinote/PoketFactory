@@ -60,19 +60,33 @@ export function addCellControls(b: Building<'cell'>, { controls, refresh }: Cont
 }
 
 export function addIntakeControls(b: Building<'intake'>, { controls, refresh }: ControlContext) {
-  const curMode = b.blowMode || 'auto'
-  const modeBtn = document.createElement('button')
-  modeBtn.className = 'mini-btn' + (curMode === 'env' ? ' selected' : '')
-  modeBtn.textContent = curMode === 'env' ? '模式: 纯环境鼓风' : '模式: 自动(满管转环境)'
-  modeBtn.title =
-    '自动：优先向管道/炉膛供氧，出口无容器或已满时自动向地面吹风加速散热；纯环境鼓风：直接向地面吹风加速温度扩散'
-  modeBtn.addEventListener('click', () => {
-    b.blowMode = curMode === 'env' ? 'auto' : 'env'
-    sfxRotate()
-    saveGame(game)
-    refresh()
-  })
-  controls.appendChild(modeBtn)
+  const curMode = b.blowMode === 'mixed' || b.blowMode === 'env' ? b.blowMode : 'auto'
+  const modes = document.createElement('div')
+  modes.className = 'flow-modes'
+  modes.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'
+  const hint = document.createElement('small')
+  hint.style.gridColumn = '1 / -1'
+  for (const [mode, label, help] of [
+    ['auto', '优先供氧', '提取当地氧气，满管时转为鼓风。远离废气可提高供氧量。'],
+    ['mixed', '混合进气', '按当地成分进气。出口接低压管道或气分阀，堵塞时停止进气。'],
+    ['env', '环境鼓风', '沿箭头吹散废气，加速沿途设备散热。'],
+  ] as const) {
+    const btn = document.createElement('button')
+    btn.className = 'mini-btn' + (curMode === mode ? ' selected' : '')
+    btn.textContent = label
+    btn.title = help
+    btn.setAttribute('aria-pressed', String(curMode === mode))
+    if (curMode === mode) hint.textContent = help
+    btn.addEventListener('click', () => {
+      b.blowMode = mode
+      sfxRotate()
+      saveGame(game)
+      refresh()
+    })
+    modes.appendChild(btn)
+  }
+  modes.appendChild(hint)
+  controls.appendChild(modes)
   const curRpm =
     typeof b.targetRpm === 'number'
       ? Math.round(b.targetRpm)

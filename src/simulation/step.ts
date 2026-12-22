@@ -2,6 +2,7 @@ import type { GameState } from '@/core/types/game'
 import { tickStageSteadyGoals } from '@/progression/stages'
 import { recoverFunds } from '@/simulation/economy'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
+import { stepMedia } from './environment/media'
 import { updateIntakes } from '@/simulation/environment/intake'
 import { stepEnvironmentTemperature } from '@/simulation/environment/temperature'
 import { sampleControls } from '@/simulation/fluid/control'
@@ -34,6 +35,7 @@ export function stepSimulation(game: GameState, dt: number) {
   applyPressureHeat(prevPressures)
   transferFluids(game, dt)
   // Step ground environment temperature diffusion & atmospheric dissipation
+  stepMedia(game, dt)
   stepEnvironmentTemperature(game, dt)
 
   // Advance steady-state power & pressure stage goals

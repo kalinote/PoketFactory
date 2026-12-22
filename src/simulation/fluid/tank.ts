@@ -2,6 +2,7 @@ import { beginThermalStep, reactorCapacity, reservedGas } from '../thermal/proce
 import { refreshTankLimits } from '@/buildings/tanks'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
+import { emitGas } from '../environment/media'
 import { contact, gasInventory } from '../chemistry/kinetics'
 import { exchangePhases } from './phaseChange'
 import { FLUIDS } from '@/data/fluids'
@@ -26,7 +27,7 @@ export function updateTankPressure(game: GameState, x: number, y: number, b: Tan
   const initial = b.temp
   b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, (0.015 * stats.coolMult * 300) / report.capacity, 0.25)
   if (dt > 0) report.environment = (b.temp - initial) / dt
-  vent(b, stats, dt)
+  vent(game, x, y, b, stats, dt)
   measurePressure(b, stats, hasSolids)
   const area = Math.min(4, stats.mixMult)
   const exposure = contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
@@ -40,7 +41,7 @@ export function updateTankPressure(game: GameState, x: number, y: number, b: Tan
   measurePressure(b, stats, hasSolids)
 }
 
-function vent(b: Tank, { capL }: TankStats, dt: number) {
+function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStats, dt: number) {
   const fMap = b.fluids
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap)
@@ -53,6 +54,7 @@ function vent(b: Tank, { capL }: TankStats, dt: number) {
   if (b.ventOpen && gasSL > atmGasSL + 0.05) {
     const excessSL = gasSL - atmGasSL
     const ventSL = Math.min(excessSL, Math.max(450, excessSL * 1.8) * dt)
+    emitGas(game, x, y, fMap, ventSL, b.temp)
     const frac = Math.min(1, ventSL / gasSL)
     for (const [k, amount] of Object.entries(fMap)) {
       if (FLUIDS[k] && FLUIDS[k].kind === 'gas') {

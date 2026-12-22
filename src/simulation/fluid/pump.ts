@@ -1,7 +1,7 @@
 import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, DX, DY, PUMP_RATE_LS, ROWS } from '@/data/balance'
-import { FLUIDS } from '@/data/fluids'
+import { sampleMedium, replenish, scaleMixture } from '../environment/media'
 import { getFluidCap, getLiquidTotal, getPressureTier } from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
@@ -14,6 +14,7 @@ export function pumpWater(game: GameState, dt: number) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b || b.type !== 'pump') continue
+      b.lastWaterLS = 0
       if (b.control && !b.control.running) {
         recordBuildingWork(b, dt, false, '自动停机')
         continue
@@ -26,20 +27,25 @@ export function pumpWater(game: GameState, dt: number) {
         if (inBounds(nx, ny)) {
           const target = getBuildingAt(game, nx, ny)
           if (target) {
-            const pumpOutTemp = FLUIDS.water.defaultTemp + 0.25 * pFactor
+            const source = sampleMedium(game, x, y, true)
+            const pumpOutTemp = source.temp + 0.25 * pFactor
             const pumpHead = +(0.8 + 2.0 * pFactor).toFixed(2)
             const pushed = pushFluidToTarget(
               game,
               nx,
               ny,
               b.dir,
-              { water: PUMP_RATE_LS * dt * pFactor },
+              scaleMixture(source.fractions, PUMP_RATE_LS * dt * pFactor),
               PUMP_RATE_LS * dt * pFactor,
               pumpOutTemp,
               'low',
               pumpHead,
             )
-            if (pushed > 1e-5) working = true
+            if (pushed > 1e-5) {
+              working = true
+              b.lastWaterLS = pushed / dt
+              replenish(game, x, y, pushed, true)
+            }
             if (
               isContainer(target) &&
               getPressureTier(target.type) === 'low' &&

@@ -326,7 +326,7 @@ function createRecipeList() {
       output: null,
       customFormula: `天然水域 → 液态${wDef.name} ${wDef.formula}(l)`,
       customMeta: `条件：水域采集 · 初始 ${wDef.defaultTemp}°C · ρ${wDef.density}g/cm³ · cp ${wDef.cp} J/(g·K)`,
-      customEq: '自然液态水源（可汽化、冷凝、电解或作冷源）',
+      customEq: '疏水阀朝水域回排后，附近水泵会抽到混合后的水。',
     },
     {
       id: 'fluid_o2',
@@ -339,7 +339,7 @@ function createRecipeList() {
       output: null,
       customFormula: `环境大气 → ${o2Def.name} ${o2Def.formula}(g)`,
       customMeta: `条件：任意空地进气 · 初始 ${o2Def.defaultTemp}°C · cp ${o2Def.cp} J/(g·K)`,
-      customEq: '自然氧化剂气源（支持燃烧与氧化冶炼）',
+      customEq: '清洁空气含 21% O₂、79% N₂。混合进气保留当地比例，可接气分阀分离。',
     },
   )
 

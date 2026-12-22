@@ -4,6 +4,7 @@ import { requiredAt } from '@/core/collections'
 import { FUEL_SPECS, SMELTER_MAX_TEMP_C } from '@/data/balance'
 import { POWER_DEMAND } from '@/data/buildings'
 import { beginThermalStep, reactorCapacity, reservedGas } from '../process'
+import { emitGas } from '../../environment/media'
 import { addEnvHeat, coolAndEmitEnvHeat, getEnvTemp } from '@/simulation/environment/temperature'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
@@ -54,15 +55,23 @@ export function applyHeating(
       b.chamberTemp = Math.min(Math.max(980, b.chamberTemp), b.chamberTemp + dT)
       heating = true
       // When dedicated fuel port is used, firebox flue exhaust stays isolated from the reaction chamber!
-      if (!hasFuelPort && fSpec.co2PerUnit > 0) {
+      if (fSpec.co2PerUnit > 0) {
         const hasFlue = openGasPushPorts.some(({ gx, gy, filter }) => {
           const gNb = getBuildingAt(game, gx, gy)
           return (!filter.length || filter.includes('co2')) && (isContainer(gNb) || gNb?.type === 'vent')
         })
-        if (hasFlue) {
+        if (hasFlue && !hasFuelPort) {
           b.gasOutBuf.co2 = (b.gasOutBuf.co2 || 0) + (fSpec.co2PerUnit / fSpec.burnTime) * burnStep
           b.gasOutTemp = Math.max(450, b.chamberTemp)
-        }
+        } else
+          emitGas(
+            game,
+            x,
+            y,
+            { co2: 1 },
+            (fSpec.co2PerUnit * burnStep) / fSpec.burnTime,
+            Math.max(450, b.chamberTemp),
+          )
       }
     }
   } else if (!isFurnace) {

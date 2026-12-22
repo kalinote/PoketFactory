@@ -339,5 +339,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
   for (let i = 0; i < 3; i++)
     placeSingleVein('galena_ore', 8, 12, { minDist: 18, maxDist: 34, minSpacing: 7 })
 
+  game.world.media.clear()
+  game.world.mixingTime = 0
   initEnvTempGrid(game)
 }

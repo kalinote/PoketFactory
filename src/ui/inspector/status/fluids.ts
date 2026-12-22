@@ -1,10 +1,11 @@
+import { mediumText } from '@/ui/inspector/environment'
 import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { isPipe } from '@/buildings/guards'
 import { formatMass } from '@/buildings/items'
 import { getTankStats } from '@/buildings/tanks'
 import type { Amounts } from '@/core/types/material'
-import { AMBIENT_TEMP, INTAKE_BASE_RPM, PUMP_RATE_LS } from '@/data/balance'
+import { AMBIENT_TEMP, INTAKE_BASE_RPM } from '@/data/balance'
 import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import {
@@ -190,7 +191,7 @@ export function showFluidStatus(
 
 export function showPumpStatus(
   b: Building<'pump' | 'intake'>,
-  { el, effEl, tagEl, rateEl, pwrText }: StatusView,
+  { x, y, el, effEl, tagEl, rateEl, pwrText }: StatusView,
 ) {
   const isIntake = b.type === 'intake'
   const tRpm = isIntake
@@ -198,8 +199,8 @@ export function showPumpStatus(
     : 0
   const aRpm = isIntake ? Math.round(b.actualRpm || 0) : 0
   el.textContent = isIntake
-    ? `转速 ${aRpm}/${tRpm} RPM · 进风 ${(b.lastFlowSLs || 0).toFixed(0)} SL/s · ${b.blowingEnv ? '环境强风扩散' : '管道供氧'} · ${pwrText}`
-    : `抽水 H₂O · ${pwrText}`
+    ? `${mediumText(x, y)} · ${b.blowingEnv ? '环境鼓风' : b.blowMode === 'mixed' ? '混合进气' : '管道供氧'} · ${aRpm}/${tRpm} RPM · ${pwrText}`
+    : `${mediumText(x, y, true)} · ${pwrText}`
   if (isIntake) {
     const actRpmEl = document.getElementById('inspActualIntakeRpm')
     if (actRpmEl) actRpmEl.textContent = `实际 ${aRpm} RPM`
@@ -210,7 +211,7 @@ export function showPumpStatus(
   tagEl.textContent = eff.stateTag
   rateEl.textContent = isIntake
     ? `${((b.lastFlowSLs || 0) * 60).toFixed(0)} SL/分`
-    : `${(PUMP_RATE_LS * 60 * game.runtime.speedMult * (eff.pct / 100)).toFixed(0)} L/分`
+    : `${((b.lastWaterLS ?? 0) * 60).toFixed(0)} L/分`
   const invBoxPu = element('storageInvBox')
   if (invBoxPu) invBoxPu.classList.remove('show')
   renderReactionBox(b)

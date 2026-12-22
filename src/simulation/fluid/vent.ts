@@ -11,6 +11,7 @@ import {
   getPhaseSubMap,
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
+import { emitGas } from '../environment/media'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
@@ -29,6 +30,7 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
     const tot = getFluidTotal(gases)
     if (tot > 0.01) {
       const take = Math.min(tot, VENT_RATE_SLS * dt)
+      emitGas(game, x, y, gases, take, nb.temp)
       const frac = take / tot
       for (const [k, amount] of Object.entries(gases)) {
         const left = amount - amount * frac
@@ -41,7 +43,7 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
   }
   if (vented > 1e-5) {
     b.venting = true
-    b.ventRate = dt > 1e-5 ? vented / dt : 0
+    b.ventRate += dt > 1e-5 ? vented / dt : 0
   }
   recordBuildingWork(b, dt, b.venting, b.venting ? '排气中' : '待机')
 }

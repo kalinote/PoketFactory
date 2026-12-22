@@ -19,6 +19,7 @@ import {
 } from '@/simulation/fluid/properties'
 import { phaseCapacity, mixFluidMapInto } from '@/simulation/fluid/mixing'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
+import { plumeHeatTransfer, emitGas } from '../environment/media'
 import { inBounds } from '@/world/grid'
 
 import type { Amounts } from '@/core/types/material'
@@ -73,9 +74,10 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
     if (nb.type === 'vent' && hxKind === 'gas' && hxVol > 0.05) {
       const exh = Math.min(hxVol, VENT_RATE_SLS * dt)
 
+      emitGas(game, res.x, res.y, hxMap, exh, b.temp)
       moveFraction(hxMap, hxMap, Math.min(1, exh / hxVol))
       nb.venting = true
-      nb.ventRate = Math.max(nb.ventRate || 0, dt > 1e-5 ? exh / dt : 0)
+      nb.ventRate += dt > 1e-5 ? exh / dt : 0
       syncLegacyFluidFields(b)
       continue
     }
@@ -168,10 +170,10 @@ export function exchangeAir(
       game.world.envTempGrid[y][x] = Math.max(-40, Math.min(2000, envT + sgn * (qEnv / envCap)))
     }
   }
-  // Direct convective exchange with ambient air (25°C), strongly accelerated by wind speed
+  // Direct convection with the local air parcel, accelerated by wind.
   const tNow = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
   const airAlpha = 1 - Math.exp(-HX_AIR_EXCHANGE_K * finMult * hxWindMult * dt)
-  const airDelta = (AMBIENT_TEMP - tNow) * airAlpha
+  const airDelta = (AMBIENT_TEMP - tNow) * airAlpha + plumeHeatTransfer(game, x, y, hxCap, airAlpha)
   if (Math.abs(airDelta) > 1e-4) {
     b.temp = Math.max(-40, Math.min(3200, tNow + airDelta))
   }

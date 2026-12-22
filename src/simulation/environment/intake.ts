@@ -9,7 +9,7 @@ import {
   INTAKE_RATE_LS,
   ROWS,
 } from '@/data/balance'
-import { getEnvTemp } from '@/simulation/environment/temperature'
+import { sampleMedium, replenish, scaleMixture } from './media'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
@@ -41,29 +41,35 @@ export function updateIntakes(game: GameState, dt: number) {
       let blowingEnv = false
       let flowSLs = 0
       if (effSp > 0.01) {
+        const mixed = b.blowMode === 'mixed'
         const forceEnv = b.blowMode === 'env'
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
         let pushed = 0
         if (!forceEnv && inBounds(nx, ny)) {
-          const amt = INTAKE_RATE_LS * effSp * dt
+          const air = sampleMedium(game, x, y)
+          const oxygen = air.fractions.o2 ?? 0
+          // The existing blower concentrates oxygen. Clean air preserves
+          // its nominal output. Mixed mode samples the whole local parcel.
+          const amt = INTAKE_RATE_LS * effSp * dt * (mixed ? 1 : Math.min(1, oxygen / 0.21))
           pushed = pushFluidToTarget(
             game,
             nx,
             ny,
             b.dir,
-            { o2: amt },
+            mixed ? scaleMixture(air.fractions, amt) : { o2: amt },
             amt,
-            getEnvTemp(game, x, y),
+            air.temp,
             'low',
             1.2,
           )
           if (pushed > 1e-5) {
+            replenish(game, x, y, mixed ? pushed : pushed / oxygen)
             working = true
             flowSLs = dt > 1e-5 ? pushed / dt : 0
           }
         }
-        if (forceEnv || pushed <= 1e-5) {
+        if (forceEnv || (!mixed && pushed <= 1e-5)) {
           blowingEnv = true
           working = true
           flowSLs = INTAKE_RATE_LS * effSp
@@ -95,8 +101,12 @@ export function updateIntakes(game: GameState, dt: number) {
             : working
               ? pFactor < 1
                 ? '电力不足'
-                : '管道供氧中'
-              : '待机'
+                : b.blowMode === 'mixed'
+                  ? '混合进气中'
+                  : '管道供氧中'
+              : b.blowMode === 'mixed'
+                ? '接低压管道或气体分离阀'
+                : '待机'
       recordBuildingWork(b, dt * pFactor, working && pFactor > 0, tag)
     }
   }

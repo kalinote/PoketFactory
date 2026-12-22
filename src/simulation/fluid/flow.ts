@@ -29,6 +29,7 @@ export function transferFluids(game: GameState, dt: number) {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const a = getBuildingAt(game, x, y)
+      if (a?.type === 'vent' && a.dischargedSL && dt > 0) a.ventRate += a.dischargedSL / dt
       if (!a || !isContainer(a)) continue
       let flowed = false
       let outVolTick = 0,

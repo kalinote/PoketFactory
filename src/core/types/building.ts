@@ -228,7 +228,7 @@ interface Fields {
   }
   bottler: FluidVolume & { mode: 'fill' | 'empty'; outQueue: Item[] }
   storage: { outMask: number; rr: number; items: Item[]; outTimer: number; outPaused: boolean }
-  pump: Controlled
+  pump: Controlled & { lastWaterLS?: number }
   pipe: Vessel
   hp_pipe: Vessel
   insulated_pipe: Vessel
@@ -260,7 +260,7 @@ interface Fields {
   hydro_turbine: Generator & { lastFlowLS?: number }
   gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
   electrolyzer: { h2OutDir: number; o2OutDir: number; waterInL: number; working: boolean }
-  vent: { venting: boolean; ventRate: number }
+  vent: { venting: boolean; ventRate: number; dischargedSL?: number }
   heat_pipe: { thermal?: ThermalReport; temp: number; lastTransferKW: number; heatFlowDir: number }
   heat_exchanger: Vessel & {
     isolated?: boolean

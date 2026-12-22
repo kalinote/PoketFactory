@@ -59,9 +59,11 @@ function drawThermalOverlay() {
     ctx.save()
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        const envT = getEnvTemp(game, x, y)
-        const baseT = getTileBaseTemp(game, x, y)
         const obs = getObstacle(game, x, y)
+        const id = y * COLS + x
+        const air = game.world.media.get(id)
+        const envT = getEnvTemp(game, x, y) + (obs === 'water' ? 0 : (air?.excess ?? 0))
+        const baseT = getTileBaseTemp(game, x, y)
         const b = getBuildingAt(game, x, y)
         const bTemp = getBuildingOverlayTemp(x, y, b)
         const visT = bTemp !== null ? bTemp : envT
@@ -95,6 +97,20 @@ function drawThermalOverlay() {
           ctx.strokeRect(x * ui.tileSize + 2, y * ui.tileSize + 2, ui.tileSize - 4, ui.tileSize - 4)
         }
 
+        const water = obs === 'water' ? game.world.media.get(COLS * ROWS + id) : undefined
+        const purity = water ? (water.fractions.water ?? 0) : 1
+        const oxygen = air ? (air.fractions.o2 ?? 0) : 0.21
+        if (ui.tileSize >= 28 && (purity < 0.99 || Math.abs(oxygen - 0.21) >= 0.01)) {
+          const label =
+            purity < 0.99 ? '水 ' + Math.round(purity * 100) + '%' : 'O₂ ' + Math.round(oxygen * 100) + '%'
+          ctx.fillStyle = 'rgba(9,14,26,.85)'
+          ctx.fillRect(x * ui.tileSize + 1, y * ui.tileSize + 1, ui.tileSize - 2, 11)
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.font = '700 9px sans-serif'
+          ctx.fillStyle = purity < 0.99 || oxygen < 0.21 ? '#fdba74' : '#99f6e4'
+          ctx.fillText(label, (x + 0.5) * ui.tileSize, y * ui.tileSize + 7, ui.tileSize - 4)
+        }
         if (bTemp !== null) {
           const label = `${Math.round(bTemp)}°`
           ctx.font = '700 8.5px sans-serif'

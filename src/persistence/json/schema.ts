@@ -201,6 +201,13 @@ const save = v.object({
   deliveredCounts: v.optional(v.record(itemKey, amount)),
   deliveredFluids: fluids,
   creativeMode: v.optional(v.boolean()),
+  media: v.optional(
+    v.pipe(
+      v.array(v.object({ id: count, fractions: v.record(fluidKey, amount), excess: number })),
+      v.maxLength(2 * COLS * ROWS),
+    ),
+  ),
+  mixingTime: v.optional(v.pipe(number, v.minValue(0), v.maxValue(0.2))),
   envTemp: v.optional(v.pipe(v.array(v.pipe(v.array(number), v.length(COLS))), v.length(ROWS))),
   buildings: v.pipe(v.array(building), v.maxLength(ROWS * COLS)),
 })

@@ -23,6 +23,7 @@ import { BitWriter } from '@/persistence/codec/bits'
 import { compSignature, normalizeComp } from '@/simulation/chemistry/substances'
 import { ensureFluidsMap } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
+import { getTileBaseTemp } from '@/simulation/environment/temperature'
 import { validateSeed } from '@/world/seed'
 import { isActuator, SIGNAL_LIST } from '@/simulation/fluid/control'
 import { SAVE_VERSION } from '../version'
@@ -46,7 +47,18 @@ import {
 export async function encodeSaveString(game: GameState) {
   const bw = new BitWriter()
   // Keep starter layouts byte-compatible. Body 2 extends phase inventories and fluid indices.
-  const bed = game.world.grid.some((row) => row.some((b) => b && isChamber(b) && b.gasifyCoalRem))
+  const temperatures: [number, number][] = []
+  for (const [y, row] of game.world.envTempGrid.entries())
+    for (const [x, t] of row.entries()) {
+      const delta = Math.round((Math.max(-40, Math.min(1200, t)) - getTileBaseTemp(game, x, y)) * 10)
+      if (delta) temperatures.push([y * COLS + x, delta])
+    }
+  const environment =
+    temperatures.length > 0 ||
+    game.world.media.size > 0 ||
+    game.world.grid.some((row) => row.some((b) => b?.type === 'intake' && b.blowMode === 'mixed'))
+  const bed =
+    environment || game.world.grid.some((row) => row.some((b) => b && isChamber(b) && b.gasifyCoalRem))
   const modes =
     bed ||
     game.world.grid.some((row) =>
@@ -65,7 +77,7 @@ export async function encodeSaveString(game: GameState) {
     ) ||
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -338,7 +350,7 @@ export async function encodeSaveString(game: GameState) {
         bw.write((b.closedMask || 0) & 15, 4)
       }
     } else if (b.type === 'intake') {
-      const bmIdx = b.blowMode === 'env' ? 1 : b.blowMode === 'pipe' ? 2 : 0
+      const bmIdx = b.blowMode === 'mixed' ? 3 : b.blowMode === 'env' ? 1 : b.blowMode === 'pipe' ? 2 : 0
       bw.write(bmIdx, 2)
       const rpm = Math.max(
         INTAKE_MIN_RPM,
@@ -534,5 +546,22 @@ export async function encodeSaveString(game: GameState) {
     bw.writeVarUint(pIdx >= 0 ? pIdx : 0)
   }
 
+  if (environment) {
+    bw.writeVarUint(temperatures.length)
+    // Consecutive deviations near shorelines often fit in a few bits.
+    let previous = -1
+    for (const [index, delta] of temperatures) {
+      bw.writeVarUint(index - previous - 1)
+      bw.writeVarUint(delta < 0 ? -2 * delta - 1 : 2 * delta)
+      previous = index
+    }
+    bw.writeVarUint(Math.round(game.world.mixingTime * 1000000))
+    bw.writeVarUint(game.world.media.size)
+    for (const [id, p] of game.world.media) {
+      bw.writeVarUint(id)
+      bw.writeVarUint(Math.round((p.excess + 1240) * 100))
+      writeFluidBufCompact(p.fractions, 1000000)
+    }
+  }
   return encodeEnvelope(bw.finish())
 }

@@ -25,10 +25,6 @@ export function updatePressure(game: GameState, dt: number) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b) continue
-      if (b.type === 'vent') {
-        b.venting = false
-        b.ventRate = 0
-      }
       if (!isContainer(b)) continue
       prevPressures.set(b, b.pressure || 0)
       const tot = syncLegacyFluidFields(b)

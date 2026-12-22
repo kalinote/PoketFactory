@@ -24,7 +24,6 @@ import {
   VENT_RATE_SLS,
 } from '@/data/balance'
 import { POWER_DEMAND, RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
-import { FLUIDS } from '@/data/fluids'
 
 import type { BuildingId } from '@/data/buildings'
 import { BLUEPRINTS, type Blueprint } from './blueprints'
@@ -58,7 +57,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '液体泵',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
     spec: `${PUMP_RATE_LS}L/s · 扬程 2.8bar`,
-    desc: `仅可放置在水域上，抽取 ${FLUIDS.water.defaultTemp}°C 液态水并向低压管网或设备供水。`,
+    desc: '从水域取水，水温和成分随当地水体变化。冷却用水的取水口要远离热排水。',
     tip: '一台水泵足以同时供给多座火炉或电解槽；串联压缩机可提供高压给水。',
     bp: BLUEPRINTS.furnace_steam,
   },
@@ -68,8 +67,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     catName: '生产',
     name: '鼓风机',
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
-    spec: `转速 ${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/吹风`,
-    desc: '支持无级调节目标转速（RPM）的工业鼓风机，吸入环境氧气（O₂）向管道/反应腔供氧，也可切换或自动向地面环境吹风加速局部对流散热。',
+    spec: `转速 ${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/混合进气/鼓风`,
+    desc: '默认提取当地氧气，含氧量低时供氧减少。混合进气可将氮气、氧气和废气一并送入低压管或气分阀。环境鼓风可散热并吹散废气。',
     tip: '降低供氧量可让煤床多产 CO，提高供氧量则多产 CO₂；对着热区或水边高转速吹风可形成强对流散热风道。',
     bp: BLUEPRINTS.iron_co,
   },
@@ -124,7 +123,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '气体分离阀',
     pwr: `-${formatPower(POWER_DEMAND.gas_sep)}`,
     spec: `${GAS_SEP_RATE_SLS}SL/s · 端口按气种筛选`,
-    desc: '物理膜分离设备，四向端口可自由配置输出方向并在「端口」页为各出口勾选目标纯气（CO/CO₂/O₂/H₂/蒸汽/SO₂），未勾选的气体自动从余气口排出。',
+    desc: '物理膜分离设备，四向端口可自由配置输出方向并在「端口」页为各出口勾选目标纯气（CO/CO₂/O₂/N₂/H₂/蒸汽/SO₂），未勾选的气体自动从余气口排出。',
     tip: '支持在端口页为不同出口同时分选多种目标气，一机完成多气路拆分。',
     bp: BLUEPRINTS.gas_sep_loop,
   },
@@ -337,7 +336,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '疏水阀',
     pwr: '0kW',
     spec: `${STEAM_TRAP_RATE_LS}L/s 自动排液`,
-    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，留空会直接排放。',
+    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，朝水域回排会改变当地水温和成分。',
     tip: '将出口指向储罐，回收甲醇或水等冷凝液。',
     bp: BLUEPRINTS.steam_trap_hx,
   },
@@ -425,7 +424,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '排气口',
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 自动排气`,
-    desc: '将相邻管道、反应腔气口或气分阀余气口的多余气体排入大气，防止憋压停机。',
+    desc: '将管道或反应腔的余气排入当地空气。排气口靠近鼓风机会导致废气回流。',
     tip: '炼铁产生不需要的 CO₂ 或电解槽富余氧气时，末端接一个排气口即可防堵。',
     bp: BLUEPRINTS.iron_co,
   },

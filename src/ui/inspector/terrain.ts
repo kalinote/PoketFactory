@@ -1,3 +1,4 @@
+import { mediumText } from '@/ui/inspector/environment'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { formatMass } from '@/buildings/items'
@@ -52,10 +53,9 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
     })
     controls.appendChild(minerBtn)
   } else if (obs === 'water') {
-    const envT = getEnvTemp(game, x, y)
     const cap = getTileThermalCap(game, x, y)
     nameEl.textContent = '水域 (H₂O)'
-    statusEl.textContent = `天然水源 · 环境 ${envT.toFixed(1)}°C · 比热容 4.18 J/(g·K) · 热容 ${cap.toFixed(1)}×`
+    statusEl.textContent = `天然水源 · ${mediumText(x, y, true)} · 热容 ${cap.toFixed(1)}×`
     effEl.textContent = '可抽水'
     effEl.className = 'eff-pill eff-high'
     tagEl.textContent = '高比热容冷源缓冲'
@@ -84,7 +84,7 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
     const cap = getTileThermalCap(game, x, y)
     const nearW = isNearWater(game, x, y)
     nameEl.textContent = nearW ? '湿润岸边地面' : '平整地面'
-    statusEl.textContent = `地貌：${game.world.currentBiome.name} · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(2)}×`
+    statusEl.textContent = `地貌：${game.world.currentBiome.name} · ${mediumText(x, y)} · 热容 ${cap.toFixed(2)}×`
     effEl.textContent = nearW ? '高热容' : '空地'
     effEl.className = 'eff-pill eff-high'
     tagEl.textContent = nearW ? '临水高比热容缓冲' : '可自由建造'
@@ -119,13 +119,13 @@ export function updateTerrainInspectorStatusOnly() {
     statusEl.textContent = `${formatMass(def.massG)} · ρ${def.density}g/cm³ · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(2)}×`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   } else if (obs === 'water') {
-    statusEl.textContent = `天然水源 · 环境 ${envT.toFixed(1)}°C · 比热容 4.18 J/(g·K) · 热容 ${cap.toFixed(1)}×`
+    statusEl.textContent = `天然水源 · ${mediumText(x, y, true)} · 热容 ${cap.toFixed(1)}×`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   } else if (obs === 'rock') {
     statusEl.textContent = `坚硬岩层 · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(1)}× · 不可建造`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   } else {
-    statusEl.textContent = `地貌：${game.world.currentBiome.name} · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(2)}×`
+    statusEl.textContent = `地貌：${game.world.currentBiome.name} · ${mediumText(x, y)} · 热容 ${cap.toFixed(2)}×`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   }
 }

@@ -15,6 +15,7 @@ import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { AMBIENT_TEMP, PIPE_CAP_L } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
+import { emitGas } from '../environment/media'
 import { deliverFluidToHub } from '@/progression/stages'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
 import {
@@ -85,7 +86,8 @@ export function pushFluidToTarget(
   if (dst.type === 'vent') {
     if (srcKind !== 'gas') return 0
     dst.venting = true
-    dst.ventRate = (dst.ventRate || 0) + totalSend
+    emitGas(game, tx, ty, srcMap, totalSend, addTemp)
+    dst.dischargedSL = (dst.dischargedSL ?? 0) + totalSend
     return totalSend
   }
 
@@ -115,6 +117,9 @@ export function pushFluidToTarget(
       dst.type === 'electrolyzer')
   )
     return 0
+
+  // Mixed air needs a pipe or a separator before a selective consumer.
+  if (srcMap.n2 && (isChamber(dst) || dst.type === 'chamber_ext' || dst.type === 'cell')) return 0
 
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)
   if (isChamber(dst) || dst.type === 'chamber_ext') {

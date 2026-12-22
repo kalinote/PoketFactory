@@ -21,7 +21,14 @@ export interface PowerNetwork {
   ratio: number
 }
 
+export interface Parcel {
+  fractions: Amounts
+  // Air temperature relative to the local surface. Water uses envTempGrid directly.
+  excess: number
+}
 export interface WorldState {
+  media: Map<number, Parcel>
+  mixingTime: number
   envTempGrid: number[][]
   envWindBoost: number[][]
   envWindDir: number[][]

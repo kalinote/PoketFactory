@@ -184,6 +184,8 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     deliveredCounts: economy.deliveredCounts,
     deliveredFluids: economy.deliveredFluids,
     creativeMode: runtime.creativeMode,
+    media: world.media.size ? Array.from(world.media, ([id, p]) => ({ id, ...p })) : undefined,
+    mixingTime: world.media.size ? world.mixingTime : undefined,
     envTemp:
       world.envTempGrid.length === ROWS
         ? world.envTempGrid.map((row) => row.map((t) => Math.round(t * 10) / 10))

@@ -8,6 +8,7 @@ import { hasPerk } from '@/progression/contracts'
 import { getFluidMapKind, getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getDirectIntakeProxy, pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
+import { returnWater } from '../environment/media'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 export function stepHydro(game: GameState, x: number, y: number, b: Building<'hydro_turbine'>, dt: number) {
@@ -50,6 +51,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
         let movedL: number
         if (!dst || dst.type === 'vent' || (inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water')) {
           movedL = takeL
+          returnWater(game, ox, oy, { water: takeL }, takeL, src.temp ?? AMBIENT_TEMP)
         } else {
           movedL = pushFluidToTarget(
             game,
@@ -86,6 +88,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
         let passedL: number
         if (!dst || dst.type === 'vent' || (inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water')) {
           passedL = passL
+          returnWater(game, ox, oy, { water: passL }, passL, src.temp ?? AMBIENT_TEMP)
         } else {
           passedL = pushFluidToTarget(
             game,

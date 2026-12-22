@@ -15,7 +15,8 @@ import {
   syncLegacyFluidFields,
 } from '@/simulation/fluid/properties'
 import { recordBuildingWork } from '@/simulation/telemetry'
-import { getBuildingAt, inBounds } from '@/world/grid'
+import { returnWater } from '../environment/media'
+import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
   if (b.control && !b.control.running) {
@@ -28,6 +29,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
   const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
+  const lake = inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water'
   let drained = 0
   function drain(source: Amounts, liquids: Amounts, temp: number) {
     const total = getLiquidTotal(liquids)
@@ -35,7 +37,8 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     const take = Math.min(total, STEAM_TRAP_RATE_LS * dt - drained)
     if (take <= 0) return
     let moved = 0
-    if (!dst || dst.type === 'vent') {
+    if (lake) moved = returnWater(game, ox, oy, liquids, take, temp)
+    else if (!dst || dst.type === 'vent') {
       moved = take
       if (dst) dst.venting = true
     } else if (
@@ -71,5 +74,10 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
   }
   b.draining = drained > 1e-5
   b.lastDrainLS = dt > 1e-5 ? drained / dt : 0
-  recordBuildingWork(b, dt, b.draining, b.draining ? `疏水中 (${b.lastDrainLS.toFixed(1)}L/s)` : '待机监控')
+  recordBuildingWork(
+    b,
+    dt,
+    b.draining,
+    b.draining ? `${lake ? '回排水域' : '疏水中'} (${b.lastDrainLS.toFixed(1)}L/s)` : '待机监控',
+  )
 }

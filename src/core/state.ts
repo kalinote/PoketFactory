@@ -12,6 +12,8 @@ export function createGame({
     emit,
     storage,
     world: {
+      media: new Map(),
+      mixingTime: 0,
       envTempGrid: [],
       envWindBoost: [],
       envWindDir: [],

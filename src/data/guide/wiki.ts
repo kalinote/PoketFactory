@@ -26,7 +26,6 @@ import {
   VENT_RATE_SLS,
 } from '@/data/balance'
 import { POWER_DEMAND, RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
-import { FLUIDS } from '@/data/fluids'
 
 import type { BuildingId } from '@/data/buildings'
 export const WIKI_ELEMENTS = [
@@ -124,15 +123,15 @@ export const MACHINE_SPECS: {
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
     spec: `${PUMP_RATE_LS}L/s · 扬程 2.8bar`,
-    desc: `放置在水域上抽取 ${FLUIDS.water.defaultTemp}°C 液态水并建立低压管网水头压力。`,
+    desc: '从水域取水，水温和成分随当地水体变化。冷却用水的取水口要远离热排水。',
   },
   {
     k: 'intake',
     name: '鼓风机',
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
-    spec: `${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/吹风`,
-    desc: `支持转速无级调节，泵入当前环境温度的氧气至管道/反应腔，或直接向环境吹风（前方 3 格风道）加速温度扩散与散热。`,
+    spec: `${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/混合进气/鼓风`,
+    desc: '默认提取当地氧气，含氧量低时供氧减少。混合进气可将氮气、氧气和废气一并送入低压管或气分阀。环境鼓风可散热并吹散废气。',
   },
   {
     k: 'furnace',
@@ -172,7 +171,7 @@ export const MACHINE_SPECS: {
     cat: '制造',
     pwr: `-${formatPower(POWER_DEMAND.gas_sep)}`,
     spec: `${GAS_SEP_RATE_SLS}SL/s · 端口按气种筛选`,
-    desc: '从混合气体中按各出口勾选的目标纯气(CO/CO₂/O₂/H₂/蒸汽/SO₂)精准分离出纯气与余气，不改变化学组成。',
+    desc: '从混合气体中按各出口勾选的目标纯气(CO/CO₂/O₂/N₂/H₂/蒸汽/SO₂)精准分离出纯气与余气，不改变化学组成。',
   },
   {
     k: 'caster',
@@ -284,7 +283,7 @@ export const MACHINE_SPECS: {
     cat: '物流',
     pwr: '0kW',
     spec: `${STEAM_TRAP_RATE_LS}L/s 自动排液`,
-    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，留空会直接排放。',
+    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，朝水域回排会改变当地水温和成分。',
   },
   {
     k: 'bridge',
@@ -356,7 +355,7 @@ export const MACHINE_SPECS: {
     cat: '物流',
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 排气`,
-    desc: '将连通管道或反应腔气口的多余气体排入大气，防止系统憋压。',
+    desc: '将管道或反应腔的余气排入当地空气。排气口靠近鼓风机会导致废气回流。',
   },
   {
     k: 'solar',
