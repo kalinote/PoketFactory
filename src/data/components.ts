@@ -1,5 +1,5 @@
-import { HYDRO_MAX_KW, REGULATOR_MAX_KW, TURBINE_MAX_KW } from './balance'
-import { POWER_DEMAND, type BuildingId } from './buildings'
+import { FURNACE_BURN_TIME, HYDRO_MAX_KW, REGULATOR_MAX_KW, TURBINE_MAX_KW } from './balance'
+import { COAL_GEN_OUTPUT, COAL_BURN_TIME, POWER_DEMAND, type BuildingId } from './buildings'
 
 // Hardware limits. The process models never receive a building name.
 export interface Motor {
@@ -32,4 +32,17 @@ export const pressureStages = {
   regulator: { minDrop: 0.3, maxGas: 2000, maxLiquid: 45, minTemp: -40 },
   turbine: { minDrop: 0.4, minTemp: 110, maxGas: 1100, exhaustFraction: 0.3, minExhaust: 45 },
   hydro_turbine: { minDrop: 0.25, maxLiquid: 38 },
+}
+
+// Airflow sets the rate of a solid firebox. The generator takes the
+// electrical share first. Heat and flue products scale with actual burn.
+export const fireboxes = {
+  furnace: { airflow: 1, heatPerKJ: (28 * 3200 * FURNACE_BURN_TIME) / 760, ceilingC: 980, flueC: 450 },
+  coal_gen: {
+    airflow: FURNACE_BURN_TIME / COAL_BURN_TIME,
+    ratedKW: COAL_GEN_OUTPUT,
+    efficiency: 80 / 190,
+    queue: 3,
+    flueC: 150,
+  },
 }

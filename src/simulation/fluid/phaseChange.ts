@@ -17,6 +17,7 @@ import {
   getPhaseSubMap,
 } from './properties'
 
+import { vessels, type VesselSpec } from '@/data/vessels'
 import { PHASE_RULES } from '@/data/phase'
 export { PHASE_RULES }
 
@@ -56,7 +57,13 @@ function limitToEquilibrium(max: number, possible: (amount: number) => boolean) 
   return lo
 }
 
-export function exchangePhases(b: Container, dt: number, capacity: number, exposure = 1) {
+export function exchangePhases(
+  b: Container,
+  dt: number,
+  capacity: number,
+  exposure = 1,
+  spec: VesselSpec = vessels[b.type],
+) {
   const tank = isTankBuilding(b)
   b.lastPhaseEvent = undefined
   if (tank) b.boilingNow = false
@@ -76,11 +83,11 @@ export function exchangePhases(b: Container, dt: number, capacity: number, expos
   let gas = getGasTotal(pool) + (tank ? reservedGas(b) : 0)
   const mixtures = tank ? flashGroups.filter((g) => mixingGroup(pool, g)) : []
   // A short pipe can flash its entire charge. Tanks exchange across a limited surface.
-  const rate = tank ? 0.42 * dt : 15 * dt
+  const rate = spec.phaseRate * dt
   for (const rule of PHASE_RULES) {
     const { id, liquid, gas: vapor, fusion, vaporization, slPerL } = rule
     if (!pool[liquid] && !pool[vapor] && !frozen[liquid]) continue
-    const headspace = (deltaL: number) => Math.max(tank ? 80 : 1, cap - occupied + deltaL)
+    const headspace = (deltaL: number) => Math.max(spec.minHeadspaceL, cap - occupied + deltaL)
     const pressure = (sl: number, temp = b.temp, deltaL = 0) =>
       Math.min(maxBar, Math.max(0, (sl / headspace(deltaL)) * ((temp + 273.15) / 298.15) - P_ATM_BAR))
     const totalP = tank ? pressure(gas) : Math.max(pressure(gas), b.pressure || 0)

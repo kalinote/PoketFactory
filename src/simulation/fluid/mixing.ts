@@ -2,7 +2,7 @@ import { isTankBuilding } from '@/buildings/guards'
 import type { Container } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { reservedGas } from '../thermal/process'
-import { TANK_CAP_L } from '@/data/balance'
+import { vessels } from '@/data/vessels'
 import { FLUIDS } from '@/data/fluids'
 import {
   ensureFluidsMap,
@@ -17,11 +17,14 @@ import {
 
 export function phaseCapacity(target: Container, kind: 'liquid' | 'gas') {
   const tank = isTankBuilding(target)
-  const cap = tank ? target._capL || TANK_CAP_L : getFluidCap(target.type)
+  const cap = (tank && target._capL) || getFluidCap(target.type)
   const blocked = getFluidTotal(target.frozen ?? {}) + getLiquidTotal(target.held ?? {})
   if (kind === 'liquid') return Math.max(0, cap - blocked)
   const maxBar = (tank && target._maxBar) || getMaxBarForType(target.type)
-  const head = Math.max(tank ? 80 : 0, cap - blocked - getLiquidTotal(target.fluids))
+  const head = Math.max(
+    tank ? vessels[target.type].minHeadspaceL : 0,
+    cap - blocked - getLiquidTotal(target.fluids),
+  )
   return Math.max(0, head * (maxBar + 1) - getGasTotal(target.held ?? {}) - (tank ? reservedGas(target) : 0))
 }
 

@@ -9,6 +9,7 @@ import type { Amounts, FluidKind } from '@/core/types/material'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
 import { FLUIDS, isFluidId } from '@/data/fluids'
 import { deliverFluidToHub } from '@/progression/stages'
+import { vessels } from '@/data/vessels'
 import { getPipeThermalFlowFactor } from '@/simulation/chemistry/remelt'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
 import {
@@ -111,10 +112,12 @@ export function transferFluids(game: GameState, dt: number) {
             const dP = pA - pB
             if (dP > 0.01) {
               const vFactor =
-                Math.min(
+                (Math.min(
                   a.type === 'valve' ? (a.flowRate ?? 1.0) : 1.0,
                   rawB.type === 'valve' ? (rawB.flowRate ?? 1.0) : 1.0,
-                ) * getPipeThermalFlowFactor(a)
+                ) *
+                  getPipeThermalFlowFactor(a)) /
+                Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance)
               const sendLayerMap = (subMap: Amounts, phaseKind: FluidKind, source = a.fluids) => {
                 const subTot = getFluidTotal(subMap)
                 if (subTot <= 0.01) return false

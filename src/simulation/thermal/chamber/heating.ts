@@ -1,7 +1,7 @@
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { requiredAt } from '@/core/collections'
-import { FUEL_SPECS, SMELTER_MAX_TEMP_C } from '@/data/balance'
+import { fireboxes } from '@/data/components'
+import { burnFuel, fuelFor } from '../../chemistry/combustion'
 import { POWER_DEMAND } from '@/data/buildings'
 import { beginThermalStep, reactorCapacity, reservedGas } from '../process'
 import { emitGas } from '../../environment/media'
@@ -28,55 +28,62 @@ export function applyHeating(
         ct.obj.fuelInDir >= 0 &&
         !isPortClosed(ct.obj, ct.obj.fuelInDir),
     )
-    // Continuous firebox combustion: strictly burns isolated fuelBuf when fuelInDir is set (never reacts with chamber steam/ores!)
-    if ((b.burnTimer || 0) <= 0.05 && b.burnEnabled !== false && b.chamberTemp < 979) {
-      const fIdx = b.fuelBuf.findIndex((s) => !!FUEL_SPECS[s.type])
-      if (fIdx >= 0) {
-        const fItem = requiredAt(b.fuelBuf.splice(fIdx, 1), 0)
-        const fSpec = FUEL_SPECS[fItem.type] || FUEL_SPECS.coal
-        b.activeFuelId = fSpec.id
-        b.burnTimer = (b.burnTimer || 0) + fSpec.burnTime
-      } else if (!hasFuelPort) {
-        const coalIdx = b.solids.findIndex((s) => !!FUEL_SPECS[s.type])
-        if (coalIdx >= 0) {
-          const fItem = requiredAt(b.solids.splice(coalIdx, 1), 0)
-          const fSpec = FUEL_SPECS[fItem.type] || FUEL_SPECS.coal
-          b.activeFuelId = fSpec.id
-          b.burnTimer = (b.burnTimer || 0) + fSpec.burnTime
-        }
+    const box = fireboxes.furnace
+    // The dedicated firebox stays isolated. Only a chamber with no fuel
+    // inlet may draw a compatible solid from its shared bed.
+    if (b.burnTimer <= 1e-9 && b.burnEnabled !== false && b.chamberTemp < box.ceilingC - 1) {
+      const stock = b.fuelBuf.length || hasFuelPort ? b.fuelBuf : b.solids
+      const index = stock.findIndex((s) => fuelFor(s.type))
+      const key = stock[index]?.type
+      const fresh = fuelFor(key)
+      if (fresh && key) {
+        stock.splice(index, 1)
+        b.activeFuelId = key
+        b.burnTimer = fresh.burnTime / box.airflow
       }
     }
-    if ((b.burnTimer || 0) > 0) {
-      const fSpec = FUEL_SPECS[b.activeFuelId ?? 'coal'] || FUEL_SPECS.coal
-      const damper = b.chamberTemp >= 975 ? Math.max(0.18, (982 - b.chamberTemp) / 7) : 1.0
-      const burnStep = Math.min(b.burnTimer, dt * damper)
-      b.burnTimer = Math.max(0, b.burnTimer - burnStep)
-      const dT = ((fSpec.heatPower * 3200) / Math.max(250, heatCap)) * burnStep
-      b.chamberTemp = Math.min(Math.max(980, b.chamberTemp), b.chamberTemp + dT)
+    const fuel = fuelFor(b.activeFuelId)
+    if (fuel && b.burnTimer > 0 && dt > 0) {
+      const damper = Math.min(1, Math.max(0.18, (box.ceilingC + 2 - b.chamberTemp) / 7))
+      const burn = burnFuel(fuel, box.airflow, b.burnTimer, dt * damper)
+      b.burnTimer = burn.remaining
+      if (b.burnTimer < 1e-9) b.activeFuelId = null
+      const dT = (burn.energy * box.heatPerKJ) / Math.max(250, heatCap)
+      b.chamberTemp = Math.min(Math.max(box.ceilingC, b.chamberTemp), b.chamberTemp + dT)
       heating = true
-      // When dedicated fuel port is used, firebox flue exhaust stays isolated from the reaction chamber!
-      if (fSpec.co2PerUnit > 0) {
-        const hasFlue = openGasPushPorts.some(({ gx, gy, filter }) => {
-          const gNb = getBuildingAt(game, gx, gy)
-          return (!filter.length || filter.includes('co2')) && (isContainer(gNb) || gNb?.type === 'vent')
-        })
-        const exhaust = (fSpec.co2PerUnit * burnStep) / fSpec.burnTime
-        report.flue = { co2: dt > 0 ? exhaust / dt : 0, collected: hasFlue && !hasFuelPort }
-        if (report.flue.collected) {
-          b.gasOutBuf.co2 = (b.gasOutBuf.co2 || 0) + exhaust
-          b.gasOutTemp = Math.max(450, b.chamberTemp)
-        } else emitGas(game, x, y, { co2: 1 }, exhaust, Math.max(450, b.chamberTemp))
+      const temp = Math.max(box.flueC, b.chamberTemp)
+      const products: Record<string, number> = {}
+      let collected = false
+      for (const [key, amount] of Object.entries(burn.gases)) {
+        products[key] = amount / dt
+        const port =
+          !hasFuelPort &&
+          openGasPushPorts.some(({ gx, gy, filter }) => {
+            const nb = getBuildingAt(game, gx, gy)
+            return (!filter.length || filter.includes(key)) && (isContainer(nb) || nb?.type === 'vent')
+          })
+        const trapped = port
+          ? Math.max(0, Math.min(amount, cStats.gasOutBlock - getFluidTotal(b.gasOutBuf)))
+          : 0
+        if (trapped > 0) {
+          b.gasOutBuf[key] = (b.gasOutBuf[key] ?? 0) + trapped
+          b.gasOutTemp = temp
+          collected = true
+        }
+        if (amount > trapped) emitGas(game, x, y, { [key]: 1 }, amount - trapped, temp)
       }
+      report.flue = { products, co2: products.co2 ?? 0, collected }
     }
   } else if (!isFurnace) {
     const envT = getEnvTemp(game, x, y)
-    const rawSetT = targetT >= 9000 ? SMELTER_MAX_TEMP_C : Math.min(SMELTER_MAX_TEMP_C, Math.max(0, targetT))
+    const rawSetT =
+      targetT >= 9000 ? cStats.spec.maxTemp : Math.min(cStats.spec.maxTemp, Math.max(0, targetT))
     const effTargetT = rawSetT <= 0 ? 0 : envT + (rawSetT - envT) * pFactor
     b.effectiveTargetTempC = Math.round(effTargetT)
     if (rawSetT > 0 && pFactor > 0) {
       if (b.chamberTemp < effTargetT) {
         const boost = rawSetT >= 1300 ? 2.6 : 1.0
-        const dT = (((POWER_DEMAND.smelter ?? 0) * 3200 * boost * pFactor) / Math.max(250, heatCap)) * dt
+        const dT = (((POWER_DEMAND[b.type] ?? 0) * 3200 * boost * pFactor) / Math.max(250, heatCap)) * dt
         b.chamberTemp = Math.min(effTargetT, b.chamberTemp + dT)
         heating = true
       } else if (b.chamberTemp > effTargetT) {

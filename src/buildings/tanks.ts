@@ -3,12 +3,13 @@ import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Located, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { DX, DY, HIGH_MAX_BAR, LOW_MAX_BAR, TANK_CAP_L, TANK_SOLID_CAP } from '@/data/balance'
+import { vesselSpec, vessels } from '@/data/vessels'
+import { DX, DY } from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
 import { getBuildingAt, inBounds, keyOf } from '@/world/grid'
 
 export function isTank(type: string) {
-  return type === 'tank' || type === 'hp_tank'
+  return vesselSpec(type)?.geometry === 'reservoir'
 }
 
 export function hasAdjacentTank(game: GameState, x: number, y: number) {
@@ -92,7 +93,8 @@ export type TankStats = ReturnType<typeof getTankStats>
 
 export function getTankStats(game: GameState, hx: number, hy: number) {
   const host = game.world.grid[hy]?.[hx]
-  const isHP = host && host.type === 'hp_tank'
+  const hardware = isTankBuilding(host) ? vessels[host.type] : vessels.tank
+  const isHP = hardware.tier === 'high'
   const exts = getTankExtensions(game, hx, hy)
   let capCnt = 0,
     insCnt = 0,
@@ -102,10 +104,9 @@ export function getTankStats(game: GameState, hx: number, hy: number) {
     else if (e.b.modRole === 'stir') stirCnt++
     else capCnt++
   }
-  const capL = TANK_CAP_L + capCnt * 2000 + (insCnt + stirCnt) * 1000
-  const solidCap = TANK_SOLID_CAP + capCnt * 12 + (insCnt + stirCnt) * 6
-  const maxBar =
-    (isHP ? HIGH_MAX_BAR : LOW_MAX_BAR) + insCnt * (isHP ? 20 : 5) + (hasPerk(game, 'hp_casing') ? 5 : 0)
+  const capL = hardware.capacityL + capCnt * 2000 + (insCnt + stirCnt) * 1000
+  const solidCap = hardware.solidCapacity + capCnt * 12 + (insCnt + stirCnt) * 6
+  const maxBar = hardware.maxBar + insCnt * (isHP ? 20 : 5) + (hasPerk(game, 'hp_casing') ? 5 : 0)
   const speedMult = (1 + Math.min(2.1, stirCnt * 0.35)) * (hasPerk(game, 'catalyst_bed') ? 1.3 : 1.0)
   const coolMult = Math.pow(0.5, insCnt)
   const mixMult = 1 + stirCnt * 1.5

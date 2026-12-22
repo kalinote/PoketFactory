@@ -106,7 +106,7 @@ export interface DirectIntake {
 
 // Rebuilt on each simulation tick. No additional state is needed in saves.
 export interface ThermalReport {
-  flue?: { co2: number; collected: boolean }
+  flue?: { co2: number; products: Amounts; collected: boolean }
   capacity: number
   heating: number
   reaction: number
@@ -173,6 +173,7 @@ interface ChamberFields extends ChamberPorts, Reactor {
   gasesIn: Amounts
   waterInL: number
   ch3ohInL: number
+  boilingLiquid?: string
   liquidFeed?: Amounts
   surfaceStock?: Amounts
   gasOutBuf: Amounts
@@ -320,6 +321,7 @@ interface Fields {
     temp: number
     thermal?: ThermalReport
     fuelQueue: string[]
+    activeFuelId?: string | null
     burnTimer: number
     burning: boolean
     activeReactionId?: string | null

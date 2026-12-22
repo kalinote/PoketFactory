@@ -8,9 +8,10 @@ import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isChamber, isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getPortFilterList, isTankPortFluidAllowed } from '@/buildings/ports'
+import { drawCharge } from '../../fluid/feed'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
-import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
+import { DX, DY } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { ensureFluidsMap, getPressureTier, syncLegacyFluidFields } from '@/simulation/fluid/properties'
@@ -20,7 +21,7 @@ import { getBuildingAt, inBounds } from '@/world/grid'
 import type { ChamberStep, Exits, GasOutlets, GasPort } from './context'
 
 export function pullReactants({ game, b, chamberTiles, cStats, dt }: ChamberStep) {
-  // 1. Pull reactant gases & liquid water across all connected chamber tiles (host + extensions)
+  // 1. Pull eligible fluids across all connected chamber tiles (host + extensions)
   for (const ct of chamberTiles) {
     for (const d of DIRECTIONS) {
       if (
@@ -38,55 +39,21 @@ export function pullReactants({ game, b, chamberTiles, cStats, dt }: ChamberStep
       const fMap = ensureFluidsMap(nb)
       let tookAny = false
       const vMult = nb.type === 'valve' ? (nb.open ? (nb.flowRate ?? 1.0) : 0) : 1.0
-      if (vMult > 0) {
-        const nbOutDir = (d + 2) % 4
-        if (nbTier === 'low') {
-          for (const gk of ['o2', 'co', 'co2', 'steam', 'h2']) {
-            if (
-              (b.gasesIn[gk] || 0) < cStats.gasInCap &&
-              (fMap[gk] || 0) > 0.5 &&
-              isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, gk)
-            ) {
-              const take = Math.min(fMap[gk] ?? 0, cStats.gasInCap - (b.gasesIn[gk] || 0), 900 * vMult * dt)
-              fMap[gk] = (fMap[gk] ?? 0) - take
-              b.gasesIn[gk] = (b.gasesIn[gk] || 0) + take
-              if ((nb.temp ?? AMBIENT_TEMP) > b.chamberTemp) {
-                b.chamberTemp += (nb.temp - b.chamberTemp) * Math.min(0.08, take * 0.00012)
-              }
-              tookAny = true
-            }
-          }
-        }
+      const nbOutDir = (d + 2) % 4
+      if (
+        !nbTier ||
+        vMult <= 0 ||
+        isPortClosed(_cSrc.portObj ?? nb, nbOutDir) ||
+        (nb.type === 'valve' && nb.dir !== nbOutDir)
+      )
+        continue
+      for (const [key, amount] of Object.entries(fMap)) {
         if (
-          (b.waterInL || 0) < 2.5 + cStats.extCount * 1.5 &&
-          (fMap.water || 0) > 0.001 &&
-          isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, 'water')
-        ) {
-          const feedRate = nbTier === 'high' ? 3.5 : 2.0
-          const takeW = Math.min(
-            fMap.water ?? 0,
-            2.5 + cStats.extCount * 1.5 - (b.waterInL || 0),
-            feedRate * vMult * dt,
-          )
-          fMap.water = (fMap.water ?? 0) - takeW
-          b.waterInL = (b.waterInL || 0) + takeW
-          tookAny = true
-        }
-        if (
-          (b.ch3ohInL || 0) < 2.5 + cStats.extCount * 1.5 &&
-          (fMap.ch3oh || 0) > 0.001 &&
-          isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, 'ch3oh')
-        ) {
-          const feedRate = nbTier === 'high' ? 3.5 : 2.0
-          const takeM = Math.min(
-            fMap.ch3oh ?? 0,
-            2.5 + cStats.extCount * 1.5 - (b.ch3ohInL || 0),
-            feedRate * vMult * dt,
-          )
-          fMap.ch3oh = (fMap.ch3oh ?? 0) - takeM
-          b.ch3ohInL = (b.ch3ohInL || 0) + takeM
-          tookAny = true
-        }
+          amount <= 1e-8 ||
+          !isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, key)
+        )
+          continue
+        if (drawCharge(b, cStats, fMap, key, nbTier, nb.temp, vMult * dt) > 0) tookAny = true
       }
       if (tookAny) syncLegacyFluidFields(nb)
     }

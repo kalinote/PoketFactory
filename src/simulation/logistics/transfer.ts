@@ -19,11 +19,12 @@ import {
   BOTTLER_GAS_SL,
   BOTTLER_LIQ_L,
   FUEL_BUF_CAP,
-  FUEL_SPECS,
   PACKER_DEFAULT_COUNT,
   PACKER_MAX_ITEMS,
   STORAGE_CAP,
 } from '@/data/balance'
+import { fireboxes } from '@/data/components'
+import { fuelFor } from '@/simulation/chemistry/combustion'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
@@ -191,9 +192,9 @@ export function tryInsertItem(
   if (isChamber(target)) {
     if (isPortClosed(target, fromDir)) return false
     if (isChamberDirSolidOut(target, fromDir) || isChamberDirGasOut(target, fromDir)) return false
-    // Dedicated firebox fuel injection port: only accepts fuels in FUEL_SPECS, never enters reaction solids!
+    // Dedicated firebox fuel injection port: accepts only compatible fuels, never enters reaction solids!
     if (target.type === 'furnace' && isChamberDirFuelIn(target, fromDir)) {
-      if (!FUEL_SPECS[itemType]) return false
+      if (!fuelFor(itemType)) return false
       if (!Array.isArray(target.fuelBuf)) target.fuelBuf = []
       if (target.fuelBuf.length >= FUEL_BUF_CAP) return false
       target.fuelBuf.push({ type: itemType, temp: typeof temp === 'number' ? temp : AMBIENT_TEMP })
@@ -216,7 +217,7 @@ export function tryInsertItem(
     const host = getChamberHost(game, nx, ny)
     if (!host) return false
     if (host.b.type === 'furnace' && isChamberDirFuelIn(target, fromDir)) {
-      if (!FUEL_SPECS[itemType]) return false
+      if (!fuelFor(itemType)) return false
       if (!Array.isArray(host.b.fuelBuf)) host.b.fuelBuf = []
       if (host.b.fuelBuf.length >= FUEL_BUF_CAP) return false
       host.b.fuelBuf.push({ type: itemType, temp: typeof temp === 'number' ? temp : AMBIENT_TEMP })
@@ -234,9 +235,9 @@ export function tryInsertItem(
     return true
   }
   if (target.type === 'coal_gen') {
-    if (itemType !== 'coal') return false
-    if (target.fuelQueue.length >= 3) return false
-    target.fuelQueue.push('coal')
+    if (!fuelFor(itemType)) return false
+    if (target.fuelQueue.length >= fireboxes.coal_gen.queue) return false
+    target.fuelQueue.push(itemType)
     return true
   }
   if (target.type === 'assembler') {

@@ -1,7 +1,7 @@
 import { isActuator, validControl } from '@/simulation/fluid/control'
 import { createBuilding } from '@/buildings/factory'
 import { chargeStage, splitStage } from '@/data/electrochem'
-import { hasRotor, restoreSplitFeed } from '../process'
+import { hasRotor, restoreBurn, restoreSplitFeed } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { setPortFilterList } from '@/buildings/ports'
 import { DIRECTIONS, isDirection } from '@/core/directions'
@@ -10,13 +10,13 @@ import type { Item } from '@/core/types/material'
 import {
   AMBIENT_TEMP,
   FUEL_BUF_CAP,
-  FUEL_SPECS,
   INTAKE_BASE_RPM,
   INTAKE_MAX_RPM,
   INTAKE_MIN_RPM,
   PACKER_MAX_ITEMS,
 } from '@/data/balance'
-import { COAL_BURN_TIME, MERGER_MODES } from '@/data/buildings'
+import { MERGER_MODES } from '@/data/buildings'
+import { fuelFor } from '@/simulation/chemistry/combustion'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
@@ -81,9 +81,10 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     restoreChamberPorts(b, s)
     restoreReactor(b, s)
     b.fuelBuf = (s.fb ?? [])
-      .filter((k) => FUEL_SPECS[k])
+      .filter((k) => fuelFor(k))
       .slice(0, FUEL_BUF_CAP)
       .map(rawItem)
+    restoreBurn(b, s.fuel, s.remaining ?? 0)
     b.backPressBar = s.bp ?? b.backPressBar
     b.targetTempC = s.tt ?? b.targetTempC
     b.burnEnabled = s.be !== 0
@@ -161,9 +162,8 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     else if (isDirection(b.pureOutDir)) setPortFilterList(b, b.pureOutDir, [b.targetGas])
   } else if (b.type === 'coal_gen' && r.cg) {
     b.temp = clamp(r.cg.t, -40, 3200)
-    b.burnTimer = clamp(r.cg.remaining, 0, COAL_BURN_TIME)
-    b.burning = b.burnTimer > 0
-    b.fuelQueue = Array<string>(r.cg.queue).fill('coal')
+    restoreBurn(b, r.cg.fuel ?? 'coal', r.cg.remaining)
+    b.fuelQueue = r.cg.items?.filter(fuelFor) ?? Array<string>(r.cg.queue).fill('coal')
   } else if (b.type === 'electrolyzer' && r.el) {
     b.waterInL = clamp(r.el.water ?? 0, 0, 3)
     b.biasV = r.el.volts === undefined ? undefined : clamp(r.el.volts, 0, splitStage.volts)

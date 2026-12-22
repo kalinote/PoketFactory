@@ -1,3 +1,5 @@
+import { FLUIDS } from '@/data/fluids'
+import { liquidRules } from '@/data/phase'
 import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { ensureAudio } from '@/audio/effects'
@@ -29,10 +31,20 @@ export function renderReactionBox(b: Building) {
   let rxn = null
   if (isSmelter && b.activeRuleId) {
     rxn = CHEMICAL_REACTIONS[b.activeRuleId]
+  } else if (isChamber(b) && b.boilingLiquid && !b.lastRuleId) {
+    const phase = liquidRules.get(b.boilingLiquid)
+    if (phase)
+      rxn = {
+        id: phase.gas,
+        name: phase.name + '汽化',
+        isPhysical: true,
+        equation: FLUIDS[phase.liquid].formula + ' → ' + FLUIDS[phase.gas].formula,
+        condition: '加热至当前压力下的沸点',
+      }
   } else if (isSmelter && b.lastRuleId) {
     rxn = CHEMICAL_REACTIONS[b.lastRuleId]
-  } else if (b.type === 'coal_gen' && b.burning) {
-    rxn = CHEMICAL_REACTIONS.coal_combustion
+  } else if (b.type === 'coal_gen' && b.activeReactionId) {
+    rxn = CHEMICAL_REACTIONS[b.activeReactionId]
   } else if (b.type === 'electrolyzer') {
     rxn = CHEMICAL_REACTIONS.water_electrolysis
   } else if (b.type === 'cell' && b.activeSystemId) {

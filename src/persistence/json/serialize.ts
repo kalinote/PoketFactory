@@ -2,6 +2,7 @@ import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building
 import type { GameState } from '@/core/types/game'
 import type { Amounts, Item } from '@/core/types/material'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
+import { isItemId } from '@/data/items'
 import { hasRotor } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
@@ -63,6 +64,8 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       cm,
       pf,
       fb: b.fuelBuf.length ? b.fuelBuf.map((s) => s.type) : undefined,
+      fuel: b.activeFuelId ?? undefined,
+      remaining: b.burnTimer || undefined,
       bp: b.backPressBar,
       tt: b.targetTempC,
       be: flag(b.burnEnabled),
@@ -113,7 +116,13 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         record.te = { mr: b.modRole, tm: b.topPortMask, cm, pf }
         break
       case 'coal_gen':
-        record.cg = { t: b.temp, remaining: b.burnTimer, queue: b.fuelQueue.length }
+        record.cg = {
+          t: b.temp,
+          remaining: b.burnTimer,
+          queue: b.fuelQueue.length,
+          fuel: b.activeFuelId ?? undefined,
+          items: b.fuelQueue.some((k) => k !== 'coal') ? b.fuelQueue.filter(isItemId) : undefined,
+        }
         break
       case 'cell':
         record.cl = {
@@ -136,7 +145,7 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         }
         break
       case 'caster':
-        record.ca = { md: b.mold, inf: fluids(b.inFluids), it: Math.round(b.inTemp), t: Math.round(b.temp) }
+        record.ca = { md: b.mold, inf: fluids(b.inFluids), it: b.inTemp, t: b.temp }
         break
       case 'gas_sep':
         record.gs = { tg: b.targetGas, po: b.pureOutDir, wo: b.wasteOutDir, om: getGasSepOutMask(b), pf, cm }
@@ -160,10 +169,10 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         }
         break
       case 'heat_pipe':
-        record.hp = { cm, c: Math.round(b.temp ?? AMBIENT_TEMP) }
+        record.hp = { cm, c: b.temp ?? AMBIENT_TEMP }
         break
       case 'heat_exchanger':
-        record.hx = { c: Math.round(b.temp), cm, fcm: b.fluidClosedMask, fm: fluids(b.fluids) }
+        record.hx = { c: b.temp, cm, fcm: b.fluidClosedMask, fm: fluids(b.fluids) }
         break
       case 'packer':
         record.pk = {

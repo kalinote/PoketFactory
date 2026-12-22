@@ -16,6 +16,8 @@ import { sampleAllBuildingsTelemetry } from '@/simulation/telemetry'
 import { solveConduction } from '@/simulation/thermal/conduction'
 
 export function stepSimulation(game: GameState, dt: number) {
+  const external = game.world.boundaryFlow
+  external.airSL = external.waterL = external.exhaustSL = external.returnL = 0
   game.runtime.beltAnimTime += dt
   recoverFunds(game, dt)
   resetMovement(game, dt)

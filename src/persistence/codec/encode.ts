@@ -218,6 +218,11 @@ export async function encodeSaveString(game: GameState) {
       bw.writeVarUint(Math.max(0, Math.round(v * scale)))
     }
   }
+  const writeFuel = (key: string | null | undefined) => {
+    const index = key && isItemId(key) ? ITEM_LIST.indexOf(key) : -1
+    if (key && index < 0) throw new Error('未登记燃料')
+    bw.writeVarUint(index + 1)
+  }
   const writeRemainders = (amounts: Amounts | undefined) => {
     const entries = Object.entries(amounts ?? {}).filter(([, n]) => n > 0)
     bw.writeVarUint(entries.length)
@@ -461,6 +466,10 @@ export async function encodeSaveString(game: GameState) {
       bw.write(Math.min(3, b.fuelQueue.length), 2)
       writeTempCompact(b.temp)
       bw.writeVarUint(Math.round(b.burnTimer * 10000))
+      if (rules) {
+        writeFuel(b.activeFuelId)
+        for (const fuel of b.fuelQueue.slice(0, 3)) writeFuel(fuel)
+      }
     } else if (b.type === 'miner') {
       bw.write(b.outputItem ? 1 : 0, 1)
     } else if (isChamber(b)) {
@@ -486,6 +495,8 @@ export async function encodeSaveString(game: GameState) {
       bw.write(fList.length, 4)
       for (const s of fList) bw.write(ITEM_LIST.indexOf(s.type), 4)
       if (rules) {
+        writeFuel(b.activeFuelId)
+        bw.writeVarUint(Math.round(b.burnTimer * 1000000))
         writeFluidBufCompact(b.liquidFeed, 100000)
         writeRemainders(b.surfaceStock)
       }

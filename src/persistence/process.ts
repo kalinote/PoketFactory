@@ -1,8 +1,9 @@
 import type { Building } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { hasIntake, isChamber } from '@/buildings/guards'
-import { splitPaths } from '@/data/electrochem'
-import { splitStage } from '@/data/electrochem'
+import { fireboxes } from '@/data/components'
+import { fuelFor } from '@/simulation/chemistry/combustion'
+import { splitPaths, splitStage } from '@/data/electrochem'
 
 export function hasRotor(b: Building): b is Building<'regulator' | 'turbine' | 'hydro_turbine'> {
   return b.type === 'regulator' || b.type === 'turbine' || b.type === 'hydro_turbine'
@@ -12,6 +13,8 @@ export function hasRotor(b: Building): b is Building<'regulator' | 'turbine' | '
 // factories can still round-trip through the original decoder unchanged.
 export function needsProcessState(b: Building | null) {
   if (!b) return false
+  if (b.type === 'coal_gen')
+    return (b.activeFuelId && b.activeFuelId !== 'coal') || b.fuelQueue.some((k) => k !== 'coal')
   if (b.type === 'cell')
     return (
       b.circuit !== undefined ||
@@ -24,6 +27,7 @@ export function needsProcessState(b: Building | null) {
   if (b.type === 'electrolyzer') return b.biasV !== undefined || (b.feedId && b.feedId !== 'water')
   if (isChamber(b))
     return (
+      b.burnTimer ||
       b.liquidFeed ||
       b.surfaceStock ||
       b.waterInL ||
@@ -55,4 +59,17 @@ export function restoreSplitFeed(
     gases[k] = n
   }
   b.pendingGas = Object.keys(gases).length ? gases : undefined
+}
+
+export function restoreBurn(
+  b: Building<'coal_gen' | 'smelter' | 'furnace'>,
+  key: string | undefined,
+  seconds: number,
+) {
+  if (!(seconds > 0)) return
+  const fuel = fuelFor(key)
+  if (!fuel || !key || b.type === 'smelter') throw new Error('存档燃料无效')
+  b.activeFuelId = key
+  b.burnTimer = Math.min(seconds, fuel.burnTime / fireboxes[b.type].airflow)
+  if (b.type === 'coal_gen') b.burning = b.burnTimer > 0
 }

@@ -1,3 +1,5 @@
+import { liquidInventory } from '@/simulation/chemistry/inventory'
+import { liquidRules } from '@/data/phase'
 import type { Chamber, ChamberTile } from '@/core/types/building'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
@@ -25,10 +27,15 @@ export function getChamberFilterCandidates(host: Chamber | null, portObj: Chambe
     const presentGases = new Set<string>()
     for (const [gk, amt] of Object.entries(host.gasesIn || {})) if (amt > 0.5) presentGases.add(gk)
     for (const [gk, amt] of Object.entries(host.gasOutBuf || {})) if (amt > 0.5) presentGases.add(gk)
-    const hasWater = (host.waterInL || 0) > 0.005
+    const feeds = liquidInventory(host)
+    for (const [key, n] of Object.entries(feeds))
+      if (n > 0.005) {
+        const phase = liquidRules.get(key)
+        if (phase) gasSet.add(phase.gas)
+      }
     for (const rule of EMERGENT_RULES) {
-      if (rule.liquidInputs && rule.liquidInputs.water) {
-        if (hasWater) addRuleOutputs(rule)
+      if (rule.liquidInputs) {
+        if (Object.keys(rule.liquidInputs).every((k) => (feeds[k] ?? 0) > 0.005)) addRuleOutputs(rule)
         continue
       }
       const sKeys = rule.solidInputs ? Object.keys(rule.solidInputs) : []

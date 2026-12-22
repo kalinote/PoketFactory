@@ -1,33 +1,48 @@
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import type { Amounts } from '@/core/types/material'
 import { emitGas } from '../environment/media'
-import { FUEL_SPECS } from '@/data/balance'
-import { COAL_BURN_TIME, COAL_GEN_OUTPUT } from '@/data/buildings'
-import { recomputePowerGrid } from '@/simulation/electricity/power'
+import { fireboxes } from '@/data/components'
+import { burnFuel, fuelFor } from '../chemistry/combustion'
+import { addStock } from '../chemistry/inventory'
+import { getFluidTotal } from '../fluid/properties'
+import { recomputePowerGrid } from './power'
 import { settleEnergy } from './energy'
 
 export function stepCoal(game: GameState, x: number, y: number, b: Building<'coal_gen'>, dt: number) {
-  const previous = b.energy?.generationKW ?? (b.burning ? COAL_GEN_OUTPUT : 0)
-  let burn = 0
-  while (burn < dt) {
+  const box = fireboxes.coal_gen
+  const previous = b.energy?.generationKW ?? (b.burning ? box.ratedKW : 0)
+  const products: Amounts = {}
+  let elapsed = 0,
+    generation = 0,
+    loss = 0
+  b.activeReactionId = null
+  while (elapsed < dt) {
     if (b.burnTimer <= 0) {
-      if (!b.fuelQueue.length) break
-      b.fuelQueue.shift()
-      b.burnTimer = COAL_BURN_TIME
+      const key = b.fuelQueue[0]
+      const fresh = fuelFor(key)
+      if (!fresh || !key) break
+      b.activeFuelId = b.fuelQueue.shift()
+      b.burnTimer = fresh.burnTime / box.airflow
     }
-    const step = Math.min(dt - burn, b.burnTimer)
-    b.burnTimer -= step
-    if (b.burnTimer < 1e-9) b.burnTimer = 0
-    burn += step
+    const fuel = fuelFor(b.activeFuelId ?? 'coal') // pre-v7 burning fuel was implicit
+    if (!fuel) break
+    const burn = burnFuel(fuel, box.airflow, b.burnTimer, dt - elapsed)
+    if (!burn.seconds) break
+    b.activeReactionId = fuel.reaction
+    const electrical = Math.min(box.ratedKW * burn.seconds, burn.energy * box.efficiency)
+    generation += electrical
+    loss += burn.energy - electrical
+    addStock(products, burn.gases, 1 / dt)
+    elapsed += burn.seconds
+    b.burnTimer = burn.remaining < 1e-9 ? 0 : burn.remaining
   }
   b.burning = b.burnTimer > 0
-  b.activeReactionId = burn ? 'coal_combustion' : null
-  const load = dt > 0 ? burn / dt : 0
-  const generationKW = COAL_GEN_OUTPUT * load
-  const co2 = (FUEL_SPECS.coal.co2PerUnit * load) / COAL_BURN_TIME
-  if (co2 > 0) emitGas(game, x, y, { co2: 1 }, co2 * dt, 150)
-  settleEnergy(game, x, y, b, dt, { generationKW, heatKW: 110 * load, products: co2 ? { co2 } : {} })
-  if (Math.round(previous) !== Math.round(generationKW)) {
+  if (!b.burning) b.activeFuelId = null
+  const generationKW = dt > 0 ? generation / dt : 0
+  if (elapsed) emitGas(game, x, y, products, getFluidTotal(products) * dt, box.flueC)
+  settleEnergy(game, x, y, b, dt, { generationKW, heatKW: dt > 0 ? loss / dt : 0, products })
+  if (Math.abs(previous - generationKW) > 1e-6) {
     recomputePowerGrid(game)
     game.emit({ type: 'hud' })
   }

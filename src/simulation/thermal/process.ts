@@ -1,9 +1,11 @@
+import { liquidInventory } from '../chemistry/inventory'
 import { fluidHeatCapacity } from './physics'
+import { chambers, vessels } from '@/data/vessels'
 import { isChamber } from '@/buildings/guards'
 import type { Building, Chamber, Container, Conduit, Tank, ThermalReport } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { SMELT_TIME } from '@/data/balance'
-import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
+import { PHASE_PAIRS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { CHEMICAL_REACTIONS, type Reaction } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
@@ -15,11 +17,6 @@ function solidCapacity(key: string) {
   return item ? item.massG * (item.cp || 0.5) * 0.22 : 0
 }
 
-function fluidCapacity(key: string, amount: number) {
-  const f = FLUIDS[key]
-  return f ? amount * 1000 * f.density * f.cp * 0.15 : 0
-}
-
 function mixtureCapacity(amounts: Amounts | null | undefined) {
   return amounts ? fluidHeatCapacity(amounts) * 0.15 : 0
 }
@@ -28,20 +25,24 @@ function mixtureCapacity(amounts: Amounts | null | undefined) {
 export function pipeCapacity(b: Container) {
   const cap = mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen) + mixtureCapacity(b.held)
   const wall =
-    b.held || b.frozen || PHASE_PAIRS.some(({ liquid, gas }) => b.fluids[liquid] || b.fluids[gas]) ? 960 : 40
+    b.held || b.frozen || PHASE_PAIRS.some(({ liquid, gas }) => b.fluids[liquid] || b.fluids[gas])
+      ? 960
+      : vessels[b.type].wallCapacity
   return Math.max(wall, Math.min(1200, cap * 1.2))
 }
 
 // The batch was debited on ignition. Its remaining charge still stores heat.
 export function reactorCapacity(b: Reactor, extensions: number) {
-  let cap = isChamber(b) ? 320 + extensions * 110 : 300
+  const base = isChamber(b)
+    ? chambers[b.type].wallCapacity + extensions * chambers[b.type].extraWall
+    : vessels[b.type].wallCapacity
+  let cap = base
   for (const item of b.solids) cap += solidCapacity(item.type)
   for (const item of b.outputQueue) cap += solidCapacity(item.type)
   if (isChamber(b)) {
     cap += solidCapacity('coal') * (b.gasifyCoalRem ?? 0)
     for (const [key, n] of Object.entries(b.surfaceStock ?? {})) cap += solidCapacity(key) * n
-    cap += mixtureCapacity(b.liquidFeed)
-    cap += fluidCapacity('water', b.waterInL) + fluidCapacity('ch3oh', b.ch3ohInL)
+    cap += mixtureCapacity(liquidInventory(b))
     cap += mixtureCapacity(b.gasesIn) + mixtureCapacity(b.gasOutBuf) + mixtureCapacity(b.liqOutBuf)
   } else {
     cap += mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen)
@@ -54,7 +55,7 @@ export function reactorCapacity(b: Reactor, extensions: number) {
   }
   // Large tanks can hold thousands of litres. Compress the scale while
   // preserving the effect of every additional unit of cargo.
-  return isChamber(b) ? cap : 300 + 200 * Math.log1p((cap - 300) / 200)
+  return isChamber(b) ? cap : base + 200 * Math.log1p((cap - base) / 200)
 }
 
 export function reservedGas(b: Reactor) {

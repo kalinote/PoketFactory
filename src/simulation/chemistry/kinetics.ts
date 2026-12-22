@@ -1,3 +1,4 @@
+import { chambers, vessels } from '@/data/vessels'
 import { isChamber } from '@/buildings/guards'
 import type { Amounts } from '@/core/types/material'
 import { P_ATM_BAR, TANK_CAP_L, CHAMBER_BASE_VOL_L } from '@/data/balance'
@@ -14,7 +15,10 @@ export function contact(b: Vessel, gas: Amounts, area: number, flow: number, vol
   const temp = isChamber(b) ? b.chamberTemp : b.temp
   const space = isChamber(b)
     ? (volume ?? CHAMBER_BASE_VOL_L)
-    : Math.max(80, (b._capL ?? TANK_CAP_L) - getLiquidTotal(b.fluids) - getFluidTotal(b.frozen ?? {}))
+    : Math.max(
+        vessels[b.type].minHeadspaceL,
+        (b._capL ?? TANK_CAP_L) - getLiquidTotal(b.fluids) - getFluidTotal(b.frozen ?? {}),
+      )
   const pressure = Math.min(
     (isChamber(b) ? b.chamberPress : b.gasPress) + P_ATM_BAR,
     (total / space) * Math.max(0.1, (temp + 273.15) / 298.15),
@@ -40,7 +44,7 @@ export function reactionState(b: Vessel, catalyst = 1): ReactionState {
     partial: kinetic?.partial ?? {},
     area: kinetic?.area ?? 1,
     catalyst,
-    surface: chamber,
+    surface: chamber && chambers[b.type].surface,
   }
 }
 

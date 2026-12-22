@@ -13,6 +13,7 @@ export function createGame({
     storage,
     world: {
       media: new Map(),
+      boundaryFlow: { airSL: 0, waterL: 0, exhaustSL: 0, returnL: 0 },
       mixingTime: 0,
       envTempGrid: [],
       envWindBoost: [],

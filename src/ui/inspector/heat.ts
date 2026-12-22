@@ -29,8 +29,10 @@ function processReadings(r: ThermalReport) {
     parts.push(
       '燃烧供热 ' +
         rate(r.heating * r.capacity * HEAT_TO_KW) +
-        ' kW · CO₂ ' +
-        rate(r.flue.co2) +
+        ' kW · ' +
+        Object.entries(r.flue.products)
+          .map(([k, n]) => (FLUIDS[k]?.formula ?? k) + ' ' + rate(n))
+          .join(' + ') +
         ' SL/s ' +
         (r.flue.collected ? '进入气口' : '排入空气'),
     )
@@ -194,7 +196,9 @@ export function updateHeatReport(b: Building) {
   const title =
     rule && reactor
       ? rule.name + (b.activeRuleId ? ' ' + Math.floor(b.progress * 100) + '%' : '')
-      : (isTankBuilding(b) && b.lastPhaseEvent) || '热流'
+      : (isTankBuilding(b) && b.lastPhaseEvent) ||
+        (isChamber(b) && b.boilingLiquid && (FLUIDS[b.boilingLiquid]?.name ?? '液体') + '汽化') ||
+        '热流'
   const status = reactor ? thermalStatus(b) : ''
   const value = Math.abs(net) < 0.05 ? '热平衡' : (net > 0 ? '净升温 ' : '净降温 ') + rate(net) + '°C/s'
   const source = heatSources(r, b.type === 'heat_exchanger')

@@ -1,5 +1,6 @@
 import { fillSplitFeed } from '../production/splitFeed'
-import { cellLimits, media, fuelGases, liquidOutlet } from '@/data/electrochem'
+import { fillCellFeed, fillChamber, canCast, directCapacity } from './feed'
+import { liquidOutlet } from '@/data/electrochem'
 import {
   getChamberHost,
   getChamberStats,
@@ -47,6 +48,7 @@ export function pushFluidToTarget(
   if (!srcKind) return 0
   const srcTot = getFluidTotal(srcMap)
   if (srcTot <= 1e-6) return 0
+  for (const k in srcMap) if (srcMap[k] && FLUIDS[k]?.kind !== srcKind) return 0
   if (isHub(game, tx, ty)) {
     return deliverFluidToHub(game, srcMap, totalSend, tx, ty)
   }
@@ -108,21 +110,6 @@ export function pushFluidToTarget(
     return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp)
   }
 
-  // A machine which consumes only the water fraction would destroy the
-  // dissolved charge when the source debits this mixture proportionally.
-  if (
-    srcMap.carbonated_water &&
-    (isChamber(dst) ||
-      dst.type === 'chamber_ext' ||
-      dst.type === 'caster' ||
-      dst.type === 'cell' ||
-      dst.type === 'electrolyzer')
-  )
-    return 0
-
-  // Mixed air needs a pipe or a separator before a selective consumer.
-  if (srcMap.n2 && (isChamber(dst) || dst.type === 'chamber_ext' || dst.type === 'cell')) return 0
-
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)
   if (isChamber(dst) || dst.type === 'chamber_ext') {
     if (
@@ -134,49 +121,7 @@ export function pushFluidToTarget(
     const host = isChamber(dst) ? { x: tx, y: ty, b: dst } : getChamberHost(game, tx, ty)
     if (!host) return 0
     const st = getChamberStats(game, host.x, host.y)
-    if (srcKind === 'liquid') {
-      const maxL = 2.5 + st.extCount * 1.5
-      let movedSum = 0
-      const wIn = srcMap.water || 0
-      if (wIn > 1e-6) {
-        const room = Math.max(0, maxL - (host.b.waterInL || 0))
-        const actual = Math.min(room, totalSend * (wIn / srcTot))
-        if (actual > 1e-6) {
-          host.b.waterInL = (host.b.waterInL || 0) + actual
-          movedSum += actual
-        }
-      }
-      const mIn = srcMap.ch3oh || 0
-      if (mIn > 1e-6) {
-        const room = Math.max(0, maxL - (host.b.ch3ohInL || 0))
-        const actual = Math.min(room, totalSend * (mIn / srcTot))
-        if (actual > 1e-6) {
-          host.b.ch3ohInL = (host.b.ch3ohInL || 0) + actual
-          movedSum += actual
-        }
-      }
-      return movedSum
-    } else {
-      if (!host.b.gasesIn) host.b.gasesIn = {}
-      let movedSum = 0
-      for (const gk of ['o2', 'co', 'co2', 'steam', 'h2']) {
-        const v = srcMap[gk] || 0
-        if (v <= 1e-6) continue
-        const want = totalSend * (v / srcTot)
-        const room = Math.max(0, st.gasInCap - (host.b.gasesIn[gk] || 0))
-        const add = Math.min(room, want)
-        if (add > 1e-6) {
-          host.b.gasesIn[gk] = (host.b.gasesIn[gk] || 0) + add
-          movedSum += add
-        }
-      }
-      if (movedSum > 1e-6 && addTemp > (host.b.chamberTemp ?? AMBIENT_TEMP)) {
-        host.b.chamberTemp =
-          (host.b.chamberTemp ?? AMBIENT_TEMP) +
-          (addTemp - (host.b.chamberTemp ?? AMBIENT_TEMP)) * Math.min(0.08, movedSum * 0.00012)
-      }
-      return movedSum
-    }
+    return fillChamber(host.b, st, srcMap, srcKind, totalSend, outTier, addTemp)
   }
 
   // 3a. Direct push into Heat Exchanger (accepts low-pressure liquid OR gas when that side's fluid port is open)
@@ -205,9 +150,9 @@ export function pushFluidToTarget(
     return actual
   }
 
-  // 3b. Direct push into Casting Machine (accepts ANY liquid / molten alloy!)
+  // 3b. Direct push into Casting Machine (liquid with a solid phase)
   if (dst.type === 'caster') {
-    if (srcKind !== 'liquid' || fromDir === dst.dir) return 0
+    if (srcKind !== 'liquid' || fromDir === dst.dir || !canCast(srcMap)) return 0
     if (!dst.inFluids) dst.inFluids = {}
     const curTot = getFluidTotal(dst.inFluids)
     const room = Math.max(0, 6.0 - curTot)
@@ -223,40 +168,10 @@ export function pushFluidToTarget(
     return actual
   }
 
-  // 3c. Direct push into Electrochemical Cell (electrolyte liquid or H2/O2 fuel gas)
+  // 3c. Direct push into Electrochemical Cell (any compatible medium or reactant gas)
   if (dst.type === 'cell') {
     if (fromDir === dst.dir || fromDir === liquidOutlet(dst)) return 0
-    if (srcKind === 'liquid') {
-      if (!dst.electrolyte) dst.electrolyte = {}
-      let movedSum = 0
-      for (const lk of media) {
-        const v = srcMap[lk] || 0
-        if (v <= 1e-6) continue
-        const curTot = getFluidTotal(dst.electrolyte)
-        const room = Math.max(0, cellLimits.liquid - curTot)
-        const add = Math.min(room, totalSend * (v / srcTot))
-        if (add > 1e-6) {
-          dst.electrolyte[lk] = (dst.electrolyte[lk] || 0) + add
-          movedSum += add
-        }
-      }
-      return movedSum
-    } else if (srcKind === 'gas') {
-      if (!dst.gasIn) dst.gasIn = {}
-      let movedSum = 0
-      for (const gk of fuelGases) {
-        const v = srcMap[gk] || 0
-        if (v <= 1e-6) continue
-        const room = Math.max(0, cellLimits.gas - (dst.gasIn[gk] || 0))
-        const add = Math.min(room, totalSend * (v / srcTot))
-        if (add > 1e-6) {
-          dst.gasIn[gk] = (dst.gasIn[gk] || 0) + add
-          movedSum += add
-        }
-      }
-      return movedSum
-    }
-    return 0
+    return fillCellFeed(dst, srcKind, srcMap, totalSend)
   }
 
   // A single liquid inlet cannot silently extract one solute from a stream.
@@ -274,27 +189,10 @@ export function pushFluidToTarget(
   }
 
   // 5. Direct serial chaining into fluid machines via built-in intake manifold (inFluids)
-  let accept = false
-  let inCap = srcKind === 'gas' ? 1400 : 100
-  if (dst.type === 'turbine' && fromDir === (dst.dir + 2) % 4 && srcKind === 'gas') {
-    accept = true
-  } else if (dst.type === 'hydro_turbine' && fromDir === (dst.dir + 2) % 4 && srcKind === 'liquid') {
-    accept = true
-  } else if (dst.type === 'compressor' && fromDir === (dst.dir + 2) % 4 && outTier === 'low') {
-    accept = true
-  } else if (dst.type === 'regulator' && fromDir === (dst.dir + 2) % 4 && outTier === 'high') {
-    accept = true
-    inCap = srcKind === 'gas' ? 8100 : 100
-  } else if (dst.type === 'gas_sep' && srcKind === 'gas') {
-    const pDir = typeof dst.pureOutDir === 'number' ? dst.pureOutDir : dst.dir
-    const wDir = typeof dst.wasteOutDir === 'number' ? dst.wasteOutDir : (dst.dir + 1) % 4
-    if (fromDir !== pDir && fromDir !== wDir) accept = true
-  } else if (dst.type === 'steam_trap' && outTier === 'low' && srcKind === 'liquid' && fromDir !== dst.dir) {
-    accept = true
-  }
-
   if ('control' in dst && dst.control && !dst.control.running) return 0
-  if (!accept || !hasIntake(dst)) return 0
+  if (!hasIntake(dst)) return 0
+  const inCap = directCapacity(dst, fromDir, outTier, srcKind)
+  if (!inCap) return 0
   if (!dst.inFluids) dst.inFluids = {}
   const curKind = getFluidMapKind(dst.inFluids)
   if (curKind && curKind !== srcKind) return 0

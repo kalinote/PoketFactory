@@ -4,46 +4,69 @@ import { applyProcessHeat } from '../process'
 import { EMERGENT_RULES } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
 
-import { surfaceRemainder } from '../../chemistry/inventory'
+import { SUBSTANCES } from '@/data/substances'
+import { liquidAmount, setLiquid, surfaceRemainder } from '../../chemistry/inventory'
 import { contact, gasInventory } from '../../chemistry/kinetics'
 import { reactSurface, surfaceInventory } from './coal'
 import type { ChamberStep, GasOutlets } from './context'
 
+const liquidReactions = EMERGENT_RULES.filter(
+  (r) => r.liquidInputs && !r.useBoilPoint && (r.gasInputs || r.solidInputs),
+)
+const gasReactions = EMERGENT_RULES.filter((r) => r.gasInputs)
 export function runContinuousReactions(
   { b, cStats, dt }: ChamberStep,
   { openGasPushPorts }: GasOutlets,
   effHeatCap: number,
   exhaust: number,
 ) {
-  // 3b. Continuous smooth boiling for liquid water (realistic boiler physics, zero 1.2s pulsing!)
-  const gasBlocked = getFluidTotal(b.gasOutBuf) >= cStats.gasOutBlock
-  const water = liquidRules.get('water')
-  const boilPtC = getFluidPhasePoints('water', b.chamberPress || 0).boilC
+  // Competing processes share the same thermal and outlet budgets.
+  // A compatible reactive liquid with its partner present is retained for
+  // the next charge. The remaining feeds can boil into the exhaust.
+  let room = cStats.gasOutBlock - getFluidTotal(b.gasOutBuf)
   b.boilingNow = false
-  if (water && (b.waterInL || 0) > 0.002 && b.chamberTemp >= boilPtC + 0.5 && !gasBlocked) {
-    const superheat = Math.min(2.4, Math.max(0.45, (b.chamberTemp - boilPtC) / 180))
-    const boilL = Math.min(
-      b.waterInL,
-      0.42 * superheat * dt,
-      ((b.chamberTemp - boilPtC) * effHeatCap) / water.vaporization,
-    )
-    if (boilL > 1e-5) {
-      const steamSL = boilL * water.slPerL
-      b.waterInL = Math.max(0, b.waterInL - boilL)
-      b.gasOutBuf.steam = (b.gasOutBuf.steam || 0) + steamSL
+  b.boilingLiquid = undefined
+  if (room > 0 && dt > 0 && (b.waterInL || b.ch3ohInL || b.liquidFeed)) {
+    for (const phase of liquidRules.values()) {
+      const { liquid, gas: vapor, slPerL, vaporization } = phase
+      const n = liquidAmount(b, liquid)
+      if (n <= 1e-8 || room <= 0) continue
+      const boilPtC = getFluidPhasePoints(liquid, b.chamberPress || 0).boilC
+      if (!(b.chamberTemp >= boilPtC + 0.5)) continue
+      const protectedL = liquidReactions.some(
+        (rule) =>
+          rule.liquidInputs?.[liquid] &&
+          Object.keys(rule.gasInputs ?? {}).every((k) => (b.gasesIn[k] ?? 0) + (b.gasOutBuf[k] ?? 0) > 0.5) &&
+          Object.keys(rule.solidInputs ?? {}).every((k) => b.solids.some((s) => s.type === k)),
+      )
+      if (protectedL) continue
+      const superheat = Math.min(2.4, Math.max(0.45, (b.chamberTemp - boilPtC) / 180))
+      const boilL = Math.min(
+        n,
+        cStats.spec.phaseRate * superheat * dt,
+        room / slPerL,
+        ((b.chamberTemp - boilPtC) * effHeatCap) / vaporization,
+      )
+      if (boilL <= 1e-10) continue
+      const amount = boilL * slPerL
+      room -= amount
+      setLiquid(b, liquid, n - boilL)
+      b.gasOutBuf[vapor] = (b.gasOutBuf[vapor] || 0) + amount
       b.gasOutTemp = b.chamberTemp
-      applyProcessHeat(b, -boilL * water.vaporization, dt, 'phase')
+      applyProcessHeat(b, -boilL * vaporization, dt, 'phase')
       b.boilingNow = true
-      if (!b.activeRuleId) b.lastRuleId = 'water_vaporization'
+      b.boilingLiquid = liquid
+      if (!b.activeRuleId) b.lastRuleId = SUBSTANCES[phase.id].legacyBoilRule ?? null
     }
   }
+  const gasBlocked = room <= 1e-6
 
   b.gasifyingNow = b.combustingNow = false
   const gas = gasInventory(b)
   const { solids, total } = surfaceInventory(b)
   const area = Math.min(1.8, Math.max(1, Math.cbrt(total)))
   const exposure = contact(b, gas, area, exhaust, cStats.geoVolL)
-  if (total > 0 && !gasBlocked && openGasPushPorts.length && dt > 0)
+  if (cStats.spec.surface && total > 0 && !gasBlocked && openGasPushPorts.length && dt > 0)
     reactSurface(b, gas, solids, exposure, dt, cStats, effHeatCap)
 
   return gasBlocked
@@ -57,7 +80,7 @@ export function superheatGas(
   // 5b. Thermal Gas Heating Pass-Through: dynamically protect all potential reactant gases from EMERGENT_RULES;
   // only truly non-reacting gases pass through heated to chamberTemp (e.g. steam superheating).
   let superheating = false
-  if (!gasBlocked && openGasPushPorts.length > 0 && b.chamberTemp >= 150) {
+  if (!gasBlocked && openGasPushPorts.length > 0 && b.chamberTemp >= 150 && getFluidTotal(b.gasesIn) > 0) {
     const protectedGases = new Set<string>()
     const effectiveMaxT = Math.max(
       b.chamberTemp,
@@ -67,7 +90,7 @@ export function superheatGas(
           ? 950
           : b.chamberTemp,
     )
-    for (const rule of EMERGENT_RULES) {
+    for (const rule of gasReactions) {
       if (!rule.gasInputs) continue
       const reqT = Math.max(150, rule.minTempC - (rule.catalytic ? cStats.tempReduction : 0))
       // External heat may arrive through a conduit even with the heater off.
@@ -85,6 +108,11 @@ export function superheatGas(
         if (solidsMatch) {
           for (const gk of gasKeys) protectedGases.add(gk)
         }
+      } else if (
+        rule.liquidInputs &&
+        Object.keys(rule.liquidInputs).every((k) => liquidAmount(b, k) > 1e-8)
+      ) {
+        for (const gk of gasKeys) protectedGases.add(gk)
       } else if (gasKeys.length >= 2) {
         // Pure gas-phase reaction (e.g. H2 + O2, CO2 + H2): protect when at least 2 partner gases are present
         let presentCnt = 0
@@ -97,11 +125,11 @@ export function superheatGas(
       }
     }
     for (const [gk, amt] of Object.entries(b.gasesIn)) {
-      if (amt <= 0.5 || protectedGases.has(gk) || !canExportGasViaPorts(gk)) continue
-      const passSL = Math.min(amt, 900 * dt)
-      if (passSL > 0.05) {
+      if (amt <= 1e-8 || protectedGases.has(gk) || !canExportGasViaPorts(gk)) continue
+      const passSL = Math.min(amt, cStats.spec.gasRate * dt, cStats.gasOutBlock - getFluidTotal(b.gasOutBuf))
+      if (passSL > 1e-8) {
         b.gasesIn[gk] = Math.max(0, amt - passSL)
-        if (b.gasesIn[gk] < 0.005) delete b.gasesIn[gk]
+        if (b.gasesIn[gk] < 1e-8) delete b.gasesIn[gk]
         b.gasOutBuf[gk] = (b.gasOutBuf[gk] || 0) + passSL
         b.gasOutTemp = b.chamberTemp
         // Realistic sensible heat absorption from chamber wall

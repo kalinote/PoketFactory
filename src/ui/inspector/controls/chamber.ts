@@ -78,6 +78,11 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
     b.gasesIn = {}
     b.waterInL = 0
     b.ch3ohInL = 0
+    b.liquidFeed = undefined
+    b.surfaceStock = undefined
+    b.gasifyCoalRem = 0
+    b.boilingLiquid = undefined
+    b.boilingNow = false
     b.gasOutBuf = {}
     b.liqOutBuf = {}
     b.outputItem = null

@@ -1,6 +1,7 @@
 import type { Container, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP } from '@/data/balance'
+import { vessels } from '@/data/vessels'
 import { hasPerk } from '@/progression/contracts'
 import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
 import { exchangePhases } from './phaseChange'
@@ -30,14 +31,15 @@ export function updatePipePressure(
     b.pressure = 0
     return
   }
+  const spec = vessels[b.type]
   b.temp = coolAndEmitEnvHeat(
     game,
     x,
     y,
     b.temp,
     dt,
-    b.type === 'insulated_pipe' ? 0.0025 : hasPerk(game, 'hx_fins') ? 0.0225 : 0.045,
-    b.type === 'insulated_pipe' ? 0.02 : 0.18,
+    Math.min(spec.cooling, hasPerk(game, 'hx_fins') ? 0.0225 : Infinity),
+    spec.coupling,
   )
 
   exchangePhases(b, dt, pipeCapacity(b))

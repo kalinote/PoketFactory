@@ -1,3 +1,4 @@
+import { liquidInventory } from '@/simulation/chemistry/inventory'
 import { mediumText } from '@/ui/inspector/environment'
 import { streamText, updateHeatReport } from './heat'
 import { updateAdvice } from './advice'
@@ -100,8 +101,8 @@ export function updateInspectorStatusOnly() {
     if (gTot('steam') >= 1) parts.push(`汽:${gTot('steam').toFixed(0)}`)
     if (gTot('h2') >= 1) parts.push(`H₂:${gTot('h2').toFixed(0)}`)
     if (gTot('so2') >= 1) parts.push(`SO₂:${gTot('so2').toFixed(0)}`)
-    if ((b.waterInL || 0) >= 0.01) parts.push(`水:${b.waterInL.toFixed(2)}L`)
-    if ((b.ch3ohInL || 0) >= 0.01) parts.push(`甲醇:${b.ch3ohInL.toFixed(2)}L`)
+    for (const [k, n] of Object.entries(liquidInventory(b)))
+      if (n >= 0.01) parts.push(`${FLUIDS[k]?.name ?? k} ${n.toFixed(2)}L`)
     for (const [lk, lv] of Object.entries(b.liqOutBuf || {})) {
       if (lv >= 0.01) parts.push(`${FLUIDS[lk]?.name || lk}:${lv.toFixed(1)}L`)
     }

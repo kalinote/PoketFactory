@@ -1,3 +1,5 @@
+import { liquidAmount, setLiquid } from './inventory'
+import { EMERGENT_RULES } from '@/data/reactions'
 import { AMBIENT_TEMP, TANK_CAP_L } from '@/data/balance'
 import { isChamber, isTankBuilding } from '@/buildings/guards'
 import type { Building, Chamber, Container, Tank } from '@/core/types/building'
@@ -43,6 +45,7 @@ export function getPipeThermalFlowFactor(pipeObj: Container | Building<'heat_exc
   return 1.0
 }
 
+const liquidReagents = new Set(EMERGENT_RULES.flatMap((r) => Object.keys(r.liquidInputs ?? {})))
 export function tryRemeltComposedSolids(
   vessel: Tank | Chamber,
   targetLiqMap: Amounts,
@@ -75,7 +78,8 @@ export function tryRemeltComposedSolids(
       for (const { rule, volume } of charge) {
         if (!rule) continue
         const fk = rule.liquid
-        if (isChamber(vessel) && fk === 'water') vessel.waterInL += volume
+        if (isChamber(vessel) && liquidReagents.has(fk))
+          setLiquid(vessel, fk, liquidAmount(vessel, fk) + volume)
         else targetLiqMap[fk] = (targetLiqMap[fk] ?? 0) + volume
       }
       applyProcessHeat(vessel, -heat, dt, 'phase')

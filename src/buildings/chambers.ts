@@ -4,7 +4,8 @@ import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Chamber, ChamberTile, Located } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { CHAMBER_BASE_VOL_L, CHAMBER_EXT_VOL_L, DX, DY } from '@/data/balance'
+import { chambers } from '@/data/vessels'
+import { DX, DY } from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
 import { getBuildingAt, inBounds, keyOf } from '@/world/grid'
 
@@ -101,15 +102,21 @@ export function getChamberStats(game: GameState, sx: number, sy: number) {
     else if (e.b.modRole === 'insulate') insCnt++
     else portCnt++
   }
-  const geoVolL = CHAMBER_BASE_VOL_L + exts.length * CHAMBER_EXT_VOL_L
-  const maxBar = 10 + insCnt * 5 + (hasPerk(game, 'hp_casing') ? 5 : 0)
+  const host = game.world.grid[sy]?.[sx]
+  const spec = isChamber(host) ? chambers[host.type] : chambers.smelter
+  const geoVolL = spec.capacityL + exts.length * spec.extensionL
+  const maxBar = spec.maxBar + insCnt * 5 + (hasPerk(game, 'hp_casing') ? 5 : 0)
   return {
     exts,
     extCount: exts.length,
-    solidCap: 4 + exts.length * 2 + portCnt * 2,
-    gasInCap: 2400 + exts.length * 1200,
+    spec,
+    liquidInCap: spec.liquidInL + exts.length * spec.extraLiquidL,
+    liquidOutCap: spec.liquidOutL + exts.length * spec.extraOutL,
+    outputSlots: spec.solidCapacity + exts.length * spec.extraSolids,
+    solidCap: spec.solidCapacity + exts.length * spec.extraSolids + portCnt * 2,
+    gasInCap: spec.gasInSL + exts.length * spec.extraGasSL,
     // Scale gas buffer ceiling with real Ideal Gas Law capacity at maxBar so pressurized boilers can reach 15bar+ without false '气口堵塞'
-    gasOutBlock: Math.round(geoVolL * (maxBar + 1) * 0.85),
+    gasOutBlock: Math.round(geoVolL * (maxBar + 1) * spec.gasOutFraction),
     geoVolL,
     maxBar,
     tempReduction: Math.min(200, catCnt * 80),

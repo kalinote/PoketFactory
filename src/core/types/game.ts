@@ -30,6 +30,8 @@ export interface Parcel {
 }
 export interface WorldState {
   media: Map<number, Parcel>
+  // Actual source replacement and accepted returns during this tick.
+  boundaryFlow: { airSL: number; waterL: number; exhaustSL: number; returnL: number }
   mixingTime: number
   envTempGrid: number[][]
   envWindBoost: number[][]

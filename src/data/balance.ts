@@ -79,18 +79,6 @@ export const CELL_MAX_KW = 185
 
 export const FURNACE_BURN_TIME = 6.0
 
-// Extensible furnace fuel table (firebox fuel is physically isolated from reaction chamber solids)
-interface FuelSpec {
-  id: string
-  name: string
-  burnTime: number
-  heatPower: number
-  co2PerUnit: number
-}
-export const FUEL_SPECS: Readonly<Record<string, FuelSpec> & Record<'coal', FuelSpec>> = {
-  coal: { id: 'coal', name: '煤炭', burnTime: FURNACE_BURN_TIME, heatPower: 28, co2PerUnit: 1020 },
-}
-
 export const FUEL_BUF_CAP = 12
 
 export const BAILOUT_COIN_FLOOR = 50

@@ -1,3 +1,4 @@
+import { intakes, vesselSpec } from '@/data/vessels'
 import type {
   Belt,
   Building,
@@ -27,15 +28,8 @@ export function isContainer(b: Tile): b is Container {
   return !!b && isFluidContainer(b.type)
 }
 export function isTankBuilding(b: Tile): b is Tank {
-  return b?.type === 'tank' || b?.type === 'hp_tank'
+  return !!b && vesselSpec(b.type)?.geometry === 'reservoir'
 }
 export function hasIntake(b: Tile): b is IntakeMachine {
-  return (
-    b?.type === 'turbine' ||
-    b?.type === 'hydro_turbine' ||
-    b?.type === 'compressor' ||
-    b?.type === 'regulator' ||
-    b?.type === 'gas_sep' ||
-    b?.type === 'steam_trap'
-  )
+  return !!b && Object.hasOwn(intakes, b.type)
 }

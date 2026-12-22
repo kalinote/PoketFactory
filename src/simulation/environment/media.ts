@@ -3,16 +3,13 @@ import type { Amounts } from '@/core/types/material'
 import { DIRECTIONS, isDirection } from '@/core/directions'
 import { COLS, ROWS, DX, DY } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { getObstacle, inBounds } from '@/world/grid'
+import { boundary } from './boundaries'
+import { inBounds } from '@/world/grid'
 import { addEnvHeat, getEnvTemp, getTileThermalCap, getEnvWindSpeed } from './temperature'
 
 // Two open reservoirs per water tile (air above the water, water below).
 // Only deviations from the renewable background need storage.
 export const WATER_LAYER = COLS * ROWS
-const FRESH_AIR: Parcel = { fractions: { o2: 0.21, n2: 0.79 }, excess: 0 }
-const FRESH_WATER: Parcel = { fractions: { water: 1 }, excess: 0 }
-const AIR_SL = 3600
-const WATER_L = 480
 const STEP = 0.2
 
 export function isAqueous(key: string) {
@@ -20,7 +17,7 @@ export function isAqueous(key: string) {
 }
 export function sampleMedium(game: GameState, x: number, y: number, water = false) {
   const id = y * COLS + x + (water ? WATER_LAYER : 0)
-  const parcel = game.world.media.get(id) ?? (water ? FRESH_WATER : FRESH_AIR)
+  const parcel = game.world.media.get(id) ?? boundary(water).background
   const temp = Math.max(-40, Math.min(1200, getEnvTemp(game, x, y) + parcel.excess))
   return { id, temp, fractions: parcel.fractions }
 }
@@ -41,7 +38,7 @@ function blend(
 ) {
   if (!inBounds(x, y) || volume <= 0 || !Number.isFinite(temp)) return
   const prev = sampleMedium(game, x, y, water)
-  const weight = 1 - Math.exp(-volume / (water ? WATER_L : AIR_SL))
+  const weight = 1 - Math.exp(-volume / boundary(water).volume)
   const next = scaleMixture(prev.fractions, 1 - weight)
   for (const [key, value] of Object.entries(input)) next[key] = (next[key] ?? 0) + value * weight
   const delta = (temp - prev.temp) * weight
@@ -59,7 +56,10 @@ export function emitGas(game: GameState, x: number, y: number, map: Amounts, vol
       total += v
     }
   }
-  if (total > 0) blend(game, x, y, false, scaleMixture(gas, 1 / total), volume, temp)
+  if (total > 0 && volume > 0 && Number.isFinite(temp) && boundary(false).connected(game, x, y)) {
+    blend(game, x, y, false, scaleMixture(gas, 1 / total), volume, temp)
+    game.world.boundaryFlow.exhaustSL += volume
+  }
 }
 
 // The ground term already exchanges heat with the tile. Only the plume
@@ -69,7 +69,7 @@ export function plumeHeatTransfer(game: GameState, x: number, y: number, capacit
   const id = y * COLS + x
   const air = game.world.media.get(id)
   if (!air?.excess) return 0
-  const airCapacity = AIR_SL * 0.28
+  const airCapacity = boundary(false).volume * 0.28
   const delta = air.excess * Math.min(alpha, airCapacity / (airCapacity + capacity))
   storeParcel(game.world.media, id, { ...air.fractions }, air.excess - (delta * capacity) / airCapacity)
   return delta
@@ -85,7 +85,7 @@ export function returnWater(
   volume: number,
   temp: number,
 ) {
-  if (!inBounds(x, y) || getObstacle(game, x, y) !== 'water') return 0
+  if (!boundary(true).connected(game, x, y) || !Number.isFinite(temp)) return 0
   let total = 0
   for (const [key, v] of Object.entries(map)) {
     if (v <= 0) continue
@@ -95,28 +95,24 @@ export function returnWater(
   if (total <= 0 || volume <= 0) return 0
   const moved = Math.min(total, volume)
   blend(game, x, y, true, scaleMixture(map, 1 / total), moved, temp)
+  game.world.boundaryFlow.returnL += moved
   return moved
 }
 
 // Draw only after downstream acceptance. Replacement water is supplied by
 // the rest of the lake. Unused air from selective intake leaves the map.
 export function replenish(game: GameState, x: number, y: number, volume: number, water = false) {
-  if (volume <= 0) return
+  const source = boundary(water)
+  if (volume <= 0 || !source.connected(game, x, y)) return
+  if (water) game.world.boundaryFlow.waterL += volume
+  else game.world.boundaryFlow.airSL += volume
   if (!water && !game.world.media.has(y * COLS + x)) return
-  blend(
-    game,
-    x,
-    y,
-    water,
-    water ? FRESH_WATER.fractions : FRESH_AIR.fractions,
-    volume,
-    water ? 20 : getEnvTemp(game, x, y),
-  )
+  blend(game, x, y, water, source.background.fractions, volume, source.refillC ?? getEnvTemp(game, x, y))
 }
 
 function storeParcel(field: Map<number, Parcel>, id: number, mix: Amounts, excess: number) {
   const water = id >= WATER_LAYER
-  const base = water ? FRESH_WATER : FRESH_AIR
+  const base = boundary(water).background
   let total = 0
   for (const k in mix) {
     const v = mix[k] ?? 0
@@ -153,17 +149,18 @@ function mixStep(game: GameState) {
     const water = id >= WATER_LAYER
     const x = id % COLS,
       y = Math.floor((id % WATER_LAYER) / COLS)
-    const base = water ? FRESH_WATER : FRESH_AIR
+    const base = boundary(water).background
     const dir = game.world.envWindDir[y]?.[x]
-    const wind = water ? 0 : getEnvWindSpeed(game, x, y)
+    const layer = boundary(water)
+    const wind = layer.wind ? getEnvWindSpeed(game, x, y) : 0
     const drift = isDirection(dir) ? Math.min(0.44, wind * 0.14) : 0
-    const diffuse = water ? 0.052 : 0.072
-    const retention = Math.exp(-STEP * (water ? 0.055 : 0.17))
+    const diffuse = layer.diffusion
+    const retention = Math.exp(-STEP * layer.renewal)
     let keep = 1 - drift
     for (const d of DIRECTIONS) {
       const nx = x + DX[d],
         ny = y + DY[d]
-      if (!inBounds(nx, ny) || (water && getObstacle(game, nx, ny) !== 'water')) continue
+      if (!layer.connected(game, nx, ny)) continue
       keep -= diffuse
       send(id + DX[d] + DY[d] * COLS, p, base, (diffuse + (dir === d ? drift : 0)) * retention)
     }

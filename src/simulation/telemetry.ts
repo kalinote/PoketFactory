@@ -1,3 +1,4 @@
+import { liquidInventory } from './chemistry/inventory'
 import { getChamberHost } from '@/buildings/chambers'
 import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPowerFacility } from '@/buildings/kinds'
@@ -52,7 +53,7 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     temp = +(b.chamberTemp ?? AMBIENT_TEMP).toFixed(1)
     press = +(b.chamberPress || 0).toFixed(2)
     gas = Math.round(getFluidTotal(b.gasesIn || {}) + getFluidTotal(b.gasOutBuf || {}))
-    vol = +((b.waterInL || 0) + (b.ch3ohInL || 0) + getFluidTotal(b.liqOutBuf || {})).toFixed(2)
+    vol = +(getFluidTotal(liquidInventory(b)) + getFluidTotal(b.liqOutBuf || {})).toFixed(2)
     work = b.activeRuleId || b.boilingNow || b.gasifyingNow || (b.burnTimer || 0) > 0 ? 1 : 0
   } else if (isTankBuilding(b)) {
     const fm = ensureFluidsMap(b)

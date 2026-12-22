@@ -1,3 +1,13 @@
+import { FURNACE_BURN_TIME } from './balance'
+import type { Amounts } from '@/core/types/material'
+
+export interface Fuel {
+  burnTime: number // seconds per solid item at unit airflow
+  releaseKJ: number // calibrated heat released per item
+  flueSL: Amounts
+  reaction: string
+}
+
 // K, absolute bar, g/mol, g/cm³, J/(mol·K) and J/mol. The stock keys
 // describe forms the game can transport. A known boiling point alone does
 // not imply that a condensed inventory or a latent heat is available.
@@ -24,6 +34,7 @@ export interface SubstanceDefinition {
   electrolyte?: { acid: boolean; resistance: number }
   electrode?: { slot: 'anode' | 'cathode' | 'either'; hydrogen?: { lossV: number; wear: number } }
   legacyBoilRule?: string
+  fuel?: Fuel
   name: string
   formula: string
   molarMass: number
@@ -233,6 +244,7 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   c: {
+    fuel: { burnTime: FURNACE_BURN_TIME, releaseKJ: 760, flueSL: { co2: 1020 }, reaction: 'coal_combustion' },
     electrode: { slot: 'either', hydrogen: { lossV: 0.14, wear: 14 / 18 } },
     name: '碳',
     formula: 'C',

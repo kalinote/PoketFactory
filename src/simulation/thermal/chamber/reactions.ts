@@ -22,7 +22,7 @@ export function startReaction(
   // 4. Emergent chemical rule matching purely by (chamberTemp, chamberPress, reactants, catalyst, C/O ratio)
   b.portWarn = ''
   b.pendingRuleId = null
-  const outQueueFull = b.outputQueue.length >= 4 + cStats.extCount * 2
+  const outQueueFull = b.outputQueue.length >= cStats.outputSlots
   if (!b.activeRuleId && !outQueueFull) {
     for (const rule of rankedBatches(b, cStats.catalystMult)) {
       if (gasBlocked) {
@@ -39,7 +39,7 @@ export function startReaction(
       if (canIgnite(b, rule, cStats.tempReduction)) {
         // Check if output species count exceeds usable output ports -> prompt player to add extension modules!
         const outSolidsList = solidProducts(rule)
-        if (b.outputQueue.length + outSolidsList.length > 4 + cStats.extCount * 2) continue
+        if (b.outputQueue.length + outSolidsList.length > cStats.outputSlots) continue
         const needSolidKinds = new Set(outSolidsList).size
         const needGasKinds = rule.gasOutputs ? Object.keys(rule.gasOutputs).length : 0
         if (needSolidKinds > openSolidPorts.length) {
@@ -86,7 +86,7 @@ export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
       }
       const room = Math.min(
         gasYield ? gasRoom / gasYield : 1,
-        liquidYield ? (10 + 5 * cStats.extCount - getFluidTotal(b.liqOutBuf)) / liquidYield : 1,
+        liquidYield ? (cStats.liquidOutCap - getFluidTotal(b.liqOutBuf)) / liquidYield : 1,
       )
       const dProg = advanceBatch(
         b,

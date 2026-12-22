@@ -1,7 +1,8 @@
 import { requiredAt } from '@/core/collections'
 import type { Building, FluidVolume, Tank } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
-import { AMBIENT_TEMP, HIGH_MAX_BAR, LOW_MAX_BAR, PIPE_CAP_L, P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
+import { vesselSpec, vessels } from '@/data/vessels'
+import { AMBIENT_TEMP, P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
 import { FLUIDS, isFluidId } from '@/data/fluids'
 import { P_ATM_ABS, SUBSTANCES, cToK } from '@/data/substances'
 import {
@@ -14,17 +15,15 @@ import { adiabaticC } from '../thermal/physics'
 export { gasResponse } from '../thermal/physics'
 
 export function getPressureTier(type: string): 'high' | 'low' | null {
-  if (type === 'hp_pipe' || type === 'hp_tank') return 'high'
-  if (type === 'pipe' || type === 'insulated_pipe' || type === 'valve' || type === 'tank') return 'low'
-  return null
+  return vesselSpec(type)?.tier ?? null
 }
 
 export function getMaxBarForType(type: string) {
-  return getPressureTier(type) === 'high' ? HIGH_MAX_BAR : LOW_MAX_BAR
+  return (vesselSpec(type) ?? vessels.pipe).maxBar
 }
 
 export function getFluidCap(type: string) {
-  return type === 'tank' || type === 'hp_tank' ? TANK_CAP_L : PIPE_CAP_L
+  return (vesselSpec(type) ?? vessels.pipe).capacityL
 }
 
 export function getGasCapSL(type: string) {

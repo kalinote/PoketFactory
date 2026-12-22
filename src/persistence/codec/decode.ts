@@ -1,9 +1,9 @@
-import { COAL_BURN_TIME } from '@/data/buildings'
+import { fuelFor } from '@/simulation/chemistry/combustion'
 import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
 import { createBuilding } from '@/buildings/factory'
 import { chargeStage, splitStage } from '@/data/electrochem'
-import { hasRotor, restoreSplitFeed } from '../process'
+import { hasRotor, restoreBurn, restoreSplitFeed } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
 import { requiredAt } from '@/core/collections'
 import type { Building, Chamber, Located, Tank } from '@/core/types/building'
@@ -143,6 +143,13 @@ export function decodeBody(body: Uint8Array) {
       if (fk && val > 0) out[fk] = val
     }
     return out
+  }
+  const readFuel = () => {
+    const index = br.readVarUint(ITEM_LIST.length)
+    if (!index) return undefined
+    const key = requiredAt(ITEM_LIST, index - 1)
+    if (!fuelFor(key)) throw new Error('未知燃料')
+    return key
   }
   const readRemainders = () => {
     const amounts: Amounts = {}
@@ -407,8 +414,9 @@ export function decodeBody(body: Uint8Array) {
       b.fuelQueue = new Array<string>(qCnt).fill('coal')
       if (energy) {
         b.temp = readTempCompact()
-        b.burnTimer = br.readVarUint(COAL_BURN_TIME * 10000) / 10000
-        b.burning = b.burnTimer > 0
+        const seconds = br.readVarUint() / 10000
+        restoreBurn(b, (rules ? readFuel() : undefined) ?? 'coal', seconds)
+        if (rules) for (let i = 0; i < qCnt; i++) b.fuelQueue[i] = readFuel() ?? 'coal'
       }
     } else if (b.type === 'miner') {
       b._hasOut = br.read(1) === 1
@@ -434,6 +442,7 @@ export function decodeBody(body: Uint8Array) {
         if (fKey) b.fuelBuf.push({ type: fKey, temp: AMBIENT_TEMP })
       }
       if (rules) {
+        restoreBurn(b, readFuel(), br.readVarUint() / 1000000)
         const liquid = readFluidBufCompact(100000)
         if (Object.keys(liquid).length) b.liquidFeed = liquid
         b.surfaceStock = readRemainders()

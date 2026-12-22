@@ -1,3 +1,4 @@
+import { chambers } from '@/data/vessels'
 import { getChamberStats } from '@/buildings/chambers'
 import type { Chamber, ChamberTile, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -14,7 +15,7 @@ import { collectExits, collectGasOutlets, pullReactants, sendSolids } from './ch
 import { advanceReaction, startReaction } from './chamber/reactions'
 
 export function stepChamber(game: GameState, x: number, y: number, b: Chamber, dt: number) {
-  const isFurnace = b.type === 'furnace'
+  const isFurnace = chambers[b.type].heatSource === 'combustion'
   const pFactor = isFurnace ? 1 : b.powered ? b.powerRatio : 0
   if (!Array.isArray(b.solids)) b.solids = []
   if (!b.gasesIn) b.gasesIn = {}

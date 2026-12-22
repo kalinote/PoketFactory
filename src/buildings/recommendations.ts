@@ -1,3 +1,5 @@
+import { liquidInventory } from '@/simulation/chemistry/inventory'
+import { liquidRules } from '@/data/phase'
 import { getChamberHost } from '@/buildings/chambers'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -57,13 +59,17 @@ export function getSmartRecommendedKeys(
     const curG = new Set<string>()
     for (const [k, v] of Object.entries(ch.gasesIn || {})) if (v > 0.5) curG.add(k)
     for (const [k, v] of Object.entries(ch.gasOutBuf || {})) if (v > 0.05) curG.add(k)
-    const hasW = (ch.waterInL || 0) > 0.005
-    const hasM = (ch.ch3ohInL || 0) > 0.005
+    const feeds = liquidInventory(ch)
+    for (const [key, n] of Object.entries(feeds))
+      if (n > 0.005) {
+        add(key)
+        const phase = liquidRules.get(key)
+        if (phase) add(phase.gas)
+      }
     for (const rule of EMERGENT_RULES) {
       const sHit = rule.solidInputs && Object.keys(rule.solidInputs).some((k) => curS.has(k))
       const gHit = rule.gasInputs && Object.keys(rule.gasInputs).some((k) => curG.has(k))
-      const lHit =
-        rule.liquidInputs && ((rule.liquidInputs.water && hasW) || (rule.liquidInputs.ch3oh && hasM))
+      const lHit = rule.liquidInputs && Object.keys(rule.liquidInputs).some((k) => (feeds[k] ?? 0) > 0.005)
       if (sHit || gHit || lHit) {
         addRuleSubstances(rule)
         matchedAny = true

@@ -1,3 +1,4 @@
+import { liquidInventory } from '@/simulation/chemistry/inventory'
 import { thermalStatus } from '@/simulation/thermal/process'
 import { game } from '@/app/session'
 import { getChamberHost, getChamberStats } from '@/buildings/chambers'
@@ -69,8 +70,7 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
   for (const [k, v] of Object.entries(h.gasOutBuf || {})) if (v > 0.5) gMap[k] = (gMap[k] || 0) + v
   const gEntries = Object.entries(gMap).sort((a, c) => c[1] - a[1])
   const gTot = gEntries.reduce((s, [, v]) => s + v, 0)
-  const waterL = h.waterInL || 0
-  const ch3ohL = h.ch3ohInL || 0
+  const feeds = Object.entries(liquidInventory(h)).filter(([, v]) => v > 0.001)
   const liqEntries = Object.entries(h.liqOutBuf || {})
     .filter(([, v]) => v > 0.01)
     .sort((a, c) => c[1] - a[1])
@@ -99,8 +99,8 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
   const maxLiqRef = 20 + cSt.extCount * 10
   const liqH = liqOutTot > 0.01 ? Math.max(16, Math.min(chH * 0.38, (liqOutTot / maxLiqRef) * chH * 0.38)) : 0
   const liqY0 = botY - heatH - solH - liqH
-  const maxW = 2.5 + cSt.extCount * 1.5
-  const feedLiqL = waterL + ch3ohL
+  const maxW = cSt.liquidInCap
+  const feedLiqL = feeds.reduce((a, [, n]) => a + n, 0)
   const watH = feedLiqL > 0.01 ? Math.max(14, Math.min(chH * 0.32, (feedLiqL / maxW) * chH * 0.32)) : 0
   const watY0 = liqY0 - watH
   if (gTot > 0.5) {
@@ -245,22 +245,13 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
       l2: gStr,
     })
   }
-  if (waterL > 0.01) {
+  for (const [key, n] of feeds) {
     cards.push({
       y: watY0 + watH / 2,
-      color: '#38bdf8',
-      title: '液态水 (H₂O)',
-      l1: `${waterL.toFixed(2)} / ${maxW.toFixed(1)} L`,
-      l2: h.boilingNow ? '连续沸腾产汽中' : '加热升温中',
-    })
-  }
-  if (ch3ohL > 0.01) {
-    cards.push({
-      y: watY0 + watH / 2,
-      color: FLUIDS.ch3oh?.color || '#c084fc',
-      title: '甲醇进液',
-      l1: `${ch3ohL.toFixed(2)} L`,
-      l2: '待反应进料',
+      color: FLUIDS[key]?.color ?? '#38bdf8',
+      title: FLUIDS[key]?.name ?? key,
+      l1: `${n.toFixed(2)} / ${maxW.toFixed(1)} L`,
+      l2: key === h.boilingLiquid ? '连续沸腾产汽中' : '待反应进料',
     })
   }
   if (liqEntries.length > 0) {
@@ -295,17 +286,12 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
       l2: (h.outputQueue || []).length ? `待出产物 ${(h.outputQueue || []).length} 块` : '参与反应/燃料',
     })
   }
-  const rxn = h.activeRuleId
-    ? CHEMICAL_REACTIONS[h.activeRuleId]
-    : h.gasifyingNow
-      ? CHEMICAL_REACTIONS.water_gas_reaction
-      : h.boilingNow
-        ? CHEMICAL_REACTIONS.water_vaporization
-        : null
+  const active = h.activeRuleId ?? (h.gasifyingNow || h.combustingNow || h.boilingNow ? h.lastRuleId : null)
+  const rxn = active ? CHEMICAL_REACTIONS[active] : undefined
   cards.push({
     y: botY - 8,
     color: isHeating ? '#fb923c' : '#64748b',
-    title: rxn ? rxn.name : '热源状态',
+    title: rxn?.name ?? (h.boilingLiquid ? (FLUIDS[h.boilingLiquid]?.name ?? '液体') + '汽化' : '热源状态'),
     l1: rxn
       ? `${Math.round((h.progress || 0) * 100)}% ${thermalStatus(h) || '反应中'}`
       : isHeating

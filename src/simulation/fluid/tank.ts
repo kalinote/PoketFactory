@@ -1,3 +1,4 @@
+import { vessels, type VesselSpec } from '@/data/vessels'
 import { beginThermalStep, reactorCapacity, reservedGas } from '../thermal/process'
 import { refreshTankLimits } from '@/buildings/tanks'
 import type { GameState } from '@/core/types/game'
@@ -21,31 +22,61 @@ import { sendTankSolids } from './tankOutputs'
 import { stepTankReaction } from './tankReactions'
 
 export function updateTankPressure(game: GameState, x: number, y: number, b: Tank, dt: number) {
-  const hasSolids = b.solids.length > 0 || b.outputQueue.length > 0
+  const spec = vessels[b.type]
   const stats = refreshTankLimits(game, x, y, b)
   const report = beginThermalStep(b, reactorCapacity(b, stats.extCount))
   const initial = b.temp
-  b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, (0.015 * stats.coolMult * 300) / report.capacity, 0.25)
+  b.temp = coolAndEmitEnvHeat(
+    game,
+    x,
+    y,
+    b.temp,
+    dt,
+    (spec.cooling * stats.coolMult * spec.wallCapacity) / report.capacity,
+    spec.coupling,
+  )
   if (dt > 0) report.environment = (b.temp - initial) / dt
   vent(game, x, y, b, stats, dt)
-  measurePressure(b, stats, hasSolids)
-  const area = Math.min(4, stats.mixMult)
-  const exposure = contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
-  exchangePhases(b, dt, report.capacity, exposure)
-  tryRemeltComposedSolids(b, b.fluids, b.temp, dt)
-  measurePressure(b, stats, hasSolids)
-  contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
-  stepTankReaction(b, dt, stats.speedMult, b.volL > 0.01)
+  stepReservoir(b, dt, spec, stats, report.capacity)
   sendTankSolids(game, x, y, b, stats)
+}
+
+// Sealed-cell process. External venting, environment and port actions
+// belong to the enclosing building, never to a confined inventory.
+type Conditions = Pick<TankStats, 'capL' | 'maxBar' | 'mixMult' | 'speedMult'>
+export function stepReservoir(
+  b: Tank,
+  dt: number,
+  spec: VesselSpec,
+  stats: Conditions = {
+    capL: spec.capacityL,
+    maxBar: spec.maxBar,
+    mixMult: 1,
+    speedMult: 1,
+  },
+  capacity = beginThermalStep(b, reactorCapacity(b, 0)).capacity,
+) {
+  b._capL = stats.capL
+  b._maxBar = stats.maxBar
+  const hasSolids = b.solids.length > 0 || b.outputQueue.length > 0
+  measurePressure(b, stats, hasSolids, spec)
+  if (dt <= 0 || (!hasSolids && !b.activeRuleId && !b.frozen && !b.volL)) return
+  const area = Math.min(4, stats.mixMult * spec.contactArea)
+  const exposure = contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
+  exchangePhases(b, dt, capacity, exposure, spec)
+  if (hasSolids) tryRemeltComposedSolids(b, b.fluids, b.temp, dt)
+  measurePressure(b, stats, hasSolids, spec)
+  contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
+  stepTankReaction(b, dt, stats.speedMult, b.volL > 0.01, spec)
   updateGasMixture(b, stats, dt)
-  measurePressure(b, stats, hasSolids)
+  measurePressure(b, stats, hasSolids, spec)
 }
 
 function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStats, dt: number) {
   const fMap = b.fluids
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap)
-  const headspaceL = Math.max(80, capL - liqL - getFluidTotal(b.frozen ?? {}))
+  const headspaceL = Math.max(vessels[b.type].minHeadspaceL, capL - liqL - getFluidTotal(b.frozen ?? {}))
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
 
   // A. Open-lid pressure relief (泄压): vents ONLY gas down to atmospheric pressure (0 bar gauge / 1.0 bar abs), never releases liquids or solids!
@@ -67,7 +98,7 @@ function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStat
   }
 }
 
-function updateGasMixture(b: Tank, stats: TankStats, dt: number) {
+function updateGasMixture(b: Tank, stats: Conditions, dt: number) {
   const gasSpeciesCnt = Object.entries(b.fluids).filter(
     ([k, v]) => v > 0.05 && FLUIDS[k]?.kind === 'gas',
   ).length
@@ -78,12 +109,12 @@ function updateGasMixture(b: Tank, stats: TankStats, dt: number) {
   }
 }
 
-function measurePressure(b: Tank, { capL, maxBar }: TankStats, hasSolidsTank: boolean) {
+function measurePressure(b: Tank, { capL, maxBar }: Conditions, hasSolidsTank: boolean, spec: VesselSpec) {
   const fMap = b.fluids
   syncLegacyFluidFields(b)
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap) + reservedGas(b)
-  const hsL = Math.max(80, capL - liqL - getFluidTotal(b.frozen ?? {}))
+  const hsL = Math.max(spec.minHeadspaceL, capL - liqL - getFluidTotal(b.frozen ?? {}))
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
   const gasGauge = gasSL > 0.05 ? Math.max(0, (gasSL / hsL) * (tK / 298.15) - P_ATM_BAR) : 0
   const liqGauge = liqL > 0.01 ? (liqL / capL) * 2.2 : 0

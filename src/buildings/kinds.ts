@@ -1,10 +1,12 @@
+import { chambers, vesselSpec } from '@/data/vessels'
+import { thermalCasings } from '@/data/components'
 import type { Building } from '@/core/types/building'
 import { INTAKE_BASE_RPM } from '@/data/balance'
 import type { BuildingId } from '@/data/buildings'
 import { POWER_DEMAND } from '@/data/buildings'
 
 export function isThermalChamber(type: string) {
-  return type === 'smelter' || type === 'furnace'
+  return Object.hasOwn(chambers, type)
 }
 
 export function isPowerFacility(type: string) {
@@ -47,7 +49,7 @@ export function isBeltType(type: string) {
 }
 
 export function isPipeType(type: string) {
-  return type === 'pipe' || type === 'insulated_pipe' || type === 'hp_pipe'
+  return type !== 'valve' && vesselSpec(type)?.geometry === 'line'
 }
 
 export function isThermalConduit(type: string) {
@@ -59,7 +61,7 @@ export function isDragPipeTool(type: string) {
 }
 
 export function isFluidContainer(type: string) {
-  return isPipeType(type) || type === 'valve' || type === 'tank' || type === 'hp_tank'
+  return !!vesselSpec(type)
 }
 
 export function canHeatConductTarget(type: string) {
@@ -70,8 +72,7 @@ export function canHeatConductTarget(type: string) {
     type === 'chamber_ext' ||
     isFluidContainer(type) ||
     type === 'tank_ext' ||
-    type === 'cell' ||
-    type === 'coal_gen' ||
+    Object.hasOwn(thermalCasings, type) ||
     type === 'caster' ||
     type === 'bottler'
   )

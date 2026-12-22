@@ -6,7 +6,9 @@ import { rotate } from '@/core/directions'
 import type { Building, Direction, StreamReading } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { HEAT_TO_KW } from '@/data/balance'
-import { contactHeat, fluidHeatCapacity } from './physics'
+import { exchangerWall } from '@/data/vessels'
+import { throughWall } from './wall'
+import { fluidHeatCapacity } from './physics'
 import { getPipeThermalFlowFactor } from '../chemistry/remelt'
 import { phaseCapacity, mixFluidMapInto } from '../fluid/mixing'
 import {
@@ -94,10 +96,15 @@ export function exchangeIsolated(
       recordBuildingWork(hx, dt, false, '两路共用储罐，请分开接管')
       return
     }
-    const diff = ns.reading.inlet - ew.reading.inlet
-    const heat = contactHeat(diff, ns.capacity, ew.capacity, 165 * finMult, dt)
-    ns.reading.outlet -= heat / ns.capacity
-    ew.reading.outlet += heat / ew.capacity
+    const { first, second, heat } = throughWall(
+      { temp: ns.reading.inlet, capacity: ns.capacity },
+      { temp: ew.reading.inlet, capacity: ew.capacity },
+      exchangerWall,
+      dt,
+      finMult,
+    )
+    ns.reading.outlet = first
+    ew.reading.outlet = second
     hx.lastTransferKW = (Math.abs(heat) / dt) * HEAT_TO_KW
   }
   if (ns) move(ns)
