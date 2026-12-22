@@ -39,6 +39,8 @@ export function reactorCapacity(b: Reactor, extensions: number) {
   for (const item of b.outputQueue) cap += solidCapacity(item.type)
   if (isChamber(b)) {
     cap += solidCapacity('coal') * (b.gasifyCoalRem ?? 0)
+    for (const [key, n] of Object.entries(b.surfaceStock ?? {})) cap += solidCapacity(key) * n
+    cap += mixtureCapacity(b.liquidFeed)
     cap += fluidCapacity('water', b.waterInL) + fluidCapacity('ch3oh', b.ch3ohInL)
     cap += mixtureCapacity(b.gasesIn) + mixtureCapacity(b.gasOutBuf) + mixtureCapacity(b.liqOutBuf)
   } else {
@@ -98,7 +100,7 @@ export function applyProcessHeat(
 function activationTemperature(rule: Reaction, pressure: number, reduction?: number) {
   if (rule.useBoilPoint) return getFluidPhasePoints(rule.useBoilPoint, pressure).boilC
   const t = rule.minTempC ?? 0
-  return reduction === undefined ? t : Math.max(150, t - (rule.catalytic ? reduction : 0))
+  return rule.catalytic ? Math.max(0, t - (reduction ?? 0)) : t
 }
 
 // Called only after material checks. A later viable route takes precedence
@@ -145,6 +147,10 @@ export function advanceBatch(
     report.limit = 'cold'
     return 0
   }
+  if (speed <= 0) {
+    report.limit = rule.equilibrium && (report.drive ?? 0) <= 0 ? 'equilibrium' : 'contact'
+    return 0
+  }
   const previous = Math.max(0, Math.min(1, b.progress))
   const normal = (dt * speed) / (rule.duration || SMELT_TIME)
   const heat = rule.heatPerBatch ?? 0
@@ -170,6 +176,10 @@ export function advanceBatch(
 
 export function thermalStatus(b: Reactor) {
   switch (b.thermal?.limit) {
+    case 'equilibrium':
+      return b.thermal.drive === 0 ? '达到平衡' : '反应方向受限 · 移走产物或调温'
+    case 'contact':
+      return '缺少介质或接触面'
     case 'cold':
       return b.activeRuleId ? '失温暂停' : '等待升温'
     case 'slow':

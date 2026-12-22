@@ -4,8 +4,9 @@ import { applyProcessHeat } from '../process'
 import { EMERGENT_RULES } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
 
+import { surfaceRemainder } from '../../chemistry/inventory'
 import { contact, gasInventory } from '../../chemistry/kinetics'
-import { reactCoalBed } from './coal'
+import { reactSurface, surfaceInventory } from './coal'
 import type { ChamberStep, GasOutlets } from './context'
 
 export function runContinuousReactions(
@@ -39,11 +40,11 @@ export function runContinuousReactions(
 
   b.gasifyingNow = b.combustingNow = false
   const gas = gasInventory(b)
-  const coal = b.solids.filter((s) => s.type === 'coal').length + (b.gasifyCoalRem ?? 0)
-  const area = Math.min(1.8, Math.max(1, Math.cbrt(coal)))
+  const { solids, total } = surfaceInventory(b)
+  const area = Math.min(1.8, Math.max(1, Math.cbrt(total)))
   const exposure = contact(b, gas, area, exhaust, cStats.geoVolL)
-  if (coal > 0 && !gasBlocked && openGasPushPorts.length && dt > 0)
-    reactCoalBed(b, gas, coal, exposure, dt, cStats, effHeatCap)
+  if (total > 0 && !gasBlocked && openGasPushPorts.length && dt > 0)
+    reactSurface(b, gas, solids, exposure, dt, cStats, effHeatCap)
 
   return gasBlocked
 }
@@ -75,8 +76,7 @@ export function superheatGas(
       if (rule.solidInputs) {
         let solidsMatch = true
         for (const sk of Object.keys(rule.solidInputs)) {
-          const hasSolid =
-            b.solids.some((s) => s.type === sk) || (sk === 'coal' && (b.gasifyCoalRem || 0) > 1e-4)
+          const hasSolid = b.solids.some((s) => s.type === sk) || surfaceRemainder(b, sk) > 1e-4
           if (!hasSolid) {
             solidsMatch = false
             break

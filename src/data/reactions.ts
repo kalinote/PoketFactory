@@ -23,8 +23,24 @@ export interface Reaction {
   badgeColor?: string
   note?: string
   catalytic?: boolean
-  coalBed?: 'steam' | 'co2' | 'lean' | 'rich'
-  shift?: 'forward' | 'reverse'
+  // Positive product orders, negative reactant orders. logK is evaluated
+  // at referenceK. Use a separate reverse pathway only when data supports it.
+  equilibrium?: {
+    gas?: Amounts
+    liquid?: Amounts
+    logK: number
+    slope: number
+    referenceK: number
+    band: number
+  }
+  contact?: { medium: string; minL: number; minArea: number }
+  surface?: {
+    solid: string
+    gas: string
+    label: string
+    halfPressure: number
+    branch?: { reference: number; splitTemp: number; power: number; excess: boolean }
+  }
   minPressBar?: number
   maxGasIn?: Amounts
   machine?: string
@@ -239,7 +255,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   {
     id: 'water_gas_reaction',
     catalytic: true,
-    coalBed: 'steam',
+    surface: { solid: 'coal', gas: 'steam', label: '蒸汽气化', halfPressure: 0.35 },
     name: '高温碳水煤气反应',
     isPhysical: false,
     minTempC: 800,
@@ -257,7 +273,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   {
     id: 'boudouard_reaction',
     catalytic: true,
-    coalBed: 'co2',
+    surface: { solid: 'coal', gas: 'co2', label: 'CO₂ 还原', halfPressure: 0.35 },
     name: '布杜阿尔高温还原',
     isPhysical: false,
     minTempC: 850,
@@ -274,7 +290,13 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'coal_partial_combustion',
-    coalBed: 'lean',
+    surface: {
+      solid: 'coal',
+      gas: 'o2',
+      label: '限氧燃烧',
+      halfPressure: 0.35,
+      branch: { reference: 1020, splitTemp: 550, power: 2, excess: false },
+    },
     name: '煤炭限氧不完全燃烧',
     isPhysical: false,
     minTempC: 550,
@@ -291,7 +313,13 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'coal_complete_combustion',
-    coalBed: 'rich',
+    surface: {
+      solid: 'coal',
+      gas: 'o2',
+      label: '完全燃烧',
+      halfPressure: 0.35,
+      branch: { reference: 1020, splitTemp: 550, power: 2, excess: true },
+    },
     name: '煤炭富氧完全燃烧',
     isPhysical: false,
     minTempC: 450,
@@ -324,7 +352,13 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'co2_h2_reduction',
-    shift: 'reverse',
+    equilibrium: {
+      gas: { co: 1, steam: 1, h2: -1, co2: -1 },
+      logK: 0,
+      slope: -4900,
+      referenceK: 1000,
+      band: 0.05,
+    },
     catalytic: true,
     name: '逆水煤气变换（CO₂碳循环）',
     isPhysical: false,
@@ -399,7 +433,13 @@ export const EMERGENT_RULES: ProcessRule[] = [
     name: '水煤气变换制氢',
     isPhysical: false,
     catalytic: true,
-    shift: 'forward',
+    equilibrium: {
+      gas: { co: -1, steam: -1, h2: 1, co2: 1 },
+      logK: 0,
+      slope: 4900,
+      referenceK: 1000,
+      band: 0.05,
+    },
     minTempC: 350,
     duration: 1.4,
     gasInputs: { co: 430, steam: 430 },
@@ -489,7 +529,7 @@ export const CHEMICAL_REACTIONS: Record<string, Reaction> &
 for (const r of EMERGENT_RULES) {
   CHEMICAL_REACTIONS[r.id] = {
     ...r,
-    machine: 'smelter',
+    machine: 'reactor',
     triggerInput: r.solidInputs ? Object.keys(r.solidInputs)[0] : null,
   }
 }

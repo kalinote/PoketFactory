@@ -108,9 +108,10 @@ export interface ThermalReport {
   outgoing: number
   from: number
   to: number
-  limit: 'cold' | 'slow' | 'pressure' | 'output' | null
+  limit: 'cold' | 'slow' | 'pressure' | 'output' | 'equilibrium' | 'contact' | null
   threshold: number
   candidate?: string
+  drive?: number
   kinetics?: { area: number; residence: number; partial: Amounts; shares?: Amounts; catalyzed?: boolean }
   separation?: {
     vaporFractions?: Amounts
@@ -164,6 +165,8 @@ interface ChamberFields extends ChamberPorts, Reactor {
   gasesIn: Amounts
   waterInL: number
   ch3ohInL: number
+  liquidFeed?: Amounts
+  surfaceStock?: Amounts
   gasOutBuf: Amounts
   liqOutBuf: Amounts
   gasOutTemp: number

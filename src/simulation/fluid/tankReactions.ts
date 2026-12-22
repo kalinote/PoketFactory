@@ -1,46 +1,17 @@
 import type { Tank } from '@/core/types/building'
-import type { Amounts } from '@/core/types/material'
+import { reserveBatch, releaseProducts, solidProducts } from '../chemistry/inventory'
 import { TANK_CAP_L } from '@/data/balance'
 import { canIgnite, advanceBatch } from '../thermal/process'
 import { rankedBatches, batchSpeed } from '../chemistry/kinetics'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { getLiquidTotal, getGasTotal, getFluidTotal, getMaxBarForType } from './properties'
 
-function consume(fluids: Amounts, inputs?: Amounts | null) {
-  if (!inputs) return
-  for (const [key, amount] of Object.entries(inputs)) {
-    const left = (fluids[key] ?? 0) - amount
-    if (left < 1e-8) delete fluids[key]
-    else fluids[key] = left
-  }
-}
-
 function startReaction(tank: Tank) {
-  const rule = rankedBatches(tank).find((candidate) => canIgnite(tank, candidate))
-  if (!rule) return
-  consume(tank.fluids, rule.liquidInputs)
-  if (rule.solidInputs) {
-    for (const [key, count] of Object.entries(rule.solidInputs)) {
-      let remaining = count
-      for (let i = 0; i < tank.solids.length && remaining > 0;) {
-        if (tank.solids[i]?.type === key) {
-          tank.solids.splice(i, 1)
-          remaining--
-        } else i++
-      }
-    }
-  }
-  consume(tank.fluids, rule.gasInputs)
-  tank.activeRuleId = rule.id
-  tank.lastRuleId = rule.id
-  tank.progress = 0
-}
-
-function produce(fluids: Amounts, progress: number, outputs?: Amounts | null) {
-  if (!outputs) return
-  for (const [key, amount] of Object.entries(outputs)) {
-    fluids[key] = (fluids[key] ?? 0) + amount * progress
-  }
+  const rule = rankedBatches(tank).find(
+    (candidate) =>
+      tank.outputQueue.length + solidProducts(candidate).length <= 6 && canIgnite(tank, candidate),
+  )
+  if (rule) reserveBatch(tank, rule)
 }
 
 export function stepTankReaction(tank: Tank, dt: number, speed: number, hasFluid: boolean) {
@@ -64,13 +35,5 @@ export function stepTankReaction(tank: Tank, dt: number, speed: number, hasFluid
     liquidYield ? (cap - liquid) / liquidYield : 1,
   )
   const delta = advanceBatch(tank, rule, dt, batchSpeed(tank, rule, speed), undefined, room)
-  if (delta > 0) {
-    produce(tank.fluids, delta, rule.gasOutputs)
-    produce(tank.fluids, delta, rule.liquidOutputs)
-  }
-  if (tank.progress < 1) return
-  const products = rule.solidOutputs ?? (rule.primaryOutput ? [rule.primaryOutput] : [])
-  for (const type of products) tank.outputQueue.push({ type, temp: tank.temp })
-  tank.activeRuleId = null
-  tank.progress = 0
+  releaseProducts(tank, rule, delta, () => tank.temp)
 }

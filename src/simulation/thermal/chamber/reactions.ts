@@ -1,3 +1,4 @@
+import { reserveBatch, releaseProducts, solidProducts } from '../../chemistry/inventory'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { rankedBatches, batchSpeed } from '@/simulation/chemistry/kinetics'
@@ -37,11 +38,8 @@ export function startReaction(
       }
       if (canIgnite(b, rule, cStats.tempReduction)) {
         // Check if output species count exceeds usable output ports -> prompt player to add extension modules!
-        const outSolidsList = rule.solidOutputs
-          ? rule.solidOutputs
-          : rule.primaryOutput
-            ? [rule.primaryOutput]
-            : []
+        const outSolidsList = solidProducts(rule)
+        if (b.outputQueue.length + outSolidsList.length > 4 + cStats.extCount * 2) continue
         const needSolidKinds = new Set(outSolidsList).size
         const needGasKinds = rule.gasOutputs ? Object.keys(rule.gasOutputs).length : 0
         if (needSolidKinds > openSolidPorts.length) {
@@ -54,56 +52,9 @@ export function startReaction(
           b.portWarn = '反应产气但无可用气出口，请配置流出端口或「+ 扩展腔体」'
           continue
         }
-        // Consume reactants (gases drawn from gasesIn first, then gasOutBuf for in-chamber chaining)
-        if (rule.liquidInputs && rule.liquidInputs.water) {
-          b.waterInL = Math.max(0, (b.waterInL || 0) - rule.liquidInputs.water)
-        }
-        if (rule.liquidInputs && rule.liquidInputs.ch3oh) {
-          b.ch3ohInL = Math.max(0, (b.ch3ohInL || 0) - rule.liquidInputs.ch3oh)
-        }
-        if (rule.solidInputs) {
-          for (const [sk, cnt] of Object.entries(rule.solidInputs)) {
-            let rem = cnt
-            for (let i = 0; i < b.solids.length && rem > 0;) {
-              if (b.solids[i]?.type === sk) {
-                b.solids.splice(i, 1)
-                rem--
-              } else i++
-            }
-          }
-        }
-        if (rule.gasInputs) {
-          for (const [gk, amt] of Object.entries(rule.gasInputs)) {
-            let need = amt
-            const preferOutBuf = gasBlocked || !canExportGasViaPorts(gk)
-            if (preferOutBuf) {
-              const fromOut = Math.min(b.gasOutBuf[gk] || 0, need)
-              if (fromOut > 0) {
-                b.gasOutBuf[gk] = Math.max(0, (b.gasOutBuf[gk] || 0) - fromOut)
-                if (b.gasOutBuf[gk] < 0.005) delete b.gasOutBuf[gk]
-                need -= fromOut
-              }
-              if (need > 0 && (b.gasesIn[gk] || 0) > 0) {
-                b.gasesIn[gk] = Math.max(0, (b.gasesIn[gk] ?? 0) - need)
-                if (b.gasesIn[gk] < 0.005) delete b.gasesIn[gk]
-              }
-            } else {
-              const fromIn = Math.min(b.gasesIn[gk] || 0, need)
-              b.gasesIn[gk] = Math.max(0, (b.gasesIn[gk] || 0) - fromIn)
-              if (b.gasesIn[gk] < 0.005) delete b.gasesIn[gk]
-              need -= fromIn
-              if (need > 0 && (b.gasOutBuf[gk] || 0) > 0) {
-                b.gasOutBuf[gk] = Math.max(0, (b.gasOutBuf[gk] ?? 0) - need)
-                if (b.gasOutBuf[gk] < 0.005) delete b.gasOutBuf[gk]
-              }
-            }
-          }
-        }
         b.pendingRuleId = null
         b.portWarn = ''
-        b.activeRuleId = rule.id
-        b.lastRuleId = rule.id
-        b.progress = 0
+        reserveBatch(b, rule, (key) => gasBlocked || !canExportGasViaPorts(key))
         break
       }
     }
@@ -145,36 +96,12 @@ export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
         cStats.tempReduction,
         room,
       )
-      if (dProg > 0) {
-        working = true
-        if (rule.gasOutputs) {
-          for (const [gk, gAmt] of Object.entries(rule.gasOutputs)) {
-            b.gasOutBuf[gk] = (b.gasOutBuf[gk] || 0) + gAmt * dProg
-          }
-          b.gasOutTemp = b.chamberTemp
-        }
-        if (rule.liquidOutputs) {
-          if (!b.liqOutBuf) b.liqOutBuf = {}
-          for (const [lk, lAmt] of Object.entries(rule.liquidOutputs)) {
-            b.liqOutBuf[lk] = (b.liqOutBuf[lk] || 0) + lAmt * dProg
-          }
-          b.gasOutTemp = b.chamberTemp
-        }
-      }
-      if (b.progress >= 1) {
-        const outSolidsList = rule.solidOutputs
-          ? rule.solidOutputs
-          : rule.primaryOutput
-            ? [rule.primaryOutput]
-            : []
-        for (const outKey of outSolidsList) {
-          const evOut = evalSolidEntity({ type: outKey })
-          let outTemp = b.chamberTemp
-          if (evOut && typeof evOut.meltC === 'number' && outTemp > evOut.meltC - 15) {
-            outTemp = Math.max(AMBIENT_TEMP, Math.min(outTemp, evOut.meltC - 15))
-          }
-          b.outputQueue.push({ type: outKey, temp: outTemp })
-        }
+      working = dProg > 0
+      const complete = releaseProducts(b, rule, dProg, (type) => {
+        const ev = evalSolidEntity({ type })
+        return Math.max(AMBIENT_TEMP, Math.min(b.chamberTemp, ev.meltC - 15))
+      })
+      if (complete) {
         game.emit({
           type: 'produced',
           station: 'chamber',
@@ -182,8 +109,6 @@ export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
           y,
           color: rule.isPhysical ? '#afeaf7' : '#ffaf5f',
         })
-        b.activeRuleId = null
-        b.progress = 0
       }
     } else {
       b.activeRuleId = null

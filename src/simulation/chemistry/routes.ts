@@ -1,0 +1,149 @@
+import type { Amounts } from '@/core/types/material'
+import type { Reaction, ProcessRule } from '@/data/reactions'
+import { P_ATM_BAR } from '@/data/balance'
+import { FLUIDS } from '@/data/fluids'
+import { isItemId } from '@/data/items'
+
+// Plain values. Neither a building type nor the world grid is available here.
+export interface ReactionState {
+  gas: Amounts
+  liquid: Amounts
+  solids: Amounts
+  temp: number
+  pressure: number
+  partial: Amounts
+  catalyst: number
+  surface: boolean
+  area: number
+}
+
+function total(m: Amounts) {
+  let n = 0
+  for (const key in m) n += m[key] ?? 0
+  return n
+}
+
+// Evaluate Q halfway through a proposed batch. Both directions then see
+// the very same state and cannot alternate at the boundary. Orders are
+// chemical exponents, independent of game volume units (SL vs L).
+export function drivingForce(state: ReactionState, rule: Reaction) {
+  const model = rule.equilibrium
+  if (!model) return 1
+  let logQ = 0
+  const term = (
+    orders: Amounts | undefined,
+    stock: Amounts,
+    inputs?: Amounts | null,
+    outputs?: Amounts | null,
+    scale = 1,
+  ) => {
+    if (!orders) return
+    const size = total(stock) + (total(outputs ?? {}) - total(inputs ?? {})) * 0.5
+    for (const [k, order] of Object.entries(orders)) {
+      const midpoint = (stock[k] ?? 0) + ((outputs?.[k] ?? 0) - (inputs?.[k] ?? 0)) * 0.5
+      logQ += order * Math.log(Math.max(1e-12, (midpoint / Math.max(size, 1e-12)) * scale))
+    }
+  }
+  term(model.gas, state.gas, rule.gasInputs, rule.gasOutputs, Math.max(0.05, state.pressure + P_ATM_BAR))
+  term(model.liquid, state.liquid, rule.liquidInputs, rule.liquidOutputs)
+  const logK = model.logK + model.slope * (1 / Math.max(1, state.temp + 273.15) - 1 / model.referenceK)
+  const force = Math.tanh((logK - logQ) / 2)
+  return Math.abs(force) <= model.band ? 0 : force
+}
+
+function contains(stock: Amounts, required?: Amounts | null) {
+  if (required) for (const k in required) if ((stock[k] ?? 0) < (required[k] ?? 0)) return false
+  return true
+}
+
+export function matches(state: ReactionState, r: Reaction) {
+  if (
+    !contains(state.solids, r.solidInputs) ||
+    !contains(state.gas, r.gasInputs) ||
+    !contains(state.liquid, r.liquidInputs)
+  )
+    return false
+  if (r.maxGasIn) for (const k in r.maxGasIn) if ((state.gas[k] ?? 0) >= (r.maxGasIn[k] ?? 0)) return false
+  if (r.contact && ((state.liquid[r.contact.medium] ?? 0) < r.contact.minL || state.area < r.contact.minArea))
+    return false
+  return state.area > 0
+}
+
+// Each rule has one required anchor. No scans of the full recipe list in
+// empty vessels, and no duplicated candidate for multi-reagent reactions.
+export function indexRules(rules: readonly ProcessRule[]) {
+  const index = new Map<string, ProcessRule[]>()
+  const ids = new Set<string>()
+  for (const rule of rules) {
+    if (ids.has(rule.id) || !(rule.duration > 0) || !Number.isFinite(rule.heatPerBatch))
+      throw new Error('反应数据无效 ' + rule.id)
+    ids.add(rule.id)
+    for (const kind of ['liquid', 'gas', 'solid'] as const) {
+      const inputs = rule[`${kind}Inputs`]
+      const outputs = kind === 'solid' ? null : rule[`${kind}Outputs`]
+      for (const map of [inputs, outputs])
+        if (map)
+          for (const [k, n] of Object.entries(map)) {
+            if (
+              !(n > 0 && Number.isFinite(n)) ||
+              (kind === 'solid' ? !isItemId(k) || !Number.isInteger(n) : FLUIDS[k]?.kind !== kind)
+            )
+              throw new Error('反应组分或相态无效 ' + rule.id + ' ' + k)
+          }
+    }
+    const anchor =
+      Object.keys(rule.solidInputs ?? {})[0] ??
+      Object.keys(rule.liquidInputs ?? {})[0] ??
+      Object.keys(rule.gasInputs ?? {})[0]
+    if (!anchor) throw new Error('反应缺少投入 ' + rule.id)
+    index.set(anchor, [...(index.get(anchor) ?? []), rule])
+  }
+  return index
+}
+
+export function rankRoutes(state: ReactionState, index: ReadonlyMap<string, readonly ProcessRule[]>) {
+  const routes: { rule: ProcessRule; score: number }[] = []
+  let blocked: ProcessRule | undefined
+  function visit(stock: Amounts) {
+    for (const key in stock) {
+      if (!stock[key]) continue
+      const candidates = index.get(key)
+      if (!candidates) continue
+      for (const rule of candidates) {
+        if (rule.useBoilPoint || (state.surface && rule.surface) || !matches(state, rule)) continue
+        const force = drivingForce(state, rule)
+        if (force <= 0) {
+          if (!blocked || rule.id < blocked.id) blocked = rule
+          continue
+        }
+        let score = ((rule.isPhysical ? 0.3 : 1) * force) / rule.duration
+        if (rule.gasInputs) {
+          let limiting = Infinity
+          for (const [k, n] of Object.entries(rule.gasInputs)) {
+            const p = state.partial[k] ?? 0
+            limiting = Math.min(limiting, ((state.gas[k] ?? 0) / n) * (1 + p / (1 + p)))
+          }
+          score *= Math.sqrt(limiting)
+        }
+        if (rule.surface)
+          score *= surfacePreference(rule, state.gas, state.solids[rule.surface.solid] ?? 0, state.temp)
+        if (rule.catalytic) score *= state.catalyst
+        if (score > 0) routes.push({ rule, score })
+      }
+    }
+  }
+  visit(state.solids)
+  visit(state.liquid)
+  visit(state.gas)
+  routes.sort((a, b) => b.score - a.score || a.rule.id.localeCompare(b.rule.id))
+  return { rules: routes.map((r) => r.rule), blocked }
+}
+
+export function surfacePreference(rule: Reaction, gas: Amounts, stock: number, temp: number) {
+  const surface = rule.surface
+  const branch = surface?.branch
+  if (!surface || !branch) return 1
+  const availability = (gas[surface.gas] ?? 0) / (branch.reference * Math.max(1e-12, stock))
+  const rich = temp < branch.splitTemp ? 1 : Math.min(1, availability ** branch.power)
+  return branch.excess ? rich : 1 - rich
+}

@@ -23,12 +23,6 @@ function heatSources(r: ThermalReport, exchanger: boolean) {
   return parts.join(' · ')
 }
 
-const paths: Record<string, string> = {
-  steam: '蒸汽气化',
-  co2: 'CO₂ 还原',
-  rich: '完全燃烧',
-  lean: '限氧燃烧',
-}
 function processReadings(r: ThermalReport) {
   const parts: string[] = []
   if (r.flue)
@@ -46,11 +40,13 @@ function processReadings(r: ThermalReport) {
     const shares = Object.entries(k.shares)
       .filter(([, share]) => share >= 0.005)
       .map(([id, share]) => {
-        const path = CHEMICAL_REACTIONS[id]?.coalBed
-        return (path ? paths[path] : id) + ' ' + Math.round(share * 100) + '%'
+        const path = CHEMICAL_REACTIONS[id]?.surface?.label
+        return (path ?? id) + ' ' + Math.round(share * 100) + '%'
       })
     parts.push('耗碳占比 ' + shares.join(' / '))
   }
+  if (r.drive !== undefined)
+    parts.push('反应驱动力 ' + (r.drive > 0 ? '+' : '') + (r.drive * 100).toFixed(0) + '%')
   if (k?.catalyzed) parts.push('催化生效')
   if (separation?.absorbedSL !== undefined)
     parts.push(
