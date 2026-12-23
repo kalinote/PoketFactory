@@ -213,7 +213,10 @@ for (const [width, height] of [
       const load = async (i: number) => {
         await hit('#zLabs')
         await hit('[data-sample="' + i + '"]')
-        if (i < 3) await expect(page.locator('#zReading')).toBeVisible()
+        // PF decompression is asynchronous. The sample menu is replaced by
+        // the inspector only after the selected world was saved and applied.
+        if (i === 3) await expect(page.locator('#zWorkshop')).toBeHidden()
+        else await expect(page.locator('#zReading')).toBeVisible()
       }
       await load(0)
       await expect(page.locator('#zReading')).toContainText('7,500 / 10,000 L')
@@ -295,10 +298,8 @@ for (const [width, height] of [
           volume,
           2,
         )
-        await expect(page.locator('#zReading')).toBeVisible()
       }
       await load(3)
-      await expect(page.locator('#zWorkshop')).toBeHidden()
       expect(await readSpace(page)).toEqual({ coins: 250, space: undefined })
       expect(errors).toEqual([])
     })
