@@ -46,7 +46,20 @@ const colors = Array.from({ length: 101 }, (_, i) => {
   const rgb = ramp[k]!.map((c, j) => Math.round(c * (1 - t) + ramp[k + 1]![j]! * t))
   return 'rgba(' + rgb.join(',') + ',' + (0.19 + (0.54 * Math.abs(i - 50)) / 50) + ')'
 })
+// The wind overlay stays cool even when the whole valley has a strong draft.
+const windColors = Array.from(
+  { length: 101 },
+  (_, i) =>
+    'rgba(10,' +
+    Math.round(38 + 0.78 * i) +
+    ',' +
+    Math.round(52 + 0.83 * i) +
+    ',' +
+    (0.32 + (0.36 * i) / 100) +
+    ')',
+)
 type Field = {
+  flowing: number | null
   clock: number
   map: typeof game.world.atmosphere
   key: string
@@ -63,9 +76,11 @@ export function airField(v: View) {
   let min = Infinity,
     max = -Infinity
   const values = new Float64Array(AREA)
+  let flowing = v.mode === 'flow' ? 0 : null
   for (let i = 0; i < AREA; i++) {
     const n = fieldValue(v, i + (v.layer ? UPPER_AIR : 0))
     values[i] = n
+    if (flowing !== null && n >= 0.1) flowing++
     min = Math.min(min, n)
     max = Math.max(max, n)
   }
@@ -87,9 +102,10 @@ export function airField(v: View) {
   )
   min = Math.max(v.mode === 'temp' ? -273 : 0, center - span)
   max = Math.min(v.mode === 'gas' ? 100 : Infinity, center + span)
-  return (field = { clock: a.clock, map: a, key, min, max, center, values })
+  return (field = { clock: a.clock, map: a, key, min, max, center, values, flowing })
 }
 export function fieldColor(field: Field, id: number) {
+  if (field.flowing !== null) return windColors[Math.round((100 * (field.values[id] ?? 0)) / field.max)]!
   const delta = (field.values[id] ?? field.center) - field.center
   const span = delta < 0 ? field.center - field.min : field.max - field.center
   return colors[50 + (span ? Math.round((50 * delta) / span) : 0)] ?? 'transparent'

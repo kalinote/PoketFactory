@@ -1,12 +1,13 @@
 import { game } from '@/app/session'
 import { COLS, DX, DY } from '@/data/balance'
-import { UPPER_AIR } from '@/data/atmosphere'
+import { MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
 import { DIRECTIONS } from '@/core/directions'
 import { column } from '@/simulation/environment/air'
 import { airField, fieldColor, flowVector, probeAt, type View } from '@/ui/air-field'
 import { ui } from '@/ui/state'
 import { ctx } from './surface'
 import { cam } from './camera'
+import { advanceTrace, startTrace, type Trace } from './flow-traces'
 
 function arrow(cx: number, cy: number, dx: number, dy: number, length: number) {
   ctx.save()
@@ -27,7 +28,68 @@ function arrow(cx: number, cy: number, dx: number, dy: number, length: number) {
   ctx.restore()
 }
 
-export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: number) {
+// Large wind fields need fewer symbols than a single blower's local plume.
+const DENSE_FLOW_CELLS = 180
+const traces: (Trace | undefined)[] = []
+let lastView: View | undefined
+let lastLayer = 0
+
+function drawTraces(
+  v: View,
+  field: ReturnType<typeof airField>,
+  dt: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  if (v !== lastView || v.layer !== lastLayer) traces.length = 0
+  lastView = v
+  lastLayer = v.layer
+  const size = ui.tileSize,
+    px = 1 / cam.zoom
+  const offset = v.layer ? UPPER_AIR : 0
+  const streaks = new Path2D(),
+    heads = new Path2D()
+  const generation = Math.round(game.world.atmosphere.clock / MIX_STEP)
+  const speeds = field.values
+  const stride = (field.flowing ?? 0) < DENSE_FLOW_CELLS ? 1 : size < 20 * px ? 5 : size < 44 * px ? 2 : 1
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if ((x + 3 * y) % stride) continue
+      const id = y * COLS + x
+      if ((speeds[id] ?? 0) < 0.1) {
+        traces[id] = undefined
+        continue
+      }
+      const t = (traces[id] ??= startTrace(id, generation))
+      if (!advanceTrace(game, t, speeds, offset, dt)) {
+        traces[id] = undefined
+        continue
+      }
+      const fade = Math.min(1, t.life / 0.24)
+      const dx = (t.x - t.tailX) * size * fade,
+        dy = (t.y - t.tailY) * size * fade
+      const hx = t.x * size,
+        hy = t.y * size
+      streaks.moveTo(hx - dx, hy - dy)
+      streaks.lineTo(hx, hy)
+      heads.moveTo(hx - dx * 0.23, hy - dy * 0.23)
+      heads.lineTo(hx, hy)
+    }
+  }
+  ctx.lineWidth = 3.2 * px
+  ctx.strokeStyle = 'rgba(4, 29, 38, 0.32)'
+  ctx.stroke(streaks)
+  ctx.lineWidth = 1.4 * px
+  ctx.strokeStyle = '#87ece7b8'
+  ctx.stroke(streaks)
+  ctx.lineWidth = 2.2 * px
+  ctx.strokeStyle = '#f2ffff'
+  ctx.stroke(heads)
+}
+
+export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: number, visualDt: number) {
   const size = ui.tileSize,
     px = 1 / cam.zoom
   const field = airField(v)
@@ -53,10 +115,25 @@ export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: 
           ctx.stroke()
         }
       }
+    }
+  const focus = probeAt(v)
+  const animate = v.mode === 'flow' && ui.airMotion && !game.runtime.paused
+  if (animate && field.flowing) drawTraces(v, field, visualDt * game.runtime.speedMult, x0, y0, x1, y1)
+  else traces.length = 0
+  const dense = animate && (field.flowing ?? 0) >= DENSE_FLOW_CELLS
+  const spacing = dense ? Math.max(3, Math.ceil((105 * px) / size)) : size > 18 * px ? 1 : 2
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const id = y * COLS + x
+      const left = x * size,
+        top = y * size
       const airId = id + (v.layer ? UPPER_AIR : 0)
-      if (v.mode === 'flow' && (size > 18 * px || (x % 2 === 0 && y % 2 === 0))) {
+      if (
+        v.mode === 'flow' &&
+        ((focus.x === x && focus.y === y) || (x % spacing === 0 && y % spacing === 0))
+      ) {
         const f = flowVector(airId)
-        if (f.speed > 0.1)
+        if (f.speed >= 0.1)
           arrow(
             left + size / 2,
             top + size / 2,
@@ -77,7 +154,6 @@ export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: 
         ctx.stroke()
       }
     }
-  const focus = probeAt(v)
   const x = focus.x * size,
     y = focus.y * size
   ctx.strokeStyle = '#06161d'

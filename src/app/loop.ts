@@ -42,7 +42,7 @@ export function startGame() {
       for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
       // Let placement and refund effects finish even while the factory is paused.
       stepParticles(visualDt)
-      render()
+      render(visualDt)
       refreshAirPanel(timestamp)
       renderObservation(visualDt)
     } catch (error) {

@@ -84,6 +84,16 @@ function findExhaust(v: View) {
 }
 
 export function bindAirPanel() {
+  const motion = element('airMotion')
+  const preference = matchMedia('(prefers-reduced-motion: reduce)')
+  function setMotion(enabled: boolean) {
+    ui.airMotion = enabled
+    motion.setAttribute('aria-pressed', String(enabled))
+    show('airMotion', enabled ? '动效 · 开' : '动效 · 关')
+  }
+  setMotion(!preference.matches)
+  preference.addEventListener('change', () => setMotion(!preference.matches))
+  motion.onclick = () => setMotion(!ui.airMotion)
   const gas = element('airGas', 'select')
   for (const k of gases) {
     const def = FLUIDS[k]!
@@ -164,16 +174,19 @@ export function refreshAirPanel(now = 0) {
   show('airHatch', air.space.opening ? '关顶窗' : '开顶窗')
   show('airHeight', v.layer ? '上层 ⇅' : '近地层 ⇅')
   element('airGas').hidden = v.mode !== 'gas'
+  element('airMotion').hidden = v.mode !== 'flow'
   show('airUnit', unit[v.mode])
   const digits = v.mode === 'pressure' ? 3 : v.mode === 'gas' ? 2 : 0
   const mid = ((field.center - field.min) / (field.max - field.min)) * 100
   const scale = element('airRamp')
   scale.style.background =
-    mid === 0
-      ? 'linear-gradient(90deg,#497078,#fdb74e,#f65641)'
-      : mid === 100
-        ? 'linear-gradient(90deg,#2e82e4,#3ec3d1,#497078)'
-        : `linear-gradient(90deg,#2e82e4,#3ec3d1 ${mid / 2}%,#497078 ${mid}%,#fdb74e ${50 + mid / 2}%,#f65641)`
+    v.mode === 'flow'
+      ? 'linear-gradient(90deg,#0a2634,#0a7487)'
+      : mid === 0
+        ? 'linear-gradient(90deg,#497078,#fdb74e,#f65641)'
+        : mid === 100
+          ? 'linear-gradient(90deg,#2e82e4,#3ec3d1,#497078)'
+          : `linear-gradient(90deg,#2e82e4,#3ec3d1 ${mid / 2}%,#497078 ${mid}%,#fdb74e ${50 + mid / 2}%,#f65641)`
   show('airMin', field.min.toFixed(digits))
   show('airMax', field.max.toFixed(digits))
   document

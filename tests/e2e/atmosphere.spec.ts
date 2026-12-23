@@ -177,3 +177,53 @@ for (const width of [375, 1280]) {
     expect(errors).toEqual([])
   })
 }
+
+test('空气监测 · 西风光迹随帧移动，暂停、减少动态效果和手动开关均生效', async ({ page }) => {
+  const errors = await openEmptyFactory(page)
+  await menuAction(page, 'btnSeed')
+  await page.locator('#airPreset').selectOption('valley')
+  await page.locator('#btnApplySeed').click()
+  await menuAction(page, 'btnAirView')
+  const motion = page.locator('#airMotion')
+  await expect(motion).toBeHidden()
+  await page.locator('[data-air="flow"]').click()
+  await expect(motion).toHaveAttribute('aria-pressed', 'true')
+  // Observe the actual canvas paths for consecutive frames, without changing the game clock.
+  const traceFrames = () =>
+    page.evaluate(async () => {
+      const lineTo = Path2D.prototype.lineTo
+      const heads: number[] = []
+      let first = true
+      Path2D.prototype.lineTo = function (x, y) {
+        if (first) heads.push(x)
+        first = false
+        return lineTo.call(this, x, y)
+      }
+      try {
+        for (let i = 0; i < 5; i++) {
+          first = true
+          await new Promise(requestAnimationFrame)
+        }
+      } finally {
+        Path2D.prototype.lineTo = lineTo
+      }
+      return heads
+    })
+  await page.locator('#btnPause').click()
+  await expect(page.locator('#airHint')).toContainText('向东')
+  const heads = await traceFrames()
+  expect(heads.some((x, i) => i > 0 && x > heads[i - 1]!)).toBe(true)
+  await page.locator('#btnPause').click()
+  expect(await traceFrames()).toEqual([])
+  await page.locator('#btnPause').click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(motion).toHaveAttribute('aria-pressed', 'false')
+  expect(await traceFrames()).toEqual([])
+  await motion.click()
+  expect((await traceFrames()).length).toBeGreaterThan(0)
+  await motion.click()
+  expect(await traceFrames()).toEqual([])
+  await page.locator('[data-air="gas"]').click()
+  await expect(motion).toBeHidden()
+  expect(errors).toEqual([])
+})

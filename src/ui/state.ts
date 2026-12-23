@@ -14,6 +14,7 @@ export interface UIState {
   terrainCacheDirty: boolean
   cachedWaterTiles: WaterTile[]
   muted: boolean
+  airMotion: boolean
   activeTool: Tool
   airView: {
     mode: 'gas' | 'temp' | 'pressure' | 'flow'
@@ -95,6 +96,7 @@ export const ui: UIState = {
   terrainCacheDirty: true,
   cachedWaterTiles: [],
   muted: false,
+  airMotion: true,
   activeTool: 'pan',
   airView: null,
   showPowerOverlay: false,

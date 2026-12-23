@@ -15,7 +15,7 @@ import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
 
 import { direction } from '@/core/directions'
-export function render() {
+export function render(visualDt = 0) {
   if (!game.world.grid || game.world.grid.length < ROWS) return
   const w = ui.tileSize * COLS
   const h = ui.tileSize * ROWS
@@ -86,7 +86,7 @@ export function render() {
   }
 
   drawTunnelCovers(beltCells)
-  if (ui.airView) drawAirOverlay(ui.airView, visX0, visY0, visX1, visY1)
+  if (ui.airView) drawAirOverlay(ui.airView, visX0, visY0, visX1, visY1, visualDt)
   else {
     drawOverlays(w)
     drawParticles()
