@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createBuilding } from '@/buildings/factory'
+import { createBuilding, createLegacyBuilding } from '@/buildings/factory'
 import { setPortFilterList } from '@/buildings/ports'
 import { createGame } from '@/core/state'
 import { initEnvTempGrid, stepEnvironmentTemperature } from '@/simulation/environment/temperature'
@@ -25,7 +25,7 @@ function factory() {
 }
 const powered = { powered: true, powerRatio: 1 }
 function fan(mode: string) {
-  return Object.assign(createBuilding('intake', 1), powered, {
+  return Object.assign(createLegacyBuilding('intake', 1), powered, {
     actualRpm: 1200,
     targetRpm: 1200,
     blowMode: mode,

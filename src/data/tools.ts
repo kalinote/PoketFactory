@@ -1,13 +1,13 @@
-import { isBuildingId, type BuildingId } from './buildings'
+import { isBuildable, type BuildingId } from './buildings'
 export type Tool = BuildingId | 'pan' | 'demolish'
 export function isTool(value: string): value is Tool {
-  return value === 'pan' || value === 'demolish' || isBuildingId(value)
+  return value === 'pan' || value === 'demolish' || isBuildable(value)
 }
 export const categories: Record<string, { label: string; items: BuildingId[] }> = {
   prod: { label: '采集', items: ['miner', 'pump', 'intake'] },
   craft: {
     label: '加工',
-    items: ['furnace', 'smelter', 'chamber_ext', 'assembler', 'caster', 'electrolyzer', 'gas_sep'],
+    items: ['furnace', 'smelter', 'chamber_ext', 'assembler', 'caster', 'membrane'],
   },
   logistics: { label: '固体', items: ['belt', 'insulated_belt', 'splitter', 'merger', 'bridge'] },
   fluid: {
@@ -18,7 +18,7 @@ export const categories: Record<string, { label: string; items: BuildingId[] }> 
   heat: { label: '热力', items: ['heat_pipe', 'heat_exchanger', 'steam_trap'] },
   power: {
     label: '电力',
-    items: ['solar', 'terminal', 'relay', 'coal_gen', 'turbine', 'hydro_turbine', 'cell'],
+    items: ['solar', 'terminal', 'relay', 'turbine', 'hydro_turbine', 'cell'],
   },
 }
 export const favorites: BuildingId[] = ['miner', 'belt', 'terminal', 'solar']
@@ -43,8 +43,11 @@ export const hints: Partial<Record<BuildingId, string>> = {
   terminal: '覆盖用电设备',
   relay: '连接两端电网',
   solar: '接入输电端或中继器',
-  coal_gen: '送煤发电，可接导热管回收余热',
-  cell: '送入电极和介质，箭头朝向产物出口',
+  membrane: '后接气源 · 前出渗透气 · 右出尾气',
+  intake: '抽取当地混合气，可切换为环境鼓风',
+  regulator: '高压进、低压出 · 节流不发电',
+  turbine: '蒸汽做功，或换用膨胀叶轮制冷',
+  cell: '接电网和介质，设置放电、充电或电解',
   chamber_ext: '紧贴反应腔',
   tank_ext: '紧贴储罐',
   assembler: '放置后选配方',

@@ -51,6 +51,13 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
       ? '节流 · 不发电'
       : `+${formatPower(kw)} / 最高 ${formatPower(REGULATOR_MAX_KW)}`
     if (b.throttle) effEl.textContent = b.stream ? '通流' : '待流'
+  } else if ((b.type === 'turbine' || b.type === 'hydro_turbine') && b.expander) {
+    const rated = b.type === 'turbine' ? TURBINE_MAX_KW : HYDRO_MAX_KW
+    el.textContent = b.stream ? '膨胀级 · ' + streamText(b.stream) : '膨胀级 · 后接高压管，前接低压设备'
+    effEl.textContent = Math.round((b.genKW / rated) * 100) + '%'
+    effEl.className = 'eff-pill ' + (b.genKW > 0 ? 'eff-high' : 'eff-low')
+    tagEl.textContent = b.stateTag || '待机'
+    rateEl.textContent = '+' + formatPower(b.genKW) + ' / 最高 ' + formatPower(rated)
   } else if (b.type === 'turbine') {
     const kw = Math.round(b.genKW || 0)
     el.textContent =
@@ -74,12 +81,19 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
   } else if (b.type === 'cell') {
     const kw = Math.round(b.genKW || 0)
     const ch = Math.round(b.chargeKW || 0)
+    const split = b.cellMode === 'electrolysis'
     const sys = b.activeSystemId ? ELECTROCHEM_SYSTEMS[b.activeSystemId] : null
     const socStr = b.storageActive ? ` · 电量 ${b.socPct || 0}%` : ''
-    const pwrStr = ch > 0 ? `充电 -${formatPower(ch)}` : `发电 +${formatPower(kw)}`
+    const pwrStr = b.testKW
+      ? '测试耗散 ' + formatPower(b.testKW)
+      : ch > 0
+        ? (split ? '电解' : '充电') + ' -' + formatPower(ch)
+        : '外供 +' + formatPower(kw)
     el.textContent = b.reactionLabel
       ? `${b.reactionLabel} (${b.voltageV.toFixed(2)}V)${socStr} · 槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · ${pwrStr}`
-      : `槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 装入电极(铅/PbO₂/铁/铜/煤)+电解液(硫酸/水)或通入H₂/O₂`
+      : split
+        ? '接水、电网与集气管，调高外加电压'
+        : `槽温 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 装入电极(铅/PbO₂/铁/铜/煤)+电解液(硫酸/水)或通入H₂/O₂`
     effEl.textContent = b.storageActive
       ? `${b.socPct || 0}%`
       : Math.round((kw / (sys?.maxKW ?? CELL_MAX_KW)) * 100) + '%'
@@ -92,9 +106,12 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
           : 'eff-low')
     tagEl.textContent = b.stateTag || '等待装填'
     rateEl.textContent =
-      ch > 0
-        ? `充电 -${formatPower(ch)} / 120kW`
-        : `+${formatPower(kw)} / 最高 ${formatPower(sys?.maxKW ?? CELL_MAX_KW)}`
+      split || b.testKW
+        ? pwrStr
+        : ch > 0
+          ? `充电 -${formatPower(ch)} / 120kW`
+          : `+${formatPower(kw)} / 最高 ${formatPower(sys?.maxKW ?? CELL_MAX_KW)}`
+    if (split) effEl.textContent = b.voltageV.toFixed(2) + ' V'
   } else if (b.type === 'terminal') {
     el.textContent = `供电半径 ${TERMINAL_SUPPLY_RADIUS} 格 · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0

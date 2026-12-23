@@ -10,6 +10,7 @@ export const COSTS = {
   assembler: 60,
   compressor: 60,
   gas_sep: 55,
+  membrane: 55,
   electrolyzer: 65,
   splitter: 20,
   merger: 20,
@@ -42,6 +43,10 @@ export const COSTS = {
 export type BuildingId = keyof typeof COSTS
 export function isBuildingId(type: string): type is BuildingId {
   return Object.hasOwn(COSTS, type)
+}
+
+export function isBuildable(type: string): type is BuildingId {
+  return isBuildingId(type) && type !== 'coal_gen' && type !== 'gas_sep' && type !== 'electrolyzer'
 }
 
 export const MERGER_MODES = [
@@ -101,13 +106,14 @@ export const BUILDING_NAMES: Record<BuildingId, string> = {
   hp_tank: '高压储罐',
   compressor: '压缩机',
   regulator: '减压阀',
-  gas_sep: '气体分离阀',
-  electrolyzer: '电解槽',
+  gas_sep: '气体分离阀（旧）',
+  membrane: '膜分离器',
+  electrolyzer: '电解槽（旧）',
   vent: '排气口',
   heat_pipe: '导热管',
   heat_exchanger: '换热器',
   solar: '太阳能发电机',
-  coal_gen: '煤炭发电机',
+  coal_gen: '煤炭发电机（旧）',
   turbine: '气轮发电机',
   hydro_turbine: '水轮发电机',
   bridge: '通用运输桥',

@@ -1,5 +1,6 @@
 import { hasIntake } from '@/buildings/guards'
 import { intakes } from '@/data/vessels'
+import { stepPressureStage } from './regulator'
 import { generateFromWork } from './energy'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -15,6 +16,9 @@ import { hotExpansion } from '../thermal/physics'
 import { recordBuildingWork } from '../telemetry'
 
 export function stepTurbine(game: GameState, x: number, y: number, b: Building<'turbine'>, dt: number) {
+  if (b.expander) return stepPressureStage(game, x, y, b, dt)
+  b.stream = undefined
+  b.warmSeconds = 0
   const prevKW = b.genKW
   const stage = pressureStages.turbine
   const input = dt > 0 ? stagePorts(game, x, y, b) : null

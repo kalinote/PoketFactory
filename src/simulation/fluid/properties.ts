@@ -178,7 +178,8 @@ export function getTankVerticalLayers(tank: Tank) {
     // Co-evaporated vapours leave together, like the liquid solution below.
     const group = gasItems[0]?.def.flashGroup
     const binary = group && gasItems.every((g) => g.def.flashGroup === group)
-    const m = binary ? 1 : tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
+    const m =
+      !tank.legacy || binary ? 1 : tank.gasMix <= 0.05 ? 0 : tank.gasMix >= 0.95 ? 1 : tank.gasMix || 0
     if (m > 0.05) {
       const mixMap: Amounts = {}
       let mixTot = 0

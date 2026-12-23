@@ -8,7 +8,7 @@ import { beginThermalStep, reactorCapacity, reservedGas } from '../process'
 import { emitGas } from '../../environment/media'
 import { addEnvHeat, coolAndEmitEnvHeat, getEnvTemp } from '@/simulation/environment/temperature'
 import { getFluidTotal } from '@/simulation/fluid/properties'
-import { getBuildingAt } from '@/world/grid'
+import { getBuildingAt, isHub } from '@/world/grid'
 
 import type { ChamberStep, GasOutlets } from './context'
 
@@ -60,7 +60,11 @@ export function applyHeating(
           ? undefined
           : {
               room: cStats.gasOutBlock - getFluidTotal(b.gasOutBuf),
+              shared:
+                !b.legacy &&
+                openGasPushPorts.some(({ gx, gy }) => getBuildingAt(game, gx, gy) || isHub(game, gx, gy)),
               accepts: (key) =>
+                !!b.legacy &&
                 openGasPushPorts.some(({ gx, gy, filter }) => {
                   const nb = getBuildingAt(game, gx, gy)
                   return (!filter.length || filter.includes(key)) && (isContainer(nb) || nb?.type === 'vent')
@@ -107,6 +111,7 @@ export function applyHeating(
         // Active thermostat heat rejection when exothermic reactions push chamber above effective setpoint
         const overT = b.chamberTemp - effTargetT
         const regDrop = Math.min(overT, overT * 2.4 * pFactor * dt)
+        if (dt > 0) report.rejected = regDrop / dt
         b.chamberTemp -= regDrop
         addEnvHeat(game, x, y, regDrop * 0.25)
       }

@@ -17,6 +17,8 @@ import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
 import { demolishAt } from '@/world/placement'
 import { isActuator } from '@/simulation/fluid/control'
+import { addRetrofit } from './controls/retrofit'
+import { addMembraneControls, addRotorControls } from './controls/stages'
 import { addAutomation, addFlowMode } from './controls/automation'
 import { addChamberControls, addChamberExtControls } from './controls/chamber'
 import {
@@ -54,6 +56,7 @@ export function updateInspector() {
 function updateInspectorImpl() {
   const bar = element('inspectorBar')
   bar.classList.toggle('machine', !!ui.selectedCell)
+  bar.classList.remove('membrane-detail')
   if (!ui.selectedCell) {
     bar.classList.remove('compact')
     ui.lastVisibleSelection = ''
@@ -80,6 +83,7 @@ function updateInspectorImpl() {
 
   ui.buildPreview = null
   bar.classList.add('show')
+  bar.classList.toggle('membrane-detail', b.type === 'membrane')
   const canObs = hasObserveView(b.type)
   const canPorts = hasPortConfig(b.type)
 
@@ -155,7 +159,9 @@ function updateInspectorImpl() {
     controls.appendChild(air)
   }
   if (b.type === 'heat_exchanger') addHeatExchangerControls(b, view)
-  if (b.type === 'regulator' || b.type === 'heat_exchanger') addFlowMode(b, view)
+  if (b.type === 'membrane') addMembraneControls(b, view)
+  if ((b.type === 'turbine' || b.type === 'hydro_turbine') && !b.legacy) addRotorControls(b, view)
+  if ((b.type === 'regulator' && b.legacy) || b.type === 'heat_exchanger') addFlowMode(b, view)
   if (b.type === 'valve' && !b.control) addValveControls(b, view)
   if (isActuator(b)) addAutomation(b, view)
   if (isTankBuilding(b)) addTankControls(b, view)
@@ -171,6 +177,7 @@ function updateInspectorImpl() {
   if (b.type === 'caster') addCasterControls(b, view)
   if (b.type === 'assembler') addAssemblerControls(b, view)
 
+  if (b.legacy) addRetrofit(b, view)
   const delBtn = document.createElement('button')
   delBtn.className = 'mini-btn danger'
   delBtn.textContent = game.runtime.creativeMode ? '拆除' : `拆除 +$${COSTS[b.type]}`

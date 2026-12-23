@@ -97,12 +97,20 @@ export function batchSpeed(b: Vessel, rule: Reaction, speed: number, catalyst = 
   }
   if (!rule.gasInputs || !kinetics) return speed
   // Include the reserved charge so that starting a batch cannot starve it.
-  let inert = 0
+  let inert = 0,
+    available = 0
   for (const [k, v] of Object.entries(gasInventory(b))) {
-    if (!rule.gasInputs[k] && !rule.gasOutputs?.[k]) inert += v
+    if (rule.gasInputs[k]) available += v
+    else if (!rule.gasOutputs?.[k]) inert += v
   }
   const charge = getFluidTotal(rule.gasInputs)
   // Exhaust cannot wash a solid charge out of the vessel.
   const retention = rule.solidInputs ? 1 : 1 - 0.65 * Math.exp(-kinetics.residence * 1.8)
-  return speed * Math.sqrt(charge / (charge + inert)) * retention * Math.sqrt(kinetics.area)
+  // The same mole fraction at higher absolute pressure produces more
+  // collisions. Bound the effect once the reaction surface is saturated.
+  const pressure = (isChamber(b) ? b.chamberPress : b.gasPress) + P_ATM_BAR
+  const contactFraction = b.legacy
+    ? charge / (charge + inert)
+    : Math.min(1, ((pressure / P_ATM_BAR) * (charge + available)) / (charge + available + inert))
+  return speed * Math.sqrt(contactFraction) * retention * Math.sqrt(kinetics.area)
 }

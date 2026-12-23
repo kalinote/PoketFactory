@@ -1,7 +1,7 @@
 import { fuelFor } from '@/simulation/chemistry/combustion'
 import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding } from '@/buildings/factory'
 import { chargeStage, splitStage } from '@/data/electrochem'
 import { hasRotor, restoreBurn, restoreSplitFeed } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isPipe, isTankBuilding } from '@/buildings/guards'
@@ -29,6 +29,7 @@ import { normalizeComp } from '@/simulation/chemistry/substances'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getObstacle, getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
 import { originalAtmosphere, AREA, UPPER_AIR } from '@/data/atmosphere'
+import { restoreModules } from '../modules'
 import { restoreAir } from '../air'
 import { restoreParcel } from '../media'
 import { generateMapFromSeed } from '@/world/map'
@@ -71,7 +72,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const air = bodyVersion === 8
+  const modules = bodyVersion === 9
+  const air = modules || bodyVersion === 8
   const rules = air || bodyVersion === 7
   const extentScale = rules ? 1000000 : 1000
   const energy = rules || bodyVersion === 6
@@ -174,8 +176,15 @@ export function decodeBody(body: Uint8Array) {
     if (tag === 2) {
       const fluidKind = br.read(1) === 1 ? 'gas' : 'liquid'
       const cTemp = readTempCompact()
-      const fluids = readFluidBufCompact(100)
-      return { kind: 'canister', fluidKind, fluids, temp: cTemp }
+      const fluids = readFluidBufCompact(modules ? 100000 : 100)
+      const bar = modules ? br.readVarUint(50000001) : 0
+      return {
+        kind: 'canister',
+        fluidKind,
+        fluids,
+        temp: cTemp,
+        sealBar: bar ? (bar - 1) / 100000 : undefined,
+      }
     }
     if (tag === 3) {
       if (depth > 0) throw new Error('货包不可嵌套')
@@ -193,7 +202,12 @@ export function decodeBody(body: Uint8Array) {
     const pIdx = br.readVarUint()
     const form = requiredAt(FORM_LIST, fIdx)
     const comp = requiredAt(compPalette, pIdx)
-    return evalSolidEntity({ form, comp })
+    const material = evalSolidEntity({ form, comp })
+    if (modules) {
+      const origin = br.read(2)
+      if (origin) material.origin = requiredAt(['machined', 'cast'] as const, origin - 1)
+    }
+    return material
   }
 
   const readStock = (length = br.readVarUint(4096), shortId = false) =>
@@ -217,7 +231,7 @@ export function decodeBody(body: Uint8Array) {
     occupied.add(pos)
     const x = pos % COLS
     const y = Math.floor(pos / COLS)
-    const b = createBuilding(type, dir)
+    const b = createLegacyBuilding(type, dir)
     if (rules && hasIntake(b)) {
       const feed = readFluidBufCompact(100000)
       const temp = readTempCompact()
@@ -614,6 +628,7 @@ export function decodeBody(body: Uint8Array) {
       restoreParcel(game, id, { amountSL, tempC, excess: 0, fractions })
     }
   }
+  if (modules) restoreModules(game, JSON.parse(br.readText(4 * 1024 * 1024)))
   br.finish()
   if (game.progress.stageIndex >= MAIN_STAGES.length) ensureFreeContracts(game)
   return { candidate: game, count: parsedBuildings.length }

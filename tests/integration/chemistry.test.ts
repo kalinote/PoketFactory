@@ -79,10 +79,10 @@ test('连续煤床按氧煤比改变产物，出口白名单不选反应', () =>
       b.gasesIn.o2 = (b.gasesIn.o2 ?? 0) + rate / 30
       step()
     }
-    const co = b.gasOutBuf.co ?? 0,
-      co2 = b.gasOutBuf.co2 ?? 0
+    const co = (b.gasOutBuf.co ?? 0) + (b.gasesIn.co ?? 0),
+      co2 = (b.gasOutBuf.co2 ?? 0) + (b.gasesIn.co2 ?? 0)
     expect((co + co2) / 1020 + (b.gasifyCoalRem ?? 0) + b.solids.length).toBeCloseTo(1, 7)
-    expect(co / 2 + co2 + (b.gasesIn.o2 ?? 0)).toBeCloseTo(rate * 2, 6)
+    expect(co / 2 + co2 + (b.gasesIn.o2 ?? 0) + (b.gasOutBuf.o2 ?? 0)).toBeCloseTo(rate * 2, 6)
     return co / (co + co2)
   }
   const lean = run(100, 'co2'),

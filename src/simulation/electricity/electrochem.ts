@@ -12,7 +12,7 @@ import { selectDischarge, terminal, electricalReading, externalDrive, type Disch
 
 type Cell = Building<'cell'>
 type Plates = StoragePath['charged']
-interface Result extends Partial<EnergyReading> {
+export interface CellResult extends Partial<EnergyReading> {
   system?: { id: string; name: string; equation: string }
   storage?: boolean
   tag: string
@@ -42,7 +42,7 @@ function loadBudget(game: GameState, b: Cell) {
   return Math.max(0, net.baseDemand - (net.baseSupply - net.dispatchKW)) / Math.max(1, net.dispatchCount)
 }
 
-function storage(game: GameState, b: Cell, dt: number, mult: number, path: StoragePath): Result {
+function storage(game: GameState, b: Cell, dt: number, mult: number, path: StoragePath): CellResult {
   const { pair, charged, spent } = path
   const system = namedSystem(pair) ?? {
     id: pair.negative.id + '_' + pair.positive.id,
@@ -56,12 +56,6 @@ function storage(game: GameState, b: Cell, dt: number, mult: number, path: Stora
   const remaining = full - progress
   b.socPct = Math.round((100 * remaining) / total)
   const net = game.world.powerState.networks[b.netId]
-  const share = Math.max(
-    1,
-    net?.nodes.filter(
-      ({ b: other }) => other.type === 'cell' && other.circuit !== 'open' && installedStorage(other),
-    ).length ?? 1,
-  )
   const surplus = (net?.baseSupply ?? 0) - (net?.baseDemand ?? 0)
   const charge = b.cellMode === 'charge' || (b.cellMode === 'auto' && surplus > 5)
   const discharge = b.cellMode === 'discharge' || (b.cellMode === 'auto' && surplus < -1)
@@ -73,6 +67,19 @@ function storage(game: GameState, b: Cell, dt: number, mult: number, path: Stora
   })
   if (b.circuit === 'open') return idle('开路 · 电流为零')
   if (!charge && !discharge) return idle('蓄电待机 · 监测电网')
+  // Exclude demonstration loads and cells wired for the opposite direction.
+  const share = Math.max(
+    1,
+    net?.nodes.filter(({ b: other }) => {
+      if (other.type !== 'cell' || other.circuit === 'open' || other.cellMode === 'electrolysis') return false
+      if (!other.legacy && other.circuit === 'rated') return false
+      if (other.cellMode !== 'auto' && other.cellMode !== (charge ? 'charge' : 'discharge')) return false
+      const installed = installedStorage(other)
+      if (!installed) return false
+      const moved = other.pbRxnProg - other.pbChargeProg
+      return (charge ? count(other, installed.spent) + moved : count(other, installed.charged) - moved) > 1e-8
+    }).length ?? 1,
+  )
   const available = charge ? total - remaining : remaining
   if (available < 1e-8) return idle(charge ? '已充满' : '已放空')
   const voltage = charge ? (b.biasV ?? chargeStage.volts) : terminal(pair).terminalV
@@ -155,7 +162,7 @@ function describe(d: Discharge) {
   }
 }
 
-function commit(b: Cell, dt: number, d: Discharge): Result {
+function commit(b: Cell, dt: number, d: Discharge): CellResult {
   const system = describe(d)
   const products: Amounts = {}
   for (const [key, n] of Object.entries(d.changes)) {
@@ -188,7 +195,7 @@ function commit(b: Cell, dt: number, d: Discharge): Result {
   }
 }
 
-export function reactCell(game: GameState, b: Cell, dt: number): Result {
+export function reactCell(game: GameState, b: Cell, dt: number): CellResult {
   b.socPct = 0
   if (dt <= 0) return { tag: '待机' }
   const temp =
@@ -198,7 +205,20 @@ export function reactCell(game: GameState, b: Cell, dt: number): Result {
   const speed = temp * (hasPerk(game, 'electrochem_catalyst') ? 1.25 : 1)
   const path = installedStorage(b)
   if (path) return storage(game, b, dt, speed, path)
-  const { best, hint } = selectDischarge(
+  if (!b.legacy && b.cellMode === 'charge') return { tag: '等待可恢复的电极对' }
+  const { best, hint } = discharge(b, dt, speed, loadBudget(game, b))
+  return best ? commit(b, dt, best) : { tag: hint }
+}
+
+// Query the same half-reactions without drawing any current. An empty,
+// blocked or charging cell must not reserve part of another cell's load.
+export function readyToDischarge(b: Cell) {
+  if (b.cellMode === 'electrolysis' || installedStorage(b)) return false
+  return b.legacy || (b.cellMode !== 'charge' && !!discharge(b, 1, 1, Infinity).best)
+}
+
+function discharge(b: Cell, dt: number, speed: number, availableKW: number) {
+  return selectDischarge(
     {
       anode: b.anode.map((s) => s.type),
       cathode: b.cathode.map((s) => s.type),
@@ -207,11 +227,10 @@ export function reactCell(game: GameState, b: Cell, dt: number): Result {
       wear: plateWear(b),
       gasRoom: cellLimits.gasProduct - getFluidTotal(b.gasOutBuf),
       liquidRoom: cellLimits.liquidProduct - getFluidTotal(b.liqOutBuf),
-      availableKW: loadBudget(game, b),
+      availableKW,
       speed,
     },
     couples,
     dt,
   )
-  return best ? commit(b, dt, best) : { tag: hint }
 }

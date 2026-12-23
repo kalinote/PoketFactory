@@ -173,7 +173,7 @@ test('原料齐备但温度不足时提示升温，达到条件再扣料', () =>
   stepChamber(game, 8, 8, b, dt)
   expect(b.thermal).toMatchObject({ limit: 'cold', threshold: 650, candidate: 'iron_h2_reduction' })
   expect(b.solids).toHaveLength(1)
-  expect(b.gasesIn.h2).toBe(430)
+  expect((b.gasesIn.h2 ?? 0) + (b.gasOutBuf.h2 ?? 0)).toBeCloseTo(430, 8)
   b.chamberTemp = 655
   stepChamber(game, 8, 8, b, dt)
   expect(b.thermal).toMatchObject({ limit: 'slow', threshold: 657 })

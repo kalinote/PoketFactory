@@ -1,7 +1,7 @@
 import { clearArea, selectCell } from './setup'
 
 import { game } from '@/app/session'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding as createBuilding } from '@/buildings/factory'
 import { setPortFilterList } from '@/buildings/ports'
 import { getBeltInputs } from '@/buildings/routing'
 import { requiredAt } from '@/core/collections'

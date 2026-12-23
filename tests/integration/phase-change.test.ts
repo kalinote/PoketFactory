@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createBuilding } from '@/buildings/factory'
+import { createBuilding, createLegacyBuilding } from '@/buildings/factory'
 import { filterTankPortFluidMap, setPortFilterList } from '@/buildings/ports'
 import { createGame } from '@/core/state'
 import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
@@ -90,9 +90,9 @@ test.each(['water', 'molten_lead', 'molten_copper', 'h2so4'])(
   },
 )
 
-test('冷却混合气并从顶口排余气、底口取冷凝液，白名单可指定单一组分', () => {
+test('旧储罐冷却混合气并从顶口排余气、底口取冷凝液，白名单可指定单一组分', () => {
   const game = world()
-  const tank = createBuilding('tank', 0)
+  const tank = createLegacyBuilding('tank', 0)
   tank.fluids = { o2: 4000, steam: 800 }
   tank.temp = 25
   tank.topPortMask = 1

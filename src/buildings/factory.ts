@@ -86,7 +86,7 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
     return {
       type: 'intake',
       dir,
-      blowMode: 'auto',
+      blowMode: 'mixed',
       speedMult: 1,
       targetRpm: INTAKE_BASE_RPM,
       actualRpm: 0,
@@ -249,7 +249,10 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
     return { type: 'compressor', dir, ...stats }
   }
   if (type === 'regulator') {
-    return { type: 'regulator', dir, genKW: 0, ...stats }
+    return { type: 'regulator', dir, genKW: 0, throttle: true, ...stats }
+  }
+  if (type === 'membrane') {
+    return { type, dir, film: 'polymer', area: 1, permeate: {}, residue: {}, ...stats }
   }
   if (type === 'gas_sep') {
     const pDir = dir
@@ -328,6 +331,8 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
       chargeKW: 0,
       smoothChargeKW: 0,
       cellMode: 'auto',
+      circuit: 'grid',
+      divided: true,
       activeSystemId: null,
       voltageV: 0,
       socPct: 0,
@@ -360,4 +365,41 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
   }
   const unknownType: never = type
   throw new Error('未知建筑：' + unknownType)
+}
+
+// Only the loader (and the historical regression fixtures) use these
+// defaults. The catalog and sampling tools always create a new device.
+export const versionedDevices = new Set<BuildingId>([
+  'intake',
+  'regulator',
+  'cell',
+  'tank',
+  'hp_tank',
+  'tank_ext',
+  'chamber_ext',
+  'smelter',
+  'furnace',
+  'hydro_turbine',
+  'steam_trap',
+  'assembler',
+  'bottler',
+  'coal_gen',
+  'gas_sep',
+  'electrolyzer',
+])
+
+export function createLegacyBuilding<K extends BuildingId>(
+  type: K,
+  dir: number,
+  recipe?: RecipeId,
+): Building<K> {
+  const b = createBuilding(type, dir, recipe)
+  if (versionedDevices.has(type)) b.legacy = true
+  if (b.type === 'intake') b.blowMode = 'auto'
+  if (b.type === 'regulator') b.throttle = false
+  if (b.type === 'cell') {
+    b.circuit = undefined
+    b.divided = undefined
+  }
+  return b
 }

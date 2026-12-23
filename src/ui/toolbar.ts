@@ -1,3 +1,4 @@
+import { isTool } from '@/data/tools'
 import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
 import { BUILDING_NAMES, COSTS, type BuildingId } from '@/data/buildings'
@@ -90,6 +91,7 @@ export function closeAirView() {
 }
 
 export function selectTool(tool: Tool) {
+  if (!isTool(tool)) return
   closeAirView()
   if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
   ui.longPressTimer = null

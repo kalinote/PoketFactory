@@ -1,6 +1,7 @@
 import { isChamber } from '@/buildings/guards'
 import type { Building } from '@/core/types/building'
 
+import { drawMembraneView } from './membrane'
 import { drawCellView } from './cell'
 import { drawChamberView } from './chamber'
 import { drawEquipmentView } from './equipment'
@@ -36,5 +37,6 @@ export function drawMachineObservation(
   if (b.type === 'assembler') return drawAssemblerView(b, frame)
   if (b.type === 'electrolyzer') return drawElectrolyzerView(b, frame)
   if (b.type === 'cell') return drawCellView(b, frame)
+  if (b.type === 'membrane') return drawMembraneView(b, frame)
   drawEquipmentView(b, frame)
 }

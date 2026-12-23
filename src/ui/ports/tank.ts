@@ -119,7 +119,7 @@ export function renderTankPortBar(x: number, y: number, b: TankTile) {
       },
     })
   }
-  renderPortCrossDiagram(x, y, b, ports, '点击方向选中接口，在下方切换底口/顶口/关，并配置多选输出白名单')
+  renderPortCrossDiagram(x, y, b, ports, '选中方向切换顶口、底口或关闭。取样取决于罐内分层')
 
   if (((connMask | heatMask) & (1 << selDir)) !== 0) {
     hidePortConfigDrawer()

@@ -27,6 +27,7 @@ import { getBuildingAt } from '@/world/grid'
 import { getTileBaseTemp } from '@/simulation/environment/temperature'
 import { validateSeed } from '@/world/seed'
 import { isActuator, SIGNAL_LIST } from '@/simulation/fluid/control'
+import { saveModules } from '../modules'
 import { saveAir } from '../air'
 import { SAVE_VERSION } from '../version'
 import { encodeEnvelope } from './envelope'
@@ -55,7 +56,8 @@ export async function encodeSaveString(game: GameState) {
       const delta = Math.round((Math.max(-40, Math.min(1200, t)) - getTileBaseTemp(game, x, y)) * 10)
       if (delta) temperatures.push([y * COLS + x, delta])
     }
-  const air = saveAir(game.world)
+  const modules = saveModules(game.world)
+  const air = saveAir(game.world) ?? (modules ? { map: game.world.atmosphere.map } : undefined)
   const rules = !!air || game.world.grid.some((row) => row.some(needsProcessState))
   const extentScale = rules ? 1000000 : 1000
   const energy =
@@ -94,7 +96,23 @@ export async function encodeSaveString(game: GameState) {
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
   bw.writeVarUint(
-    air ? 8 : rules ? 7 : energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION,
+    modules
+      ? 9
+      : air
+        ? 8
+        : rules
+          ? 7
+          : energy
+            ? 6
+            : environment
+              ? 5
+              : bed
+                ? 4
+                : modes
+                  ? 3
+                  : phases
+                    ? 2
+                    : SAVE_VERSION,
   )
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
@@ -245,7 +263,8 @@ export async function encodeSaveString(game: GameState) {
       bw.write(2, 2)
       bw.write(mat.fluidKind === 'gas' ? 1 : 0, 1)
       writeTempCompact(mat.temp)
-      writeFluidBufCompact(mat.fluids, 100)
+      writeFluidBufCompact(mat.fluids, modules ? 100000 : 100)
+      if (modules) bw.writeVarUint(mat.sealBar === undefined ? 0 : 1 + Math.round(mat.sealBar * 100000))
       return
     }
     if (mat.kind === 'package' && Array.isArray(mat.items)) {
@@ -270,6 +289,7 @@ export async function encodeSaveString(game: GameState) {
     bw.write(1, 2)
     bw.writeVarUint(fIdx)
     bw.writeVarUint(pIdx)
+    if (modules) bw.write(mat.origin === 'machined' ? 1 : mat.origin === 'cast' ? 2 : 0, 2)
   }
 
   // V7 uses one encoding for both sides of a reactor. A blocked
@@ -340,7 +360,7 @@ export async function encodeSaveString(game: GameState) {
         if (ITEM_LIST.indexOf(k) < 0) continue
         const tVal = Math.round(storageItemTemp(it))
         const mObj = typeof it === 'object' && it && it.mat ? it.mat : null
-        const sig = `${k}|${tVal}|${mObj ? (mObj.kind ? JSON.stringify(mObj) : mObj.comp ? (mObj.form || 'gear') + ':' + compSignature(mObj.comp) : '') : ''}`
+        const sig = `${k}|${tVal}|${mObj?.origin ?? ''}|${mObj ? (mObj.kind ? JSON.stringify(mObj) : mObj.comp ? (mObj.form || 'gear') + ':' + compSignature(mObj.comp) : '') : ''}`
         const prev = runs.length > 0 ? runs[runs.length - 1] : null
         if (prev && prev.sig === sig) prev.cnt += 1
         else runs.push({ sig, k, tVal, mObj, cnt: 1 })
@@ -668,5 +688,6 @@ export async function encodeSaveString(game: GameState) {
       }
     }
   }
+  if (modules) bw.writeBytes(new TextEncoder().encode(JSON.stringify(modules)))
   return encodeEnvelope(bw.finish())
 }

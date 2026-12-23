@@ -29,7 +29,7 @@ import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { deliverItem } from '@/progression/delivery'
-import { cloneSolidMat } from '@/simulation/chemistry/materials'
+import { cloneSolidMat, evalSolidEntity } from '@/simulation/chemistry/materials'
 import {
   ensureFluidsMap,
   getFluidMapKind,
@@ -126,24 +126,27 @@ export function tryInsertItem(
     }
   }
   if (target.type === 'bottler') {
-    if (target.mode !== 'empty') return false // fill mode takes fluids from pipes, not solid items
+    if (isPortClosed(target, fromDir) || target.mode !== 'empty') return false // fill mode takes fluids from pipes, not solid items
     if (fromDir === target.dir) return false // front is fluid output
     if (itemType !== 'canister' || !mat || mat.kind !== 'canister' || !mat.fluids) return false
     const inFluids = mat.fluids
     const inTot = getFluidTotal(inFluids)
     if (inTot <= 1e-4) return false
     const inKind = mat.fluidKind || getFluidMapKind(inFluids) || 'liquid'
+    if (Object.entries(inFluids).some(([k, v]) => v < 0 || FLUIDS[k]?.kind !== inKind)) return false
     const curMap = ensureFluidsMap(target)
     const curTot = getFluidTotal(curMap)
     const curKind = curTot > 1e-4 ? getFluidMapKind(curMap) : null
     if (curKind && curKind !== inKind) return false
     const maxBuf = inKind === 'gas' ? BOTTLER_GAS_SL * 2.5 : BOTTLER_LIQ_L * 2.0
     if (curTot + inTot > maxBuf + 1e-3) return false
+    if (!target.legacy)
+      target.sealBar = ((target.sealBar ?? 0) * curTot + (mat.sealBar ?? 0) * inTot) / (curTot + inTot)
     const inT = typeof mat.temp === 'number' ? mat.temp : temp
     const curT = typeof target.temp === 'number' ? target.temp : AMBIENT_TEMP
     target.temp = curTot + inTot > 1e-4 ? (curT * curTot + inT * inTot) / (curTot + inTot) : inT
     for (const [fk, fv] of Object.entries(inFluids)) {
-      if (fv > 1e-4 && FLUIDS[fk]) curMap[fk] = (curMap[fk] || 0) + fv
+      if (fv > 0 && FLUIDS[fk]) curMap[fk] = (curMap[fk] || 0) + fv
     }
     target.fluids = curMap
     syncLegacyFluidFields(target)
@@ -247,6 +250,26 @@ export function tryInsertItem(
     if (needed === 0) return false
     const cur = target.buffer[itemType] || 0
     if (cur >= needed + 1) return false
+    if (!target.legacy) {
+      const spec = rec.stock?.[itemType]
+      if (spec) {
+        const solid = evalSolidEntity({ type: itemType, mat })
+        if (
+          solid.form !== spec.form ||
+          solid.strength < spec.minStrength ||
+          (spec.primary && solid.primarySub !== spec.primary) ||
+          (spec.metal && !solid.tags.includes('metallic'))
+        ) {
+          target.flowWarning =
+            '来料不符，需' + (spec.metal ? '金属齿轮' : '铁锭') + '，强度 ≥ ' + spec.minStrength
+          return false
+        }
+      }
+      const materials = (target.bufferMats ??= {})
+      const batch = (materials[itemType] ??= [])
+      while (batch.length < cur) batch.push(null)
+      batch.push(cloneSolidMat(mat))
+    }
     target.buffer[itemType] = cur + 1
     if (!target.bufferTemps) target.bufferTemps = {}
     if (!Array.isArray(target.bufferTemps[itemType])) target.bufferTemps[itemType] = []

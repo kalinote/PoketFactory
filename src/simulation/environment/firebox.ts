@@ -12,6 +12,7 @@ import { addStock } from '../chemistry/inventory'
 import { airEvent, emitGas, exhaustRoom, partialPressure, sampleAir, scaleMixture, withdrawAir } from './air'
 
 interface Collector {
+  shared?: boolean
   room: number
   accepts: (key: string) => boolean
 }
@@ -81,6 +82,9 @@ export function draftFirebox(
     const exhaust: Amounts = {},
       trapped: Amounts = {}
     let room = Math.max(0, collector?.room ?? 0)
+    // A connected common chamber has no second, selective exhaust.
+    // Reduce combustion before consuming fuel if the whole plume cannot fit.
+    if (collector?.shared) return { gases, exhaust, trapped: gases, fits: getFluidTotal(gases) <= room }
     for (const [key, n] of Object.entries(gases)) {
       const captured = room && collector?.accepts(key) ? Math.min(room, n) : 0
       if (captured) {

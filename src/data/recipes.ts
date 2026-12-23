@@ -5,12 +5,27 @@ interface AssemblyRecipe {
   name: string
   inputs: Partial<Record<ItemId, number>>
   time: number
+  stock?: Partial<Record<ItemId, { form: string; minStrength: number; primary?: string; metal?: boolean }>>
+  machineForm?: string
 }
 
 const assemblyRecipes = {
   circuit: { id: 'circuit', name: '电路板', inputs: { iron_ingot: 1, copper_ingot: 1 }, time: 2.0 },
-  gear: { id: 'gear', name: '齿轮组', inputs: { iron_ingot: 2 }, time: 1.7 },
-  core: { id: 'core', name: '智能核心', inputs: { circuit: 1, gear: 1 }, time: 2.6 },
+  gear: {
+    id: 'gear',
+    name: '机加工齿轮',
+    inputs: { iron_ingot: 2 },
+    time: 1.7,
+    stock: { iron_ingot: { form: 'ingot', minStrength: 60, primary: 'fe' } },
+    machineForm: 'gear',
+  },
+  core: {
+    id: 'core',
+    name: '智能核心',
+    inputs: { circuit: 1, gear: 1 },
+    time: 2.6,
+    stock: { gear: { form: 'gear', minStrength: 60, metal: true } },
+  },
 } as const satisfies Partial<{ [K in ItemId]: AssemblyRecipe & { id: K } }>
 export type RecipeId = keyof typeof assemblyRecipes
 export const ASSEMBLER_RECIPES: { readonly [K in RecipeId]: AssemblyRecipe & { id: K } } = assemblyRecipes

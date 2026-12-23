@@ -23,6 +23,7 @@ export interface TransportForm {
 export interface SubstanceDefinition {
   liquid?: TransportForm
   gas?: TransportForm
+  permeance?: Partial<Record<import('./membranes').Film, number>>
   gasDensity?: number
   slPerL?: number
   jouleThomson?: number
@@ -58,6 +59,7 @@ export interface SubstanceDefinition {
 }
 const substancesDefinitions = {
   ar: {
+    permeance: { polymer: 1.5, sieve: 0.9 },
     name: '氩',
     formula: 'Ar',
     molarMass: 39.948,
@@ -77,6 +79,7 @@ const substancesDefinitions = {
     critical: { tempC: -122.46, bar: 48.63 },
   },
   n2: {
+    permeance: { polymer: 1, sieve: 0.65 },
     name: '氮',
     formula: 'N₂',
     molarMass: 28.014,
@@ -97,6 +100,7 @@ const substancesDefinitions = {
     critical: { tempC: -146.95, bar: 33.96 },
   },
   h2o: {
+    permeance: { polymer: 6, sieve: 3 },
     electrolyte: { acid: false, resistance: 1 },
     liquid: { key: 'water', name: '水', formula: 'H₂O', defaultTemp: 20, darkColor: '#0284c7' },
     gas: {
@@ -290,6 +294,7 @@ const substancesDefinitions = {
     baseValue: 8,
   },
   o2: {
+    permeance: { polymer: 5, sieve: 1 },
     gas: { key: 'o2', name: '氧气', defaultTemp: 25, color: '#22d3ee', darkColor: '#0891b2' },
     gasDensity: 0.001308,
     jouleThomson: 0.24,
@@ -311,6 +316,7 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   h2: {
+    permeance: { polymer: 2.8, sieve: 8 },
     gas: { key: 'h2', name: '氢气', defaultTemp: 25, color: '#f472b6', darkColor: '#db2777' },
     gasDensity: 0.0000824,
     jouleThomson: -0.06,
@@ -332,6 +338,7 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   co: {
+    permeance: { polymer: 1.1, sieve: 0.7 },
     gas: { key: 'co', defaultTemp: 25, darkColor: '#7c3aed' },
     gasDensity: 0.001145,
     jouleThomson: 0.25,
@@ -353,6 +360,7 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   co2: {
+    permeance: { polymer: 9, sieve: 2.2 },
     gas: { key: 'co2', defaultTemp: 25, darkColor: '#475569' },
     gasDensity: 0.0018,
     jouleThomson: 1.08,
@@ -378,6 +386,7 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   so2: {
+    permeance: { polymer: 8, sieve: 0.45 },
     gas: { key: 'so2', defaultTemp: 25, color: '#eab308', darkColor: '#a16207' },
     gasDensity: 0.00262,
     jouleThomson: 1.3,

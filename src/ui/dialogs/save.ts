@@ -3,6 +3,8 @@ import { ensureAudio, sfxDemolish, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
+import { BACKUP_KEY } from '@/persistence/retrofit'
+import { restoreJson } from '@/persistence/json/restore'
 import { saveGame } from '@/persistence/local'
 import { SAVE_VERSION } from '@/persistence/version'
 import { centerCamera } from '@/rendering/camera'
@@ -39,11 +41,33 @@ async function refreshExportCode() {
 
 const resetModal = element('resetModal')
 export function bindUiDialogsSave() {
+  const backup = element('btnRetrofitBackup', 'button')
+  backup.addEventListener('click', async () => {
+    backup.disabled = true
+    try {
+      const raw = game.storage?.getItem(BACKUP_KEY)
+      if (!raw) throw Error()
+      const code = await encodeSaveString(restoreJson(raw))
+      importBox.value = code
+      importError.textContent = ''
+      importBox.select()
+      showToast('已填入备份码。点击导入并恢复才会替换工厂')
+    } catch {
+      importError.textContent = '无法读取改造备份，当前工厂未改变'
+    } finally {
+      backup.disabled = false
+    }
+  })
   element('storageNotice').addEventListener('click', () => element('btnSave', 'button').click())
   element('btnSave', 'button').addEventListener('click', () => {
     importError.textContent = ''
     ensureAudio()
     importBox.value = ''
+    try {
+      backup.hidden = !game.storage?.getItem(BACKUP_KEY)
+    } catch {
+      backup.hidden = true
+    }
     saveModal.classList.add('show')
     refreshExportCode()
   })

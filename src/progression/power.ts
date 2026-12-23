@@ -18,7 +18,7 @@ export function getMissionPower(game: GameState) {
     for (const { b } of net.nodes) {
       if (b.type === 'solar') solar += SOLAR_OUTPUT
       if (b.type === 'turbine' || b.type === 'hydro_turbine') turbine += b.genKW || 0
-      if (b.type === 'cell') cell += b.genKW || 0
+      if (b.type === 'cell') cell += b.legacy ? b.genKW : Math.min(b.genKW, b.energy?.usedKW ?? 0)
     }
   }
   return { supply: supply - Math.max(0, solar - SOLAR_GOAL_CAP), load, turbine, cell }

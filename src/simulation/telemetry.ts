@@ -74,6 +74,10 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     flow = b.stream?.flow ?? 0
     kw = b.type === 'regulator' ? b.genKW : -(b.energy?.drawKW ?? 0)
     work = flow > 0 ? 1 : 0
+  } else if (b.type === 'membrane') {
+    flow = b.flux ?? 0
+    press = b.backBar ?? 0
+    work = flow > 0 ? 1 : 0
   } else if (b.type === 'turbine') {
     kw = Math.round(b.genKW || 0)
     temp = +(b.lastInTemp ?? AMBIENT_TEMP).toFixed(1)
@@ -119,7 +123,7 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
   } else if (b.type === 'storage') {
     vol = (b.items || []).length
     work = vol > 0 ? 1 : 0
-  } else if (isPowerFacility(b.type)) {
+  } else if (isPowerFacility(b.type, b.legacy)) {
     const net = b.netId >= 0 ? game.world.powerState.networks[b.netId] : null
     if (b.type === 'solar') {
       kw = SOLAR_OUTPUT

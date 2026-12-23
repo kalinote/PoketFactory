@@ -19,7 +19,7 @@ export function renderBeltItemBox(b: Belt, refresh: () => void) {
   const ev = b.item ? evalSolidEntity(b.item) : null
   const sig =
     m && b.item
-      ? `${b.item.type}:${ev ? ev.fullName : ''}:${Math.round(m.massG)}:${Math.round(m.temp / 5)}`
+      ? `${b.item.type}:${b.item.mat?.origin ?? ''}:${b.item.mat?.sealBar ?? ''}:${ev ? ev.fullName : ''}:${Math.round(m.massG)}:${Math.round(m.temp / 5)}`
       : 'EMPTY'
   if (sig === ui.beltItemLastSig) return
   ui.beltItemLastSig = sig
@@ -40,8 +40,17 @@ export function renderBeltItemBox(b: Belt, refresh: () => void) {
     b.item.mat && ev
       ? `<span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ev.color};border:1px solid ${ev.stroke};"></span><strong style="color:#e2e8f0;">${ev.fullName}</strong><span style="color:#94a3b8;font-size:10px;">(${ev.formula})</span></span>`
       : itemChipHtml(b.item.type)
+  const mat = b.item.mat
+  const origin =
+    mat?.origin === 'machined'
+      ? '机加工 · '
+      : mat?.origin === 'cast'
+        ? '铸造 · '
+        : mat?.sealBar !== undefined
+          ? '封罐 ' + mat.sealBar.toFixed(2) + ' bar · '
+          : ''
   const propLine = ev
-    ? `熔点 <strong style="color:#fbbf24;">${ev.meltC}°C</strong> · 强度 <strong style="color:#38bdf8;">${ev.strength}</strong>${tagTxt ? ` · <span style="color:#a78bfa;">${tagTxt}</span>` : ''}`
+    ? `${origin}熔点 <strong style="color:#fbbf24;">${ev.meltC}°C</strong> · 强度 <strong style="color:#38bdf8;">${ev.strength}</strong>${tagTxt ? ` · <span style="color:#a78bfa;">${tagTxt}</span>` : ''}`
     : ''
   main.innerHTML = `
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">

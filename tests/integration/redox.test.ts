@@ -116,7 +116,8 @@ test('锌配铜仅复用已有析氢，开路、无介质、限载、排气积�
   stepCell(g, x, y, cell, 1)
   expect(cell.activeSystemId).toBe('zn_h2')
   expect(ELECTROCHEM_SYSTEMS[cell.activeSystemId!]).toBeUndefined()
-  expect(cell.genKW).toBeCloseTo(87.5)
+  expect(cell.genKW).toBe(0)
+  expect(cell.testKW).toBeCloseTo(87.5)
   expect(cell.energy?.electrical?.currentKA).toBeCloseTo(125)
   expect(cell.electrodeWear?.zn).toBeCloseTo(1 / 28)
   expect(cell.energy?.electrical?.wearFraction).toBeCloseTo(1 / 28)
@@ -132,7 +133,8 @@ test('锌配铜仅复用已有析氢，开路、无介质、限载、排气积�
     expect(b.electrodeWear?.zn).toBeCloseTo(1 / 28, 5)
     b.closedMask = 0
     stepCell(state, x, y, b, 1)
-    expect(b.genKW).toBeCloseTo(175)
+    expect(b.genKW).toBe(0)
+    expect(b.testKW).toBeCloseTo(175)
     expect(b.electrodeWear?.zn).toBeCloseTo(3 / 28, 5)
     expect(b.cathode.map((s) => s.type)).toEqual(['copper_ingot'])
     expect(b.energy?.products).toMatchObject({ h2: 180, znso4: 0.18 })
@@ -142,6 +144,7 @@ test('锌配铜仅复用已有析氢，开路、无介质、限载、排气积�
 test('正式材料中铁配铜在酸中析氢，加入氧气后可选择更高电势的正极反应', () => {
   const { g, x, y } = experiment()
   const b = createBuilding('cell', 1)
+  b.circuit = 'rated'
   b.anode = [{ type: 'iron_ingot', temp: 25 }]
   b.cathode = [{ type: 'copper_ingot', temp: 25 }]
   b.electrolyte = { h2so4: 5 }
@@ -196,7 +199,11 @@ test('水电解和铅酸充电均需要足够外压，中途读档不会重置�
   b.electrolyte = { h2so4: 1.2 }
   b.cellMode = 'discharge'
   setBuildingAt(g, x, y, b)
+  setBuildingAt(g, x + 1, y + 1, createBuilding('terminal', 0))
+  for (let i = 0; i < 4; i++) setBuildingAt(g, x + i, y + 2, createBuilding('assembler', 0))
+  recomputePowerGrid(g)
   stepCell(g, x, y, b, 9)
+  expect(b.genKW).toBeCloseTo(140)
   b.cellMode = 'charge'
   b.biasV = 2
   for (let i = 0; i < 5; i++) setBuildingAt(g, x + i, y + 2, createBuilding('solar', 0))

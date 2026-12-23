@@ -167,7 +167,7 @@ export function recordStageSolidDelivery(game: GameState, itemType: string, mat:
       break
     } else if (
       g.kind === 'entity_match' &&
-      (!g.castOnly || mat?.comp) &&
+      (!g.castOnly || (mat?.comp && mat.origin !== 'machined')) &&
       matchEntityPredicate(entityObj, g)
     ) {
       game.progress.stageProg[g.id] = Math.min(g.target, (game.progress.stageProg[g.id] || 0) + 1)
@@ -200,7 +200,7 @@ export function deliverFluidToHub(
 
   for (const [fk, fv] of Object.entries(srcMap)) {
     const amt = fv * frac
-    if (amt <= 1e-5 || !FLUIDS[fk]) continue
+    if (amt <= 0 || !FLUIDS[fk]) continue
     game.economy.deliveredFluids[fk] = (game.economy.deliveredFluids[fk] || 0) + amt
     if (amt > maxAmt) {
       maxAmt = amt
@@ -260,9 +260,10 @@ export function tickStageSteadyGoals(game: GameState, dt: number) {
       continue
     }
     let met: boolean
-    if (g.kind === 'steady_power') met = power.supply >= g.threshold && power.load >= (g.minLoad ?? 0)
-    else if (g.kind === 'steady_turbine') met = power.turbine >= g.threshold
-    else if (g.kind === 'steady_cell') met = power.cell >= g.threshold
+    if (g.kind === 'steady_power')
+      met = power.supply + 1e-9 >= g.threshold && power.load + 1e-9 >= (g.minLoad ?? 0)
+    else if (g.kind === 'steady_turbine') met = power.turbine + 1e-9 >= g.threshold
+    else if (g.kind === 'steady_cell') met = power.cell + 1e-9 >= g.threshold
     else if (g.kind === 'steady_press') met = maxChamberBar >= g.threshold
     else continue
 

@@ -1,13 +1,20 @@
 import {
-  getChamberHost,
+  internalChamberWall,
   isChamberDirFuelIn,
   isChamberDirGasOut,
   isChamberDirSolidOut,
 } from '@/buildings/chambers'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
-import { isChamber, isContainer } from '@/buildings/guards'
+import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { getPortFilterList, isTankPortFluidAllowed } from '@/buildings/ports'
+import {
+  getPortFilterList,
+  isTankPortFluidAllowed,
+  filterTankPortFluidMap,
+  describeBlend,
+} from '@/buildings/ports'
+import { addStock, liquidAmount } from '../../chemistry/inventory'
+import { getFluidMapKind, getFluidTotal } from '../../fluid/properties'
 import { drawCharge, fillChamber } from '../../fluid/feed'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
@@ -16,7 +23,7 @@ import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { ensureFluidsMap, getPressureTier, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
-import { getBuildingAt, inBounds } from '@/world/grid'
+import { inBounds } from '@/world/grid'
 
 import type { ChamberStep, Exits, GasOutlets, GasPort } from './context'
 
@@ -47,6 +54,29 @@ export function pullReactants({ game, b, chamberTiles, cStats, dt }: ChamberStep
         (nb.type === 'valve' && nb.dir !== nbOutDir)
       )
         continue
+      if (!b.legacy || !ct.obj.legacy || (isTankBuilding(nb) && (!nb.legacy || !_cSrc.portObj.legacy))) {
+        const stream = filterTankPortFluidMap(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, fMap)
+        const kind = getFluidMapKind(stream)
+        if (!kind) continue
+        const rate =
+          kind === 'gas'
+            ? cStats.spec.gasRate
+            : nbTier === 'high'
+              ? cStats.spec.pressureFeedRate
+              : cStats.spec.liquidRate
+        const moved = fillChamber(b, cStats, stream, kind, rate * vMult * dt, nbTier, nb.temp)
+        if (moved > 0) {
+          addStock(fMap, stream, -moved / getFluidTotal(stream))
+          syncLegacyFluidFields(nb)
+        } else if (
+          !b.flowWarning &&
+          (kind === 'gas' ||
+            !Object.keys(stream).some((k) => liquidAmount(b, k) >= cStats.liquidInCap - 1e-6))
+        ) {
+          b.flowWarning = describeBlend(stream) + '。进料受阻，检查相态、压力等级、余量与尾气去向'
+        }
+        continue
+      }
       const duct = b.type === 'furnace' && b.ducted
       if (duct) {
         const gases: Record<string, number> = {}
@@ -85,17 +115,13 @@ export function collectGasOutlets({ game, b, chamberTiles }: ChamberStep): GasOu
   const openGasPushPorts: GasPort[] = []
   for (const ct of chamberTiles) {
     for (const d of DIRECTIONS) {
-      if (!isChamberDirGasOut(ct.obj, d)) continue
+      if (isPortClosed(ct.obj, d) || !isChamberDirGasOut(ct.obj, d)) continue
       const gx = ct.x + DX[d]
       const gy = ct.y + DY[d]
       if (!inBounds(gx, gy)) continue
-      const gTarget = getBuildingAt(game, gx, gy)
-      if (gTarget && (isChamber(gTarget) || gTarget.type === 'chamber_ext')) {
-        const gHost = isChamber(gTarget) ? { b: gTarget } : getChamberHost(game, gx, gy)
-        if (gHost && gHost.b === b) continue // never loop fluid back into own chamber
-      }
+      if (internalChamberWall(game, b, gx, gy)) continue
       const flt = getPortFilterList(ct.obj, d).filter((k) => !!FLUIDS[k])
-      openGasPushPorts.push({ d, gx, gy, filter: flt })
+      openGasPushPorts.push({ obj: ct.obj, d, gx, gy, filter: flt })
     }
   }
   const claimedFluidsAll = new Set<string>()
@@ -103,7 +129,7 @@ export function collectGasOutlets({ game, b, chamberTiles }: ChamberStep): GasOu
     for (const k of p.filter) claimedFluidsAll.add(k)
   }
   const canExportGasViaPorts = (gk: string) =>
-    openGasPushPorts.some((p) => p.filter.length === 0 || p.filter.includes(gk))
+    openGasPushPorts.some((p) => !b.legacy || p.filter.length === 0 || p.filter.includes(gk))
 
   return { openGasPushPorts, claimedFluidsAll, canExportGasViaPorts }
 }
@@ -122,8 +148,8 @@ export function collectExits({ game, b, chamberTiles }: ChamberStep): Exits {
     for (const d of DIRECTIONS) {
       const nx = ct.x + DX[d],
         ny = ct.y + DY[d]
-      const neighbor = getBuildingAt(game, nx, ny)
-      if (isChamber(neighbor) || neighbor?.type === 'chamber_ext') continue
+      if (internalChamberWall(game, b, nx, ny)) continue
+      if (isPortClosed(ct.obj, d)) continue
       if (isChamberDirSolidOut(ct.obj, d)) {
         openSolidPorts.push({
           d,

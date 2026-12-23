@@ -40,7 +40,7 @@ export function startReaction(
         // Check if output species count exceeds usable output ports -> prompt player to add extension modules!
         const outSolidsList = solidProducts(rule)
         if (b.outputQueue.length + outSolidsList.length > cStats.outputSlots) continue
-        const needSolidKinds = new Set(outSolidsList).size
+        const needSolidKinds = b.legacy ? new Set(outSolidsList).size : Number(outSolidsList.length > 0)
         const needGasKinds = rule.gasOutputs ? Object.keys(rule.gasOutputs).length : 0
         if (needSolidKinds > openSolidPorts.length) {
           b.pendingRuleId = rule.id
@@ -77,6 +77,7 @@ export function advanceReaction({ game, x, y, b, dt, cStats }: ChamberStep) {
       const limit = cStats.gasOutBlock ?? Infinity
       let gasRoom = limit - buffered
       if (
+        b.legacy &&
         gasRoom <= 0 &&
         rule.gasInputs &&
         Object.keys(rule.gasInputs).some((key) => (b.gasOutBuf[key] ?? 0) > 0)

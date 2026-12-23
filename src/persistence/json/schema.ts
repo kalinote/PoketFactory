@@ -34,6 +34,8 @@ const filters = v.optional(v.record(v.picklist(['0', '1', '2', '3']), v.array(v.
 // Names and colors are evaluated from the game catalog instead of rendering
 // arbitrary HTML from a save. PF v1 supports a single level of packages.
 const materialFields = {
+  origin: v.optional(v.picklist(['machined', 'cast'])),
+  sealBar: v.optional(v.pipe(amount, v.maxValue(500))),
   kind: v.optional(v.picklist(['canister', 'package'])),
   fluidKind: v.optional(v.picklist(['gas', 'liquid'])),
   temp: maybeNumber,
@@ -50,14 +52,16 @@ function restoreMaterial(data: Material): Material | null {
   if (data.kind === 'canister')
     return {
       kind: 'canister',
+      sealBar: data.sealBar,
       fluidKind: data.fluidKind ?? 'liquid',
       temp: data.temp,
       fluids: data.fluids ?? {},
     }
-  if (data.comp) return evalSolidEntity({ form: data.form ?? 'gear', comp: data.comp })
+  if (data.comp)
+    return { ...evalSolidEntity({ form: data.form ?? 'gear', comp: data.comp }), origin: data.origin }
   return null
 }
-const innerMaterial = v.pipe(
+export const innerMaterial = v.pipe(
   v.object(materialFields),
   v.check((m) => m.kind !== 'package'),
   v.transform(restoreMaterial),
@@ -251,6 +255,7 @@ const save = v.object({
   deliveredFluids: fluids,
   creativeMode: v.optional(v.boolean()),
   atmosphere: v.optional(v.unknown()),
+  modules: v.optional(v.unknown()),
   media: v.optional(
     v.pipe(
       v.array(

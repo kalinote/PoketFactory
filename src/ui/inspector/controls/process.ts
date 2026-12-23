@@ -1,3 +1,4 @@
+import { getFluidTotal } from '@/simulation/fluid/properties'
 import { unloadPlate } from '@/simulation/electricity/electrodes'
 import { chargeStage, liquidOutlet, splitStage } from '@/data/electrochem'
 import { game } from '@/app/session'
@@ -20,6 +21,7 @@ export function addElectricalControls(
   b: Building<'cell' | 'electrolyzer'>,
   { controls, refresh }: ControlContext,
 ) {
+  const split = b.type === 'electrolyzer' || b.cellMode === 'electrolysis'
   const summary = document.createElement('div')
   summary.className = 'flow-modes circuit-settings'
   const info = document.createElement('small')
@@ -27,12 +29,20 @@ export function addElectricalControls(
   summary.appendChild(info)
   if (b.type === 'cell') {
     const modes = [
-      ['rated', '满载运行', '固定负载消耗余电，蓄电池按下方模式工作'],
-      ['grid', '跟随电网', '只补电网缺口，无负载时停止放电'],
+      [
+        'rated',
+        b.legacy ? '满载运行' : '测试负载',
+        b.legacy
+          ? '固定负载消耗余电，蓄电池按下方模式工作'
+          : '内部负载将电功耗散为热，不向电网供电，不计入发电任务',
+      ],
+      ['grid', '跟随电网', split ? '从电网取电，外加电压驱动介质分解' : '只补电网缺口，无负载时停止放电'],
       ['open', '开路', '仅测量电势，停止充放电和电极消耗'],
     ] as const
     const help = document.createElement('small')
+    if (split) summary.style.gridTemplateColumns = 'repeat(2,minmax(0,1fr))'
     for (const [id, name, description] of modes) {
+      if (split && id === 'rated') continue
       const btn = document.createElement('button')
       const on = id === (b.circuit ?? 'rated')
       btn.className = 'mini-btn' + (on ? ' selected' : '')
@@ -41,9 +51,9 @@ export function addElectricalControls(
       if (on) help.textContent = description
       btn.addEventListener('click', () => {
         b.circuit = id
+        b.testKW = b.genKW = b.chargeKW = 0
+        b.energy = undefined
         if (id === 'open') {
-          b.genKW = b.chargeKW = 0
-          b.energy = undefined
           b.stateTag = '开路 · 电流为零'
         }
         recomputePowerGrid(game)
@@ -55,7 +65,7 @@ export function addElectricalControls(
     summary.appendChild(help)
   }
   controls.appendChild(summary)
-  const storage = b.type === 'cell'
+  const storage = !split
   const max = storage ? chargeStage.volts : splitStage.volts
   controls.appendChild(
     createSliderInputControl({
@@ -75,18 +85,39 @@ export function addElectricalControls(
 
 export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }: ControlContext) {
   const modes = [
+    ...(b.legacy ? [] : [{ id: 'electrolysis', label: '外加电解' }]),
     { id: 'auto', label: '自动调峰' },
     { id: 'discharge', label: '强制放电' },
     { id: 'charge', label: '强制充电' },
   ]
   const curMode = b.cellMode || 'auto'
+  const split = curMode === 'electrolysis'
+  const canSwitch = () => {
+    if (getFluidTotal(b.gasOutBuf) + getFluidTotal(b.splitGas ?? {}) + getFluidTotal(b.liqOutBuf) < 1e-6)
+      return true
+    showToast('请先切到开路，接好出口并排完集气罩和排液缓冲')
+    return false
+  }
   for (const m of modes) {
     const mBtn = document.createElement('button')
     mBtn.className = 'mini-btn' + (curMode === m.id ? ' selected' : '')
     mBtn.setAttribute('aria-pressed', String(curMode === m.id))
     mBtn.textContent = m.label
     mBtn.addEventListener('click', () => {
+      if (curMode === m.id) return
+      if (split !== (m.id === 'electrolysis')) {
+        if (!canSwitch()) return
+        if (b.circuit === 'rated') b.circuit = 'grid'
+        b.biasV = undefined
+        b.testKW = b.genKW = b.chargeKW = 0
+        b.energy = undefined
+        b.storageActive = false
+        b.activeSystemId = null
+        b.reactionLabel = b.reactionEquation = undefined
+        b.stateTag = '等待介质'
+      }
       b.cellMode = m.id
+      recomputePowerGrid(game)
       sfxRotate()
       saveGame(game)
       refresh()
@@ -94,11 +125,15 @@ export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }
     controls.appendChild(mBtn)
   }
   const ports = document.createElement('button')
-  ports.className = 'mini-btn' + (b.splitProducts ? ' selected' : '')
-  ports.textContent = '气液分排'
-  ports.setAttribute('aria-pressed', String(!!b.splitProducts))
+  const separated = split ? b.divided !== false : !!b.splitProducts
+  ports.className = 'mini-btn' + (separated ? ' selected' : '')
+  ports.textContent = split ? (separated ? '分极集气' : '共室集气') : '气液分排'
+  ports.setAttribute('aria-pressed', String(separated))
   ports.addEventListener('click', () => {
-    b.splitProducts = !b.splitProducts
+    if (split) {
+      if (!canSwitch()) return
+      b.divided = !separated
+    } else b.splitProducts = !b.splitProducts
     sfxRotate()
     saveGame(game)
     refresh()
@@ -109,23 +144,32 @@ export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }
   const hint = document.createElement('small')
   hint.style.gridColumn = '1 / -1'
   const dirs = ['北', '东', '南', '西']
-  hint.textContent =
-    (b.splitProducts
-      ? '排气朝' + dirs[b.dir] + ' · 排液朝' + dirs[liquidOutlet(b)]
-      : '气液共用' + dirs[b.dir] + '侧出口') + ' · 电极可退到相邻缓存箱'
+  hint.textContent = split
+    ? (separated
+        ? '阴极气朝' +
+          dirs[b.dir] +
+          '，阳极气朝' +
+          dirs[liquidOutlet(b)] +
+          '。两侧接好低压管，任一侧堵塞都会停机。'
+        : '两极产气混合后朝' + dirs[b.dir] + '排出。其余三面可进液。') +
+      ' 输入水，接电网并调电压。切换集气前先开路排空。'
+    : (b.splitProducts
+        ? '排气朝' + dirs[b.dir] + ' · 排液朝' + dirs[liquidOutlet(b)]
+        : '气液共用' + dirs[b.dir] + '侧出口') + ' · 电极可退到相邻缓存箱'
   group.appendChild(hint)
-  for (const pole of ['anode', 'cathode'] as const) {
-    const btn = document.createElement('button')
-    btn.className = 'mini-btn'
-    btn.textContent = pole === 'anode' ? '取出负极' : '取出正极'
-    btn.addEventListener('click', () => {
-      showToast(unloadPlate(game, x, y, b, pole))
-      saveGame(game)
-      updateHUD()
-      refresh()
-    })
-    group.appendChild(btn)
-  }
+  if (!split)
+    for (const pole of ['anode', 'cathode'] as const) {
+      const btn = document.createElement('button')
+      btn.className = 'mini-btn'
+      btn.textContent = pole === 'anode' ? '取出负极' : '取出正极'
+      btn.addEventListener('click', () => {
+        showToast(unloadPlate(game, x, y, b, pole))
+        saveGame(game)
+        updateHUD()
+        refresh()
+      })
+      group.appendChild(btn)
+    }
   controls.appendChild(group)
   const clrBtn = document.createElement('button')
   clrBtn.className = 'mini-btn'
@@ -136,6 +180,8 @@ export function addCellControls(b: Building<'cell'>, { x, y, controls, refresh }
     b.electrolyte = {}
     b.gasIn = {}
     b.gasOutBuf = {}
+    b.splitGas = {}
+    b.testKW = 0
     b.liqOutBuf = {}
     b.genKW = 0
     b.smoothKW = 0
@@ -164,14 +210,15 @@ export function addIntakeControls(b: Building<'intake'>, { controls, refresh }: 
   const curMode = b.blowMode === 'mixed' || b.blowMode === 'env' ? b.blowMode : 'auto'
   const modes = document.createElement('div')
   modes.className = 'flow-modes'
-  modes.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'
+  if (b.legacy) modes.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'
   const hint = document.createElement('small')
   hint.style.gridColumn = '1 / -1'
   for (const [mode, label, help] of [
     ['auto', '优先供氧', '提取当地氧气，满管时转为鼓风。远离废气可提高供氧量。'],
-    ['mixed', '混合进气', '按当地成分进气。出口接低压管道或气分阀，堵塞时停止进气。'],
+    ['mixed', '混合进气', '抽取当地混合气，出口接低压管或反应腔。尾气要有去路，富集可用压缩机和膜组件。'],
     ['env', '环境鼓风', '沿箭头吹散废气，加速沿途设备散热。'],
   ] as const) {
+    if (mode === 'auto' && !b.legacy) continue
     const btn = document.createElement('button')
     btn.className = 'mini-btn' + (curMode === mode ? ' selected' : '')
     btn.textContent = label
@@ -266,17 +313,19 @@ export function addCasterControls(b: Building<'caster'>, { controls, refresh }: 
 }
 
 export function addAssemblerControls(b: Building<'assembler'>, { controls, refresh }: ControlContext) {
-  ;[ASSEMBLER_RECIPES.circuit, ASSEMBLER_RECIPES.core].forEach((rec) => {
+  Object.values(ASSEMBLER_RECIPES).forEach((rec) => {
     const rid = rec.id
     const btn = document.createElement('button')
     btn.className = 'mini-btn' + (b.recipe === rid ? ' selected' : '')
+    btn.setAttribute('aria-pressed', String(b.recipe === rid))
     btn.textContent = rec.name
     btn.addEventListener('click', () => {
       if (b.recipe !== rid) {
+        if (b.crafting || b.outputItem) {
+          showToast('请先停料并送出当前工件，切换后保留待加工原料')
+          return
+        }
         b.recipe = rid
-        b.buffer = {}
-        b.crafting = false
-        b.progress = 0
         sfxRotate()
         saveGame(game)
         refresh()

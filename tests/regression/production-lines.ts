@@ -128,3 +128,31 @@ export function runProductionLines(engine: Engine) {
   }
   return frames
 }
+
+// Measure moving gas over a window, including ticks between compressor strokes.
+export function measureMembrane(
+  film: Building<'membrane'>,
+  step: (dt: number) => void,
+  total: (gas: Amounts) => number,
+  seconds: number,
+) {
+  let delivered = 0,
+    passedOxygen = 0,
+    retained = 0,
+    retainedOxygen = 0
+  for (let tick = 0; tick < seconds * 30; tick++) {
+    step(1 / 30)
+    const flow = (film.flux ?? 0) / 30
+    if (!flow) continue
+    delivered += flow
+    passedOxygen += (flow * (film.permeate.o2 ?? 0)) / total(film.permeate)
+    // The unrestricted side vent empties the residue before each separation.
+    retained += total(film.residue)
+    retainedOxygen += film.residue.o2 ?? 0
+  }
+  return {
+    rate: delivered / seconds,
+    oxygen: delivered ? passedOxygen / delivered : 0,
+    tail: retained ? retainedOxygen / retained : 0,
+  }
+}

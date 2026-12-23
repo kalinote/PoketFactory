@@ -71,7 +71,7 @@ test('环境扩散只交换相邻格，边界不会跨行传热', () => {
   expect(getEnvTemp(game, 0, ROWS - 1)).toBe(25)
 })
 
-test('燃煤炉根据开放的排气口和过滤条件排出二氧化碳', () => {
+test('共室烟气受出口纯度门槛约束，拒收后仍在原腔', () => {
   const game = createGame()
   game.world.grid = makeEmptyGrid()
   initEnvTempGrid(game)
@@ -88,7 +88,9 @@ test('燃煤炉根据开放的排气口和过滤条件排出二氧化碳', () =>
   furnace.gasOutBuf = {}
   furnace.portFilters = { 2: ['steam'] }
   stepChamber(game, 2, 2, furnace, 1 / 30)
-  expect(furnace.gasOutBuf.co2).toBeUndefined()
+  expect(furnace.gasOutBuf.co2).toBeGreaterThan(0)
+  stepChamber(game, 2, 2, furnace, 1 / 30)
+  expect(furnace.flowWarning).toContain('整股停流')
 })
 
 test('储罐和扩展口共用实时容量，读取容量不写回设备', () => {

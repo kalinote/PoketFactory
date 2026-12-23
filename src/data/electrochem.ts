@@ -20,7 +20,8 @@ export const cellLimits = { liquid: 20, gas: 1600, liquidProduct: 12, gasProduct
 export const chargeStage = { volts: 2.4, maxKA: 50, seconds: 21, headroom: 0.3 }
 export const splitStage = { volts: 1.8, headroom: 0.3, capacity: 3 }
 export function liquidOutlet(b: Building<'cell'>) {
-  return b.splitProducts ? rotate(b.dir, 1) : b.dir
+  const side = b.cellMode === 'electrolysis' ? b.divided !== false : b.splitProducts
+  return side ? rotate(b.dir, 1) : b.dir
 }
 
 export interface Couple {
@@ -161,7 +162,7 @@ export const splitPaths = couples.flatMap((c) => {
       guideId: legacy ? 'rxn_electrolysis' : 'rxn_electrolysis_' + code,
       reaction: {
         id: legacy ? 'water_electrolysis' : 'electrolysis_' + code,
-        machine: 'electrolyzer',
+        machine: 'cell',
         isPhysical: false,
         name: liquid.name + '电解',
         equation: legacy ? '2H₂O(l) === 2H₂↑ + O₂↑' : `${liquid.formula}(l) → ${negative}↑ + ${positive}↑`,

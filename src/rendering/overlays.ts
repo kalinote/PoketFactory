@@ -394,7 +394,7 @@ function drawPlacementPreview() {
       for (let ny = 0; ny < ROWS; ny++) {
         for (let nx = 0; nx < COLS; nx++) {
           const nb = getBuildingAt(game, nx, ny)
-          if (!nb || !isPowerFacility(nb.type)) continue
+          if (!nb || !isPowerFacility(nb.type, nb.legacy)) continue
           if (ui.activeTool === 'solar' && nb.type !== 'terminal' && nb.type !== 'relay') continue
           const r = ui.activeTool === 'relay' || nb.type === 'relay' ? RELAY_RANGE : linkRange
           if (Math.hypot(x - nx, y - ny) <= r + 1e-6) {

@@ -1,6 +1,7 @@
 import { game } from '@/app/session'
 import {
   getChamberHost,
+  internalChamberWall,
   isChamberDirFuelIn,
   isChamberDirGasOut,
   isChamberDirSolidOut,
@@ -83,12 +84,12 @@ export function drawChamber(
     ctx.stroke()
   }
   ctx.restore()
-  // Dual output arrows: hide arrow on any internal wall connected to a chamber_ext/smelter/furnace
+  // Adjacent independent vessels can exchange streams directly.
   const isChamberWall = (dir: Direction) => {
     if (isPreview || dir < 0) return false
     const nx = x + DX[dir],
       ny = y + DY[dir]
-    return inBounds(nx, ny) && isChamberTileAt(nx, ny)
+    return inBounds(nx, ny) && internalChamberWall(game, b, nx, ny)
   }
   for (const d of DIRECTIONS) {
     if (isPortClosed(b, d) || isChamberWall(d)) continue

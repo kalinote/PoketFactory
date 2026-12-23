@@ -65,7 +65,7 @@ export function pushFluidToTarget(
   if (!dst) return 0
   if (dst.type === 'bridge') {
     const dest = resolveThroughBridge(game, tx, ty, outDir)
-    if (!dest.b || !dest.bridges.length) return 0
+    if (!dest.bridges.length || (!dest.b && !isHub(game, dest.x, dest.y))) return 0
     const moved = pushFluidToTarget(
       game,
       dest.x,
@@ -180,7 +180,7 @@ export function pushFluidToTarget(
 
   // 3c. Direct push into Electrochemical Cell (any compatible medium or reactant gas)
   if (dst.type === 'cell') {
-    if (fromDir === dst.dir || fromDir === liquidOutlet(dst)) return 0
+    if ((!dst.legacy && outTier !== 'low') || fromDir === dst.dir || fromDir === liquidOutlet(dst)) return 0
     return fillCellFeed(dst, srcKind, srcMap, totalSend, preview)
   }
 

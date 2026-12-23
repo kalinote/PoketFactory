@@ -6,6 +6,7 @@ import { ensureFreeContracts } from '@/progression/contracts'
 import { generateMapFromSeed } from '@/world/map'
 import { getObstacle, isHub, keyOf, makeEmptyGrid, setBuildingAt } from '@/world/grid'
 import { originalAtmosphere } from '@/data/atmosphere'
+import { restoreModules } from '../modules'
 import { restoreAir } from '../air'
 import { restoreParcel } from '../media'
 import { parseSave } from './schema'
@@ -54,6 +55,7 @@ export function restoreJson(raw: string) {
     if (isHub(candidate, x, y) || (obstacle && !(t === 'pump' && obstacle === 'water'))) continue
     setBuildingAt(candidate, x, y, restoreBuilding(record))
   }
+  if (data.modules !== undefined) restoreModules(candidate, data.modules)
   if (data.atmosphere !== undefined) restoreAir(candidate, data.atmosphere)
   for (const { id, ...p } of data.media ?? []) restoreParcel(candidate, id, p)
   return candidate

@@ -1,4 +1,4 @@
-import { liquidInventory } from '@/simulation/chemistry/inventory'
+import { gasInventory, liquidInventory } from '@/simulation/chemistry/inventory'
 import { mediumText } from '@/ui/inspector/environment'
 import { streamText, updateHeatReport } from './heat'
 import { updateAdvice } from './advice'
@@ -9,7 +9,7 @@ import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guar
 import { formatMass, formatVolume, getItemVolumeCm3, itemLabel, storageItemKey } from '@/buildings/items'
 import { getBuildingPowerDemand, isPowerFacility } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
-import { getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
+import { describeBlend, getGasSepOutMask, getPortFilterList } from '@/buildings/ports'
 import { getTankHost, getTankStats } from '@/buildings/tanks'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
@@ -77,7 +77,7 @@ export function updateInspectorStatusOnly() {
       : ''
 
   const view = { x, y, el, effEl, tagEl, rateEl, pwrText }
-  if (isPowerFacility(b.type)) return showPowerStatus(b, view)
+  if (isPowerFacility(b.type, b.legacy) || b.type === 'regulator') return showPowerStatus(b, view)
   if (isTankBuilding(b)) return showTankStatus(b, view)
   if (isContainer(b)) return showFluidStatus(b, view)
   if (b.type === 'pump' || b.type === 'intake') return showPumpStatus(b, view)
@@ -90,17 +90,11 @@ export function updateInspectorStatusOnly() {
     const tNow = Math.round(b.chamberTemp ?? AMBIENT_TEMP)
     const pNow = (b.chamberPress || 0).toFixed(1)
     const tSet = typeof b.targetTempC === 'number' ? b.targetTempC : 750
-    const gIn = b.gasesIn || {}
-    const gOut = b.gasOutBuf || {}
-    const gTot = (k: string) => (gIn[k] || 0) + (gOut[k] || 0)
+    const gas = gasInventory(b)
+    const total = getFluidTotal(gas)
     const parts = []
-    if ((b.solids || []).length > 0) parts.push(`固:${b.solids.length}/${cSt.solidCap}`)
-    if (gTot('o2') >= 1) parts.push(`O₂:${gTot('o2').toFixed(0)}`)
-    if (gTot('co') >= 1) parts.push(`CO:${gTot('co').toFixed(0)}`)
-    if (gTot('co2') >= 1) parts.push(`CO₂:${gTot('co2').toFixed(0)}`)
-    if (gTot('steam') >= 1) parts.push(`汽:${gTot('steam').toFixed(0)}`)
-    if (gTot('h2') >= 1) parts.push(`H₂:${gTot('h2').toFixed(0)}`)
-    if (gTot('so2') >= 1) parts.push(`SO₂:${gTot('so2').toFixed(0)}`)
+    if (b.solids.length > 0) parts.push(`固 ${b.solids.length}/${cSt.solidCap}`)
+    if (total >= 1) parts.push(`${total.toFixed(0)} SL · ${describeBlend(gas)}`)
     for (const [k, n] of Object.entries(liquidInventory(b)))
       if (n >= 0.01) parts.push(`${FLUIDS[k]?.name ?? k} ${n.toFixed(2)}L`)
     for (const [lk, lv] of Object.entries(b.liqOutBuf || {})) {
@@ -172,6 +166,9 @@ export function updateInspectorStatusOnly() {
     }
   } else if (b.type === 'compressor') {
     el.textContent = b.stream ? streamText(b.stream) : `低压→高压 · ${pwrText || '自动停机'}`
+  } else if (b.type === 'membrane') {
+    el.textContent =
+      '渗透流量 ' + (b.flux ?? 0).toFixed(1) + ' SL/s · 背压 ' + (b.backBar ?? 0).toFixed(2) + ' bar'
   } else if (b.type === 'gas_sep') {
     const gsOm = getGasSepOutMask(b)
     const fltSet: string[] = []
@@ -270,6 +267,10 @@ export function updateInspectorStatusOnly() {
 
   if (b.type === 'heat_exchanger' && b.isolated) rateEl.textContent = b.lastTransferKW.toFixed(1) + ' kW'
   if (b.type === 'compressor') rateEl.textContent = pwrText
+  if (b.type === 'membrane') {
+    rateEl.textContent = (b.flux ?? 0).toFixed(1) + ' SL/s'
+    tagEl.textContent = b.flux ? '分离中' : b.stateTag
+  }
   const invBox = element('storageInvBox')
   if (invBox) {
     if (b.type === 'storage') {

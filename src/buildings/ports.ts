@@ -12,7 +12,13 @@ import type { Building, ChamberTile, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { FLUIDS, isFluidId } from '@/data/fluids'
-import { getGasTotal, getLiquidTotal, getPhaseSubMap } from '@/simulation/fluid/properties'
+import {
+  getGasTotal,
+  getLiquidTotal,
+  getPhaseSubMap,
+  getFluidTotal,
+  getTankVerticalLayers,
+} from '@/simulation/fluid/properties'
 import { ITEMS, isItemId } from '@/data/items'
 
 export function getPortFilterList(b: Building, d: number) {
@@ -108,8 +114,39 @@ function getTankClusterClaimedFluids(game: GameState, tankX: number, tankY: numb
   return claimed
 }
 
-// A whitelist is an explicit intake. Unfiltered ports sample the exposed
-// phase, including on tank extension tiles. Single-phase tanks use either port.
+export function describeBlend(map: Amounts) {
+  const total = getFluidTotal(map)
+  return Object.entries(map)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([k, n]) => (FLUIDS[k]?.formula ?? k) + ' ' + +((100 * n) / total).toFixed(1) + '%')
+    .join(' · ')
+}
+
+// Purity controls a valve. It never changes the composition behind the valve.
+export function admitsBlend(port: Building, dir: number, map: Amounts, host: Building = port) {
+  if (isPortClosed(port, dir)) return false
+  const keys = getPortFilterList(port, dir).filter(isFluidId)
+  if (!keys.length) return true
+  const total = getFluidTotal(map)
+  if (!total) return false
+  const purity = (keys.reduce((n, k) => n + (map[k] ?? 0), 0) * 100) / total
+  const threshold = port.minPurity?.[dir] ?? 100
+  if (purity + 1e-8 >= threshold) return true
+  port.flowWarning = host.flowWarning =
+    (['北', '东', '南', '西'][dir] ?? '') +
+    '口 · ' +
+    describeBlend(map) +
+    '。' +
+    keys.map((k) => FLUIDS[k].formula).join('+') +
+    ' 占比低于 ' +
+    threshold +
+    '%，整股停流。降低门槛或先分离'
+  return false
+}
+
+// Compatibility only: in the old model a whitelist could reach into another phase.
 function exposedPhase(tank: Tank, port: Building, dir: number) {
   if (!getGasTotal(tank.fluids) || !getLiquidTotal(tank.fluids)) return null
   return 'topPortMask' in port && port.topPortMask & (1 << dir) ? 'gas' : 'liquid'
@@ -128,6 +165,8 @@ export function isTankPortFluidAllowed(
   const pObj = portObj || tankObj
   const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
   if (!isFluidId(fluidKey)) return false
+  if (!tankObj.legacy || !pObj.legacy)
+    return !!filterTankPortFluidMap(game, tankX, tankY, tankObj, pObj, outDir, tankObj.fluids)[fluidKey]
   if (flt.length > 0) return flt.includes(fluidKey)
   const kind = exposedPhase(tankObj, pObj, outDir)
   if (kind && FLUIDS[fluidKey].kind !== kind) return false
@@ -146,6 +185,16 @@ export function filterTankPortFluidMap(
   if (!tankObj || !isTankBuilding(tankObj)) return rawMap
   const pObj = portObj || tankObj
   const flt = getPortFilterList(pObj, outDir).filter(isFluidId)
+  if (isPortClosed(pObj, outDir)) return {}
+  if (!tankObj.legacy || !pObj.legacy) {
+    // Gas is one well-mixed headspace. Immiscible liquids still stratify.
+    const top = 'topPortMask' in pObj && !!(pObj.topPortMask & (1 << outDir))
+    const phase = top ? getTankVerticalLayers(tankObj)[0] : getTankVerticalLayers(tankObj).at(-1)
+    if (!phase) return {}
+    const sample: Amounts = {}
+    for (const k of Object.keys(phase.map)) if (rawMap[k]) sample[k] = rawMap[k]
+    return admitsBlend(pObj, outDir, sample, tankObj) ? sample : {}
+  }
   const claimed = flt.length === 0 ? getTankClusterClaimedFluids(game, tankX, tankY, tankObj) : null
   const kind = exposedPhase(tankObj, pObj, outDir)
   const out: Amounts = {}

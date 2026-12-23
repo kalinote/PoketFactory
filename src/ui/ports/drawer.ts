@@ -10,6 +10,7 @@ import { ITEMS } from '@/data/items'
 import { getSubstanceInfo } from '@/data/materials'
 import { saveGame } from '@/persistence/local'
 import { render } from '@/rendering/renderer'
+import { createSliderInputControl } from '@/ui/controls/slider'
 import { element } from '@/ui/dom'
 import { hasObserveView, hasPortConfig, syncInspectorTabUI } from '@/ui/inspector/tabState'
 import { getNeighborPortTag } from '@/ui/ports/layout'
@@ -98,7 +99,10 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
 
     const bar = document.createElement('div')
     bar.className = 'port-filter-bar'
-    bar.innerHTML = `<span>白名单过滤（空=全部放行）</span>`
+    const blend = !b.legacy && (cfg.filterScope === 'fluid' || cfg.filterScope === 'tank_bottom')
+    const title = document.createElement('span')
+    title.textContent = blend ? '整股放行条件' : '白名单过滤（空=全部放行）'
+    bar.appendChild(title)
     const act = document.createElement('div')
     act.className = 'port-filter-actions'
 
@@ -127,6 +131,30 @@ export function renderPortConfigDrawer(x: number, y: number, b: Building, d: Dir
     bar.appendChild(act)
     sec.appendChild(bar)
 
+    if (blend) {
+      const hint = document.createElement('small')
+      hint.className = 'purity-hint'
+      hint.textContent =
+        '选中流体的合计占比达标才放行，原比例一起流出。留空不限。' +
+        (cfg.filterScope === 'tank_bottom' ? ' 固体仍逐件筛选。' : '')
+      sec.appendChild(hint)
+      if (curFlt.some((k) => !!FLUIDS[k]))
+        sec.appendChild(
+          createSliderInputControl({
+            label: '最低纯度',
+            unit: '%',
+            min: 1,
+            max: 100,
+            step: 1,
+            value: b.minPurity?.[d] ?? 100,
+            onChange(value, commit) {
+              b.minPurity ??= {}
+              b.minPurity[d] = value
+              if (commit) saveGame(game)
+            },
+          }),
+        )
+    }
     // Layer 1: Smart recommended + already selected chips
     const recKeys = [...new Set([...curFlt, ...getSmartRecommendedKeys(game, x, y, b, cfg.filterScope)])]
     const makeChip = (k: string) => {

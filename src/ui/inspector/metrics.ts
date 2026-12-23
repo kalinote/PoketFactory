@@ -96,6 +96,12 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       { id: 'med_pie', label: '介质占比', unit: '', color: '#22d3ee', chart: 'pie', source: 'comp' },
     ]
   }
+  if (b.type === 'membrane')
+    return [
+      { id: 'flow', label: '渗透流量', unit: 'SL/s', color: '#67e8d7', chart: 'line' },
+      { id: 'p', label: '渗透侧背压', unit: 'bar', color: '#38bdf8', chart: 'line' },
+      { id: 'work_pie', label: '通流占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
+    ]
   if (b.type === 'compressor' || b.type === 'regulator') {
     const metrics: [Metric, ...Metric[]] = [
       {
@@ -110,7 +116,7 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
     ]
     if (b.type === 'compressor')
       metrics.push({ id: 'kw', label: '用电功率', unit: 'kW', color: '#facc15', chart: 'line' })
-    if (b.type === 'regulator')
+    if (b.type === 'regulator' && b.legacy)
       metrics.push({ id: 'kw', label: '回收功率', unit: 'kW', color: '#facc15', chart: 'line' })
     return metrics
   }
@@ -196,7 +202,7 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       )
     return metrics
   }
-  if (isPowerFacility(b.type)) {
+  if (isPowerFacility(b.type, b.legacy)) {
     if (b.type === 'solar') {
       return [
         { id: 'kw', label: '发电功率', unit: 'kW', color: '#facc15', chart: 'line' },

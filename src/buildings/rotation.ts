@@ -31,6 +31,8 @@ export function rotateBuilding(b: Building) {
   if (!canRotate(b)) return
   if (b.closedMask) b.closedMask = rotateMaskCW(b.closedMask)
   if (b.portFilters) b.portFilters = rotatePortFiltersCW(b.portFilters)
+  if (b.minPurity)
+    b.minPurity = Object.fromEntries(Object.entries(b.minPurity).map(([d, p]) => [rotate(Number(d)), p]))
   if (b.type === 'storage') {
     b.outMask = rotateMaskCW(b.outMask)
   } else if (isChamber(b)) {

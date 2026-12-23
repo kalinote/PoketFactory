@@ -1,7 +1,10 @@
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
-import { isContainer } from '@/buildings/guards'
+import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { isTankPortFluidAllowed } from '@/buildings/ports'
+import { reverseCell } from './electrolysis'
+import { fillCellFeed } from '../fluid/feed'
+import { addStock } from '../chemistry/inventory'
+import { isTankPortFluidAllowed, filterTankPortFluidMap, describeBlend } from '@/buildings/ports'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -10,13 +13,21 @@ import { cellLimits, media, fuelGases, liquidOutlet } from '@/data/electrochem'
 import { emitGas } from '../environment/media'
 import { reactCell } from './electrochem'
 import { settleEnergy } from './energy'
-import { ensureFluidsMap, getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
+import {
+  ensureFluidsMap,
+  getFluidMapKind,
+  getPressureTier,
+  getFluidTotal,
+  syncLegacyFluidFields,
+} from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepCell(game: GameState, x: number, y: number, b: Building<'cell'>, dt: number) {
   const wasBattery = !!b.storageActive
+  const electrolysis = b.cellMode === 'electrolysis'
+  const previousRequest = b.energy?.requestKW ?? 0
   const prevKW = b.genKW
   const prevChKW = b.chargeKW
   if (!Array.isArray(b.anode)) b.anode = []
@@ -37,6 +48,22 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     const fMap = ensureFluidsMap(src)
     const srcOutDir = (d + 2) % 4
     if (isPortClosed(res.portObj ?? src, srcOutDir)) continue
+    if (!b.legacy || (isTankBuilding(src) && (!src.legacy || !res.portObj.legacy))) {
+      const sample = filterTankPortFluidMap(game, res.x, res.y, src, res.portObj, srcOutDir, fMap)
+      const kind = getFluidMapKind(sample)
+      if (!kind) continue
+      const flow = src.type === 'valve' ? (src.flowRate ?? 1) : 1
+      const n =
+        getPressureTier(src.type) === 'low'
+          ? fillCellFeed(b, kind, sample, (kind === 'gas' ? 650 : 4) * dt * flow)
+          : 0
+      if (n > 0) {
+        addStock(fMap, sample, -n / getFluidTotal(sample))
+        syncLegacyFluidFields(src)
+      } else if (kind === 'gas' || getFluidTotal(b.electrolyte) < cellLimits.liquid - 1e-6)
+        b.flowWarning = describeBlend(sample) + '。槽内余量不足或进料不兼容，检查压力与杂质'
+      continue
+    }
     let elRoom = Math.max(0, cellLimits.liquid - getFluidTotal(b.electrolyte))
     if (elRoom > 0.02) {
       for (const lk of media) {
@@ -75,7 +102,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
   const ox = x + DX[b.dir],
     oy = y + DY[b.dir]
   const gOutTot = getFluidTotal(b.gasOutBuf)
-  if (gOutTot > 1e-5 && !isPortClosed(b, b.dir)) {
+  if (!electrolysis && gOutTot > 1e-5 && !isPortClosed(b, b.dir)) {
     const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
     const want = Math.min(gOutTot, 600 * dt)
     let sent: number
@@ -97,7 +124,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     lx = x + DX[ld],
     ly = y + DY[ld]
   const lOutTot = getFluidTotal(b.liqOutBuf)
-  if (lOutTot > 1e-6 && !isPortClosed(b, ld) && inBounds(lx, ly)) {
+  if (!electrolysis && lOutTot > 1e-6 && !isPortClosed(b, ld) && inBounds(lx, ly)) {
     const want = Math.min(lOutTot, 4.0 * dt)
     const sent = pushFluidToTarget(game, lx, ly, ld, b.liqOutBuf, want, b.temp ?? AMBIENT_TEMP, 'low', 0.8)
     if (sent > 0) {
@@ -110,7 +137,15 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     }
   }
 
-  const { system, storage, tag, ...reading } = reactCell(game, b, dt)
+  const { system, storage, tag, ...reading } = electrolysis
+    ? reverseCell(game, x, y, b, dt)
+    : reactCell(game, b, dt)
+  b.testKW = 0
+  if (!b.legacy && b.circuit === 'rated' && reading.generationKW) {
+    b.testKW = reading.generationKW
+    reading.heatKW = (reading.heatKW ?? 0) + b.testKW
+    reading.generationKW = 0
+  }
   settleEnergy(game, x, y, b, dt, reading)
   b.activeSystemId = system?.id ?? null
   b.voltageV = reading.electrical?.terminalV ?? 0
@@ -119,11 +154,12 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
   b.storageActive = !!storage
   b.genKW = reading.generationKW ?? 0
   b.chargeKW = reading.drawKW ?? 0
-  const active = b.genKW > 0 || b.chargeKW > 0
-  recordBuildingWork(b, dt, active, tag)
+  const active = b.genKW > 0 || b.chargeKW > 0 || b.testKW > 0
+  recordBuildingWork(b, dt, active, b.testKW ? '测试耗散 ' + b.testKW.toFixed(1) + ' kW' : tag)
   return (
     Math.abs(prevKW - b.genKW) > 1e-6 ||
     Math.abs(prevChKW - b.chargeKW) > 1e-6 ||
-    wasBattery !== b.storageActive
+    wasBattery !== b.storageActive ||
+    Math.abs(previousRequest - (reading.requestKW ?? 0)) > 1e-6
   )
 }

@@ -11,7 +11,7 @@ import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
 import { AMBIENT_TEMP, COLS, DIR_ARROWS, DX, DY, PIPE_CAP_L, ROWS } from '@/data/balance'
 import type { BuildingId } from '@/data/buildings'
-import { COSTS, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import { COSTS, TERMINAL_SUPPLY_RADIUS, isBuildable } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import type { Tool } from '@/data/tools'
@@ -30,11 +30,11 @@ import { getBuildingAt, getObstacle, getOre, inBounds, isHub, setBuildingAt } fr
 import type { DragTool } from './drag'
 
 export function isPlaceableBuildingTool(tool: Tool): tool is Exclude<BuildingId, DragTool> {
-  return tool !== 'pan' && !isBeltType(tool) && !isDragPipeTool(tool) && tool !== 'demolish'
+  return isBuildable(tool) && !isBeltType(tool) && !isDragPipeTool(tool)
 }
 
 export function hasHoverPreview(tool: Tool): tool is BuildingId {
-  return tool !== 'pan' && tool !== 'demolish'
+  return isBuildable(tool)
 }
 
 function hasTerminalCoverage(game: GameState, tx: number, ty: number) {
@@ -66,6 +66,7 @@ export type Placement =
     }
 
 export function evaluatePlacement(game: GameState, x: number, y: number, type: BuildingId): Placement {
+  if (!isBuildable(type)) return { ok: false, reason: '旧版设备仅供原位保留' }
   if (!inBounds(x, y)) return { ok: false, reason: '超出地图边界' }
   if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
   const obs = getObstacle(game, x, y)

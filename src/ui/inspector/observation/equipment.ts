@@ -154,6 +154,10 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
   } else if (b.type === 'turbine' || b.type === 'hydro_turbine') {
     topTxt = `${b.type === 'turbine' ? '气轮转子' : '水轮转子'}转速 ${Math.round((b.rotorSpeed || 0) * 100)}%`
     botTxt = `当前发电：+${formatPower(Math.round(b.genKW || 0))} · 入口 ${Math.round(b.type === 'turbine' ? b.lastInTemp : (b.inTemp ?? AMBIENT_TEMP))}°C / ${(b.lastInPress || 0).toFixed(1)}bar`
+    if (b.expander) {
+      topTxt = '膨胀级 · ' + formatPower(b.genKW)
+      botTxt = b.stream ? streamText(b.stream) : b.stateTag
+    }
   } else if (b.type === 'bridge') {
     const ns = getBridgeAxisInfo(game, gx, gy, 0),
       ew = getBridgeAxisInfo(game, gx, gy, 1)
@@ -216,6 +220,7 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
     botTxt = isEmpty
       ? `三面接入流体罐，向 ${DIR_ARROWS[b.dir]} 管道排液/排气`
       : `三面吸入管道流体，向 ${DIR_ARROWS[b.dir]} 传送带输出流体罐`
+    if (b.sealBar !== undefined) botTxt += ' · 封罐 ' + b.sealBar.toFixed(2) + ' bar'
   } else if (isBelt(b) || b.type === 'splitter' || b.type === 'merger') {
     const held =
       b.type === 'merger'

@@ -44,6 +44,7 @@ export const BTYPE_LIST: readonly BuildingId[] = [
   'insulated_belt',
   'packer',
   'bottler',
+  'membrane',
 ]
 
 export const FLUID_LIST: readonly FluidId[] = [

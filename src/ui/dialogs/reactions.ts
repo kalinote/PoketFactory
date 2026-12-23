@@ -1,4 +1,4 @@
-import { splitPathFor } from '@/data/electrochem'
+import { splitPathFor, splitPaths } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import { liquidRules } from '@/data/phase'
 import { getChamberStats } from '@/buildings/chambers'
@@ -49,6 +49,8 @@ export function renderReactionBox(b: Building) {
     rxn = CHEMICAL_REACTIONS[b.activeReactionId]
   } else if (b.type === 'electrolyzer') {
     rxn = splitPathFor(b)?.reaction
+  } else if (b.type === 'cell' && b.cellMode === 'electrolysis') {
+    rxn = splitPaths.find((p) => p.reaction.id === b.activeSystemId)?.reaction
   } else if (b.type === 'cell' && b.activeSystemId) {
     const es = ELECTROCHEM_SYSTEMS[b.activeSystemId]
     if (!es && b.reactionLabel && b.reactionEquation)
@@ -73,7 +75,7 @@ export function renderReactionBox(b: Building) {
     : b.type === 'electrolyzer'
       ? !!b.working
       : b.type === 'cell'
-        ? (b.genKW || 0) > 0 || (b.chargeKW || 0) > 0
+        ? (b.genKW || 0) > 0 || (b.chargeKW || 0) > 0 || !!b.testKW
         : !!b.burning
   const limit = isSmelter ? thermalStatus(b) : ''
   const sig = `${limit}:${b.type}:${rxn ? rxn.id : 'IDLE'}:${isActive ? 1 : 0}`

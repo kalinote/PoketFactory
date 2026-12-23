@@ -60,7 +60,10 @@ export function createSliderInputControl(opts: SliderOptions) {
     const v = parseFloat(raw)
     if (Number.isNaN(v)) return opts.min
     const clamped = Math.max(opts.min, Math.min(opts.max, v))
-    return opts.step < 1 ? Math.round(clamped * 10) / 10 : Math.round(clamped)
+    if (opts.step >= 1) return Math.round(clamped)
+    const digits = String(opts.step).split('.')[1]?.length ?? 0
+    const snapped = opts.min + Math.round((clamped - opts.min) / opts.step) * opts.step
+    return Math.min(opts.max, Number(snapped.toFixed(digits)))
   }
 
   range.addEventListener('input', () => {

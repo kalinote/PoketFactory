@@ -1,3 +1,4 @@
+import { stepPressureStage } from './regulator'
 import { generateFromWork } from './energy'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -11,6 +12,8 @@ import { pushFluidToTarget } from '../fluid/transfer'
 import { expansion } from '../thermal/physics'
 
 export function stepHydro(game: GameState, x: number, y: number, b: Building<'hydro_turbine'>, dt: number) {
+  if (b.expander) return stepPressureStage(game, x, y, b, dt)
+  b.stream = undefined
   const prevKW = b.genKW
   const stage = pressureStages.hydro_turbine
   const input = dt > 0 ? stagePorts(game, x, y, b) : null
@@ -31,7 +34,8 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
       moved = returnWater(game, ox, oy, map, take, temp)
     else if (!front || front.type === 'vent') {
       // Preserve the open drain for aqueous streams. Other fluids require a receiver.
-      if (Object.keys(map).every(isAqueous)) moved = take
+      if (b.legacy && Object.keys(map).every(isAqueous)) moved = take
+      else b.flowWarning = '无排水去向，请接回液管、储罐或水域'
     } else moved = pushFluidToTarget(game, ox, oy, b.dir, map, take, temp, 'low', back)
     if (moved > 0) {
       input.debit(moved)

@@ -1,3 +1,4 @@
+import { isPortClosed } from '@/buildings/masks'
 import type { GameState } from '@/core/types/game'
 import {
   COLS,
@@ -43,8 +44,8 @@ export function updateIntakes(game: GameState, dt: number) {
       let blowingEnv = false
       let flowSLs = 0
       const level = portLayer(game, x, y)
-      if (effSp > 0.01 && pFactor > 0 && dt > 0) {
-        const mixed = b.blowMode === 'mixed'
+      if (effSp > 0.01 && pFactor > 0 && dt > 0 && !isPortClosed(b, b.dir)) {
+        const mixed = b.blowMode === 'mixed' || (!b.legacy && b.blowMode !== 'env')
         const forceEnv = b.blowMode === 'env'
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
@@ -120,7 +121,7 @@ export function updateIntakes(game: GameState, dt: number) {
                   ? '混合进气中'
                   : '管道供氧中'
               : b.blowMode === 'mixed'
-                ? '接低压管道或气体分离阀'
+                ? '检查低压进气管或反应腔余量'
                 : '待机'
       recordBuildingWork(b, dt * pFactor, working && pFactor > 0, tag)
     }

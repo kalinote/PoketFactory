@@ -4,10 +4,10 @@ import {
   getChamberFuelInMask,
   getChamberGasOutMask,
   getChamberHost,
+  internalChamberWall,
   getChamberSolidOutMask,
 } from '@/buildings/chambers'
 import { getHeatPortLockedMask } from '@/buildings/connections'
-import { isChamber } from '@/buildings/guards'
 import { setChamberPortRole } from '@/buildings/ports'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building, Chamber, ChamberTile, Direction } from '@/core/types/building'
@@ -22,7 +22,6 @@ import {
 } from '@/ui/ports/drawer'
 import { getMachineForcedInMask, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/layout'
 import { ui } from '@/ui/state'
-import { getBuildingAt } from '@/world/grid'
 import { renderPortCrossDiagram, type PortNode } from './cross'
 import type { PortRole } from './drawer'
 
@@ -30,16 +29,15 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
   if (!element('portsCrossGrid')) return
   const forced = getMachineForcedInMask(x, y, true)
   const heatMask = getHeatPortLockedMask(game, x, y)
+  const hostInfo = isExt ? getChamberHost(game, x, y) : { b }
   let connMask = 0
   for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    const neighbor = getBuildingAt(game, nx, ny)
-    if (isChamber(neighbor) || neighbor?.type === 'chamber_ext') {
+    if (hostInfo && internalChamberWall(game, hostInfo.b, nx, ny)) {
       connMask |= 1 << d
     }
   }
-  const hostInfo = isExt ? getChamberHost(game, x, y) : { b }
   const isFurn = isExt ? !!(hostInfo && hostInfo.b && hostInfo.b.type === 'furnace') : b.type === 'furnace'
   const cm = b.closedMask || 0
   const sm = getChamberSolidOutMask(b)
@@ -139,7 +137,7 @@ function renderChamberPortBarCommon(x: number, y: number, b: ChamberTile, isExt:
       },
     })
   }
-  renderPortCrossDiagram(x, y, b, ports, '点击方向选中接口，在下方自由多开固出/流出并配置多选白名单')
+  renderPortCrossDiagram(x, y, b, ports, '选中方向设置进出料。固体逐件分流，流体按相取样')
 
   if (((connMask | heatMask) & (1 << selDir)) !== 0) {
     hidePortConfigDrawer()

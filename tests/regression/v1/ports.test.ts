@@ -2,7 +2,7 @@ import { placed, selectCell } from './setup'
 
 import { game } from '@/app/session'
 import { getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding as createBuilding } from '@/buildings/factory'
 import { getPortFilterList, setChamberPortRole, setPortFilterList } from '@/buildings/ports'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'

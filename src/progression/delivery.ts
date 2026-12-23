@@ -25,8 +25,9 @@ export function deliverItem(
   }
   const def = ITEMS[itemType]
   if (!def) return
-  const baseVal = mat && typeof mat.value === 'number' ? mat.value : def.value
-  const val = mat && hasPerk(game, 'precision_mold') ? Math.round(baseVal * 1.3) : baseVal
+  const cast = mat?.comp && mat.origin !== 'machined'
+  const baseVal = cast && typeof mat.value === 'number' ? mat.value : def.value
+  const val = cast && hasPerk(game, 'precision_mold') ? Math.round(baseVal * 1.3) : baseVal
   const col = mat && mat.color ? mat.color : def.color
   game.economy.deliveredCounts[itemType] = (game.economy.deliveredCounts[itemType] || 0) + 1
   game.economy.coins += val

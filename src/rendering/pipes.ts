@@ -39,6 +39,12 @@ export function drawPipes(visX0: number, visY0: number, visX1: number, visY1: nu
     if (isPortClosed(nb, fromNeighbor)) return false
     if (nb.type === 'heat_exchanger' && nb.isolated) return isHxFluidOpen(nb, fromNeighbor)
     if (nb.type === 'vent') return true
+    if (nb.type === 'membrane')
+      return (
+        nb.dir === intoNeighbor ||
+        rotate(nb.dir) === fromNeighbor ||
+        (tier === 'low' && nb.dir === fromNeighbor)
+      )
     if (nb.type === 'tank_ext') {
       const th = getTankHost(game, nx, ny)
       return !!(th && getPressureTier(th.b.type) === tier)

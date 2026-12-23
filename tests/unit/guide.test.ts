@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { BUILDING_GUIDES } from '@/data/guide/buildings'
 import { MACHINE_SPECS } from '@/data/guide/wiki'
+import { categories } from '@/data/tools'
+import { isBuildable } from '@/data/buildings'
 import { ITEMS } from '@/data/items'
 import { FLUIDS } from '@/data/fluids'
 import { GUIDE_RECIPES } from '@/ui/guide/recipeCatalog'
@@ -8,11 +10,13 @@ import { renderPhaseCurveSvg } from '@/ui/guide/phaseCurve'
 
 it('建筑指南引用的图块必须位于蓝图里，每个坐标只有一个建筑', () => {
   const ids = BUILDING_GUIDES.map((entry) => entry.k)
+  expect(new Set(ids)).toEqual(new Set(Object.values(categories).flatMap((c) => c.items)))
   expect(new Set(ids).size).toBe(ids.length)
   expect(new Set(MACHINE_SPECS.map((machine) => machine.k))).toEqual(new Set(ids))
   for (const { bp } of BUILDING_GUIDES) {
     const positions = new Set()
-    for (const { c, r } of bp.tiles) {
+    for (const { c, r, type } of bp.tiles) {
+      expect(type === 'hub' || isBuildable(type), bp.title + ' ' + type).toBe(true)
       expect(c, bp.title).toBeGreaterThanOrEqual(0)
       expect(c, bp.title).toBeLessThan(bp.cols)
       expect(r, bp.title).toBeGreaterThanOrEqual(0)

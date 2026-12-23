@@ -3,6 +3,8 @@ import type { ItemId } from '@/data/items'
 export type Amounts = Record<string, number>
 export type FluidKind = 'liquid' | 'gas'
 export interface Material {
+  sealBar?: number
+  origin?: 'machined' | 'cast'
   kind?: 'canister' | 'package'
   form?: string
   comp?: Amounts

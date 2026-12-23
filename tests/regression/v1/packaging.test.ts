@@ -1,7 +1,7 @@
 import { findClearRow, placed, selectCell } from './setup'
 
 import { game } from '@/app/session'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding as createBuilding } from '@/buildings/factory'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
 import { loadGame, saveGame } from '@/persistence/local'

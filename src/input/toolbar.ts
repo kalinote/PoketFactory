@@ -7,7 +7,7 @@ import { ui } from '@/ui/state'
 import { selectTool, setCatalog, renderSubMenu, renderFavorites } from '@/ui/toolbar'
 import { nextTask, frameSite, hubBounds } from '@/ui/guidance'
 import { getBuildingAt } from '@/world/grid'
-import { updateHUD } from '@/ui/hud'
+import { showToast, updateHUD } from '@/ui/hud'
 
 export function openPrimaryMenuCat(cat: string) {
   ensureAudio()
@@ -32,6 +32,7 @@ export function copyBuilding() {
   const at = ui.selectedCell ?? ui.hoverTile
   const b = at && getBuildingAt(game, at.x, at.y)
   if (!b) return
+  if (!isTool(b.type)) return showToast('旧版设备无法复制，可在指南查看替代搭法')
   game.runtime.placeDir = b.dir
   selectTool(b.type)
   updateHUD()

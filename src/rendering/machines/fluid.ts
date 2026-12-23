@@ -2,7 +2,7 @@ import { game } from '@/app/session'
 import { isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getTankHost } from '@/buildings/tanks'
-import { DIRECTIONS } from '@/core/directions'
+import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import { DX, DY, INTAKE_BASE_RPM, PIPE_CAP_L, TANK_CAP_L, TANK_MOD_ROLES } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
@@ -349,5 +349,31 @@ export function drawVent(b: Building<'vent'>, { px, py, cx, cy, isPreview }: Til
     ctx.beginPath()
     ctx.arc(cx, cy - 4 - lift, 3.5, 0, Math.PI * 2)
     ctx.fill()
+  }
+}
+export function drawMembrane(b: Building<'membrane'>, { cx, cy, isPreview }: TileFrame) {
+  const size = ui.tileSize
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate(((b.dir - 1) * Math.PI) / 2)
+  ctx.drawImage(getBuildingSprite('membrane'), -size / 2, -size / 2, size, size)
+  if (!isPreview && b.flux) {
+    const phase = (game.runtime.beltAnimTime * 1.8) % 1
+    ctx.fillStyle = '#edfffe'
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath()
+      ctx.arc((phase - 0.5) * size * 0.36, i * size * 0.164, size * 0.035, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+  for (const d of [b.dir, rotate(b.dir)]) {
+    drawArrow(
+      cx + DX[d] * size * 0.38,
+      cy + DY[d] * size * 0.38,
+      d,
+      size * 0.15,
+      d === b.dir ? '#9cfff3' : '#ffc274',
+    )
   }
 }

@@ -1,7 +1,7 @@
 import { clearArea, placed } from './setup'
 
 import { game } from '@/app/session'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding as createBuilding } from '@/buildings/factory'
 import { getPortFilterList, setPortFilterList } from '@/buildings/ports'
 import { requiredAt } from '@/core/collections'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'

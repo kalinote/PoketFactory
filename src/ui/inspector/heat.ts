@@ -1,3 +1,5 @@
+import { describeBlend } from '@/buildings/ports'
+import { getFluidTotal } from '@/simulation/fluid/properties'
 import { HEAT_TO_KW } from '@/data/balance'
 import { ITEMS } from '@/data/items'
 import { isChamber, isConduit, isTankBuilding } from '@/buildings/guards'
@@ -25,6 +27,8 @@ function heatSources(r: ThermalReport, exchanger: boolean) {
 
 function processReadings(r: ThermalReport) {
   const parts: string[] = []
+  if ((r.rejected ?? 0) > 0.05)
+    parts.push('控温排热 ' + rate((r.rejected ?? 0) * r.capacity * HEAT_TO_KW) + ' kW')
   if (r.flue?.oxygenSLs !== undefined)
     parts.push(
       (r.flue.ducted ? '管道供风' : '自然通风') +
@@ -107,6 +111,15 @@ export function updateHeatReport(b: Building) {
     }
   }
   const panel = element('heatReport')
+  if (b.type === 'membrane') {
+    panel.hidden = false
+    const reading = (label: string, map: typeof b.residue) =>
+      label + ' ' + rate(getFluidTotal(map)) + ' SL ' + describeBlend(map)
+    element('heatTitle').textContent = reading('渗透', b.permeate)
+    element('heatDetail').textContent = reading('滞留', b.residue)
+    panel.dataset.trend = b.flux ? 'stable' : 'limited'
+    return
+  }
   if (isActuator(b) && b.control) {
     const c = b.control
     const { name, unit } = signals[c.signal]
@@ -145,7 +158,14 @@ export function updateHeatReport(b: Building) {
     const power: string[] = []
     if (e) {
       if (e.drawKW) power.push('耗电 ' + rate(e.drawKW) + ' kW')
-      if (e.workKW) power.push((b.type === 'electrolyzer' ? '电解 ' : '做功 ') + rate(e.workKW) + ' kW')
+      if (e.workKW)
+        power.push(
+          (b.type === 'electrolyzer' || (b.type === 'cell' && b.cellMode === 'electrolysis')
+            ? '电解 '
+            : '做功 ') +
+            rate(e.workKW) +
+            ' kW',
+        )
       if (e.generationKW) power.push('发电 ' + rate(e.generationKW) + ' kW')
       if (e.curtailedKW && e.curtailedKW > 0.05)
         power.push('用电 ' + rate(e.usedKW ?? 0) + ' · 弃电 ' + rate(e.curtailedKW) + ' kW')
@@ -167,7 +187,16 @@ export function updateHeatReport(b: Building) {
           items[0]
             ? ITEMS[items[0].type].name + '×' + items.filter((s) => s.type === items[0]?.type).length
             : '空'
-        notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
+        if (b.cellMode === 'electrolysis') {
+          notes.unshift(
+            '介质 ' +
+              describeBlend(b.electrolyte) +
+              ' · 正面暂存 ' +
+              rate(getFluidTotal(b.gasOutBuf)) +
+              ' SL' +
+              (b.divided !== false ? ' · 右侧 ' + rate(getFluidTotal(b.splitGas ?? {})) + ' SL' : ''),
+          )
+        } else notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
       } else {
         notes.unshift('机温 ' + rate(b.temp) + '°C')
         if (e && Object.keys(e.products).length) notes.push('排入空气')

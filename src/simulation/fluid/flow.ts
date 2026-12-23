@@ -161,6 +161,11 @@ export function transferFluids(game: GameState, dt: number) {
               if (isTankBuilding(a)) {
                 const isTopPort = (('topPortMask' in st.obj ? st.obj.topPortMask : 0) & (1 << d)) !== 0
                 const selected = filterTankPortFluidMap(game, x, y, a, st.obj, d, a.fluids)
+                if (!a.legacy || !st.obj.legacy) {
+                  const kind = getFluidMapKind(selected)
+                  if (kind) sendLayerMap(selected, kind)
+                  continue
+                }
                 const layers = getTankVerticalLayers(a)
                 const ordered = isTopPort ? layers : [...layers].reverse()
                 const bKind = isTankBuilding(b) ? null : getFluidMapKind(ensureFluidsMap(b))

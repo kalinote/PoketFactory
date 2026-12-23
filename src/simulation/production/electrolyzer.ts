@@ -2,9 +2,9 @@ import { motorLoad, motorRatio } from '../electricity/energy'
 import { electricalReading, externalDrive } from '../electricity/circuit'
 import { splitPaths, splitStage, splitPathFor } from '@/data/electrochem'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
-import { isContainer } from '@/buildings/guards'
+import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
-import { isTankPortFluidAllowed } from '@/buildings/ports'
+import { isTankPortFluidAllowed, filterTankPortFluidMap } from '@/buildings/ports'
 import { DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -27,6 +27,10 @@ function pullFeed(game: GameState, x: number, y: number, b: Splitter, dt: number
     const nb = src.b
     for (const { feed } of splitPaths) {
       const n = nb.fluids[feed] ?? 0
+      if (!b.legacy || (isTankBuilding(nb) && (!nb.legacy || !src.portObj.legacy))) {
+        const sample = filterTankPortFluidMap(game, src.x, src.y, nb, src.portObj, (d + 2) % 4, nb.fluids)
+        if (!sample[feed] || getFluidTotal(sample) !== n) continue
+      }
       if (n <= 0.001 || !isTankPortFluidAllowed(game, src.x, src.y, nb, src.portObj, (d + 2) % 4, feed))
         continue
       const take = fillSplitFeed(b, feed, Math.min(n, 2 * dt))

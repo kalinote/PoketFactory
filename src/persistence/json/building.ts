@@ -1,5 +1,5 @@
 import { isActuator, validControl } from '@/simulation/fluid/control'
-import { createBuilding } from '@/buildings/factory'
+import { createLegacyBuilding } from '@/buildings/factory'
 import { chargeStage, splitStage } from '@/data/electrochem'
 import { hasRotor, restoreBurn, restoreSplitFeed } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -73,7 +73,7 @@ function restoreReactor(b: Chamber | Tank, s: Pick<ParsedChamber, 'sl' | 'oQ' | 
 
 export function restoreBuilding(record: ParsedBuilding): Building {
   const r = record
-  const b = createBuilding(r.t, r.d ?? 0, r.r)
+  const b = createLegacyBuilding(r.t, r.d ?? 0, r.r)
   if (isBelt(b) || b.type === 'splitter') {
     if (r.bi) b.item = { ...item(r.bi), progress: 0.5, fromDir: (b.dir + 2) % 4, moved: false }
   } else if (isChamber(b) && r.sm) {

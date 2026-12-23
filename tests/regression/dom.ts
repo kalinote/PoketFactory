@@ -46,6 +46,12 @@ class StubElement {
     contains: (c: string) => this.classes.has(c),
   }
 
+  append(...nodes: StubElement[]) {
+    this.children.push(...nodes)
+  }
+  prepend(...nodes: StubElement[]) {
+    this.children.unshift(...nodes)
+  }
   appendChild(ch: StubElement) {
     this.children.push(ch)
     return ch

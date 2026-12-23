@@ -1,4 +1,4 @@
-import { isBuildingId } from '@/data/buildings'
+import { isBuildable } from '@/data/buildings'
 import { selectTool } from '@/ui/toolbar'
 import { game } from '@/app/session'
 import { ensureAudio } from '@/audio/effects'
@@ -41,7 +41,7 @@ export function bindUiGuideTabs() {
     const button = e.target.closest('button')
     if (!button) return
     const { toRecipe, toWiki, build } = button.dataset
-    if (build && isBuildingId(build)) {
+    if (build && isBuildable(build)) {
       recipesModal.classList.remove('show')
       selectTool(build)
       return

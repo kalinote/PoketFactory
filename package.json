@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:campaign": "vitest run --mode campaign",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify:v1": "node scripts/verify-v1.ts",

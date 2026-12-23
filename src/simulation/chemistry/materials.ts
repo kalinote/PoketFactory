@@ -29,7 +29,8 @@ function inferEntityFormAndComp(itemObj: EntityInput | string): { form: string; 
   }
   const t = itemObj.type ?? ''
   if (itemObj.mat && itemObj.mat.comp) {
-    const form = itemObj.form && FORMS[itemObj.form] ? itemObj.form : FORMS[t] ? t : 'gear'
+    const shape = itemObj.form ?? itemObj.mat.form
+    const form = shape && FORMS[shape] ? shape : FORMS[t] ? t : 'gear'
     return { form, comp: normalizeComp(itemObj.mat.comp) }
   }
   if (t === 'gear') return { form: 'gear', comp: { fe: 1 } }
@@ -70,6 +71,7 @@ export function cloneSolidMat(mat: Material | undefined | null): Material | null
     return {
       kind: 'canister',
       fluidKind: mat.fluidKind || 'liquid',
+      sealBar: mat.sealBar,
       fluids: { ...(mat.fluids || {}) },
       temp: typeof mat.temp === 'number' ? mat.temp : AMBIENT_TEMP,
     }
@@ -269,7 +271,7 @@ export function evalSolidEntity(itemObj: EntityInput | string, pAbsBar = P_ATM_A
 export function buildCastMaterial(mixMap: Amounts, moldId = 'gear') {
   const form = FORMS[moldId] ? moldId : 'gear'
   const comp = normalizeComp(mixMap)
-  return evalSolidEntity({ form, comp })
+  return { ...evalSolidEntity({ form, comp }), origin: 'cast' as const }
 }
 
 // Generic attribute-predicate matcher for missions, contracts & filters

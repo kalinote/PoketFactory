@@ -168,6 +168,7 @@ export function addBottlerControls(b: Building<'bottler'>, { controls, refresh }
   clrB.textContent = '清空缓存'
   clrB.addEventListener('click', () => {
     b.fluids = {}
+    b.sealBar = undefined
     b.outQueue = []
     sfxRotate()
     saveGame(game)

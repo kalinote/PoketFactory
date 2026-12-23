@@ -27,7 +27,7 @@ test('热端散热、冷端连接和负载反馈决定长期制冷效果', () =>
     const comp = createBuilding('compressor', 1)
     const high = createBuilding('hp_pipe', 1)
     high.fluids = { o2: 1200 }
-    const reg = createBuilding('regulator', 2)
+    const reg = Object.assign(createBuilding('turbine', 2), { expander: true })
     const load = createBuilding('caster', 1)
     load.temp = 25
     setBuildingAt(game, x + 1, y, comp)

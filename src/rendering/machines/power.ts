@@ -1,4 +1,5 @@
 import { game } from '@/app/session'
+import { liquidOutlet } from '@/data/electrochem'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
@@ -45,8 +46,17 @@ export function drawCell(b: Building<'cell'>, { px, py, cx, cy }: TileFrame) {
     cy + DY[b.dir] * ui.tileSize * 0.36,
     b.dir,
     ui.tileSize * 0.13,
-    '#a3e635',
+    b.cellMode === 'electrolysis' ? '#fa9bd5' : '#a3e635',
   )
+  const side = liquidOutlet(b)
+  if (side !== b.dir)
+    drawArrow(
+      cx + DX[side] * ui.tileSize * 0.36,
+      cy + DY[side] * ui.tileSize * 0.36,
+      side,
+      ui.tileSize * 0.13,
+      '#7dd3fc',
+    )
 }
 
 export function drawTurbine(b: Building<'turbine'>, { px, py, cx, cy, isPreview }: TileFrame) {

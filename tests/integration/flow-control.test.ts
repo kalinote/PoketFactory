@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createBuilding } from '@/buildings/factory'
+import { createBuilding, createLegacyBuilding } from '@/buildings/factory'
 import { setPortFilterList } from '@/buildings/ports'
 import { getBuildingPowerDemand } from '@/buildings/kinds'
 import { createGame } from '@/core/state'
@@ -37,7 +37,7 @@ function exchanger() {
   hx.isolated = true
   const hot = Object.assign(createBuilding('hp_pipe', 2), { temp: 120, pressure: 7, fluids: { o2: 600 } })
   const cooled = createBuilding('hp_pipe', 2)
-  const cold = Object.assign(createBuilding('tank', 1), {
+  const cold = Object.assign(createLegacyBuilding('tank', 1), {
     temp: 10,
     pressure: 2,
     liqHead: 2,
@@ -120,7 +120,7 @@ test('普通阀仅限流，节流按介质温变，做功膨胀降温并仅在�
   const high = createBuilding('hp_pipe', 1)
   high.temp = 25
   high.pressure = 4
-  const reg = createBuilding('regulator', 1)
+  const reg = createLegacyBuilding('regulator', 1)
   setBuildingAt(game, 2, 2, high)
   setBuildingAt(game, 3, 2, reg)
   function run(throttle: boolean, gas: string) {

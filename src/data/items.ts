@@ -130,7 +130,7 @@ const itemsDefinitions = {
   },
   gear: {
     name: '齿轮',
-    formula: '铸件',
+    formula: '机械件',
     value: 18,
     massG: 1300,
     density: 7.87,

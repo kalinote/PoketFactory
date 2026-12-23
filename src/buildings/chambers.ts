@@ -92,6 +92,12 @@ export function getChamberHost(game: GameState, startX: number, startY: number):
   return null
 }
 
+/** A shared wall is internal only when both tiles belong to this vessel. */
+export function internalChamberWall(game: GameState, host: ChamberTile, x: number, y: number) {
+  const neighbor = getBuildingAt(game, x, y)
+  return neighbor === host || (neighbor?.type === 'chamber_ext' && getChamberHost(game, x, y)?.b === host)
+}
+
 export function getChamberStats(game: GameState, sx: number, sy: number) {
   const exts = getChamberExtensions(game, sx, sy)
   let portCnt = 0,

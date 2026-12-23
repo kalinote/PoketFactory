@@ -10,6 +10,7 @@ import {
   TERMINAL_SUPPLY_RADIUS,
 } from '@/data/buildings'
 import { getBuildingAt } from '@/world/grid'
+import { readyToDischarge } from './electrochem'
 
 export function circleIntersectsTile(cx: number, cy: number, r: number, tx: number, ty: number) {
   const closestX = Math.max(tx, Math.min(cx, tx + 1))
@@ -26,7 +27,7 @@ export function recomputePowerGrid(game: GameState) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b) continue
-      if (isPowerFacility(b.type)) {
+      if (isPowerFacility(b.type, b.legacy)) {
         b.netId = -1
         nodes.push({ x, y, b, idx: nodes.length, links: [] })
       } else if (isConsumerMachine(b.type)) {
@@ -87,7 +88,8 @@ export function recomputePowerGrid(game: GameState) {
     let dispatchKW = 0,
       dispatchCount = 0
     let batteryDischargeKW = 0
-    let batteryChargeKW = 0
+    let batteryChargeKW = 0,
+      processKW = 0
     let batteryCount = 0
     const terminals = []
     for (const n of comp) {
@@ -104,6 +106,10 @@ export function recomputePowerGrid(game: GameState) {
         supply += g
         baseSupply += g
       } else if (n.b.type === 'cell') {
+        if (n.b.cellMode === 'electrolysis') {
+          processKW += n.b.energy?.requestKW ?? 0
+          continue
+        }
         const g = n.b.genKW
         const ch = n.b.chargeKW
         supply += g
@@ -115,7 +121,7 @@ export function recomputePowerGrid(game: GameState) {
           baseSupply += g
           if (n.b.circuit === 'grid') {
             dispatchKW += g
-            dispatchCount++
+            if (readyToDischarge(n.b)) dispatchCount++
           }
         }
       } else if (n.b.type === 'terminal') terminals.push(n)
@@ -131,8 +137,8 @@ export function recomputePowerGrid(game: GameState) {
       batteryDischargeKW,
       batteryChargeKW,
       batteryCount,
-      baseDemand: 0,
-      demand: batteryChargeKW,
+      baseDemand: processKW,
+      demand: batteryChargeKW + processKW,
       ratio: 0,
     })
   }
@@ -164,7 +170,16 @@ export function recomputePowerGrid(game: GameState) {
   let totalSupply = 0
   let totalDemand = 0
   for (const net of networks) {
-    net.ratio = net.demand > 0 ? Math.min(1, net.supply / net.demand) : net.supply > 0 ? 1 : 0
+    // A full 140 kW cell at 30 Hz can produce 139.99999999999997 kW.
+    // Round only the arithmetic noise at balance, never a real power deficit.
+    net.ratio =
+      net.demand > 0
+        ? net.demand - net.supply <= 1e-9
+          ? 1
+          : net.supply / net.demand
+        : net.supply > 0
+          ? 1
+          : 0
     // Unregulated generators may still spin against a dump load.
     // Attribute their unused output pro rata without feeding it back as supply.
     const utilization = net.supply > 0 ? Math.min(1, net.demand / net.supply) : 0

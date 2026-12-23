@@ -1,6 +1,9 @@
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
+import { evalSolidEntity } from '../chemistry/materials'
+import { addStock } from '../chemistry/inventory'
+import type { Amounts } from '@/core/types/material'
 import { ITEMS } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
@@ -19,6 +22,7 @@ export function stepAssembler(game: GameState, x: number, y: number, b: Building
       }
     }
     if (ready) {
+      const stock: Amounts = {}
       let massTempSum = 0
       let massSum = 0
       for (const [k, need] of Object.entries(rec.inputs)) {
@@ -27,10 +31,14 @@ export function stepAssembler(game: GameState, x: number, y: number, b: Building
         const tArr = b.bufferTemps && Array.isArray(b.bufferTemps[k]) ? b.bufferTemps[k] : []
         for (let n = 0; n < need; n++) {
           const tIn = tArr.shift() ?? AMBIENT_TEMP
+          const mat = b.bufferMats?.[k]?.shift()
+          if (!b.legacy && rec.machineForm) addStock(stock, evalSolidEntity({ type: k, mat }).comp, itemMass)
           massTempSum += itemMass * tIn
           massSum += itemMass
         }
       }
+      if (!b.legacy && rec.machineForm)
+        b.outputMat = { ...evalSolidEntity({ form: rec.machineForm, comp: stock }), origin: 'machined' }
       const avgInTemp = massSum > 0 ? massTempSum / massSum : AMBIENT_TEMP
       const workHeat = rec.id === 'core' ? 35 : 20
       // Inherit mass-weighted input heat + machining/soldering heat, with natural cooling during craft
@@ -54,8 +62,9 @@ export function stepAssembler(game: GameState, x: number, y: number, b: Building
     const nx = x + DX[b.dir]
     const ny = y + DY[b.dir]
     const outT = typeof b.outputTemp === 'number' ? b.outputTemp : AMBIENT_TEMP
-    if (tryInsertItem(game, nx, ny, b.outputItem, b.dir, outT)) {
+    if (tryInsertItem(game, nx, ny, b.outputItem, b.dir, outT, b.outputMat)) {
       b.outputItem = null
+      b.outputMat = null
     }
   }
   const tag = !b.powered

@@ -48,7 +48,7 @@ function circuit(key: string) {
   }
   const cooler = () => Object.assign(createBuilding('heat_exchanger', 1), { fluidClosedMask: 15 })
   setBuildingAt(g, x + 2, y + 1, createBuilding('compressor', 1))
-  setBuildingAt(g, x + 3, y + 2, createBuilding('regulator', 2))
+  setBuildingAt(g, x + 3, y + 2, Object.assign(createBuilding('turbine', 2), { expander: true }))
   setBuildingAt(g, x + 2, y, createBuilding('terminal', 1))
   setBuildingAt(g, x + 1, y, createBuilding('solar', 1))
   setBuildingAt(g, x, y, createBuilding('solar', 1))
@@ -65,7 +65,7 @@ function circuit(key: string) {
     if (
       load?.type !== 'caster' ||
       comp?.type !== 'compressor' ||
-      regulator?.type !== 'regulator' ||
+      regulator?.type !== 'turbine' ||
       line?.type !== 'heat_pipe'
     )
       throw new Error('回路不完整')

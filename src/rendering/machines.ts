@@ -7,6 +7,7 @@ import { drawChamber, drawChamberExt } from './machines/chamber'
 import {
   drawCompressor,
   drawIntake,
+  drawMembrane,
   drawPump,
   drawRegulator,
   drawSteamTrap,
@@ -93,6 +94,9 @@ export function drawMachineTile(x: number, y: number, b: Building, isPreview = f
       drawHeatExchanger(b, frame)
       break
 
+    case 'membrane':
+      drawMembrane(b, frame)
+      break
     case 'gas_sep':
       drawGasSep(b, frame)
       break

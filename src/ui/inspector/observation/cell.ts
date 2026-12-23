@@ -115,13 +115,13 @@ export function drawCellView(b: Building<'cell'>, { ctx, W, H, t, setFooter }: O
   const gasStr = gasH2 > 0 || gasO2 > 0 ? ` · H₂:${gasH2} O₂:${gasO2}SL` : ''
   const socLbl = b.storageActive ? ` · SOC ${b.socPct || 0}%` : ''
   const statLbl = isCharging
-    ? `充电 -${formatPower(b.chargeKW)} · ${Math.round(b.temp ?? AMBIENT_TEMP)}°C`
+    ? `${b.cellMode === 'electrolysis' ? '电解' : '充电'} -${formatPower(b.chargeKW)} · ${Math.round(b.temp ?? AMBIENT_TEMP)}°C`
     : isDischarging
       ? `放电 +${formatPower(b.genKW)} · ${Math.round(b.temp ?? AMBIENT_TEMP)}°C`
       : '待机'
   setFooter(
     `<strong>电解质：</strong>${elStr}${gasStr}`,
     b.reactionLabel ? `${b.reactionLabel} (${b.voltageV.toFixed(2)}V)${socLbl}` : '待装填电极/电解质',
-    statLbl,
+    b.testKW ? '内部测试耗散 ' + formatPower(b.testKW) : statLbl,
   )
 }

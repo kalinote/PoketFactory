@@ -4,9 +4,16 @@ import { mulberry32 } from '@/core/random'
 import { setupStarterFactory } from '@/world/starter'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { stepSimulation } from '@/simulation/step'
-import { createBuilding } from '@/buildings/factory'
+import { isPipeType } from '@/buildings/kinds'
+import { createLegacyBuilding } from '@/buildings/factory'
 import { buildCastMaterial } from '@/simulation/chemistry/materials'
-import { runProductionLines } from './production-lines'
+import { getBuildingAt, setBuildingAt } from '@/world/grid'
+import { getFluidTotal } from '@/simulation/fluid/properties'
+import { sampleAir } from '@/simulation/environment/air'
+import { BLUEPRINTS } from '@/data/guide/blueprints'
+import { decodeAndApplySaveString } from '@/persistence/codec/decode'
+import airCode from '../../docs/examples/air-enrichment.txt?raw'
+import { runProductionLines, measureMembrane } from './production-lines'
 import baseline from '../fixtures/v1/production.json'
 
 // Preserve array order and field names. Fractional measurements (°C, bar,
@@ -31,7 +38,7 @@ test('六条产线的五个时间点沿用 v1 基准，校验热回流和电解�
   setupStarterFactory(game, 'F-2026')
   const actual = runProductionLines({
     ...game.world,
-    createBuilding,
+    createBuilding: createLegacyBuilding,
     buildCastMaterial,
     step: (dt: number) => stepSimulation(game, dt),
     recomputePowerGrid: () => recomputePowerGrid(game),
@@ -69,4 +76,44 @@ test('六条产线的五个时间点沿用 v1 基准，校验热回流和电解�
     oxygen.o2 = hydrogen.h2 / 2
   }
   compare(actual, expected, 'snapshot')
+})
+
+test('照膜分离蓝图连续取气，等渗透膜保留原比例，有选择性才富集，两端排气且断电后停机', async () => {
+  const g = createGame({ random: () => 0.5 })
+  await decodeAndApplySaveString(g, airCode.trim())
+  const x = 20,
+    y = 20
+  const step = (dt: number) => stepSimulation(g, dt)
+  for (const tile of BLUEPRINTS.membrane.tiles) {
+    const machine = getBuildingAt(g, x + tile.c, y + tile.r)
+    expect(machine?.type).toBe(tile.type)
+    expect(machine?.legacy).toBeFalsy()
+    // Blueprint arrows illustrate the flux. Plain pipes connect on all open faces.
+    if (tile.dir !== undefined && !isPipeType(tile.type)) expect(machine?.dir).toBe(tile.dir)
+  }
+  recomputePowerGrid(g)
+  const film = getBuildingAt(g, x + 4, y)
+  if (film?.type !== 'membrane') throw Error('缺少膜')
+  const read = (seconds: number) => measureMembrane(film, step, getFluidTotal, seconds)
+  read(4)
+  const local = sampleAir(g, x, y).fractions.o2 ?? 0
+  const rich = read(8)
+  expect(rich.rate).toBeGreaterThan(10)
+  expect(rich.oxygen).toBeGreaterThan(local + 0.1)
+  expect(rich.tail).toBeLessThan(local)
+  film.film = 'plain'
+  read(2)
+  const plain = read(4)
+  expect(plain.rate).toBeGreaterThan(1)
+  expect(plain.oxygen).toBeCloseTo(local, 2)
+  expect(plain.tail).toBeCloseTo(local, 2)
+  for (const i of [0, 2]) setBuildingAt(g, x + i, y - 1, null)
+  recomputePowerGrid(g)
+  const hp = getBuildingAt(g, x + 3, y)
+  if (hp?.type !== 'hp_pipe') throw Error('缺少高压管')
+  const stock = getFluidTotal(hp.fluids)
+  expect(read(1).rate).toBeGreaterThan(0)
+  expect(getFluidTotal(hp.fluids)).toBeLessThan(stock)
+  read(10)
+  expect(read(3).rate).toBe(0)
 })

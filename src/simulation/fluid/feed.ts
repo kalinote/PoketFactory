@@ -8,7 +8,8 @@ import { intakes } from '@/data/vessels'
 import { liquidRules } from '@/data/phase'
 import { EMERGENT_RULES } from '@/data/reactions'
 import { liquidAmount, setLiquid } from '../chemistry/inventory'
-import { getFluidTotal } from './properties'
+import { hasIntake } from '@/buildings/guards'
+import { getFluidTotal, getPressureTier } from './properties'
 
 // A direct sender can debit only one fraction of its stream. Find that
 // fraction for every component before writing even the first destination.
@@ -44,6 +45,7 @@ export function fillCellFeed(
   preview = false,
 ) {
   const gas = kind === 'gas'
+  if (b.cellMode === 'electrolysis' && gas) return 0
   const to = gas ? b.gasIn : b.electrolyte
   const allowed = gas ? fuelGases : media
   const space = gas ? 0 : cellLimits.liquid - getFluidTotal(to)
@@ -67,7 +69,12 @@ function chargeRoom(b: Chamber, limits: ChamberLimits, key: string, tier: string
   if (!f) return 0
   // A gas can also be heated and returned unchanged. A liquid must be a
   // known reactant or have a phase transition within the heater's range.
-  if (f.kind === 'gas') return tier === limits.spec.gasInTier ? limits.gasInCap - (b.gasesIn[key] ?? 0) : 0
+  if (f.kind === 'gas')
+    return tier === limits.spec.gasInTier
+      ? b.legacy
+        ? limits.gasInCap - (b.gasesIn[key] ?? 0)
+        : Infinity
+      : 0
   if (!reagents.has(key) && !(liquidRules.has(key) && f.boilC <= limits.spec.maxTemp)) return 0
   return limits.liquidInCap - liquidAmount(b, key)
 }
@@ -101,6 +108,11 @@ export function fillChamber(
       b.fireAir = buf
     }
     return n
+  }
+  if (kind === 'gas' && !b.legacy) {
+    const exhaust = getFluidTotal(b.gasOutBuf)
+    if (exhaust >= limits.gasOutBlock - 1e-6) return 0
+    requested = Math.min(requested, limits.gasInCap + limits.gasOutBlock - exhaust - getFluidTotal(b.gasesIn))
   }
   const moved = transferBlend(
     src,
@@ -143,9 +155,20 @@ export function canCast(map: Amounts) {
   return true
 }
 
+// A pressure stage and a direct sender must agree about the same inlet.
+export function intakeTier(b: IntakeMachine) {
+  return 'expander' in b && b.expander ? 'high' : intakes[b.type].tier
+}
+
+export function deliveryTier(b: Building | null | undefined, bar: number) {
+  if (!b || bar < 3) return 'low'
+  return (hasIntake(b) ? intakeTier(b) : getPressureTier(b.type)) === 'high' ? 'high' : 'low'
+}
+
 export function directCapacity(b: IntakeMachine, fromDir: number, tier: string, kind: FluidKind) {
   const ports = intakes[b.type]
-  if (ports.tier !== 'both' && tier !== ports.tier) return 0
+  const required = intakeTier(b)
+  if (required !== 'both' && tier !== required) return 0
   if (ports.inlet === 'rear' && fromDir !== (b.dir + 2) % 4) return 0
   if (ports.inlet === 'sides' && fromDir === b.dir) return 0
   if (

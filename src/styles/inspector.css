@@ -907,7 +907,7 @@
 .flow-modes.circuit-settings {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.circuit-settings small {
+.flow-modes small {
   grid-column: 1 / -1;
   color: #b7cccd;
   line-height: 1.5;
@@ -956,4 +956,50 @@
 .signal-editor .mini-btn,
 .flow-modes .mini-btn {
   height: 36px;
+}
+.purity-hint {
+  display: block;
+  margin: 5px 0;
+  line-height: 1.5;
+  font-size: 12px;
+  color: #b2cace;
+}
+.retrofit {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  background: #2b2820;
+  color: #ffe1aa;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border: 1px solid #8a643e;
+  border-radius: 8px;
+}
+.retrofit summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.retrofit p {
+  margin: 6px 0;
+}
+#btnRetrofitBackup {
+  margin-bottom: 8px;
+}
+
+/* The observation tab already shows both compositions. Let the diagram
+   use the full sheet, keeping the quick readout in the compact card. */
+#inspectorBar.membrane-detail:not(.compact) #heatReport {
+  display: none;
+}
+@media (max-width: 650px) {
+  #inspectorBar.membrane-detail:not(.compact) {
+    max-height: min(77dvh, calc(100dvh - 84px));
+  }
+  #inspectorBar.membrane-detail:not(.compact) .tank-observe-canvas {
+    height: clamp(210px, calc(77dvh - 240px), 236px);
+  }
+  #inspectorBar.membrane-detail:not(.compact) #inspCoord {
+    display: none;
+  }
 }

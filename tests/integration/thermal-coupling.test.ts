@@ -34,7 +34,9 @@ test('放热腔隔壁补热，供料与导热面控制吸热反应，停止传�
     for (let t = 0; t < seconds * 30; t++) {
       if (fuel && !hot.activeRuleId && hot.chamberTemp < 830 && !(hot.gasesIn.o2 ?? 0))
         pushFluidToTarget(world, x, y, 1, { h2: 680, o2: 340 }, 1020, 25)
-      if (!cold.activeRuleId && !cold.ch3ohInL) {
+      // Preheat before injecting the charge. A cold open chamber vents
+      // unreacted steam and boils off methanol instead of reserving them.
+      if (!cold.activeRuleId && !cold.ch3ohInL && cold.chamberTemp >= (rule.minTempC ?? 0) + 1) {
         pushFluidToTarget(world, x + 2, y, 1, { steam: 450 }, 450, 25)
         pushFluidToTarget(world, x + 2, y, 1, { ch3oh: 1 }, 1, 25)
       }

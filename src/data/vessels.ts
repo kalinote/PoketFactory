@@ -83,6 +83,7 @@ const chamber = {
   gasInSL: 2400,
   extraGasSL: 1200,
   gasRate: 900,
+  exchangeRate: 150, // L/s, headspace circulation before exhaust
   liquidInL: 2.5,
   extraLiquidL: 1.5,
   liquidOutL: 10,
@@ -110,6 +111,7 @@ export const intakes = {
   hydro_turbine: { inlet: 'rear', tier: 'both', gasSL: 0, liquidL: 100 },
   compressor: { inlet: 'rear', tier: 'low', gasSL: 1400, liquidL: 100 },
   regulator: { inlet: 'rear', tier: 'high', gasSL: 8100, liquidL: 100 },
+  membrane: { inlet: 'rear', tier: 'both', gasSL: 1400, liquidL: 0 },
   gas_sep: { inlet: 'unassigned', tier: 'both', gasSL: 1400, liquidL: 0 },
   steam_trap: { inlet: 'sides', tier: 'low', gasSL: 0, liquidL: 100 },
 } satisfies Partial<Record<BuildingId, Manifold>>

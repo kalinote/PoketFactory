@@ -26,7 +26,7 @@ export const MAIN_STAGES: Stage[] = [
     num: 2,
     title: '热工革命',
     subtitle: '冶炼入门与蒸汽动力',
-    hint: '先改造铜矿线。用鼓风机向电热反应腔供氧，设为 750°C，分口排出铜锭、氧化亚铁和气体。再选炼铁或蒸汽路线，查看建筑指南里的推荐结构。',
+    hint: '四选二。铜矿加混合空气，热腔设 750°C，固体可混出，尾气接排气口。蒸汽发电可并联两套火炉与气轮机。',
     reqCount: 2,
     reward: 450,
     goals: [
@@ -69,6 +69,7 @@ export const MAIN_STAGES: Stage[] = [
     num: 3,
     title: '化工与气路',
     subtitle: '电解、水煤气与管道直输枢纽',
+    hint: '电热腔进煤和水，试试 1050°C、背压 9 bar、水阀 15%。混合气直送交易中心，按组分分别计量。',
     reqCount: 2,
     reward: 800,
     goals: [
@@ -127,6 +128,7 @@ export const MAIN_STAGES: Stage[] = [
     num: 5,
     title: '电化学与储能时代',
     subtitle: '接触法硫酸、铅冶金与可逆电化学储能',
+    hint: '方铅矿加混合空气，600°C 炼铅。尾气送入另一座有水和余氧的反应腔制酸。电化学发电需要真实用电负载。',
     reqCount: 2,
     reward: 1900,
     goals: [
@@ -154,6 +156,7 @@ export const MAIN_STAGES: Stage[] = [
     num: 6,
     title: '合成燃料与工业奇观',
     subtitle: '高压甲醇合成、燃料电池与全厂大协同',
+    hint: '智能核心需要稳定供应电路板和金属齿轮。电化学槽可共室电解水，向交易中心同时交付氢氧。',
     reqCount: 3,
     requiredGoal: 's6_core_rate',
     reward: 3600,

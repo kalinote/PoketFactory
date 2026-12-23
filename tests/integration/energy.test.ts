@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { createGame } from '@/core/state'
-import { createBuilding } from '@/buildings/factory'
+import { createBuilding, createLegacyBuilding } from '@/buildings/factory'
 import { getBuildingAt, setBuildingAt, makeEmptyGrid } from '@/world/grid'
 import { setupStarterFactory } from '@/world/starter'
 import { initEnvTempGrid } from '@/simulation/environment/temperature'
@@ -26,7 +26,7 @@ function setup() {
   const g = createGame()
   g.world.grid = makeEmptyGrid()
   initEnvTempGrid(g)
-  const cell = createBuilding('cell', 1)
+  const cell = createLegacyBuilding('cell', 1)
   setBuildingAt(g, 8, 8, cell)
   return { g, cell, tick: (dt = 1) => stepCell(g, 8, 8, cell, dt) }
 }
@@ -171,7 +171,7 @@ test('压缩后储气，断开电机再膨胀回电，热损耗与电功分别�
   comp.powered = false
   stepCompressor(g, 5, 4, comp, 0.1)
   expect(comp.energy?.drawKW).toBe(0)
-  const reg = createBuilding('regulator', 1)
+  const reg = createLegacyBuilding('regulator', 1)
   const before = stored.fluids.n2!
   expect(before).toBeCloseTo(5200)
   const out = createBuilding('pipe', 1)

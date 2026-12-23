@@ -12,9 +12,13 @@ import { hasPortConfig } from './tabState'
 function diagnose(b: Building) {
   if ('control' in b && b.control && b.signalValue === null)
     return ['信号源失效，已停止 · 请重选监测设备', '设备参数', 'info']
+  if (b.flowWarning) return [b.flowWarning, hasPortConfig(b.type) ? '检查接口' : '', 'ports']
+  if (b.type === 'membrane' && !b.flux) return [b.stateTag + '。背面接有压气管，正面和右侧分别接管']
+  if (b.type === 'cell' && b.cellMode === 'electrolysis' && /出口|积压/.test(b.stateTag))
+    return [b.stateTag, '铺管道', 'pipe']
   if (b.type === 'caster' && b.crafting && b.progress >= 1 && (b.solidFraction ?? 0) < 1 && b.powered)
     return ['模内尚有液体，给机体接通冷端导热管', '铺导热管', 'heat_pipe']
-  if (b.type === 'regulator' && (b.warmSeconds ?? 0) >= 2)
+  if ((b.type === 'regulator' || b.type === 'turbine') && (b.warmSeconds ?? 0) >= 2)
     return ['出口偏热 · 若用于制冷，可能散热不足，请检查压差和高压侧换热器', '增加散热', 'heat_exchanger']
   if (b.type === 'heat_exchanger' && b.isolated && (!b.channels?.[0] || !b.channels[1]))
     return [
@@ -29,9 +33,11 @@ function diagnose(b: Building) {
   if (b.type === 'electrolyzer' && /缓冲堵塞|出口/.test(b.stateTag ?? ''))
     return [b.stateTag + '，检查出气方向和下游容量', '检查接口', 'ports']
   if (b.type === 'cell' && b.circuit === 'grid' && b.stateTag?.includes('等待负载'))
-    return ['电网暂无缺口，接入用电设备或切换满载', '设备参数', 'info']
+    return ['电网暂无缺口，接入用电设备才能外供', '设备参数', 'info']
   if (b.type === 'furnace' && b.thermal?.flue) {
     const flue = b.thermal.flue
+    if (flue.blocked && !b.legacy && !b.ducted && b.fuelInDir < 0)
+      return ['烟气受阻，检查共用流出口、背压和周围空气', '检查接口', 'ports']
     if (flue.blocked) return ['烟气背压高，检查排气口和厂房顶窗', '查气压', 'air']
     if ((flue.supply ?? 1) < 0.99)
       return flue.ducted

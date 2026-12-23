@@ -14,6 +14,7 @@ export interface ChamberStep extends Position {
 }
 
 export interface GasPort {
+  obj: ChamberTile
   d: number
   gx: number
   gy: number

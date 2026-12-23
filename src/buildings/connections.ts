@@ -160,6 +160,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
     isChamber(nb) ||
     nb.type === 'chamber_ext' ||
     nb.type === 'compressor' ||
+    nb.type === 'membrane' ||
     nb.type === 'regulator' ||
     nb.type === 'turbine' ||
     nb.type === 'hydro_turbine' ||
@@ -174,6 +175,7 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
     nb.type === 'hp_pipe' ||
     nb.type === 'hp_tank' ||
     nb.type === 'compressor' ||
+    nb.type === 'membrane' ||
     nb.type === 'regulator' ||
     nb.type === 'turbine' ||
     nb.type === 'hydro_turbine' ||

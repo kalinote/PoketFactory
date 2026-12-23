@@ -125,6 +125,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
     if (tier === 'high')
       return [
         'hp_pipe',
+        'membrane',
         'hp_tank',
         'tank_ext',
         'compressor',
@@ -145,8 +146,9 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       'furnace',
       'smelter',
       'chamber_ext',
-      'electrolyzer',
-      'gas_sep',
+      'cell',
+      'membrane',
+      'insulated_pipe',
       'steam_trap',
       'vent',
       'turbine',
@@ -224,7 +226,12 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
         c.lineWidth = 1
         c.stroke()
       }
-    } else if (t.type === 'pipe' || t.type === 'hp_pipe' || t.type === 'valve') {
+    } else if (
+      t.type === 'pipe' ||
+      t.type === 'insulated_pipe' ||
+      t.type === 'hp_pipe' ||
+      t.type === 'valve'
+    ) {
       const isHP = t.type === 'hp_pipe'
       const tier = isHP ? 'high' : 'low'
       const pw = ts * 0.34
@@ -433,6 +440,9 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.textBaseline = 'middle'
       c.fillText('电槽', cx, cy + ts * 0.16)
       miniArrow(cx + DX[d] * ts * 0.36, cy + DY[d] * ts * 0.36, d, 4.5, '#38bdf8')
+    } else if (t.type === 'membrane') {
+      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      miniArrow(cx + DX[d] * ts * 0.36, cy + DY[d] * ts * 0.36, d, 4.5, '#9cfff3')
     } else if (t.type === 'solar' || t.type === 'heat_exchanger') {
       c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
     } else if (t.type === 'terminal' || t.type === 'relay') {
@@ -451,10 +461,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
         storage: { bg: '#1e293b', bd: '#94a3b8', ch: '箱', col: '#e2e8f0' },
         compressor: { bg: '#292012', bd: '#f59e0b', ch: '压', col: '#fde68a' },
         regulator: { bg: '#0f2922', bd: '#34d399', ch: '减', col: '#a7f3d0' },
-        gas_sep: { bg: '#2e1065', bd: '#a78bfa', ch: '离', col: '#e9d5ff' },
-        electrolyzer: { bg: '#172554', bd: '#c084fc', ch: '电', col: '#f3e8ff' },
         heat_pipe: { bg: '#3b150c', bd: '#f97316', ch: '导', col: '#fdba74' },
-        coal_gen: { bg: '#3f1d0b', bd: '#f59e0b', ch: '煤电', col: '#fbbf24' },
         steam_trap: { bg: '#0f2937', bd: '#38bdf8', ch: '疏', col: '#bae6fd' },
         vent: { bg: '#1e293b', bd: '#94a3b8', ch: '排', col: '#cbd5e1' },
       }
@@ -504,6 +511,8 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
     }
 
     // Selection highlight ring
+    if ((t.type === 'membrane' || t.type === 'cell') && t.gOut !== undefined)
+      miniArrow(cx + DX[t.gOut] * ts * 0.36, cy + DY[t.gOut] * ts * 0.36, t.gOut, 4.5, '#ffc274')
     if (idx === selIdx) {
       rRect(px + 1, py + 1, ts - 2, ts - 2, 7)
       c.strokeStyle = '#38bdf8'

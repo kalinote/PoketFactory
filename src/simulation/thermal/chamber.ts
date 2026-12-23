@@ -37,9 +37,14 @@ export function stepChamber(game: GameState, x: number, y: number, b: Chamber, d
   sendFluids(step, outlets)
   const exhaust = dt > 0 ? (before - getFluidTotal(b.gasOutBuf)) / dt : 0
   const { heating, effHeatCap } = applyHeating(step, outlets)
-  const gasBlocked = runContinuousReactions(step, outlets, effHeatCap, exhaust)
+  // A ready charge can take its share before the remaining liquid boils.
+  // Incomplete or cold recipes have no claim on the rest of the stream.
+  let gasBlocked = b.legacy
+    ? runContinuousReactions(step, outlets, effHeatCap, exhaust)
+    : getFluidTotal(b.gasOutBuf) >= cStats.gasOutBlock - 1e-6
   const exits = collectExits(step)
   const outQueueFull = startReaction(step, outlets, exits, gasBlocked)
+  if (!b.legacy) gasBlocked = runContinuousReactions(step, outlets, effHeatCap, exhaust)
   const working = advanceReaction(step)
   sendSolids(step, exits)
   const superheating = superheatGas(step, outlets, gasBlocked)

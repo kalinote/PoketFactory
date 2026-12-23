@@ -6,6 +6,7 @@ import { stepHydro } from '@/simulation/electricity/hydro'
 import { stepRegulator } from '@/simulation/electricity/regulator'
 import { stepTurbine } from '@/simulation/electricity/turbine'
 import { stepCompressor } from '@/simulation/fluid/compressor'
+import { stepMembrane } from './membrane'
 import { stepSeparator } from '@/simulation/fluid/separator'
 import { stepTrap } from '@/simulation/fluid/trap'
 import { stepVent } from '@/simulation/fluid/vent'
@@ -35,6 +36,8 @@ export function updateDevices(game: GameState, dt: number) {
         if (stepHydro(game, x, y, b, dt)) regulatorPowerChanged = true
       } else if (b.type === 'heat_exchanger' || b.type === 'heat_pipe') {
         thermalConduits.push({ x, y, b })
+      } else if (b.type === 'membrane') {
+        stepMembrane(game, x, y, b, dt)
       } else if (b.type === 'gas_sep') {
         stepSeparator(game, x, y, b, dt)
       } else if (b.type === 'electrolyzer') {

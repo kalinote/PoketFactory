@@ -362,6 +362,23 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.strokeStyle = isComp ? '#fbbf24' : '#34d399'
     c.lineWidth = 3.5
     c.stroke()
+  } else if (type === 'membrane') {
+    bakeChassisBase(c, S, '#76ded6', '#173b46', '#101f2e', 16)
+    c.fillStyle = '#0a1928'
+    c.fillRect(24, 30, 80, 68)
+    for (let row = 0; row < 3; row++) {
+      const y = 37 + row * 21
+      const gradient = c.createLinearGradient(0, y, 0, y + 13)
+      gradient.addColorStop(0, '#dcfffa')
+      gradient.addColorStop(0.4, '#67d2d8')
+      gradient.addColorStop(1, '#246672')
+      c.fillStyle = gradient
+      c.fillRect(30, y, 68, 13)
+      c.fillStyle = '#d0924d'
+      for (const x of [31, 91]) c.fillRect(x, y - 2, 6, 17)
+      c.fillStyle = '#173949'
+      for (let i = 0; i < 6; i++) c.fillRect(43 + i * 8, y + 5, 3, 4)
+    }
   } else if (type === 'gas_sep' || type === 'electrolyzer') {
     const isEl = type === 'electrolyzer'
     bakeChassisBase(c, S, isEl ? '#c084fc' : '#a78bfa', '#241a3d', '#110f24', 16)

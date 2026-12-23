@@ -7,6 +7,8 @@ import type { Building } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, DX, DY, STEAM_TRAP_RATE_LS } from '@/data/balance'
+import { pushFluidToTarget } from './transfer'
+import { outletState } from './stage'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
 import {
   getLiquidTotal,
@@ -19,7 +21,7 @@ import { returnWater } from '../environment/media'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
-  if (b.control && !b.control.running) {
+  if (isPortClosed(b, b.dir) || (b.control && !b.control.running)) {
     b.draining = false
     b.lastDrainLS = 0
     recordBuildingWork(b, dt, false, '自动停排')
@@ -30,6 +32,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     oy = y + DY[b.dir]
   const dst = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
   const lake = inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water'
+  const { destination } = outletState(game, x, y, b.dir)
   let drained = 0
   function drain(source: Amounts, liquids: Amounts, temp: number) {
     const total = getLiquidTotal(liquids)
@@ -38,7 +41,10 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     if (take <= 0) return
     let moved = 0
     if (lake) moved = returnWater(game, ox, oy, liquids, take, temp)
-    else if (!dst || dst.type === 'vent') {
+    else if (!b.legacy) {
+      if (destination?.type !== 'steam_trap' && !(isContainer(destination) && destination.fluids === source))
+        moved = pushFluidToTarget(game, ox, oy, b.dir, liquids, take, temp)
+    } else if (!dst || dst.type === 'vent') {
       moved = take
       if (dst) dst.venting = true
     } else if (
@@ -49,7 +55,10 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
       if (dst.type !== 'valve' || (dst.open && dst.dir === b.dir))
         moved = mixFluidMapInto(dst, liquids, take, temp)
     }
-    if (!moved) return
+    if (!moved) {
+      b.flowWarning = '凝液积压，请接低压回液管、储罐或可接收的水域'
+      return
+    }
     for (const [key, amount] of Object.entries(liquids)) {
       const left = amount * (1 - moved / total)
       if (left < 1e-8) delete source[key]
@@ -59,7 +68,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
   }
   if (b.inFluids) drain(b.inFluids, getPhaseSubMap(b.inFluids, 'liquid'), b.inTemp ?? AMBIENT_TEMP)
   for (const d of DIRECTIONS) {
-    if (d === b.dir) continue
+    if (d === b.dir || isPortClosed(b, d)) continue
     const trapSrc = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!trapSrc) continue
     const src = trapSrc.b
@@ -78,6 +87,8 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     b,
     dt,
     b.draining,
-    b.draining ? `${lake ? '回排水域' : '疏水中'} (${b.lastDrainLS.toFixed(1)}L/s)` : '待机监控',
+    b.draining
+      ? `${lake ? '回排水域' : '疏水中'} (${b.lastDrainLS.toFixed(1)}L/s)`
+      : (b.flowWarning ?? '待机监控'),
   )
 }

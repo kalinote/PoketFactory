@@ -3,15 +3,14 @@ import { formatPower } from '@/core/format'
 import type { Amounts } from '@/core/types/material'
 import {
   ELECTROLYZER_WATER_LS,
-  GAS_SEP_RATE_SLS,
   INTAKE_RATE_LS,
   MINER_TIME,
   PUMP_RATE_LS,
-  REGULATOR_MAX_KW,
   SMELT_TIME,
   TURBINE_MAX_KW,
 } from '@/data/balance'
-import { POWER_DEMAND } from '@/data/buildings'
+import { motors } from '@/data/components'
+import { moduleLimits } from '@/data/membranes'
 import { splitPaths } from '@/data/electrochem'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
@@ -136,7 +135,7 @@ function createRecipeList() {
   // 2. Non-chamber physical phase / thermodynamic laws (derived from FLUIDS constants)
   const wDef = FLUIDS.water
   const co2Def = FLUIDS.co2
-  const o2Def = FLUIDS.o2
+  const gases = Object.keys(FLUIDS).filter((k) => FLUIDS[k]?.kind === 'gas')
   list.push(
     {
       id: 'rxn_co2_absorption',
@@ -200,21 +199,22 @@ function createRecipeList() {
       inputs: {},
       output: null,
       customFormula: '高温/高压气体 (T≥110°C 或 ΔP>0.3bar) → 膨胀降温 + 电能',
-      customMeta: `触发条件：气体存在足够焓差或压差 · 绝热膨胀降温并回收电能（减压最高 +${formatPower(REGULATOR_MAX_KW)}，气轮最高 +${formatPower(TURBINE_MAX_KW)}）`,
+      customMeta: `气轮机用热力叶轮回收蒸汽能量，或用膨胀级在高低压管之间取功。减压阀仅节流。`,
       customEq: 'ΔH + VΔP → W_elec',
     },
     {
-      id: 'rxn_gas_sep',
+      id: 'rxn_membrane',
+      fluids: gases,
       category: 'phase',
-      tagLabel: '物理分离 · 混合气',
-      badgeText: `${GAS_SEP_RATE_SLS}SL/s`,
+      tagLabel: '膜分离 · 混合气',
+      badgeText: `最高 ${moduleLimits.feed} SL/s`,
       badgeColor: '#a78bfa',
       time: 1.0,
       inputs: {},
       output: null,
-      customFormula: '多组分混合气体 → 目标纯气 (CO/CO₂/O₂/H₂/汽) + 余气',
-      customMeta: `触发条件：消耗分离电能 ${formatPower(POWER_DEMAND.gas_sep)}，按目标组分物理分离`,
-      customEq: 'Mix(A, B, ...) → Pure(A) + Rest(B, ...)',
+      customFormula: '加压混合气 → 渗透气 + 滞留气',
+      customMeta: `膜材、面积、温度与分压差决定各组分通过量。渗透侧和滞留侧都可能含多种气体。`,
+      customEq: '聚合物膜可富氧，分子筛膜可富氢，等渗透膜可作对照。',
     },
     ...splitPaths.map(({ feed, feedName, anode, cathode, guideId, reaction }): GuideRecipe => {
       const outputs = [cathode, anode]
@@ -231,7 +231,7 @@ function createRecipeList() {
         inputs: {},
         output: null,
         customFormula: `${feedName} ${ELECTROLYZER_WATER_LS} L → ${outputs}`,
-        customMeta: `${reaction.condition} · 满载 ${formatPower(POWER_DEMAND.electrolyzer)}`,
+        customMeta: `电化学槽 · 外加电解 · ${reaction.condition} · 满载 ${formatPower(motors.electrolyzer.ratedKW)} · 分极收集或共室混出`,
         customEq: reaction.equation,
       }
     }),
@@ -350,16 +350,17 @@ function createRecipeList() {
       customEq: '疏水阀朝水域回排后，附近水泵会抽到混合后的水。',
     },
     {
-      id: 'fluid_o2',
+      id: 'fluid_air',
+      fluids: gases,
       category: 'mech',
       tagLabel: '自然资源 · 大气',
-      badgeText: `${o2Def.defaultTemp}°C · ${INTAKE_RATE_LS}SL/s`,
-      badgeColor: o2Def.color,
+      badgeText: `基准 ${INTAKE_RATE_LS} SL/s`,
+      badgeColor: FLUIDS.o2.color,
       time: 1.0,
       inputs: {},
       output: null,
-      customFormula: `环境大气 → ${o2Def.name} ${o2Def.formula}(g)`,
-      customMeta: `取气量取决于当地氧库存、转速、供电与出口余量 · cp ${o2Def.cp} J/(g·K)`,
+      customFormula: `当地气体 → 鼓风机 → 同比例混合气`,
+      customMeta: `流量取决于当地气体库存、转速、供电和出口余量。需要高纯氧可用分极电解。`,
       customEq: '混合进气保留当地组分。打开空气图层检查气源、氧分压与废气回流。',
     },
   )
@@ -374,7 +375,11 @@ function createRecipeList() {
       time: rec.time,
       inputs: rec.inputs,
       output: rec.id,
-      note: '条件：固态零件机械加工（继承原料热容与余温）',
+      note: rec.machineForm
+        ? '铁基锭强度 ≥ 60。成品保留材质与机加工来源，不计铸造任务。'
+        : rec.stock?.gear
+          ? '需要强度 ≥ 60 的金属齿轮。铸造件、机加工件均可。'
+          : '固态零件组装，继承来料余温。',
     })
   }
   return list

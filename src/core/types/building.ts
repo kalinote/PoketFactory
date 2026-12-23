@@ -68,6 +68,9 @@ export interface EnergyReading {
   requestKW?: number
 }
 interface BuildingBase {
+  legacy?: boolean
+  minPurity?: Record<number, number>
+  flowWarning?: string
   highPort?: boolean
   energy?: EnergyReading
   dir: Direction
@@ -118,6 +121,7 @@ export interface ThermalReport {
     collected: boolean
   }
   capacity: number
+  rejected?: number
   heating: number
   reaction: number
   phase: number
@@ -202,6 +206,9 @@ interface ChamberFields extends ChamberPorts, Reactor {
   combustingNow?: boolean
 }
 interface Generator extends DirectIntake {
+  warmSeconds?: number
+  expander?: boolean
+  stream?: StreamReading
   genKW: number
   lastInPress?: number
   smoothKW?: number
@@ -217,6 +224,9 @@ interface CellFields {
   storageActive?: boolean
   thermal?: ThermalReport
   splitProducts?: boolean
+  divided?: boolean
+  splitGas?: Amounts
+  testKW?: number
   anode: Item[]
   cathode: Item[]
   electrolyte: Amounts
@@ -258,6 +268,8 @@ interface Fields {
     recipe: RecipeId
     buffer: Amounts
     bufferTemps: Record<string, number[]>
+    bufferMats?: Record<string, (Material | null)[]>
+    outputMat?: Material | null
     progress: number
     crafting: boolean
     outputItem: ItemId | null
@@ -274,7 +286,7 @@ interface Fields {
     buf: Item[]
     outQueue: Item[]
   }
-  bottler: FluidVolume & { mode: 'fill' | 'empty'; outQueue: Item[] }
+  bottler: FluidVolume & { sealBar?: number; mode: 'fill' | 'empty'; outQueue: Item[] }
   storage: { outMask: number; rr: number; items: Item[]; outTimer: number; outPaused: boolean }
   pump: Controlled & { lastWaterLS?: number }
   pipe: Vessel
@@ -299,7 +311,7 @@ interface Fields {
   tank: TankFields
   hp_tank: TankFields
   compressor: Controlled & DirectIntake & { stream?: StreamReading }
-  regulator: Controlled & Generator & { throttle?: boolean; stream?: StreamReading; warmSeconds?: number }
+  regulator: Controlled & Generator & { throttle?: boolean }
   turbine: Generator & {
     lastInTemp: number
     lastFlowSLs?: number
@@ -307,6 +319,18 @@ interface Fields {
     lastThermalKW?: number
   }
   hydro_turbine: Generator & { lastFlowLS?: number }
+  membrane: DirectIntake & {
+    film: import('@/data/membranes').Film
+    area: number
+    permeate: Amounts
+    residue: Amounts
+    permeateTemp?: number
+    residueTemp?: number
+    permeateBar?: number
+    residueBar?: number
+    flux?: number
+    backBar?: number
+  }
   gas_sep: DirectIntake & { targetGas: string; pureOutDir: number; wasteOutDir: number; outMask: number }
   electrolyzer: {
     feedId?: string
@@ -364,5 +388,5 @@ export interface DirectSource {
   pressure: number
 }
 export type IntakeMachine = Building<
-  'turbine' | 'hydro_turbine' | 'compressor' | 'regulator' | 'gas_sep' | 'steam_trap'
+  'turbine' | 'hydro_turbine' | 'compressor' | 'regulator' | 'gas_sep' | 'membrane' | 'steam_trap'
 >
