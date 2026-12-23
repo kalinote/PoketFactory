@@ -1,3 +1,4 @@
+import { mixedTemperature } from '../thermal/physics'
 import type { Chamber, Building, IntakeMachine } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import type { getChamberStats } from '@/buildings/chambers'
@@ -88,6 +89,19 @@ export function fillChamber(
   temp: number,
   preview = false,
 ) {
+  if (b.type === 'furnace' && b.ducted && kind === 'gas') {
+    if (tier !== limits.spec.gasInTier) return 0
+    const buf = b.fireAir ?? {}
+    const room = Math.max(0, limits.gasInCap - getFluidTotal(buf))
+    const n = Math.min(room, requested, getFluidTotal(src))
+    if (n > 0 && !preview) {
+      const fraction = n / getFluidTotal(src)
+      b.fireTemp = mixedTemperature(b.fireTemp ?? temp, buf, temp, src, fraction)
+      for (const k in src) buf[k] = (buf[k] ?? 0) + (src[k] ?? 0) * fraction
+      b.fireAir = buf
+    }
+    return n
+  }
   const moved = transferBlend(
     src,
     requested,

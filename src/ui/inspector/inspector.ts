@@ -135,6 +135,25 @@ function updateInspectorImpl() {
   if (b.type === 'cell' || b.type === 'electrolyzer') addElectricalControls(b, view)
   if (b.type === 'cell') addCellControls(b, view)
   if (b.type === 'intake') addIntakeControls(b, view)
+  if ((b.type === 'vent' || b.type === 'intake') && game.world.atmosphere.map.layers === 2) {
+    const high = document.createElement('button')
+    high.className = 'mini-btn' + (b.highPort ? ' selected' : '')
+    high.textContent = b.highPort ? '风口 · 上层' : '风口 · 近地层'
+    high.setAttribute('aria-pressed', String(!!b.highPort))
+    high.onclick = () => {
+      b.highPort = !b.highPort
+      saveGame(game)
+      updateInspector()
+    }
+    controls.appendChild(high)
+  }
+  if (b.type === 'intake' || b.type === 'furnace' || b.type === 'vent') {
+    const air = document.createElement('button')
+    air.className = 'mini-btn'
+    air.textContent = '查看空气图层'
+    air.onclick = () => element('btnAirView', 'button').click()
+    controls.appendChild(air)
+  }
   if (b.type === 'heat_exchanger') addHeatExchangerControls(b, view)
   if (b.type === 'regulator' || b.type === 'heat_exchanger') addFlowMode(b, view)
   if (b.type === 'valve' && !b.control) addValveControls(b, view)

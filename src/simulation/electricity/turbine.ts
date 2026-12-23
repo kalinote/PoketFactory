@@ -34,8 +34,7 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
     const take = Math.min(total * (driving ? 0.55 : 0.6), stage.maxGas * dt)
     let moved: number
     if (!front) {
-      moved = take
-      emitGas(game, ox, oy, map, take, outlet)
+      moved = emitGas(game, ox, oy, map, take, outlet)
     } else {
       const key = getPrimaryFluidKey(map)
       const rule = key && map[key] === total ? vaporRules.get(key) : undefined

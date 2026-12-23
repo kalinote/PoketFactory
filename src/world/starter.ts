@@ -1,3 +1,4 @@
+import type { AirMap } from '@/core/types/air'
 import { createBuilding } from '@/buildings/factory'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
@@ -19,8 +20,12 @@ import {
 } from '@/world/grid'
 import { generateMapFromSeed } from '@/world/map'
 
-export function setupStarterFactory(game: GameState, seedOverride: string | null = null) {
-  generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed)
+export function setupStarterFactory(
+  game: GameState,
+  seedOverride: string | null = null,
+  atmosphere?: AirMap,
+) {
+  generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed, atmosphere)
   game.world.grid = makeEmptyGrid()
   game.economy.coins = 120
   game.progress.orderIndex = 0

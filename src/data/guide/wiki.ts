@@ -131,7 +131,7 @@ export const MACHINE_SPECS: {
     cat: '生产',
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
     spec: `${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 供氧/混合进气/鼓风`,
-    desc: '默认提取当地氧气，含氧量低时供氧减少。混合进气可将氮气、氧气和废气一并送入低压管或气分阀。环境鼓风可散热并吹散废气。',
+    desc: '默认提取当地氧气。混合进气按风口所在格的实际比例取气，可接低压管、火箱或反应腔。用环境鼓风改变气流，打开空气图层检查回流。',
   },
   {
     k: 'furnace',
@@ -139,7 +139,7 @@ export const MACHINE_SPECS: {
     cat: '制造',
     pwr: '0kW (燃煤升温)',
     spec: `燃煤 ${FURNACE_BURN_TIME}s/煤 · 最高 980°C · ${CHAMBER_BASE_VOL_L}L`,
-    desc: '无需接电的燃煤热化学反应腔，投入煤炭点火即可升温至 980°C，支持全部涌现反应、同腔串联与扩展腔体拼接。',
+    desc: '火箱燃烧消耗当地氧气，缺氧会降温并可能产生一氧化碳。切换管道供风后，气体入口改接独立火箱，液体仍进入受热腔。',
   },
   {
     k: 'smelter',
@@ -355,7 +355,7 @@ export const MACHINE_SPECS: {
     cat: '物流',
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 排气`,
-    desc: '将管道或反应腔的余气排入当地空气。排气口靠近鼓风机会导致废气回流。',
+    desc: '向所在格排出余气和热量。高背压会让余气滞留在上游。用空气图层追踪排放，双层厂房可切换风口高度。',
   },
   {
     k: 'coal_gen',

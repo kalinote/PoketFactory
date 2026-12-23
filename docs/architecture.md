@@ -48,7 +48,7 @@ test('初始矿线可以自动交付', () => {
 2. [生产与物流](../src/simulation/production/update.ts) 处理设备、物品、热腔与反应。各类设备仍在同一轮遍历内运行。
 3. [储罐及管道压力](../src/simulation/fluid/pressure.ts) 保留上一步压力，随后抽水、更新进气和传播压力。
 4. [流体设备](../src/simulation/fluid/devices.ts) 收集导热设备。[热网络](../src/simulation/thermal/conduction.ts) 在发现节点的过程中处理局部换热，再按连接次序做四次传热子步。扩展块共用主机热容。调压设备改变负载时重算电网。
-5. 先应用压力变化造成的温变，再[转移流体](../src/simulation/fluid/flow.ts)，最后[扩散地表温度](../src/simulation/environment/temperature.ts)。
+5. 先应用压力变化造成的温变，再[转移流体](../src/simulation/fluid/flow.ts)。每累计 0.2 秒，[环境介质](../src/simulation/environment/media.ts)按快照交换空气与水体各自的组分，[气体输运](../src/simulation/environment/transport.ts)结算热量和反应，最后每个模拟步[扩散地表温度](../src/simulation/environment/temperature.ts)。
 6. 累计稳态阶段目标，按每秒模拟时间采样运行统计，发送 `tick` 事件。
 
 修改遍历顺序前，使用[首版产线](v1-regression.md)比对第一个发生偏移的时间点。针对单个子系统，可以直接运行 `npm test -- tests/integration/conduction.test.ts` 等用例。
@@ -68,6 +68,8 @@ test('初始矿线可以自动交付', () => {
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 本地 JSON | [显式序列化](../src/persistence/json/serialize.ts)、[Valibot 校验](../src/persistence/json/schema.ts)、[恢复与迁移](../src/persistence/json/restore.ts) | 使用 `pocket_factory_v1`。接受首版缺少结构版本号的记录。旧字段在还原建筑时转换，保留环境温度和合同数据。                              |
 | PF 存档码 | [编码](../src/persistence/codec/encode.ts)、[解码](../src/persistence/codec/decode.ts)、[长度与校验](../src/persistence/codec/envelope.ts)              | [固定代码表](../src/persistence/codec/tables.ts) 的顺序决定二进制含义。更改位宽、字段顺序或枚举值时保留旧解码器，并给新协议独立版本。 |
+
+[环境存档](../src/persistence/air.ts)供 JSON 和 PF 数据体 8 共用。地图背景与局部偏差分别保存，空库存要显式编码。旧档沿用原始背景。新增气态物质需在固定索引末尾追加编号，验证步骤见[空气与环境物质系统](atmosphere-implementation.md)。
 
 PF v1 采用紧凑字段，会量化数值、限制部分队列长度，并省略一些本地字段。导入先检查版本、校验和、长度及尾部位。解压后的数据上限为 16 MiB。地图种子最多 24 个 UTF-16 代码单元，对应最多 72 字节 UTF-8。
 

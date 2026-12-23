@@ -1,3 +1,6 @@
+import { game } from '@/app/session'
+import { ui } from '@/ui/state'
+import { intakeWarning } from './environment'
 import { isChamber, isTankBuilding } from '@/buildings/guards'
 import { getBuildingPowerDemand } from '@/buildings/kinds'
 import type { Building } from '@/core/types/building'
@@ -27,6 +30,19 @@ function diagnose(b: Building) {
     return [b.stateTag + '，检查出气方向和下游容量', '检查接口', 'ports']
   if (b.type === 'cell' && b.circuit === 'grid' && b.stateTag?.includes('等待负载'))
     return ['电网暂无缺口，接入用电设备或切换满载', '设备参数', 'info']
+  if (b.type === 'furnace' && b.thermal?.flue) {
+    const flue = b.thermal.flue
+    if (flue.blocked) return ['烟气背压高，检查排气口和厂房顶窗', '查气压', 'air']
+    if ((flue.supply ?? 1) < 0.99)
+      return flue.ducted
+        ? ['火箱供氧不足，检查供风管进气量和氧含量', '检查接口', 'ports']
+        : ['火箱氧分压偏低，补充新鲜气体或开顶窗', '查空气', 'air']
+  }
+  if ((b.type === 'intake' || b.type === 'vent') && ui.selectedCell) {
+    const { x, y } = ui.selectedCell
+    const message = intakeWarning(game, b, x, y)
+    if (message) return [message, '查空气', 'air']
+  }
   if (isChamber(b) || isTankBuilding(b)) {
     const r = b.thermal
     if (r?.limit === 'contact') return ['接触条件不足，检查介质和接触面', '检查接口', 'ports']

@@ -41,6 +41,9 @@
         <section class="plate" id="systemMenu" hidden>
           <strong>工厂菜单</strong>
           <button id="btnRecipes"><span data-glyph="book"></span>生产指南</button>
+          <button id="btnAirView" title="空气图层 (A)" aria-pressed="false">
+            <span data-glyph="wind"></span>空气图层
+          </button>
           <button id="btnThermalView"><span data-glyph="heat"></span>温度图层</button>
           <button id="btnSave"><span data-glyph="save"></span>导入与导出</button>
           <button id="btnSeed"><span data-glyph="map"></span>地图与种子</button>
@@ -70,6 +73,57 @@
         <div class="pause-banner" id="pauseBanner">已暂停 · 可建造</div>
         <div class="toast" id="toast" role="status"></div>
         <button class="storage-notice" id="storageNotice" aria-live="polite" hidden></button>
+
+        <section id="airView" aria-label="空气监测" hidden>
+          <div id="airTools" class="plate">
+            <div class="air-row air-head">
+              <span class="air-mark" data-glyph="wind"></span>
+              <strong>空气监测</strong>
+              <button id="airHeight" aria-label="切换空气高度" hidden>近地层</button>
+              <button id="airClose" aria-label="关闭空气图层" data-glyph="close"></button>
+            </div>
+            <div class="air-tabs" role="group" aria-label="选择空气图层">
+              <button data-air="gas">组分</button><button data-air="temp">气温</button>
+              <button data-air="pressure">气压</button><button data-air="flow">气流</button>
+            </div>
+            <div class="air-row air-scale">
+              <select id="airGas" aria-label="查看气体"></select>
+              <div id="airLegend">
+                <span id="airUnit"></span><i id="airRamp"></i>
+                <div><span id="airMin"></span><span id="airMax"></span></div>
+              </div>
+            </div>
+          </div>
+          <section id="airProbe" class="plate" aria-label="格子空气读数">
+            <div class="air-row">
+              <strong id="airPlace"></strong>
+              <button id="airPin" aria-pressed="false">固定</button>
+            </div>
+            <div class="air-reading">
+              <div><small id="airFocus"></small><strong id="airValue"></strong></div>
+              <div><small>气量 · SL</small><strong id="airStock"></strong></div>
+              <div><small>气温 · °C</small><strong id="airTemp"></strong></div>
+              <div><small>绝压 · bar</small><strong id="airPressure"></strong></div>
+            </div>
+            <div id="airMixture"></div>
+            <div id="airSummary"></div>
+            <div id="airHint"></div>
+            <div id="airDetails" hidden>
+              <div class="air-table air-labels">
+                <span>组分</span><span>占比</span><span>分压 · bar</span>
+              </div>
+              <div id="airRows"></div>
+              <div id="airFlow"></div>
+              <div id="airSource"></div>
+            </div>
+            <div id="airActions">
+              <button id="airMore" aria-expanded="false" aria-controls="airDetails">详情</button>
+              <button id="airFind">找排放点</button>
+              <button id="airInspect" hidden>查设备</button>
+              <button id="airHatch" hidden>关顶窗</button>
+            </div>
+          </section>
+        </section>
 
         <div class="inspector-bar" id="inspectorBar">
           <div class="inspector-head">
@@ -335,6 +389,15 @@
           <button class="btn-secondary" id="btnRollSeed" title="随机新种子">随机</button>
           <button class="btn-secondary" id="btnCopySeed" title="复制当前种子">复制</button>
         </div>
+        <label class="air-preset"
+          >大气环境
+          <select id="airPreset">
+            <option value="plain">开阔平原 · 四组分空气</option>
+            <option value="valley">西风峡谷 · 上风向富碳</option>
+            <option value="workshop">通风实验场 · 双层厂房</option>
+          </select>
+        </label>
+        <div id="airPresetNote"></div>
         <div class="tips-box" style="margin-top: 10px">
           提示：每个种子都会重新生成<strong>交易中心位置、铁/铜矿脉分布、水域与岩石障碍</strong>，并自动连通一条初始采矿产线。生成新地图会重置当前布局。
         </div>

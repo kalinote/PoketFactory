@@ -5,6 +5,7 @@ export interface Fuel {
   burnTime: number // seconds per solid item at unit airflow
   releaseKJ: number // calibrated heat released per item
   flueSL: Amounts
+  oxidant?: { key: string; amount: number; rich: string; lean: string }
   reaction: string
 }
 
@@ -56,6 +57,25 @@ export interface SubstanceDefinition {
   triplePBar?: number
 }
 const substancesDefinitions = {
+  ar: {
+    name: '氩',
+    formula: 'Ar',
+    molarMass: 39.948,
+    density: { solid: 1.616, liquid: 1.395 },
+    cp: { solid: 25, liquid: 44, gas: 20.786 },
+    meltK: 83.81,
+    boilK: 87.3,
+    dHfus: 1188,
+    dHvap: 6430,
+    gamma: 5 / 3,
+    solidProps: { strength: 3, conductivity: 0.002 },
+    color: { solid: '#e5def8', liquid: '#c4b5fd', gas: '#b8a7ea' },
+    stroke: '#7763b6',
+    baseValue: 1,
+    gas: { key: 'ar', name: '氩气', defaultTemp: 25 },
+    jouleThomson: 0.37,
+    critical: { tempC: -122.46, bar: 48.63 },
+  },
   n2: {
     name: '氮',
     formula: 'N₂',
@@ -244,7 +264,13 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   c: {
-    fuel: { burnTime: FURNACE_BURN_TIME, releaseKJ: 760, flueSL: { co2: 1020 }, reaction: 'coal_combustion' },
+    fuel: {
+      burnTime: FURNACE_BURN_TIME,
+      releaseKJ: 760,
+      flueSL: { co2: 1020 },
+      oxidant: { key: 'o2', amount: 1020, rich: 'coal_complete_combustion', lean: 'coal_partial_combustion' },
+      reaction: 'coal_combustion',
+    },
     electrode: { slot: 'either', hydrogen: { lossV: 0.14, wear: 14 / 18 } },
     name: '碳',
     formula: 'C',

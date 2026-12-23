@@ -28,6 +28,8 @@ import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { normalizeComp } from '@/simulation/chemistry/substances'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { getObstacle, getOre, inBounds, isHub, makeEmptyGrid } from '@/world/grid'
+import { originalAtmosphere, AREA, UPPER_AIR } from '@/data/atmosphere'
+import { restoreAir } from '../air'
 import { restoreParcel } from '../media'
 import { generateMapFromSeed } from '@/world/map'
 import { isActuator, SIGNAL_LIST, validControl } from '@/simulation/fluid/control'
@@ -69,7 +71,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  const rules = bodyVersion === 7
+  const air = bodyVersion === 8
+  const rules = air || bodyVersion === 7
   const extentScale = rules ? 1000000 : 1000
   const energy = rules || bodyVersion === 6
   const environment = energy || bodyVersion === 5
@@ -522,7 +525,7 @@ export function decodeBody(body: Uint8Array) {
   }
 
   // The candidate has no event or storage subscribers. Read the tail before committing it.
-  generateMapFromSeed(game, decodedSeed)
+  generateMapFromSeed(game, decodedSeed, originalAtmosphere())
   game.world.grid = makeEmptyGrid()
   for (const { x, y, b } of parsedBuildings) {
     if (
@@ -587,11 +590,28 @@ export function decodeBody(body: Uint8Array) {
       row[index % COLS] = value
     }
     game.world.mixingTime = br.readVarUint(200000) / 1000000
-    const count = br.readVarUint(2 * COLS * ROWS)
+    if (air) restoreAir(game, JSON.parse(br.readText(4 * 1024 * 1024)))
+    const max = (1 + game.world.atmosphere.map.layers) * AREA
+    const count = br.readVarUint(max)
     for (let i = 0; i < count; i++) {
-      const id = br.readVarUint(2 * COLS * ROWS - 1)
-      const excess = br.readVarUint(248000) / 100 - 1240
-      restoreParcel(game, id, { excess, fractions: readFluidBufCompact(1000000) })
+      const id = br.readVarUint(max - 1)
+      if (!air) {
+        const excess = br.readVarUint(248000) / 100 - 1240
+        restoreParcel(game, id, { excess, fractions: readFluidBufCompact(1000000) })
+        continue
+      }
+      const gas = !!br.read(1)
+      if (gas !== (id < AREA || id >= UPPER_AIR)) throw new Error('环境介质层无效')
+      const amountSL = gas ? br.readFloat() : undefined
+      const tempC = gas ? br.readFloat() : undefined
+      const n = br.readVarUint(FLUID_LIST.length)
+      const fractions: Amounts = {}
+      for (let k = 0; k < n; k++) {
+        const key = requiredAt(FLUID_LIST, br.readVarUint(FLUID_LIST.length - 1))
+        if (key in fractions) throw new Error('环境组分重复')
+        fractions[key] = br.readFloat()
+      }
+      restoreParcel(game, id, { amountSL, tempC, excess: 0, fractions })
     }
   }
   br.finish()

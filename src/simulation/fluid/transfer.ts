@@ -99,11 +99,12 @@ export function pushFluidToTarget(
   // 1. Exhaust vent (gas only)
   if (dst.type === 'vent') {
     if (srcKind !== 'gas') return 0
-    if (preview) return totalSend
-    dst.venting = true
-    emitGas(game, tx, ty, srcMap, totalSend, addTemp)
-    dst.dischargedSL = (dst.dischargedSL ?? 0) + totalSend
-    return totalSend
+    const moved = emitGas(game, tx, ty, srcMap, totalSend, addTemp, preview)
+    if (!preview && moved > 0) {
+      dst.venting = true
+      dst.dischargedSL = (dst.dischargedSL ?? 0) + moved
+    }
+    return moved
   }
 
   // 2. Standard fluid container (pipe, hp_pipe, valve, tank, hp_tank) + tank_ext

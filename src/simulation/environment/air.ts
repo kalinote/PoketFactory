@@ -1,0 +1,223 @@
+import type { GameState } from '@/core/types/game'
+import type { Amounts } from '@/core/types/material'
+import type { AirEvent, AirLayer, AirSpace } from '@/core/types/air'
+import { AREA, UPPER_AIR, createAtmosphere } from '@/data/atmosphere'
+import { COLS, ROWS, P_ATM_BAR } from '@/data/balance'
+import { FLUIDS } from '@/data/fluids'
+import { getBuildingAt, inBounds } from '@/world/grid'
+import { mixtureCapacity } from '../thermal/physics'
+
+export interface AirSample {
+  id: number
+  space: AirSpace
+  fractions: Amounts
+  amountSL: number
+  volumeL: number
+  temp: number
+  capacity: number
+  density: number // g/L
+  pressure: number // absolute bar
+}
+
+export function column(game: GameState, id: number) {
+  const a = game.world.atmosphere
+  return a.spaces.get(id % AREA) ?? a.map.base
+}
+
+export function airId(game: GameState, x: number, y: number, layer: AirLayer = 0) {
+  return y * COLS + x + (layer && game.world.atmosphere.map.layers === 2 ? UPPER_AIR : 0)
+}
+
+export function portLayer(game: GameState, x: number, y: number): AirLayer {
+  return getBuildingAt(game, x, y)?.highPort && game.world.atmosphere.map.layers === 2 ? 1 : 0
+}
+
+export function scaleMixture(map: Amounts, scale: number) {
+  const out: Amounts = {}
+  for (const k in map) {
+    const v = map[k] ?? 0
+    if (v > 0 && scale > 0) out[k] = v * scale
+  }
+  return out
+}
+
+export function readAir(game: GameState, id: number, background = false): AirSample {
+  const space = column(game, id)
+  const p = background ? undefined : game.world.media.get(id)
+  const layers = game.world.atmosphere.map.layers
+  const volumeL = space.volumeL / layers
+  const amountSL = p?.amountSL ?? space.amountSL / layers
+  const temp = p?.tempC ?? space.tempC
+  const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
+  let mass = 0
+  for (const k in fractions) mass += (fractions[k] ?? 0) * (FLUIDS[k]?.density ?? 0)
+  return {
+    id,
+    space,
+    fractions,
+    amountSL,
+    volumeL,
+    temp,
+    capacity: amountSL * mixtureCapacity(fractions),
+    density: (mass * 1000 * amountSL) / volumeL,
+    pressure: P_ATM_BAR * (amountSL / volumeL) * ((temp + 273.15) / 298.15),
+  }
+}
+
+export function sampleAir(game: GameState, x: number, y: number, layer: AirLayer = 0) {
+  return readAir(game, airId(game, x, y, layer))
+}
+
+export function partialPressure(air: AirSample, key: string) {
+  return air.pressure * (air.fractions[key] ?? 0)
+}
+
+export function airStock(air: AirSample) {
+  return scaleMixture(air.fractions, air.amountSL)
+}
+
+// A zero inventory is an explicit saved state. Never alias a background map
+// when changing a cell. Only the open-air solver may return a cell to baseline.
+export function storeAir(game: GameState, id: number, amountSL: number, fractions: Amounts, tempC: number) {
+  const space = column(game, id)
+  const temp = amountSL > 0 ? Math.min(4000, Math.max(-273, tempC)) : space.tempC
+  game.world.media.set(id, {
+    amountSL: Math.max(0, amountSL),
+    fractions: amountSL > 0 ? fractions : {},
+    tempC: temp,
+  })
+}
+
+export function setAirStock(game: GameState, id: number, stock: Amounts, temp: number) {
+  let amount = 0
+  for (const key in stock) amount += Math.max(0, stock[key] ?? 0)
+  storeAir(game, id, amount, scaleMixture(stock, amount > 0 ? 1 / amount : 0), temp)
+}
+
+export function airEvent(game: GameState, id: number, action: AirEvent['action'], amount: number) {
+  const a = game.world.atmosphere
+  a.events.set(id, { action, amount, at: a.clock })
+}
+
+// A device only debits a confirmed delivery. Selective withdrawal is limited to
+// a reaction or the historic oxygen concentrator, never a normal mixture port.
+export function withdrawAir(
+  game: GameState,
+  air: AirSample,
+  requested: number,
+  key?: string,
+  action: AirEvent['action'] = '取气',
+) {
+  const volume = Math.max(0, Math.min(requested, air.amountSL * (key ? (air.fractions[key] ?? 0) : 1)))
+  if (!(volume > 0)) return 0
+  if (key) {
+    const stock = airStock(air)
+    stock[key] = Math.max(0, (stock[key] ?? 0) - volume)
+    setAirStock(game, air.id, stock, air.temp)
+  } else storeAir(game, air.id, air.amountSL - volume, air.fractions, air.temp)
+  game.world.boundaryFlow.airSL += volume
+  airEvent(game, air.id, action, volume)
+  return volume
+}
+
+// Upper bound on injected standard litres. Hot gas also needs room to expand.
+// A high back pressure must stop a sender before it discards its own inventory.
+export function exhaustRoom(air: AirSample, temp: number, capacityPerSL: number, maxBar = 2.5) {
+  if (air.pressure >= maxBar || !(capacityPerSL > 0)) return 0
+  // Solve (n+x)·T_mix = constant using heat-capacity-weighted temperature.
+  // Merely adding the incoming partial pressure overfills a hot heavy plume.
+  const target = (maxBar / P_ATM_BAR) * air.volumeL * 298.15
+  const inlet = Math.max(0.15, temp + 273.15)
+  if (!air.amountSL) return target / inlet
+  const local = air.temp + 273.15
+  const a = inlet * capacityPerSL
+  const b = air.capacity * local + capacityPerSL * (air.amountSL * inlet - target)
+  const c = Math.max(0, target - air.amountSL * local) * air.capacity
+  const root = Math.sqrt(b * b + 4 * a * c)
+  return b > 0 ? (2 * c) / (root + b) : (root - b) / (2 * a)
+}
+
+export function emitGas(
+  game: GameState,
+  x: number,
+  y: number,
+  map: Amounts,
+  volume: number,
+  temp: number,
+  preview = false,
+  layer: AirLayer = portLayer(game, x, y),
+  maxBar = 2.5,
+) {
+  if (!(volume > 0) || !Number.isFinite(volume) || !Number.isFinite(temp)) return 0
+  const gas: Amounts = {}
+  let total = 0
+  for (const k in map) {
+    const n = map[k] ?? 0
+    if (!Number.isFinite(n) || n < 0) return 0
+    if (n > 0 && FLUIDS[k]?.kind === 'gas') {
+      gas[k] = n
+      total += n
+    }
+  }
+  if (!(total > 0) || !Number.isFinite(total)) return 0
+  if (!inBounds(x, y)) {
+    const edge = sampleAir(
+      game,
+      Math.max(0, Math.min(COLS - 1, x)),
+      Math.max(0, Math.min(ROWS - 1, y)),
+      layer,
+    )
+    if (edge.space.room || !edge.space.opening || !edge.space.permeability) return 0
+    if (!preview) {
+      const a = game.world.atmosphere
+      for (const k in gas) a.exported[k] = (a.exported[k] ?? 0) + ((gas[k] ?? 0) * volume) / total
+      game.world.boundaryFlow.exhaustSL += volume
+    }
+    return volume
+  }
+  const air = sampleAir(game, x, y, layer)
+  const delivered = Math.min(volume, exhaustRoom(air, temp, mixtureCapacity(gas) / total, maxBar))
+  if (preview) return delivered
+  if (delivered > 0) {
+    const added = scaleMixture(gas, delivered / total)
+    const cap = mixtureCapacity(added)
+    const mix = airStock(air)
+    for (const k in added) mix[k] = (mix[k] ?? 0) + (added[k] ?? 0)
+    setAirStock(game, air.id, mix, (air.temp * air.capacity + temp * cap) / (air.capacity + cap))
+    game.world.boundaryFlow.exhaustSL += delivered
+  }
+  airEvent(game, air.id, delivered + 1e-8 < volume ? '排气受阻' : '排气', delivered)
+  return delivered
+}
+
+// Transfer sensible heat once between the gas and the exchanger wall.
+// The ground contact has a separate capacity and is handled by the caller.
+export function exchangeWithAir(
+  game: GameState,
+  x: number,
+  y: number,
+  wall: number,
+  capacity: number,
+  alpha: number,
+) {
+  const air = sampleAir(game, x, y)
+  if (air.capacity <= 0 || capacity <= 0) return 0
+  const delta = (air.temp - wall) * Math.min(alpha, air.capacity / (air.capacity + capacity))
+  if (Math.abs(delta) <= 1e-4) return 0
+  storeAir(game, air.id, air.amountSL, air.fractions, air.temp - (delta * capacity) / air.capacity)
+  return delta
+}
+
+export function setRoomOpening(game: GameState, room: number, opening: number) {
+  const a = game.world.atmosphere
+  if (!room || !Number.isFinite(opening)) return
+  const next = Math.max(0, Math.min(1, opening))
+  const base = a.map.base.room === room ? { ...a.map.base, opening: next } : a.map.base
+  const map = {
+    ...a.map,
+    base,
+    regions: a.map.regions.map((r) => (r.room === room ? { ...r, opening: next } : r)),
+  }
+  const { spaces, interfaces } = createAtmosphere(map)
+  Object.assign(a, { map, spaces, interfaces })
+}

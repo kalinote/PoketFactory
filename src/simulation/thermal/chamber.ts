@@ -69,6 +69,9 @@ function chamberStatus(
     superheating: boolean
   },
 ) {
+  const flue = b.thermal?.flue
+  if (flue?.blocked) return '烟气背压高，检查排烟与通风'
+  if (flue?.supply === 0) return flue.ducted ? '供风管缺氧，检查进气' : '局部缺氧，加强通风'
   if (b.thermal?.limit) return thermalStatus(b)
   if (b.portWarn) return '接口不足(需扩腔)'
   if (working) return '反应中'

@@ -27,6 +27,7 @@ import { getBuildingAt } from '@/world/grid'
 import { getTileBaseTemp } from '@/simulation/environment/temperature'
 import { validateSeed } from '@/world/seed'
 import { isActuator, SIGNAL_LIST } from '@/simulation/fluid/control'
+import { saveAir } from '../air'
 import { SAVE_VERSION } from '../version'
 import { encodeEnvelope } from './envelope'
 import {
@@ -54,7 +55,8 @@ export async function encodeSaveString(game: GameState) {
       const delta = Math.round((Math.max(-40, Math.min(1200, t)) - getTileBaseTemp(game, x, y)) * 10)
       if (delta) temperatures.push([y * COLS + x, delta])
     }
-  const rules = game.world.grid.some((row) => row.some(needsProcessState))
+  const air = saveAir(game.world)
+  const rules = !!air || game.world.grid.some((row) => row.some(needsProcessState))
   const extentScale = rules ? 1000000 : 1000
   const energy =
     rules ||
@@ -91,7 +93,9 @@ export async function encodeSaveString(game: GameState) {
     ) ||
     Object.keys(game.economy.deliveredFluids).length > 0
   const fluidBits = phases ? 5 : 4
-  bw.writeVarUint(rules ? 7 : energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION)
+  bw.writeVarUint(
+    air ? 8 : rules ? 7 : energy ? 6 : environment ? 5 : bed ? 4 : modes ? 3 : phases ? 2 : SAVE_VERSION,
+  )
 
   const seedBytes = new TextEncoder().encode(validateSeed(game.world.mapSeed))
   bw.writeBytes(seedBytes)
@@ -642,11 +646,26 @@ export async function encodeSaveString(game: GameState) {
       previous = index
     }
     bw.writeVarUint(Math.round(game.world.mixingTime * 1000000))
+    if (air) bw.writeBytes(new TextEncoder().encode(JSON.stringify(air)))
     bw.writeVarUint(game.world.media.size)
     for (const [id, p] of game.world.media) {
       bw.writeVarUint(id)
-      bw.writeVarUint(Math.round((p.excess + 1240) * 100))
-      writeFluidBufCompact(p.fractions, 1000000)
+      if (air) {
+        bw.write(p.amountSL === undefined ? 0 : 1, 1)
+        if (p.amountSL !== undefined) {
+          bw.writeFloat(p.amountSL)
+          bw.writeFloat(p.tempC ?? 25)
+        }
+        bw.writeVarUint(Object.keys(p.fractions).length)
+        for (const [k, v] of Object.entries(p.fractions)) {
+          if (!isFluidId(k) || !FLUID_LIST.includes(k)) throw new Error('环境组分未登记')
+          bw.writeVarUint(FLUID_LIST.indexOf(k))
+          bw.writeFloat(v)
+        }
+      } else {
+        bw.writeVarUint(Math.round(((p.excess ?? 0) + 1240) * 100))
+        writeFluidBufCompact(p.fractions, 1000000)
+      }
     }
   }
   return encodeEnvelope(bw.finish())

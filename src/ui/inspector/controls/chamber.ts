@@ -56,6 +56,18 @@ export function addChamberControls(b: Chamber, { x, y, controls, refresh }: Cont
       refresh()
     })
     controls.appendChild(burnBtn)
+    const duct = document.createElement('button')
+    duct.className = 'mini-btn' + (b.ducted ? ' selected' : '')
+    duct.setAttribute('aria-pressed', String(!!b.ducted))
+    duct.textContent = b.ducted ? '火箱 · 管道供风' : '火箱 · 自然通风'
+    duct.title = '启用后，气体入口改向独立火箱供风，烟气排入环境。液体入口仍向受热腔供料。'
+    duct.onclick = () => {
+      b.ducted = !b.ducted
+      showToast(b.ducted ? '气体入口已接到独立火箱，请接入含氧气流' : '火箱恢复自然通风，气体入口回到反应腔')
+      saveGame(game)
+      refresh()
+    }
+    controls.appendChild(duct)
   }
 
   const extBtn = document.createElement('button')

@@ -4,7 +4,7 @@ import { createBuilding } from '@/buildings/factory'
 import { getBuildingAt, setBuildingAt, makeEmptyGrid } from '@/world/grid'
 import { setupStarterFactory } from '@/world/starter'
 import { initEnvTempGrid } from '@/simulation/environment/temperature'
-import { sampleMedium } from '@/simulation/environment/media'
+import { sampleMedium, stepMedia } from '@/simulation/environment/media'
 import { unloadPlate } from '@/simulation/electricity/electrodes'
 import { stepCell } from '@/simulation/electricity/cell'
 import { stepCoal } from '@/simulation/electricity/coal'
@@ -194,6 +194,7 @@ test('煤电余热通过导热管维持无外部加热的蒸汽工序，切断�
   for (let i = 0; i < 600; i++) {
     if (!gen.fuelQueue.length) gen.fuelQueue.push('coal')
     stepCoal(g, 4, 4, gen, 0.1)
+    stepMedia(g, 0.1) // Keep the open firebox supplied during the 60s run.
     stepChamber(g, 6, 4, boiler, 0.1)
     stepChamber(g, 4, 6, control, 0.1)
     solveConduction(g, [{ x: 5, y: 4, b: pipe }], 0.1)

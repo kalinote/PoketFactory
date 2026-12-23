@@ -10,13 +10,15 @@ import { ui } from '@/ui/state'
 export function bindInputKeyboard() {
   window.addEventListener('keydown', (e) => {
     const tag = e.target instanceof Element ? e.target.tagName : ''
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
     if (document.querySelector('.modal-backdrop.show')) return
     if (e.key === 'Escape' && closeMenus()) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.key.toLowerCase() === 'q') copyBuilding()
+    if (e.key.toLowerCase() === 'a') document.getElementById('btnAirView')?.click()
+    else if (e.key.toLowerCase() === 'q') copyBuilding()
     else if (e.key === 'p' || e.key === 'P') {
+      if (ui.airView) document.getElementById('airClose')?.click()
       ui.showPowerOverlay = !ui.showPowerOverlay
       sfxRotate()
       updateHUD()

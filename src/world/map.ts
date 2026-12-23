@@ -1,3 +1,4 @@
+import { atmospherePreset, createAtmosphere } from '@/data/atmosphere'
 import type { ItemId } from '@/data/items'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
@@ -11,7 +12,7 @@ import { inBounds, keyOf, parseKey } from '@/world/grid'
 
 import { validateSeed } from './seed'
 
-export function generateMapFromSeed(game: GameState, seedStr: string) {
+export function generateMapFromSeed(game: GameState, seedStr: string, atmosphere = atmospherePreset()) {
   game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
   game.emit({ type: 'terrain' })
   const rng = mulberry32(hashSeed(game.world.mapSeed))
@@ -340,6 +341,7 @@ export function generateMapFromSeed(game: GameState, seedStr: string) {
     placeSingleVein('galena_ore', 8, 12, { minDist: 18, maxDist: 34, minSpacing: 7 })
 
   game.world.media.clear()
+  game.world.atmosphere = createAtmosphere(atmosphere)
   game.world.mixingTime = 0
   initEnvTempGrid(game)
 }

@@ -24,19 +24,31 @@ export function clampCamera() {
   const mapH = ROWS * ui.tileSize * cam.zoom
   const margin = 80
   const side = element('inspectorBar')
-  const inset =
-    side.classList.contains('show') && side.offsetWidth < ui.viewW * 0.8 ? side.offsetWidth + 36 : 0
-  const bottomMargin = Math.max(110, getActiveInspectorBottomOcclusion() + 44)
+  const air = ui.airView ? element('airProbe').getBoundingClientRect() : null
+  const portrait = air && air.width > ui.viewW * 0.7
+  const inset = air
+    ? portrait
+      ? 0
+      : ui.viewW - air.left
+    : side.classList.contains('show') && side.offsetWidth < ui.viewW * 0.8
+      ? side.offsetWidth + 36
+      : 0
+  const bottomMargin = portrait
+    ? ui.viewH - air.top + 20
+    : Math.max(110, getActiveInspectorBottomOcclusion() + 44)
+  const topMargin = portrait ? element('airTools').getBoundingClientRect().bottom + 16 : 148
   if (mapW <= ui.viewW - inset) {
     cam.x = (ui.viewW - inset - mapW) / 2
   } else {
     cam.x = Math.min(margin, Math.max(ui.viewW - inset - mapW - margin, cam.x))
   }
-  if (mapH + bottomMargin <= ui.viewH) {
-    const idealY = Math.min(margin, (ui.viewH - bottomMargin - mapH) / 2)
+  if (mapH + bottomMargin + (portrait ? topMargin : 0) <= ui.viewH) {
+    const idealY = portrait
+      ? (ui.viewH - bottomMargin + topMargin - mapH) / 2
+      : Math.min(margin, (ui.viewH - bottomMargin - mapH) / 2)
     cam.y = idealY
   } else {
-    cam.y = Math.min(148, Math.max(ui.viewH - mapH - bottomMargin, cam.y))
+    cam.y = Math.min(topMargin, Math.max(ui.viewH - mapH - bottomMargin, cam.y))
   }
 }
 

@@ -22,7 +22,8 @@ import {
 } from '@/simulation/fluid/properties'
 import { phaseCapacity, mixFluidMapInto } from '@/simulation/fluid/mixing'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
-import { plumeHeatTransfer, emitGas } from '../environment/media'
+import { exchangeWithAir } from '../environment/air'
+import { emitGas } from '../environment/media'
 import { inBounds } from '@/world/grid'
 
 import type { Amounts } from '@/core/types/material'
@@ -75,9 +76,8 @@ export function exchangeFluids(game: GameState, x: number, y: number, b: Exchang
       continue
     }
     if (nb.type === 'vent' && hxKind === 'gas' && hxVol > 0.05) {
-      const exh = Math.min(hxVol, VENT_RATE_SLS * dt)
-
-      emitGas(game, res.x, res.y, hxMap, exh, b.temp)
+      const exh = emitGas(game, res.x, res.y, hxMap, Math.min(hxVol, VENT_RATE_SLS * dt), b.temp)
+      if (!exh) continue
       moveFraction(hxMap, hxMap, Math.min(1, exh / hxVol))
       nb.venting = true
       nb.ventRate += dt > 1e-5 ? exh / dt : 0
@@ -169,7 +169,7 @@ export function exchangeAir(
   // Direct convection with the local air parcel, accelerated by wind.
   const tNow = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
   const airAlpha = 1 - Math.exp(-HX_AIR_EXCHANGE_K * finMult * hxWindMult * dt)
-  const airDelta = (AMBIENT_TEMP - tNow) * airAlpha + plumeHeatTransfer(game, x, y, hxCap, airAlpha)
+  const airDelta = exchangeWithAir(game, x, y, tNow, hxCap, airAlpha)
   if (Math.abs(airDelta) > 1e-4) {
     b.temp = Math.max(-40, Math.min(3200, tNow + airDelta))
   }

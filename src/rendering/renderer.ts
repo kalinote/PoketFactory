@@ -5,6 +5,7 @@ import { drawBelts, drawTunnelCovers } from '@/rendering/belts'
 import { cam } from '@/rendering/camera'
 import { drawItem } from '@/rendering/items'
 import { drawMachineTile } from '@/rendering/machines'
+import { drawAirOverlay } from './air'
 import { drawOverlays } from '@/rendering/overlays'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
@@ -85,7 +86,10 @@ export function render() {
   }
 
   drawTunnelCovers(beltCells)
-  drawOverlays(w)
-  drawParticles()
+  if (ui.airView) drawAirOverlay(ui.airView, visX0, visY0, visX1, visY1)
+  else {
+    drawOverlays(w)
+    drawParticles()
+  }
   ctx.restore()
 }

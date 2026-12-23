@@ -1,3 +1,4 @@
+import { refreshAirPanel } from '@/ui/air'
 import { frameStarter } from '@/ui/guidance'
 import { createFrameClock, FIXED_SIM_DT } from '@/app/clock'
 import { game } from '@/app/session'
@@ -42,6 +43,7 @@ export function startGame() {
       // Let placement and refund effects finish even while the factory is paused.
       stepParticles(visualDt)
       render()
+      refreshAirPanel(timestamp)
       renderObservation(visualDt)
     } catch (error) {
       console.error('[loop]', error)

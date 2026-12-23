@@ -250,10 +250,19 @@ const save = v.object({
   deliveredCounts: v.optional(v.record(itemKey, amount)),
   deliveredFluids: fluids,
   creativeMode: v.optional(v.boolean()),
+  atmosphere: v.optional(v.unknown()),
   media: v.optional(
     v.pipe(
-      v.array(v.object({ id: count, fractions: v.record(fluidKey, amount), excess: number })),
-      v.maxLength(2 * COLS * ROWS),
+      v.array(
+        v.object({
+          id: count,
+          fractions: v.record(fluidKey, amount),
+          excess: maybeNumber,
+          amountSL: v.optional(amount),
+          tempC: maybeNumber,
+        }),
+      ),
+      v.maxLength(3 * COLS * ROWS),
     ),
   ),
   mixingTime: v.optional(v.pipe(number, v.minValue(0), v.maxValue(0.2))),

@@ -3,6 +3,8 @@ import './styles/inspector.css'
 import './styles/modals.css'
 import './styles/factory.css'
 import './styles/library.css'
+import './styles/air.css'
+import { bindAirPanel } from '@/ui/air'
 import { game } from '@/app/session'
 import { startGame } from '@/app/loop'
 import { handleEvent } from '@/app/events'
@@ -19,6 +21,7 @@ import { bindInputSecondary } from '@/input/secondary'
 import { bindInputKeyboard } from '@/input/keyboard'
 
 game.emit = handleEvent
+bindAirPanel()
 bindInputPointer()
 bindUiToolbar()
 bindUiInspectorTabs()

@@ -8,7 +8,7 @@ import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isChamber, isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { getPortFilterList, isTankPortFluidAllowed } from '@/buildings/ports'
-import { drawCharge } from '../../fluid/feed'
+import { drawCharge, fillChamber } from '../../fluid/feed'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import { DX, DY } from '@/data/balance'
@@ -47,7 +47,28 @@ export function pullReactants({ game, b, chamberTiles, cStats, dt }: ChamberStep
         (nb.type === 'valve' && nb.dir !== nbOutDir)
       )
         continue
+      const duct = b.type === 'furnace' && b.ducted
+      if (duct) {
+        const gases: Record<string, number> = {}
+        let total = 0
+        for (const [key, n] of Object.entries(fMap)) {
+          if (
+            FLUIDS[key]?.kind === 'gas' &&
+            n > 0 &&
+            isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, key)
+          ) {
+            gases[key] = n
+            total += n
+          }
+        }
+        const moved = fillChamber(b, cStats, gases, 'gas', cStats.spec.gasRate * vMult * dt, nbTier, nb.temp)
+        if (moved > 0) {
+          for (const [k, v] of Object.entries(gases)) fMap[k] = v * (1 - moved / total)
+          tookAny = true
+        }
+      }
       for (const [key, amount] of Object.entries(fMap)) {
+        if (duct && FLUIDS[key]?.kind === 'gas') continue
         if (
           amount <= 1e-8 ||
           !isTankPortFluidAllowed(game, _cSrc.x, _cSrc.y, nb, _cSrc.portObj, nbOutDir, key)

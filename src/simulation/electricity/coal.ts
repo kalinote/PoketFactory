@@ -3,7 +3,8 @@ import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { emitGas } from '../environment/media'
 import { fireboxes } from '@/data/components'
-import { burnFuel, fuelFor } from '../chemistry/combustion'
+import { draftFirebox } from '../environment/firebox'
+import { fuelFor } from '../chemistry/combustion'
 import { addStock } from '../chemistry/inventory'
 import { getFluidTotal } from '../fluid/properties'
 import { recomputePowerGrid } from './power'
@@ -27,7 +28,8 @@ export function stepCoal(game: GameState, x: number, y: number, b: Building<'coa
     }
     const fuel = fuelFor(b.activeFuelId ?? 'coal') // pre-v7 burning fuel was implicit
     if (!fuel) break
-    const burn = burnFuel(fuel, box.airflow, b.burnTimer, dt - elapsed)
+    const burn = draftFirebox(game, x, y, b, fuel, box.airflow, dt - elapsed, box.flueC)
+    emitGas(game, x, y, burn.gases, getFluidTotal(burn.gases), box.flueC)
     if (!burn.seconds) break
     b.activeReactionId = fuel.reaction
     const electrical = Math.min(box.ratedKW * burn.seconds, burn.energy * box.efficiency)
@@ -36,11 +38,11 @@ export function stepCoal(game: GameState, x: number, y: number, b: Building<'coa
     addStock(products, burn.gases, 1 / dt)
     elapsed += burn.seconds
     b.burnTimer = burn.remaining < 1e-9 ? 0 : burn.remaining
+    if (burn.supply < 1) break
   }
   b.burning = b.burnTimer > 0
   if (!b.burning) b.activeFuelId = null
   const generationKW = dt > 0 ? generation / dt : 0
-  if (elapsed) emitGas(game, x, y, products, getFluidTotal(products) * dt, box.flueC)
   settleEnergy(game, x, y, b, dt, { generationKW, heatKW: dt > 0 ? loss / dt : 0, products })
   if (Math.abs(previous - generationKW) > 1e-6) {
     recomputePowerGrid(game)

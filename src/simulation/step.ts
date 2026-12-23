@@ -36,7 +36,7 @@ export function stepSimulation(game: GameState, dt: number) {
   }
   applyPressureHeat(prevPressures)
   transferFluids(game, dt)
-  // Step ground environment temperature diffusion & atmospheric dissipation
+  // Gas carries sensible heat. The surface diffuses it in a separate reservoir.
   stepMedia(game, dt)
   stepEnvironmentTemperature(game, dt)
 

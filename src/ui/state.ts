@@ -15,6 +15,12 @@ export interface UIState {
   cachedWaterTiles: WaterTile[]
   muted: boolean
   activeTool: Tool
+  airView: {
+    mode: 'gas' | 'temp' | 'pressure' | 'flow'
+    gas: string
+    layer: 0 | 1
+    pinned: Position | null
+  } | null
   showPowerOverlay: boolean
   showThermalOverlay: boolean
   selectedCell: Position | null
@@ -90,6 +96,7 @@ export const ui: UIState = {
   cachedWaterTiles: [],
   muted: false,
   activeTool: 'pan',
+  airView: null,
   showPowerOverlay: false,
   showThermalOverlay: false,
   selectedCell: null,

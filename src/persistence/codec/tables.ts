@@ -71,6 +71,7 @@ export const FLUID_LIST: readonly FluidId[] = [
   'carbonated_water',
   'n2',
   'feso4',
+  'ar',
 ]
 
 export const RECIPE_LIST: readonly RecipeId[] = ['circuit', 'gear', 'core']
@@ -113,6 +114,7 @@ export const SUBSTANCE_LIST: readonly string[] = [
   'pbo2',
   'pbso4',
   'n2',
+  'ar',
 ] satisfies SubstanceId[]
 
 export const FORM_LIST: readonly string[] = ['chunk', 'ingot', 'gear', 'circuit', 'core']

@@ -1,5 +1,8 @@
 import { requiredAt } from '@/core/collections'
 
+// Network byte order, independent of the browser CPU. Keep sub-SL traces
+// and true vacuum distinct, including in very small closed spaces.
+const float = new DataView(new ArrayBuffer(8))
 const MAX_VAR_UINT = 2 ** 42 - 1
 
 /** PF v1 packs fields MSB first. Variable integers store seven data bits per byte. */
@@ -29,6 +32,13 @@ export class BitWriter {
       n = Math.floor(n / 128)
     }
     this.write(n, 8)
+  }
+
+  writeFloat(value: number) {
+    if (!Number.isFinite(value)) throw new Error('无效的存档浮点数')
+    float.setFloat64(0, value)
+    this.write(float.getUint32(0), 32)
+    this.write(float.getUint32(4), 32)
   }
 
   writeBytes(bytes: Uint8Array) {
@@ -76,6 +86,14 @@ export class BitReader {
       if ((byte & 128) === 0) return value
     }
     throw new Error('存档数字编码无效')
+  }
+
+  readFloat() {
+    float.setUint32(0, this.read(32))
+    float.setUint32(4, this.read(32))
+    const value = float.getFloat64(0)
+    if (!Number.isFinite(value)) throw new Error('无效的存档浮点数')
+    return value
   }
 
   readText(maxBytes: number) {

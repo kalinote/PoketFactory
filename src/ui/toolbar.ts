@@ -2,6 +2,7 @@ import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
 import { BUILDING_NAMES, COSTS, type BuildingId } from '@/data/buildings'
 import { categories, favorites, hints, shortNames, type Tool } from '@/data/tools'
+import { clampCamera } from '@/rendering/camera'
 import { canvas } from '@/rendering/surface'
 import { clearBoxSelection } from '@/ui/batch'
 import { element } from '@/ui/dom'
@@ -80,7 +81,16 @@ export function updateCanvasCursor(tile: Position | null = null) {
   }
 }
 
+export function closeAirView() {
+  if (!ui.airView) return
+  ui.airView = null
+  element('airView').hidden = true
+  clampCamera()
+  element('btnAirView').setAttribute('aria-pressed', 'false')
+}
+
 export function selectTool(tool: Tool) {
+  closeAirView()
   if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
   ui.longPressTimer = null
   ui.longPressTile = null

@@ -1,3 +1,4 @@
+import { atmospherePreset } from '@/data/atmosphere'
 import { game } from '@/app/session'
 import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
@@ -15,13 +16,27 @@ const seedModal = element('seedModal')
 
 const seedInput = element('seedInput', 'input')
 
+const preset = element('airPreset', 'select')
+function explainPreset() {
+  element('airPresetNote').textContent =
+    preset.value === 'workshop'
+      ? '地图中央有双层厂房。在空气图层点选室内格子，可开关顶窗、切换高度。'
+      : preset.value === 'valley'
+        ? '西侧 8 列富含二氧化碳。观察西风将它带向哪里。'
+        : '起始组成为 78% 氮气、20% 氧气、1% 氩气和 1% 二氧化碳。'
+}
+
 function openSeedModal() {
+  const map = game.world.atmosphere.map
+  preset.value = map.layers === 2 ? 'workshop' : map.wind ? 'valley' : 'plain'
+  explainPreset()
   element('currentSeedLabel').textContent = game.world.mapSeed
   element('currentBiomeLabel').textContent = game.world.currentBiome.name
   seedInput.value = game.world.mapSeed
   seedModal.classList.add('show')
 }
 export function bindUiDialogsSeed() {
+  preset.onchange = explainPreset
   seedInput.maxLength = MAX_SEED_LENGTH
   seedInput.addEventListener('input', () => seedInput.setCustomValidity(''))
   element('btnSeed', 'button').addEventListener('click', () => {
@@ -71,7 +86,8 @@ export function bindUiDialogsSeed() {
       seedInput.reportValidity()
       return
     }
-    setupStarterFactory(game, chosen)
+    const profile = preset.value === 'workshop' || preset.value === 'valley' ? preset.value : 'plain'
+    setupStarterFactory(game, chosen, atmospherePreset(profile))
     frameStarter()
     saveGame(game, true)
     updateHUD()

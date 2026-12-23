@@ -1,3 +1,4 @@
+import { createAtmosphere } from '@/data/atmosphere'
 import { BIOMES } from '@/data/biomes'
 import type { GameServices, GameState } from './types/game'
 
@@ -13,6 +14,7 @@ export function createGame({
     storage,
     world: {
       media: new Map(),
+      atmosphere: createAtmosphere(),
       boundaryFlow: { airSL: 0, waterL: 0, exhaustSL: 0, returnL: 0 },
       mixingTime: 0,
       envTempGrid: [],

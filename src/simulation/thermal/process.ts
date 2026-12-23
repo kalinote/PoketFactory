@@ -100,14 +100,21 @@ export function activationTemperature(rule: Reaction, pressure: number, reductio
   return rule.catalytic ? Math.max(0, t - (reduction ?? 0)) : t
 }
 
+// All spaces apply the same ignition tolerance and pressure reference.
+// A rule without a pressure requirement can also react at partial vacuum.
+export function ignitionConditions(rule: Reaction, temp: number, pressure: number, reduction?: number) {
+  const minTemp = activationTemperature(rule, pressure, reduction)
+  const cold = temp + 0.5 < minTemp
+  const low = rule.minPressBar !== undefined && pressure + 0.05 < rule.minPressBar
+  return { minTemp, cold, low }
+}
+
 // Called only after material checks. A later viable route takes precedence
 // over this diagnostic if more than one rule matches the inventory.
 export function canIgnite(b: Reactor, rule: Reaction, reduction?: number) {
   const pressure = isChamber(b) ? b.chamberPress : b.pressure
   const temp = isChamber(b) ? b.chamberTemp : b.temp
-  const minTemp = activationTemperature(rule, pressure, reduction)
-  const cold = temp + 0.5 < minTemp
-  const low = pressure + 0.05 < (rule.minPressBar ?? 0)
+  const { minTemp, cold, low } = ignitionConditions(rule, temp, pressure, reduction)
   if (!cold && !low) return true
   if (b.thermal && !b.thermal.limit) {
     b.thermal.limit = cold ? 'cold' : 'pressure'

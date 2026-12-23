@@ -5,6 +5,8 @@ import { getOrderSpec, mapLegacyOrderIndexToStage } from '@/progression/stages'
 import { ensureFreeContracts } from '@/progression/contracts'
 import { generateMapFromSeed } from '@/world/map'
 import { getObstacle, isHub, keyOf, makeEmptyGrid, setBuildingAt } from '@/world/grid'
+import { originalAtmosphere } from '@/data/atmosphere'
+import { restoreAir } from '../air'
 import { restoreParcel } from '../media'
 import { parseSave } from './schema'
 import { restoreBuilding } from './building'
@@ -14,9 +16,7 @@ export function restoreJson(raw: string) {
   const seed = data.mapSeed?.trim() || 'F-2026'
   const candidate = createGame({ random: mulberry32(hashSeed(seed)) })
   const { world, progress, economy } = candidate
-  generateMapFromSeed(candidate, seed)
-  for (const { id, fractions, excess } of data.media ?? [])
-    restoreParcel(candidate, id, { fractions, excess })
+  generateMapFromSeed(candidate, seed, originalAtmosphere())
   world.mixingTime = data.mixingTime ?? 0
   if (data.envTemp)
     world.envTempGrid = data.envTemp.map((row) => row.map((t) => Math.max(-40, Math.min(1200, t))))
@@ -54,5 +54,7 @@ export function restoreJson(raw: string) {
     if (isHub(candidate, x, y) || (obstacle && !(t === 'pump' && obstacle === 'water'))) continue
     setBuildingAt(candidate, x, y, restoreBuilding(record))
   }
+  if (data.atmosphere !== undefined) restoreAir(candidate, data.atmosphere)
+  for (const { id, ...p } of data.media ?? []) restoreParcel(candidate, id, p)
   return candidate
 }

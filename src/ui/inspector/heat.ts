@@ -25,7 +25,15 @@ function heatSources(r: ThermalReport, exchanger: boolean) {
 
 function processReadings(r: ThermalReport) {
   const parts: string[] = []
-  if (r.flue)
+  if (r.flue?.oxygenSLs !== undefined)
+    parts.push(
+      (r.flue.ducted ? '管道供风' : '自然通风') +
+        ' · 耗氧 ' +
+        rate(r.flue.oxygenSLs) +
+        ' SL/s' +
+        (r.flue.blocked ? ' · 烟气背压高' : (r.flue.supply ?? 1) < 0.99 ? ' · 供氧不足' : ''),
+    )
+  if (r.flue && Object.keys(r.flue.products).length)
     parts.push(
       '燃烧供热 ' +
         rate(r.heating * r.capacity * HEAT_TO_KW) +

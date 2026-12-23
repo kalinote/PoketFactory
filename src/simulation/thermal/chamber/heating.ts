@@ -1,7 +1,8 @@
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { fireboxes } from '@/data/components'
-import { burnFuel, fuelFor } from '../../chemistry/combustion'
+import { draftFirebox, purgeDuct } from '../../environment/firebox'
+import { fuelFor } from '../../chemistry/combustion'
 import { POWER_DEMAND } from '@/data/buildings'
 import { beginThermalStep, reactorCapacity, reservedGas } from '../process'
 import { emitGas } from '../../environment/media'
@@ -20,7 +21,8 @@ export function applyHeating(
   const report = beginThermalStep(b, heatCap)
   const initial = b.chamberTemp
   let heating = false
-  if (isFurnace) {
+  if (isFurnace && b.type === 'furnace') {
+    purgeDuct(game, x, y, b)
     if (!Array.isArray(b.fuelBuf)) b.fuelBuf = []
     const hasFuelPort = chamberTiles.some(
       (ct) =>
@@ -45,34 +47,49 @@ export function applyHeating(
     const fuel = fuelFor(b.activeFuelId)
     if (fuel && b.burnTimer > 0 && dt > 0) {
       const damper = Math.min(1, Math.max(0.18, (box.ceilingC + 2 - b.chamberTemp) / 7))
-      const burn = burnFuel(fuel, box.airflow, b.burnTimer, dt * damper)
+      const burn = draftFirebox(
+        game,
+        x,
+        y,
+        b,
+        fuel,
+        box.airflow,
+        dt * damper,
+        Math.max(box.flueC, box.ceilingC, b.chamberTemp),
+        hasFuelPort || b.ducted
+          ? undefined
+          : {
+              room: cStats.gasOutBlock - getFluidTotal(b.gasOutBuf),
+              accepts: (key) =>
+                openGasPushPorts.some(({ gx, gy, filter }) => {
+                  const nb = getBuildingAt(game, gx, gy)
+                  return (!filter.length || filter.includes(key)) && (isContainer(nb) || nb?.type === 'vent')
+                }),
+            },
+      )
       b.burnTimer = burn.remaining
       if (b.burnTimer < 1e-9) b.activeFuelId = null
       const dT = (burn.energy * box.heatPerKJ) / Math.max(250, heatCap)
       b.chamberTemp = Math.min(Math.max(box.ceilingC, b.chamberTemp), b.chamberTemp + dT)
-      heating = true
+      heating = burn.seconds > 0
       const temp = Math.max(box.flueC, b.chamberTemp)
       const products: Record<string, number> = {}
-      let collected = false
-      for (const [key, amount] of Object.entries(burn.gases)) {
-        products[key] = amount / dt
-        const port =
-          !hasFuelPort &&
-          openGasPushPorts.some(({ gx, gy, filter }) => {
-            const nb = getBuildingAt(game, gx, gy)
-            return (!filter.length || filter.includes(key)) && (isContainer(nb) || nb?.type === 'vent')
-          })
-        const trapped = port
-          ? Math.max(0, Math.min(amount, cStats.gasOutBlock - getFluidTotal(b.gasOutBuf)))
-          : 0
-        if (trapped > 0) {
-          b.gasOutBuf[key] = (b.gasOutBuf[key] ?? 0) + trapped
-          b.gasOutTemp = temp
-          collected = true
-        }
-        if (amount > trapped) emitGas(game, x, y, { [key]: 1 }, amount - trapped, temp)
+      for (const [key, amount] of Object.entries(burn.gases)) products[key] = amount / dt
+      const collected = getFluidTotal(burn.trapped) > 0
+      for (const [key, amount] of Object.entries(burn.trapped)) {
+        b.gasOutBuf[key] = (b.gasOutBuf[key] ?? 0) + amount
+        b.gasOutTemp = temp
       }
-      report.flue = { products, co2: products.co2 ?? 0, collected }
+      emitGas(game, x, y, burn.exhaust, getFluidTotal(burn.exhaust), temp)
+      report.flue = {
+        products,
+        co2: products.co2 ?? 0,
+        collected,
+        oxygenSLs: burn.oxygen / dt,
+        supply: burn.supply,
+        ducted: burn.ducted,
+        blocked: burn.blocked,
+      }
     }
   } else if (!isFurnace) {
     const envT = getEnvTemp(game, x, y)

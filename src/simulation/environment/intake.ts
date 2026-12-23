@@ -9,13 +9,15 @@ import {
   INTAKE_RATE_LS,
   ROWS,
 } from '@/data/balance'
-import { sampleMedium, replenish, scaleMixture } from './media'
+import { sampleAir, withdrawAir, scaleMixture, portLayer, airId } from './air'
+import { REFERENCE_OXYGEN } from '@/data/atmosphere'
+import { linkOpenness } from './transport'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function updateIntakes(game: GameState, dt: number) {
-  // Pass 2a: Air Intake Blowers pump atmospheric O2 into adjacent container OR blow directly into environment to accelerate diffusion
+  // Each port draws from its selected height. A fan only drives the transport solver.
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
@@ -40,18 +42,22 @@ export function updateIntakes(game: GameState, dt: number) {
       let working = false
       let blowingEnv = false
       let flowSLs = 0
-      if (effSp > 0.01) {
+      const level = portLayer(game, x, y)
+      if (effSp > 0.01 && pFactor > 0 && dt > 0) {
         const mixed = b.blowMode === 'mixed'
         const forceEnv = b.blowMode === 'env'
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
         let pushed = 0
         if (!forceEnv && inBounds(nx, ny)) {
-          const air = sampleMedium(game, x, y)
+          const air = sampleAir(game, x, y, level)
           const oxygen = air.fractions.o2 ?? 0
           // The existing blower concentrates oxygen. Clean air preserves
           // its nominal output. Mixed mode samples the whole local parcel.
-          const amt = INTAKE_RATE_LS * effSp * dt * (mixed ? 1 : Math.min(1, oxygen / 0.21))
+          const amt = Math.min(
+            air.amountSL * (mixed ? 1 : oxygen),
+            INTAKE_RATE_LS * effSp * dt * (mixed ? 1 : Math.min(1, oxygen / REFERENCE_OXYGEN)),
+          )
           pushed = pushFluidToTarget(
             game,
             nx,
@@ -63,26 +69,35 @@ export function updateIntakes(game: GameState, dt: number) {
             'low',
             1.2,
           )
-          if (pushed > 1e-5) {
-            replenish(game, x, y, mixed ? pushed : pushed / oxygen)
+          if (pushed > 0) {
+            withdrawAir(game, air, pushed, mixed ? undefined : 'o2')
             working = true
             flowSLs = dt > 1e-5 ? pushed / dt : 0
           }
         }
-        if (forceEnv || (!mixed && pushed <= 1e-5)) {
+        if (forceEnv || (!mixed && pushed <= 0)) {
           blowingEnv = true
           working = true
           flowSLs = INTAKE_RATE_LS * effSp
           const reach = effSp >= 3.2 ? 5 : effSp >= 1.6 ? 4 : 3
+          let attenuation = 1
           for (let k = 0; k <= reach; k++) {
             const tx = x + DX[b.dir] * k
             const ty = y + DY[b.dir] * k
             if (!inBounds(tx, ty)) break
             const boost = (k === 0 ? 0.7 : Math.max(0.28, 1.25 - 0.18 * (k - 1))) * effSp
+            const id = airId(game, tx, ty, level)
+            if (k > 0)
+              attenuation *= linkOpenness(game, id, airId(game, tx - DX[b.dir], ty - DY[b.dir], level))
+            if (attenuation < 0.01) break
+            const jets = game.world.atmosphere.jets
+            if (boost * attenuation > (jets.get(id)?.speed ?? 0))
+              jets.set(id, { dir: b.dir, speed: boost * attenuation })
+            if (level) continue
             const speeds = game.world.envWindBoost[ty]
             const angles = game.world.envWindDir[ty]
-            if (speeds && angles && boost > (speeds[tx] ?? 0)) {
-              speeds[tx] = boost
+            if (speeds && angles && boost * attenuation > (speeds[tx] ?? 0)) {
+              speeds[tx] = boost * attenuation
               angles[tx] = b.dir
             }
           }

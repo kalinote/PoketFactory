@@ -3,7 +3,7 @@ import { beginThermalStep, reactorCapacity, reservedGas } from '../thermal/proce
 import { refreshTankLimits } from '@/buildings/tanks'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
-import { emitGas } from '../environment/media'
+import { emitGas, sampleAir } from '../environment/air'
 import { contact, gasInventory } from '../chemistry/kinetics'
 import { exchangePhases } from './phaseChange'
 import { FLUIDS } from '@/data/fluids'
@@ -79,13 +79,13 @@ function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStat
   const headspaceL = Math.max(vessels[b.type].minHeadspaceL, capL - liqL - getFluidTotal(b.frozen ?? {}))
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
 
-  // A. Open-lid pressure relief (泄压): vents ONLY gas down to atmospheric pressure (0 bar gauge / 1.0 bar abs), never releases liquids or solids!
-  const atmGasSL = headspaceL * (298.15 / tK) * P_ATM_BAR
+  // Only gas leaves an open lid, against the absolute pressure of the local parcel.
+  const atmGasSL = headspaceL * (298.15 / tK) * sampleAir(game, x, y).pressure
   b.ventingNow = false
   if (b.ventOpen && gasSL > atmGasSL + 0.05) {
     const excessSL = gasSL - atmGasSL
-    const ventSL = Math.min(excessSL, Math.max(450, excessSL * 1.8) * dt)
-    emitGas(game, x, y, fMap, ventSL, b.temp)
+    const ventSL = emitGas(game, x, y, fMap, Math.min(excessSL, Math.max(450, excessSL * 1.8) * dt), b.temp)
+    if (!ventSL) return
     const frac = Math.min(1, ventSL / gasSL)
     for (const [k, amount] of Object.entries(fMap)) {
       if (FLUIDS[k] && FLUIDS[k].kind === 'gas') {

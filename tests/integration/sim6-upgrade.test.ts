@@ -57,7 +57,7 @@ test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七台运行中的设备，继
   expect(cell.genKW).toBeGreaterThan(0)
   expect(battery.pbRxnProg).toBeGreaterThan(0.325)
   expect(tank.progress).toBeGreaterThan(0.25)
-  expect(new BitReader(await decodeEnvelope(await encodeSaveString(game))).readVarUint()).toBe(7)
+  expect(new BitReader(await decodeEnvelope(await encodeSaveString(game))).readVarUint()).toBe(8)
   const restored = await checkpoint(game)
   for (const copy of [game, ...restored]) stepSimulation(copy, 1 / 30)
   for (const copy of restored) {

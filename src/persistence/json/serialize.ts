@@ -10,6 +10,7 @@ import { countBuildingPortFilters, getGasSepOutMask } from '@/buildings/ports'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM, ROWS } from '@/data/balance'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { isActuator } from '@/simulation/fluid/control'
+import { saveAir } from '../air'
 import { SAVE_VERSION } from '../version'
 import type { SavedBuilding, SaveData } from './schema'
 
@@ -227,8 +228,9 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     deliveredCounts: economy.deliveredCounts,
     deliveredFluids: economy.deliveredFluids,
     creativeMode: runtime.creativeMode,
+    atmosphere: saveAir(world),
     media: world.media.size ? Array.from(world.media, ([id, p]) => ({ id, ...p })) : undefined,
-    mixingTime: world.media.size ? world.mixingTime : undefined,
+    mixingTime: world.mixingTime,
     envTemp:
       world.envTempGrid.length === ROWS
         ? world.envTempGrid.map((row) => row.map((t) => Math.round(t * 10) / 10))

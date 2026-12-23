@@ -5,7 +5,7 @@ import { cToK } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { addEnvHeat, coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
 
-// Exposed conveyor item thermal exchange with local air (envTempGrid + envWindBoost)
+// Exposed conveyor item thermal exchange with the wind-cooled local surface
 // and generic phase-change melting based purely on material meltC (returns true if melted away)
 export function stepExposedItemThermals(game: GameState, x: number, y: number, itemObj: Item, dt: number) {
   if (!itemObj || dt <= 0) return false

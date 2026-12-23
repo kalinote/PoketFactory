@@ -88,7 +88,10 @@ function endPointer(e: PointerEvent) {
     finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
-      if (isHub(game, tile.x, tile.y)) {
+      if (ui.airView) {
+        ui.airView.pinned = { x: tile.x, y: tile.y }
+        sfxRotate()
+      } else if (isHub(game, tile.x, tile.y)) {
         ui.selectedCell = null
         ui.selectedTerrain = null
         updateInspector()

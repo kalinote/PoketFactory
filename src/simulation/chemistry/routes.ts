@@ -56,10 +56,12 @@ function contains(stock: Amounts, required?: Amounts | null) {
   return true
 }
 
-function hasCharge(state: ReactionState, r: Reaction) {
+function hasCharge(state: ReactionState, r: Reaction, fractionalGas: boolean) {
   if (
     !contains(state.solids, r.solidInputs) ||
-    !contains(state.gas, r.gasInputs) ||
+    (fractionalGas
+      ? Object.keys(r.gasInputs ?? {}).some((k) => (state.gas[k] ?? 0) <= 0)
+      : !contains(state.gas, r.gasInputs)) ||
     !contains(state.liquid, r.liquidInputs)
   )
     return false
@@ -143,7 +145,11 @@ export function indexRules(rules: readonly ProcessRule[]) {
   return index
 }
 
-export function rankRoutes(state: ReactionState, index: ReadonlyMap<string, readonly ProcessRule[]>) {
+export function rankRoutes(
+  state: ReactionState,
+  index: ReadonlyMap<string, readonly ProcessRule[]>,
+  fractionalGas = false,
+) {
   const routes: { rule: ProcessRule; score: number }[] = []
   let blocked: ProcessRule | undefined, contact: ProcessRule | undefined
   function visit(stock: Amounts, kind: 'solidInputs' | 'liquidInputs' | 'gasInputs') {
@@ -155,7 +161,8 @@ export function rankRoutes(state: ReactionState, index: ReadonlyMap<string, read
         // An item ID can also be the ID of its liquid inventory. Only
         // the phase that supplied the anchor can nominate this rule.
         if (!rule[kind]?.[key]) continue
-        if (rule.useBoilPoint || (state.surface && rule.surface) || !hasCharge(state, rule)) continue
+        if (rule.useBoilPoint || (state.surface && rule.surface) || !hasCharge(state, rule, fractionalGas))
+          continue
         if (!hasContact(state, rule)) {
           if (!contact || rule.id < contact.id) contact = rule
           continue

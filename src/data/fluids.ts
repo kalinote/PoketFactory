@@ -167,6 +167,8 @@ const catalog = compileFluids(SUBSTANCES, SOLUTIONS)
 export const FLUIDS = catalog.fluids as Readonly<
   Record<string, FluidDefinition> & Record<FluidId, FluidDefinition>
 >
+// Gas pickers and environment probes share the compiled phase catalog.
+export const GAS_KEYS = Object.keys(FLUIDS).filter((k) => FLUIDS[k]?.kind === 'gas')
 export const PHASE_PAIRS: readonly PhasePair[] = catalog.pairs
 export function isFluidId(value: string): value is FluidId {
   return Object.hasOwn(FLUIDS, value)

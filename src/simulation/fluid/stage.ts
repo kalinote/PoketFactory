@@ -6,7 +6,8 @@ import { filterTankPortFluidMap } from '@/buildings/ports'
 import { isPortClosed } from '@/buildings/masks'
 import type { IntakeMachine } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { DX, DY } from '@/data/balance'
+import { DX, DY, P_ATM_BAR } from '@/data/balance'
+import { portLayer, sampleAir } from '../environment/air'
 import { getBuildingAt, inBounds } from '@/world/grid'
 import {
   getFluidTotal,
@@ -59,7 +60,9 @@ export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachi
       ? destination.pressure
       : hasIntake(destination) && destination.inFluids && getFluidTotal(destination.inFluids) > 1e-8
         ? (destination.inPress ?? 0)
-        : 0
+        : b.type === 'turbine' && (!front || destination?.type === 'vent') && inBounds(exit.x, exit.y)
+          ? Math.max(0, sampleAir(game, exit.x, exit.y, portLayer(game, exit.x, exit.y)).pressure - P_ATM_BAR)
+          : 0
   function debit(amount: number) {
     if (!source || amount <= 0) return
     const fraction = Math.min(1, amount / total)

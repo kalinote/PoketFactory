@@ -80,8 +80,7 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     const want = Math.min(gOutTot, 600 * dt)
     let sent: number
     if (!dst) {
-      emitGas(game, ox, oy, b.gasOutBuf, want, b.temp)
-      sent = want
+      sent = emitGas(game, ox, oy, b.gasOutBuf, want, b.temp)
     } else {
       sent = pushFluidToTarget(game, ox, oy, b.dir, b.gasOutBuf, want, b.temp ?? AMBIENT_TEMP, 'low', 1.2)
     }

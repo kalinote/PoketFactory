@@ -1,20 +1,26 @@
 import type { GameState, Parcel } from '@/core/types/game'
 import { COLS } from '@/data/balance'
+import { UPPER_AIR, AREA } from '@/data/atmosphere'
 import { FLUIDS } from '@/data/fluids'
-import { WATER_LAYER, isAqueous } from '@/simulation/environment/media'
+import { isAqueous } from '@/simulation/environment/media'
+import { column, storeAir } from '@/simulation/environment/air'
+import { getEnvTemp } from '@/simulation/environment/temperature'
 import { getObstacle } from '@/world/grid'
 
-// JSON and compressed saves use the same sparse layer ids and checks.
 export function restoreParcel(game: GameState, id: number, parcel: Parcel) {
-  const water = id >= WATER_LAYER
+  const water = id >= AREA && id < UPPER_AIR
+  const layers = game.world.atmosphere.map.layers
+  const x = id % COLS,
+    y = Math.floor((id % AREA) / COLS)
+  const modern = parcel.amountSL !== undefined
   if (
+    !Number.isInteger(id) ||
     id < 0 ||
-    id >= 2 * WATER_LAYER ||
+    id >= (layers + 1) * AREA ||
     game.world.media.has(id) ||
-    Math.abs(parcel.excess) > 1240 ||
-    (water &&
-      (parcel.excess !== 0 ||
-        getObstacle(game, id % COLS, Math.floor((id - WATER_LAYER) / COLS)) !== 'water'))
+    modern !== (parcel.tempC !== undefined) ||
+    (!modern && (parcel.excess === undefined || Math.abs(parcel.excess) > 1240 || id >= UPPER_AIR)) ||
+    (water && (modern || parcel.excess !== 0 || getObstacle(game, x, y) !== 'water'))
   )
     throw new Error('环境区域无效')
   const f = parcel.fractions
@@ -24,7 +30,14 @@ export function restoreParcel(game: GameState, id: number, parcel: Parcel) {
       throw new Error('环境组分无效')
     sum += v
   }
-  if (Math.abs(sum - 1) > 0.00002) throw new Error('环境组分比例无效')
-  for (const key in f) f[key] = (f[key] ?? 0) / sum
-  game.world.media.set(id, parcel)
+  if (parcel.amountSL === 0 ? sum !== 0 : Math.abs(sum - 1) > 0.00002) throw new Error('环境组分比例无效')
+  if (sum) for (const key in f) f[key] = (f[key] ?? 0) / sum
+  if (water) {
+    game.world.media.set(id, { fractions: f, excess: 0 })
+    return
+  }
+  const amount = parcel.amountSL ?? column(game, id).amountSL / layers
+  const temp = parcel.tempC ?? Math.max(-40, Math.min(1200, getEnvTemp(game, x, y) + (parcel.excess ?? 0)))
+  if (!(amount >= 0 && amount <= 1e12 && temp >= -273 && temp <= 4000)) throw new Error('气体存量或温度无效')
+  storeAir(game, id, amount, f, temp)
 }

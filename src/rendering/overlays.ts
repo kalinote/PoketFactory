@@ -1,4 +1,5 @@
 import { drawConstruction, constructionLabel } from './construction'
+import { column } from '@/simulation/environment/air'
 import { game } from '@/app/session'
 import { getChamberHost } from '@/buildings/chambers'
 import { inferPipeDir } from '@/buildings/connections'
@@ -68,7 +69,7 @@ function drawThermalOverlay() {
         const obs = getObstacle(game, x, y)
         const id = y * COLS + x
         const air = game.world.media.get(id)
-        const envT = getEnvTemp(game, x, y) + (obs === 'water' ? 0 : (air?.excess ?? 0))
+        const envT = obs === 'water' ? getEnvTemp(game, x, y) : (air?.tempC ?? getEnvTemp(game, x, y))
         const baseT = getTileBaseTemp(game, x, y)
         const b = getBuildingAt(game, x, y)
         const bTemp = getBuildingOverlayTemp(x, y, b)
@@ -105,8 +106,9 @@ function drawThermalOverlay() {
 
         const water = obs === 'water' ? game.world.media.get(COLS * ROWS + id) : undefined
         const purity = water ? (water.fractions.water ?? 0) : 1
-        const oxygen = air ? (air.fractions.o2 ?? 0) : 0.21
-        if (ui.tileSize >= 28 && (purity < 0.99 || Math.abs(oxygen - 0.21) >= 0.01)) {
+        const baseOxygen = column(game, id).fractions.o2 ?? 0
+        const oxygen = air ? (air.fractions.o2 ?? 0) : baseOxygen
+        if (ui.tileSize >= 28 && (purity < 0.99 || Math.abs(oxygen - baseOxygen) >= 0.01)) {
           const label =
             purity < 0.99 ? '水 ' + Math.round(purity * 100) + '%' : 'O₂ ' + Math.round(oxygen * 100) + '%'
           ctx.fillStyle = 'rgba(9,14,26,.85)'
@@ -114,7 +116,7 @@ function drawThermalOverlay() {
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           ctx.font = '700 9px sans-serif'
-          ctx.fillStyle = purity < 0.99 || oxygen < 0.21 ? '#fdba74' : '#99f6e4'
+          ctx.fillStyle = purity < 0.99 || oxygen < baseOxygen ? '#fdba74' : '#99f6e4'
           ctx.fillText(label, (x + 0.5) * ui.tileSize, y * ui.tileSize + 7, ui.tileSize - 4)
         }
         if (bTemp !== null) {

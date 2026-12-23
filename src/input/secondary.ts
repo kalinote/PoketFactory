@@ -6,12 +6,16 @@ import { canvas } from '@/rendering/surface'
 import { clearBoxSelection } from '@/ui/batch'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { ui } from '@/ui/state'
-import { selectTool } from '@/ui/toolbar'
+import { selectTool, closeAirView } from '@/ui/toolbar'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 import { demolishAt } from '@/world/placement'
 
 // Helper: PC right-click closes open inspector and/or cancels active tool back to 视角(pan)
 export function handleRightClickCancel() {
+  if (ui.airView) {
+    closeAirView()
+    return
+  }
   let acted = false
   if (ui.selectedCell || ui.selectedTerrain) {
     ui.selectedCell = null
@@ -44,7 +48,13 @@ function cancelRightDemolish() {
 
 function startRightDemolishAt(tx: number, ty: number) {
   cancelRightDemolish()
-  if (ui.activeTool !== 'pan' || !inBounds(tx, ty) || isHub(game, tx, ty) || !getBuildingAt(game, tx, ty))
+  if (
+    ui.airView ||
+    ui.activeTool !== 'pan' ||
+    !inBounds(tx, ty) ||
+    isHub(game, tx, ty) ||
+    !getBuildingAt(game, tx, ty)
+  )
     return
   ensureAudio()
   ui.rightDemolishDuration = ui.rightDemolishDone ? 180 : 380

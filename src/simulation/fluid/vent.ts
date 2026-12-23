@@ -16,11 +16,12 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
 export function stepVent(game: GameState, x: number, y: number, b: Building<'vent'>, dt: number) {
-  let vented = 0
+  let vented = 0,
+    blocked = false
   for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    if (!inBounds(nx, ny)) continue
+    if (!inBounds(nx, ny) || isPortClosed(b, d)) continue
     const nb = getBuildingAt(game, nx, ny)
     if (!nb || !isContainer(nb)) continue
     const out = (d + 2) % 4
@@ -29,8 +30,9 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
     const gases = getPhaseSubMap(filterTankPortFluidMap(game, nx, ny, nb, nb, out, source), 'gas')
     const tot = getFluidTotal(gases)
     if (tot > 0.01) {
-      const take = Math.min(tot, VENT_RATE_SLS * dt)
-      emitGas(game, x, y, gases, take, nb.temp)
+      const take = emitGas(game, x, y, gases, Math.min(tot, VENT_RATE_SLS * dt), nb.temp)
+      if (take + 1e-7 < Math.min(tot, VENT_RATE_SLS * dt)) blocked = true
+      if (!take) continue
       const frac = take / tot
       for (const [k, amount] of Object.entries(gases)) {
         const left = amount - amount * frac
@@ -45,5 +47,5 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
     b.venting = true
     b.ventRate += dt > 1e-5 ? vented / dt : 0
   }
-  recordBuildingWork(b, dt, b.venting, b.venting ? '排气中' : '待机')
+  recordBuildingWork(b, dt, b.venting, blocked ? '排气背压高' : b.venting ? '排气中' : '待机')
 }

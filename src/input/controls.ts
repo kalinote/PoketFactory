@@ -10,7 +10,7 @@ import { showToast, updateHUD } from '@/ui/hud'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { updateInspectorStatusOnly } from '@/ui/inspector/status'
 import { ui } from '@/ui/state'
-import { syncMenuUI } from '@/ui/toolbar'
+import { syncMenuUI, closeAirView } from '@/ui/toolbar'
 
 const hubModal = element('hubModal')
 export function bindInputControls() {
@@ -66,6 +66,7 @@ export function bindInputControls() {
 
   element('btnPowerView', 'button').addEventListener('click', () => {
     ensureAudio()
+    closeAirView()
     ui.showPowerOverlay = !ui.showPowerOverlay
     sfxRotate()
     updateHUD()
@@ -75,6 +76,7 @@ export function bindInputControls() {
 
   element('btnThermalView', 'button').addEventListener('click', () => {
     ensureAudio()
+    closeAirView()
     ui.showThermalOverlay = !ui.showThermalOverlay
     sfxRotate()
     updateHUD()

@@ -1,3 +1,4 @@
+import type { Atmosphere } from './air'
 import type { ItemId } from '@/data/items'
 import type { BIOMES } from '@/data/biomes'
 import type { Box, Direction, Grid, Located, Position } from './building'
@@ -25,11 +26,15 @@ export interface PowerNetwork {
 
 export interface Parcel {
   fractions: Amounts
-  // Air temperature relative to the local surface. Water uses envTempGrid directly.
-  excess: number
+  // Gas inventory in equivalent standard litres. A recorded zero is a vacuum.
+  amountSL?: number
+  tempC?: number
+  // Legacy air temperature relative to the surface. Water uses envTempGrid directly.
+  excess?: number
 }
 export interface WorldState {
   media: Map<number, Parcel>
+  atmosphere: Atmosphere
   // Actual source replacement and accepted returns during this tick.
   boundaryFlow: { airSL: number; waterL: number; exhaustSL: number; returnL: number }
   mixingTime: number

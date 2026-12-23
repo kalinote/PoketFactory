@@ -1,5 +1,5 @@
 import { requiredAt } from '@/core/collections'
-import { DIRECTIONS, isDirection } from '@/core/directions'
+import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, COLS, DX, DY, ROWS } from '@/data/balance'
 import { getObstacle, inBounds } from '@/world/grid'
@@ -50,7 +50,17 @@ export function addEnvHeat(game: GameState, x: number, y: number, heatDelta: num
 }
 
 export function getEnvWindSpeed(game: GameState, x: number, y: number) {
-  return game.world.envWindBoost[y]?.[x] ?? 0
+  const world = game.world
+  const mechanical = world.envWindBoost[y]?.[x] ?? 0
+  const air = world.atmosphere
+  const wind = air.map.wind
+  if (!wind || (air.spaces.get(y * COLS + x) ?? air.map.base).room) return mechanical
+  const dir = world.envWindDir[y]?.[x]
+  if (dir === undefined || dir < 0 || !mechanical) return wind.speed
+  return Math.hypot(
+    DX[wind.dir] * wind.speed + (DX[dir] ?? 0) * mechanical,
+    DY[wind.dir] * wind.speed + (DY[dir] ?? 0) * mechanical,
+  )
 }
 
 export function coolAndEmitEnvHeat(
@@ -139,37 +149,17 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   return next
 }
 
-function advect(game: GameState, dt: number, capacities: Field, current: Field) {
-  let result: Field | undefined
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const dir = game.world.envWindDir[y]?.[x]
-      const wind = getEnvWindSpeed(game, x, y)
-      if (!isDirection(dir) || wind <= 0.05) continue
-      const nx = x + DX[dir],
-        ny = y + DY[dir]
-      if (!inBounds(nx, ny)) continue
-      const capA = valueAt(capacities, x, y),
-        capB = valueAt(capacities, nx, ny)
-      const factor = Math.min(0.45, (1 - Math.exp(-0.85 * wind * dt)) * 0.65)
-      const q = factor * (valueAt(current, x, y) - valueAt(current, nx, ny)) * Math.min(capA, capB)
-      result ??= current.map((row) => row.slice())
-      addTemperature(result, nx, ny, q / capB)
-      addTemperature(result, x, y, -q / capA)
-    }
-  }
-  return result ?? current
-}
-
 export function stepEnvironmentTemperature(game: GameState, dt: number) {
   const world = game.world
   if (world.envTempGrid.length !== ROWS) initEnvTempGrid(game)
   if (dt <= 0) return
 
   const terrain = thermalTerrain(game)
-  const next = advect(game, dt, terrain.capacities, diffuse(game, dt, terrain))
+  // Only the gas inventory advects. The surface stores and conducts heat;
+  // moving both fields with the same jet would count the plume twice.
+  const next = diffuse(game, dt, terrain)
 
-  // Atmospheric dissipation and decay of blower plumes.
+  // Slow relaxation to the terrain reservoir and decay of blower plumes.
   const windDecay = Math.exp(-6 * dt)
   const airDecay = Math.exp(-0.045 * dt),
     waterDecay = Math.exp(-0.08 * dt)

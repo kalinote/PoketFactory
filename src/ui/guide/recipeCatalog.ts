@@ -359,8 +359,8 @@ function createRecipeList() {
       inputs: {},
       output: null,
       customFormula: `环境大气 → ${o2Def.name} ${o2Def.formula}(g)`,
-      customMeta: `条件：任意空地进气 · 初始 ${o2Def.defaultTemp}°C · cp ${o2Def.cp} J/(g·K)`,
-      customEq: '清洁空气含 21% O₂、79% N₂。混合进气保留当地比例，可接气分阀分离。',
+      customMeta: `取气量取决于当地氧库存、转速、供电与出口余量 · cp ${o2Def.cp} J/(g·K)`,
+      customEq: '混合进气保留当地组分。打开空气图层检查气源、氧分压与废气回流。',
     },
   )
 

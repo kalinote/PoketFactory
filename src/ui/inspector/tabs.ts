@@ -29,6 +29,10 @@ export function bindUiInspectorTabs() {
   }
   element('fixIssue').onclick = () => {
     const action = element('fixIssue').dataset.action
+    if (action === 'air') {
+      element('btnAirView', 'button').click()
+      return
+    }
     if (action === 'terminal' || action === 'solar') {
       const pos = ui.selectedCell
       selectTool(action)

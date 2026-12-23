@@ -68,6 +68,7 @@ export interface EnergyReading {
   requestKW?: number
 }
 interface BuildingBase {
+  highPort?: boolean
   energy?: EnergyReading
   dir: Direction
   activeSec: number
@@ -107,7 +108,15 @@ export interface DirectIntake {
 
 // Rebuilt on each simulation tick. No additional state is needed in saves.
 export interface ThermalReport {
-  flue?: { co2: number; products: Amounts; collected: boolean }
+  flue?: {
+    blocked?: boolean
+    oxygenSLs?: number
+    supply?: number
+    ducted?: boolean
+    co2: number
+    products: Amounts
+    collected: boolean
+  }
   capacity: number
   heating: number
   reaction: number
@@ -234,7 +243,7 @@ interface Fields {
   splitter: Fields['belt'] & { rr: number }
   miner: { timer: number; outputItem: ItemId | null; _hasOut?: boolean }
   smelter: ChamberFields
-  furnace: ChamberFields
+  furnace: ChamberFields & { ducted?: boolean; fireAir?: Amounts; fireTemp?: number }
   chamber_ext: ChamberPorts & { modRole: string }
   tank_ext: { modRole: string; topPortMask: number }
   intake: {
