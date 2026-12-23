@@ -288,7 +288,7 @@ interface Fields {
   }
   bottler: FluidVolume & { sealBar?: number; mode: 'fill' | 'empty'; outQueue: Item[] }
   storage: { outMask: number; rr: number; items: Item[]; outTimer: number; outPaused: boolean }
-  pump: Controlled & { lastWaterLS?: number }
+  pump: Controlled & { lastWaterLS?: number; lastFractions?: Amounts }
   pipe: Vessel
   hp_pipe: Vessel
   insulated_pipe: Vessel

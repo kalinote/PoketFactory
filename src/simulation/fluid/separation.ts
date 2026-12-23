@@ -1,46 +1,29 @@
+import { gasTransfers, transferGas } from './solutions'
+import { gasPressure } from '../thermal/physics'
+import { molesPerUnit } from './balance'
+import { retainedVolume } from '@/simulation/fluid/solids'
 import type { Tank } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
 import { P_ATM_BAR, TANK_CAP_L } from '@/data/balance'
-import { FLUIDS, SOLUTIONS, saturationPressure } from '@/data/fluids'
+import { FLUIDS, saturationPressure } from '@/data/fluids'
 import { SUBSTANCES } from '@/data/substances'
 import { phaseCapacity } from './mixing'
-import { getGasTotal, getLiquidTotal, getFluidTotal } from './properties'
+import { getGasTotal, getLiquidTotal } from './properties'
 
 function set(map: Amounts, key: string, value: number) {
-  if (value < 1e-10) delete map[key]
+  if (value <= 0) delete map[key]
   else map[key] = value
 }
-
-const absorption = Object.entries(SOLUTIONS).flatMap(([key, s]) =>
-  s.absorption ? [{ key, solvent: s.solvent, ...s.absorption }] : [],
-)
 
 // Linear solubility in partial pressure, solved with a finite gas supply.
 // Loaded solvent represents both components, also while in a pipe or save.
 export function exchangeSolutes(b: Tank, dt: number, capacity: number, area: number) {
   const f = b.fluids
-  for (const a of absorption) {
-    const loaded = f[a.key] ?? 0,
-      fresh = f[a.solvent] ?? 0,
-      free = f[a.gas] ?? 0
-    if (!loaded && (!fresh || !free || b.ventOpen)) continue
-    const space = Math.max(80, (b._capL ?? TANK_CAP_L) - getLiquidTotal(f) - getFluidTotal(b.frozen ?? {}))
-    const solvent = fresh + loaded,
-      def = FLUIDS[a.solvent]
-    if (!def) continue
-    const ratio =
-      b.ventOpen || b.temp >= def.boilC || b.temp <= def.meltC
-        ? 0
-        : (((a.affinity * Math.exp((25 - b.temp) / a.tempScale) * solvent) / space) * (b.temp + 273.15)) /
-          298.15
-    const target = Math.min(solvent * a.slPerL, ((free + loaded * a.slPerL) * ratio) / (1 + ratio))
-    const rate = (target - loaded * a.slPerL) * (1 - Math.exp(-a.rate * area * dt))
-    const room = Math.max(0, phaseCapacity(b, 'gas') - getGasTotal(f))
-    const moved = Math.min(free, fresh * a.slPerL, Math.max(-room, -loaded * a.slPerL, rate))
-    if (Math.abs(moved) < 1e-8) continue
-    set(f, a.solvent, fresh - moved / a.slPerL)
-    set(f, a.key, loaded + moved / a.slPerL)
-    set(f, a.gas, free - moved)
+  const space = Math.max(80, (b._capL ?? TANK_CAP_L) - getLiquidTotal(f) - retainedVolume(b.frozen))
+  const room = Math.max(0, phaseCapacity(b, 'gas') - getGasTotal(f))
+  const moves = gasTransfers(f, f, space, b.temp, b.temp, dt * area, !!b.ventOpen, room)
+  for (const { rule: a, n: moved } of moves) {
+    transferGas(a, f, f, moved)
     b.temp += (moved * a.heat) / capacity
     b.lastPhaseEvent = (moved > 0 ? '溶解 ' : '析出 ') + FLUIDS[a.gas]?.formula
     if (b.thermal) b.thermal.separation = { contact: area, gas: a.gas, absorbedSL: moved / dt }
@@ -55,7 +38,7 @@ interface Component {
   vaporization: number
 }
 
-// Ideal flash. Standard litres stand in for moles in both phases. Solve
+// Ideal flash. Use actual molar amounts in both phases, even for calibrated SL/L pairs. Solve
 // Rachford-Rice for all volatile components sharing an ideal-mixing group.
 export function distill(
   b: Tank,
@@ -72,7 +55,8 @@ export function distill(
     const vapor = f[r.gas] ?? 0
     const total = vapor + (f[r.liquid] ?? 0) * r.slPerL
     const s = SUBSTANCES[r.id]
-    return s && total > 0 ? [{ ...r, s, vapor, total, k: 1, delta: 0 }] : []
+    const molPerSL = molesPerUnit(r.gas)
+    return s && total > 0 ? [{ ...r, s, vapor, total: total * molPerSL, molPerSL, k: 1, delta: 0 }] : []
   })
   if (components.length < 2) return
   const total = components.reduce((n, c) => n + c.total, 0)
@@ -110,7 +94,7 @@ export function distill(
     let heat = 0
     for (const c of components) {
       const fraction = beta === 1 ? 1 : (beta * c.k) / (1 - beta + beta * c.k)
-      c.delta = (c.total * fraction - c.vapor) / c.slPerL
+      c.delta = ((c.total * fraction) / c.molPerSL - c.vapor) / c.slPerL
       heat += c.delta * c.vaporization
     }
     return heat
@@ -134,7 +118,7 @@ export function distill(
       dl += c.delta
       volume += Math.abs(c.delta)
     }
-    const measured = ((gasSL + dv) * (temp + 273.15)) / 298.15 / Math.max(80, headspace + dl)
+    const measured = gasPressure(gasSL + dv, Math.max(80, headspace + dl), temp)
     return { measured, dv, dl, volume, heat }
   }
   let split = equilibrium(P_ATM_BAR)

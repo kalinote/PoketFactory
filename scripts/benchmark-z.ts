@@ -1,4 +1,4 @@
-// node scripts/benchmark-z.ts  [empty spatial starter stack all breach]
+// node scripts/benchmark-z.ts  [empty spatial starter starter3 starter17 stack all mixed breach]
 // Compare with a clean pre-Z checkout via BASELINE=/absolute/path.
 // To focus a session set SCREEN=desktop or SCREEN=phone.
 import { chromium } from '@playwright/test'
@@ -35,7 +35,11 @@ const server = await createServer({
 })
 const scenes = process.argv.slice(2)
 if (!scenes.length)
-  scenes.push(...(base ? ['empty', 'starter'] : ['empty', 'spatial', 'starter', 'stack', 'all', 'breach']))
+  scenes.push(
+    ...(base
+      ? ['empty', 'starter']
+      : ['empty', 'spatial', 'starter', 'starter3', 'starter17', 'stack', 'all', 'mixed', 'breach']),
+  )
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 60)
 const warm = Number(process.env.WARMUP ?? 10)
 await server.listen()
@@ -51,6 +55,7 @@ try {
       ['phone', 375, 667, 2],
     ] as const) {
       if (process.env.SCREEN && process.env.SCREEN !== screen) continue
+      let fewLayers = 0
       for (const name of scenes) {
         const page = await browser.newPage({
           viewport: { width, height },
@@ -134,6 +139,7 @@ try {
             const pfMs = performance.now() - pfStart
             return {
               scenario: name,
+              layers: game.world.space?.enabled ? game.world.space.maxZ - game.world.space.minZ + 1 : 1,
               wall: round(elapsed),
               simulated: round(steps.length / 30),
               fps: round(frames / elapsed),
@@ -142,7 +148,8 @@ try {
               max: round(steps.at(-1)!),
               active: active(),
               maxActive,
-              water: game.world.space?.water.size ?? 0,
+              liquids: game.world.space?.liquids?.size ?? 0,
+              deposits: game.world.space?.deposits?.size ?? 0,
               maxGap: round(maxGap),
               heapMiB: round(peak / 1048576),
               jsonBytes: new TextEncoder().encode(local).length,
@@ -157,6 +164,20 @@ try {
         )
         if (errors.length) throw Error(errors.join('\n'))
         console.log(JSON.stringify({ screen, ...report }))
+        if (seconds >= 60 && warm >= 10) {
+          if (
+            ['starter', 'starter3', 'starter17', 'all'].includes(name) &&
+            (report.fps < 30 || report.simulated < 59 || report.p95 >= 20)
+          )
+            process.exitCode = 1
+          if (['mixed', 'breach'].includes(name) && !report.recovery) process.exitCode = 1
+          if (name === 'starter3') fewLayers = report.mean
+          if (name === 'starter17' && fewLayers > 0) {
+            const overhead = report.mean / fewLayers - 1
+            console.log(screen, '3→17 layers', (100 * overhead).toFixed(2) + '%')
+            if (overhead > 0.2) process.exitCode = 1
+          }
+        }
         await page.close()
       }
     }

@@ -6,7 +6,8 @@ import { formatMass } from '@/buildings/items'
 import { getTankStats } from '@/buildings/tanks'
 import type { Amounts } from '@/core/types/material'
 import { AMBIENT_TEMP, INTAKE_BASE_RPM } from '@/data/balance'
-import { FLUIDS, PHASE_PAIRS } from '@/data/fluids'
+import { describeDeposits } from '../deposits'
+import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import {
   getFluidCap,
@@ -34,15 +35,6 @@ function litres(n: number) {
   return n > 0 && n < 0.001 ? '<0.001' : String(+n.toFixed(n < 1 ? 3 : 1))
 }
 
-function formatFrozen(map: Amounts) {
-  return Object.entries(map)
-    .map(([key, volume]) => {
-      const name = PHASE_PAIRS.find((pair) => pair.liquid === key)?.id
-      return `${name === 'h2o' ? '冰' : '固态' + (FLUIDS[key]?.name ?? key).replace(/^液态/, '')} ${litres(volume)}L`
-    })
-    .join(' + ')
-}
-
 export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: StatusView) {
   const tSt = getTankStats(game, x, y)
   const capL = tSt.capL
@@ -56,7 +48,7 @@ export function showTankStatus(b: Tank, { x, y, el, effEl, tagEl, rateEl }: Stat
   const allSol = [...inSol, ...outSol]
   const sCnt = allSol.length
   const parts = []
-  if (b.frozen) parts.push(formatFrozen(b.frozen))
+  if (b.frozen) parts.push(describeDeposits(b.frozen).text)
   if (liqL > 0) {
     const lNames = Object.entries(fMap)
       .filter(([k, v]) => v > 0 && FLUIDS[k]?.kind === 'liquid')
@@ -173,8 +165,9 @@ export function showFluidStatus(
   }
   if (b.lastPhaseEvent) tagEl.textContent = b.lastPhaseEvent
   if (b.frozen) {
-    if (!tot) el.textContent = `管内凝固 · ${b.temp.toFixed(1)}°C`
-    rateEl.textContent = formatFrozen(b.frozen) + ' · 加热可熔化'
+    if (!tot) el.textContent = `管内沉积 · ${b.temp.toFixed(1)}°C`
+    const d = describeDeposits(b.frozen)
+    rateEl.textContent = d.text + ' · ' + d.hint
   }
   if (b.held && getFluidTotal(b.held)) {
     const liquid = getLiquidTotal(b.held) > 0

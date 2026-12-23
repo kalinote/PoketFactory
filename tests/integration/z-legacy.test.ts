@@ -54,7 +54,7 @@ test.each([
     before.coins -= cost
     for (const copy of await checkpoint(g)) {
       expect(baseline(copy)).toEqual(before)
-      expect(copy.world.space.water.size).toBe(0)
+      expect(copy.world.space.liquids.size).toBe(0)
       const b = getBuildingAt(copy, x, y)
       if (name === '空气富集') {
         if (b?.type !== 'membrane') throw Error('膜分离器丢失')

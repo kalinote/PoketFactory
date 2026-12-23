@@ -2,7 +2,7 @@ import { splitPaths, type Couple } from './electrochem'
 import { halfReactions } from './redox'
 import { ITEMS, type ItemId } from '@/data/items'
 import { resolveSubstanceId, SUBSTANCES } from './substances'
-import { liquidRules, WATER_HEAT_PER_L } from './phase'
+import { fusionRules, liquidRules, WATER_HEAT_PER_L } from './phase'
 export { WATER_HEAT_PER_L } from './phase'
 import type { Amounts } from '@/core/types/material'
 export interface Reaction {
@@ -80,7 +80,7 @@ function meltingRules(): ProcessRule[] {
     const id = resolveSubstanceId(key)
     if (!id) continue
     const s = SUBSTANCES[id]
-    const phase = s.liquid && liquidRules.get(s.liquid.key)
+    const phase = s.liquid && fusionRules.get(s.liquid.key)
     if (!phase || !(phase.fusion > 0) || s.sublimes) continue
     const profile = chargeProfiles[key]
     const meltC = +(s.meltK - 273.15).toFixed(4)

@@ -1,3 +1,4 @@
+import { retainedHeat } from '@/simulation/fluid/solids'
 import { liquidInventory } from '../chemistry/inventory'
 import { mixtureCapacity } from './physics'
 import { chambers, vessels } from '@/data/vessels'
@@ -18,7 +19,7 @@ export function solidCapacity(key: string) {
 
 // Retained condensate and solids remain in thermal contact with the pipe wall.
 export function pipeCapacity(b: Container) {
-  const cap = mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen) + mixtureCapacity(b.held)
+  const cap = mixtureCapacity(b.fluids) + retainedHeat(b.frozen) + mixtureCapacity(b.held)
   const wall =
     b.held || b.frozen || PHASE_PAIRS.some(({ liquid, gas }) => b.fluids[liquid] || b.fluids[gas])
       ? 960
@@ -40,7 +41,7 @@ export function reactorCapacity(b: Reactor, extensions: number) {
     cap += mixtureCapacity(liquidInventory(b))
     cap += mixtureCapacity(b.gasesIn) + mixtureCapacity(b.gasOutBuf) + mixtureCapacity(b.liqOutBuf)
   } else {
-    cap += mixtureCapacity(b.fluids) + mixtureCapacity(b.frozen)
+    cap += mixtureCapacity(b.fluids) + retainedHeat(b.frozen)
   }
   const rule = b.activeRuleId && CHEMICAL_REACTIONS[b.activeRuleId]
   if (rule) {

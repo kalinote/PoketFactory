@@ -2,7 +2,7 @@ import { propagateSpatialPressure } from './fluid/pressure'
 import { cellId } from '@/world/space/geometry'
 import { stepSpatialHeat } from './space/thermal'
 import { stepPorts } from './space/ports'
-import { stepWater } from './space/water'
+import { stepLiquids } from './space/liquid'
 import { atLevel, occupiedLevels } from '@/world/space/levels'
 import type { GameState } from '@/core/types/game'
 import { tickStageSteadyGoals } from '@/progression/stages'
@@ -52,7 +52,7 @@ export function stepSimulation(game: GameState, dt: number) {
   for (const { plane, prev } of ready) stepMachinery(plane, dt, prev)
   if (game.world.space.enabled) {
     stepPorts(game, dt)
-    stepWater(game, dt)
+    stepLiquids(game, dt)
     stepSpatialHeat(game, dt)
   }
   stepMedia(game, dt)

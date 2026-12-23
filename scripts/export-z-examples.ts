@@ -20,7 +20,7 @@ try {
     const { candidate } = decodeBody(await decodeEnvelope(code))
     if (
       candidate.world.space.panels.size !== game.world.space.panels.size ||
-      candidate.world.space.water.size !== game.world.space.water.size
+      candidate.world.space.liquids.size !== game.world.space.liquids.size
     )
       throw Error(name + ' 读档不一致')
     await writeFile('docs/examples/z-' + name + '.txt', code + '\n')

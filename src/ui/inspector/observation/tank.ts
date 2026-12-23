@@ -2,7 +2,8 @@ import { game } from '@/app/session'
 import { getTankStats } from '@/buildings/tanks'
 import { requiredAt } from '@/core/collections'
 import { ITEMS } from '@/data/items'
-import { getFluidTotal, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
+import { retainedVolume, salts } from '@/simulation/fluid/solids'
+import { getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 
 import type { Tank } from '@/core/types/building'
@@ -77,10 +78,14 @@ export function drawTankView(
   drawContents(b, obsCapL, bands, solids, view)
   drawLabels(bands, view)
   if (footer) {
-    const frozen = getFluidTotal(b.frozen ?? {})
+    const frozen = retainedVolume(b.frozen)
     const liqPct = (((liqL + frozen) / obsCapL) * 100).toFixed(1)
     const extra = []
-    if (frozen) extra.push(`凝固 ${+frozen.toFixed(3)}L`)
+    if (frozen) {
+      const crystals = Object.keys(b.frozen ?? {}).some((key) => salts.has(key))
+      const volume = +frozen.toFixed(3)
+      extra.push(crystals ? `沉积占位 ${volume}L` : `凝固 ${volume}L 等效液量`)
+    }
     if (gasSL > 0.1) extra.push(`气 ${gasSL.toFixed(0)}SL`)
     if (sCnt > 0)
       extra.push(

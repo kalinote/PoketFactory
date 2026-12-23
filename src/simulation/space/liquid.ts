@@ -1,0 +1,596 @@
+import { hydraulicsAtRest } from './rest'
+import { fluidEnthalpy } from '../fluid/balance'
+import { portMeter } from './meter'
+import type { Amounts } from '@/core/types/material'
+import type { Face, Panel } from '@/core/types/space'
+import type { GameState, WorldState } from '@/core/types/game'
+import { DIRECTIONS } from '@/core/directions'
+import { AREA } from '@/data/atmosphere'
+import { P_ATM_BAR } from '@/data/balance'
+import {
+  adjacent,
+  cellVolume,
+  depositAt,
+  siteOf,
+  DOWN,
+  FACES,
+  faceKey,
+  gasVolume,
+  heightOf,
+  lakeCell,
+  opposite,
+  panelAt,
+  solid,
+  UP,
+  liquidAt,
+} from '@/world/space/geometry'
+import { surfaces } from '@/world/space/sections'
+import { aperture, clearFace, slot, gasLink, roomOpening, submerged } from '@/world/space/links'
+import { addLiquid, recordLiquid, sampleLiquid, sampleSlit, takeLiquid, type Sample } from './matter'
+import { addAmounts, GRAVITY_BAR, layer, mobility } from '../fluid/liquids'
+import { lake as reservoir } from '../environment/boundaries'
+import { FLUIDS } from '@/data/fluids'
+import { airStock, readAir, scaleMixture, setAirStock, storeAir } from '../environment/air'
+import { mixedTemperature } from '../thermal/physics'
+
+// The renewable lake is a boundary condition. Open space has no default fluid.
+const lake = layer(reservoir.background.fractions, reservoir.refillC ?? 20)
+const lakeSource: Sample = { ...lake, available: Infinity }
+const EPS = 1e-8
+const gasDirs = [4, 0, 1, 2, 3, 5] as const
+
+// Integrate only the column above the aperture, including all overlying layers.
+function hydro(w: WorldState, id: number, height: number) {
+  const cap = cellVolume(w, id)
+  let lower = depositAt(w.space, id) / cap,
+    head = 0
+  const cell = w.space.liquids.get(id)
+  if (cell)
+    for (const l of cell.layers) {
+      const upper = lower + l.liters / cap
+      head += Math.max(0, upper - Math.max(height, lower)) * l.density * GRAVITY_BAR
+      lower = upper
+    }
+  return head
+}
+export function surface(game: GameState, base: number, height = 0) {
+  const w = game.world,
+    s = w.space
+  let id = base,
+    depth = 0,
+    column = 0,
+    source = base
+  for (;;) {
+    const cap = cellVolume(w, id)
+    const n = liquidAt(s, id)
+    if (n > EPS) source = id
+    column += hydro(w, id, id === base ? height : 0)
+    const occupied = n + depositAt(s, id)
+    depth += occupied / cap
+    // The lateral solve may just have taken a thin film from a full
+    // column. A gap below 0.1 mL under contiguous liquid is still wet for
+    // the head calculation. Its actual gas and liquid remain on the books.
+    if (!n || occupied < cap * (1 - 1e-7)) break
+    const next = adjacent(s, id, UP)
+    if (
+      next < 0 ||
+      (occupied < cap - EPS && !liquidAt(s, next)) ||
+      solid(w, next) ||
+      s.deposits.has(next) ||
+      panelAt(s, id, UP) ||
+      !roomOpening(w, id, next, UP)
+    )
+      break
+    id = next
+  }
+  const air = readAir(game, id)
+  const pressure = air.volumeL > EPS ? air.pressure : P_ATM_BAR
+  return { source, id, pressure, depth, column, head: pressure + column }
+}
+
+/** Pressure at the actual aperture. An exposed port sees gas. A wet port
+ * sees the connected headspace plus only the fluid lying above the hole. */
+export function facePressure(g: GameState, id: number, dir: Face, height: number) {
+  if (!submerged(g.world, id, dir, height)) return readAir(g, id).pressure
+  const level = dir === UP ? 1 : dir === DOWN ? 0 : height
+  return surface(g, id, level).head
+}
+
+function moveGas(g: GameState, from: number, to: number, liters: number) {
+  const a = readAir(g, from)
+  if (!a.amountSL || !a.volumeL) return
+  const b = readAir(g, to)
+  if (b.volumeL <= EPS) return
+  const n = liters >= a.volumeL - EPS ? a.amountSL : (a.amountSL * liters) / a.volumeL
+  const add = scaleMixture(a.fractions, n)
+  const stock = airStock(b)
+  const temp = mixedTemperature(b.temp, stock, a.temp, add, 1)
+  for (const k in add) stock[k] = (stock[k] ?? 0) + (add[k] ?? 0)
+  setAirStock(g, to, stock, temp)
+  storeAir(g, from, Math.max(0, a.amountSL - n), a.fractions, a.temp)
+}
+
+// Follow the return path above a submerged horizontal passage. Moving a
+// column by dV opens dV of headspace upstream. Displace that much ambient
+// gas back through exposed faces, never across an intervening wall or water seal.
+function ventPath(g: GameState, from: number, to: number) {
+  const w = g.world,
+    s = w.space
+  if (from < 0 || to < 0) return false
+  const af = siteOf(from),
+    bt = siteOf(to)
+  const d = bt.x > af.x ? 1 : bt.x < af.x ? 3 : bt.y > af.y ? 2 : 0
+  let a = from,
+    b = to
+  while (a >= 0 && b >= 0) {
+    const az = heightOf(a),
+      bz = heightOf(b)
+    if (az === bz && gasLink(w, a, d, b) > 0 && !panelAt(s, a, d)) {
+      return true
+    }
+    if (az <= bz) {
+      if (panelAt(s, a, UP) || !gasLink(w, a, UP)) return false
+      a = adjacent(s, a, UP)
+    }
+    if (az >= bz) {
+      if (panelAt(s, b, UP) || !gasLink(w, b, UP)) return false
+      b = adjacent(s, b, UP)
+    }
+  }
+  return false
+}
+
+function openSpace(w: WorldState, id: number) {
+  let largest = 0,
+    outlet = -1
+  for (const d of gasDirs) {
+    const other = adjacent(w.space, id, d)
+    if (other < 0 || panelAt(w.space, id, d) || !gasLink(w, id, d, other)) continue
+    const room = gasVolume(w, other)
+    if (room > largest) {
+      largest = room
+      outlet = other
+      if (room >= cellVolume(w, other)) break
+    }
+  }
+  return outlet
+}
+
+// Shared by the simultaneous inlet allocator and the final debit.
+function compressedRoom(air: ReturnType<typeof readAir>, maxAbs: number) {
+  return Math.max(0, air.volumeL - Math.max(EPS * 10, (air.volumeL * air.pressure) / Math.max(EPS, maxAbs)))
+}
+export function receivingRoom(g: GameState, id: number, maxAbs: number) {
+  const air = readAir(g, id)
+  return !air.amountSL || openSpace(g.world, id) >= 0 ? air.volumeL : compressedRoom(air, maxAbs)
+}
+
+// The displaced air can leave by an open face, or compress in the same
+// cell. A real liquid seal is never crossed by this local displacement.
+export function reserveVolume(game: GameState, id: number, liters: number, maxAbs: number, returnTo = -1) {
+  const w = game.world
+  if (id < 0 || !(liters > 0) || solid(w, id)) return 0
+  const air = readAir(game, id)
+  let amount = Math.min(liters, air.volumeL)
+  if (!(amount > 0)) return 0
+  if (air.amountSL > 0) {
+    const routed = returnTo >= 0 && heightOf(returnTo) !== heightOf(id) && returnTo % AREA === id % AREA
+    // The released volume upstream accepts the parcel over a verified
+    // open path. Do not park a litre of return air in a microlitre film.
+    const through = returnTo >= 0 && (routed || ventPath(game, returnTo, id)) && gasVolume(w, returnTo) > EPS
+    const outlet = through ? returnTo : openSpace(w, id)
+    if (outlet >= 0) moveGas(game, id, outlet, amount)
+    else {
+      // Isothermal compression: p0 V0 = p1 V1. Leave a real gas pocket.
+      amount = Math.min(amount, compressedRoom(air, maxAbs))
+      if (!(amount > 0)) return 0
+    }
+  }
+  const current = readAir(game, id)
+  storeAir(game, id, current.amountSL, current.fractions, current.temp)
+  return amount
+}
+function receiveLiquid(
+  game: GameState,
+  id: number,
+  fluids: Amounts,
+  total: number,
+  liters: number,
+  temp: number,
+  maxAbs: number,
+  returnTo = -1,
+) {
+  if (!Number.isFinite(temp)) return 0
+  const amount = reserveVolume(game, id, liters, maxAbs, returnTo)
+  if (amount > 0) addLiquid(game.world.space, id, fluids, temp, amount / total)
+  return amount
+}
+
+/** A finite feed. Both sandbox pours and inlets enter through this path. */
+export function injectLiquid(
+  game: GameState,
+  id: number,
+  fluids: Amounts,
+  temp: number,
+  absolute: number,
+  limit = Infinity,
+  initial?: ReturnType<typeof surface>,
+) {
+  const w = game.world
+  if (solid(w, id) || !Number.isFinite(absolute) || !Number.isFinite(temp) || temp < -273 || temp > 10000)
+    return 0
+  let total = 0
+  for (const [key, value] of Object.entries(fluids)) {
+    if (FLUIDS[key]?.kind !== 'liquid' || !Number.isFinite(value) || value < 0) return 0
+    total += value
+  }
+  if (!(total > 0 && Number.isFinite(total))) return 0
+  const column = initial ?? surface(game, id)
+  if (column.head >= absolute) return 0
+  const amount = receiveLiquid(
+    game,
+    column.id,
+    fluids,
+    total,
+    Math.min(total, limit),
+    temp,
+    absolute - column.column,
+  )
+  recordLiquid(w.space, 'in', fluids, amount, total, temp)
+  return amount
+}
+
+interface Flow {
+  dir: Face
+  from: number
+  to: number
+  amount: number
+  maxAbs: number
+  counter: boolean
+  sample: Sample
+  panel?: Panel
+  sign: number
+}
+function distribute(game: GameState, flows: Flow[], dt: number) {
+  const w = game.world,
+    s = w.space
+  const outgoing = new Map<Amounts, number>(),
+    incoming = new Map<number, number>()
+  for (const f of flows) {
+    if (f.from >= 0) outgoing.set(f.sample.fluids, (outgoing.get(f.sample.fluids) ?? 0) + f.amount)
+    if (f.to >= 0) incoming.set(f.to, (incoming.get(f.to) ?? 0) + f.amount)
+  }
+  for (const [id, requested] of incoming) incoming.set(id, Math.min(1, gasVolume(w, id) / requested))
+  // Each layer has a separate quota. Debit all donors before crediting
+  // any recipient so incoming parcels cannot pass through in this step.
+  for (const f of flows) {
+    const supply = outgoing.get(f.sample.fluids)
+    const wanted = f.amount * Math.min(1, supply ? f.sample.liters / supply : 1, incoming.get(f.to) ?? 1)
+    f.amount = f.from < 0 ? wanted : takeLiquid(game, f.from, f.sample, wanted)
+  }
+  for (const f of flows) {
+    const n = f.amount
+    if (!n) continue
+    const { fluids, liters, temp } = f.sample
+    const moved =
+      f.to < 0 ? n : receiveLiquid(game, f.to, fluids, liters, n, temp, f.maxAbs, f.counter ? f.from : -1)
+    if (f.from < 0) {
+      s.ledger.lakeIn += moved
+      s.ledger.carriedIn += (fluidEnthalpy(fluids, temp) * moved) / liters
+      addAmounts(s.materials.in, fluids, moved / liters)
+    } else if (moved < n) addLiquid(s, f.from, fluids, temp, (n - moved) / liters)
+    if (f.to < 0) {
+      s.ledger.lakeOut += moved
+      s.ledger.carriedOut += (fluidEnthalpy(fluids, temp) * moved) / liters
+      addAmounts(s.materials.out, fluids, moved / liters)
+    }
+    if (f.panel) {
+      f.panel.rate = (f.panel.rate ?? 0) + (f.sign * moved) / dt
+      f.panel.medium = 'liquid'
+      portMeter(f.panel, fluids, (f.sign * moved) / dt / liters, undefined, 0, true)
+      f.panel.message = !moved ? '液位平衡' : f.sign > 0 ? '向外排液' : '向内进液'
+    }
+    if (moved > EPS) {
+      for (const id of [f.from, f.to]) {
+        if (id >= 0 && moved / dt > (s.currents.get(id)?.rate ?? 0))
+          s.currents.set(id, { dir: f.dir, rate: moved / dt })
+      }
+      if (f.from >= 0) s.flows.set(f.from, (s.flows.get(f.from) ?? 0) - moved / dt)
+      if (f.to >= 0) s.flows.set(f.to, (s.flows.get(f.to) ?? 0) + moved / dt)
+    }
+  }
+}
+
+// Equal-volume exchange also works for two completely full cells. This
+// is a local swap across one open face, so neither gas pocket changes.
+function swap(g: GameState, from: number, to: number, a: Sample, b: Sample, amount: number) {
+  const n = Math.min(amount, a.available, b.available)
+  if (n <= EPS) return
+  takeLiquid(g, from, a, n)
+  takeLiquid(g, to, b, n)
+  const s = g.world.space
+  addLiquid(s, to, a.fluids, a.temp, n / a.liters)
+  addLiquid(s, from, b.fluids, b.temp, n / b.liters)
+}
+function fall(g: GameState, dt: number) {
+  const w = g.world,
+    s = w.space
+  const requests: Flow[] = []
+  // Order and orientation are independent of the order in which tiles were filled.
+  const ids = [...s.liquids.keys()].sort((a, b) => heightOf(a) - heightOf(b) || a - b)
+  for (const id of ids) {
+    const below = adjacent(s, id, DOWN)
+    if (below < 0 || solid(w, below) || !roomOpening(w, id, below, DOWN)) continue
+    const panel = panelAt(s, id, DOWN)
+    const open = aperture(panel) * clearFace(w, id, DOWN, below, panel)
+    if (!open) continue
+    const sample = sampleLiquid(s, id)
+    if (!sample) continue
+    const room = gasVolume(w, below)
+    const cap = cellVolume(w, id)
+    const speed = mobility(sample.viscosity)
+    if (room <= EPS) {
+      // Resolve swaps after the pending transfers to keep their snapshots intact.
+      continue
+    }
+    const head = GRAVITY_BAR * sample.density
+    const p = surface(g, id).head + head
+    const limit = Math.max(0, Math.min(1, (p - readAir(g, below).pressure) / head))
+    if (!limit) continue
+    requests.push({
+      dir: DOWN,
+      from: id,
+      to: below,
+      amount: Math.min(sample.available, room, dt * 3 * open * limit * cap * speed),
+      sample,
+      maxAbs: p,
+      counter: !panel,
+      panel,
+      sign: id === panel?.cell ? 1 : -1,
+    })
+  }
+  distribute(g, requests, dt)
+  for (const id of ids) {
+    const below = adjacent(s, id, DOWN)
+    if (!s.liquids.has(below) || gasVolume(w, below) > EPS) continue
+    const panel = panelAt(s, id, DOWN)
+    const open = aperture(panel) * clearFace(w, id, DOWN, below, panel) * roomOpening(w, id, below, DOWN)
+    if (!open) continue
+    const a = sampleLiquid(s, id),
+      b = sampleLiquid(s, below, 0, true)
+    if (!a || !b || a.fluids === b.fluids) continue
+    if (a.group === b.group) {
+      // Diffusion within a continuous miscible column, even at equal heads.
+      if (different(a, b))
+        swap(g, id, below, a, b, Math.min(0.5, dt * 0.6) * open * Math.min(a.liters, b.liters))
+    } else if (a.density > b.density) {
+      swap(g, id, below, a, b, dt * open * cellVolume(w, id) * mobility(Math.max(a.viscosity, b.viscosity)))
+    }
+  }
+}
+
+function different(a: Sample, b: Sample) {
+  if (Object.keys(a.fluids).length !== Object.keys(b.fluids).length) return true
+  for (const k in a.fluids)
+    if (Math.abs(a.fluids[k]! / a.liters - (b.fluids[k] ?? 0) / b.liters) > 1e-9) return true
+  return false
+}
+
+// Pressure waves travel faster than the 5 Hz ambient mixing clock. At a
+// moving surface, relax excess pressure across adjacent unobstructed faces.
+// Advect actual parcels (including sensible heat), never average inventories
+// across a valve. A newly exposed sliver of gas limits its own exchange.
+function relaxSurface(g: GameState, dt: number) {
+  const w = g.world,
+    s = w.space
+  const ids = new Set<number>()
+  for (const id of s.liquids.keys()) {
+    if (gasVolume(w, id) > EPS) ids.add(id)
+    const up = adjacent(s, id, UP)
+    if (up >= 0 && gasVolume(w, up) > EPS && !panelAt(s, id, UP)) ids.add(up)
+  }
+  const speed = 1 - Math.exp(-dt * 60)
+  for (const id of ids) {
+    for (const dir of FACES) {
+      const other = adjacent(s, id, dir)
+      if (other < 0 || (other < id && ids.has(other)) || panelAt(s, id, dir)) continue
+      const pass = gasLink(w, id, dir, other)
+      if (!pass) continue
+      const a = readAir(g, id),
+        b = readAir(g, other)
+      const dp = a.pressure - b.pressure
+      if (Math.abs(dp) < 1e-5) continue
+      const src = dp > 0 ? a : b,
+        dst = dp > 0 ? b : a
+      // A nearly covered cell must follow the pressure of its open
+      // headspace before the next hydraulic solve. A delayed response here
+      // would amplify tiny changes each time the surface crosses a voxel.
+      const damping =
+        dir >= UP && Math.min(a.volumeL, b.volumeL) < 0.1 * Math.max(a.volumeL, b.volumeL) ? 1 : speed
+      moveGas(
+        g,
+        src.id,
+        dst.id,
+        (((pass * damping * Math.abs(dp)) / src.pressure) * src.volumeL * dst.volumeL) /
+          (src.volumeL + dst.volumeL),
+      )
+    }
+  }
+}
+function levelLiquids(g: GameState, dt: number) {
+  const w = g.world,
+    s = w.space,
+    requests: Flow[] = []
+  const heads = new Map<number, ReturnType<typeof surface>>()
+  function head(id: number) {
+    let info = heads.get(id)
+    if (!info) {
+      info = surface(g, id)
+      heads.set(id, info)
+    }
+    return info
+  }
+  const done = new Set<number>()
+  function link(id: number, d: Face) {
+    const other = adjacent(s, id, d)
+    const lake = other >= 0 && lakeCell(w, other)
+    if (other < 0 || (!lake && solid(w, other))) return
+    const key = faceKey(s, id, d)
+    if (done.has(key)) return
+    done.add(key)
+    const panel = s.panels.get(key)
+    const open = aperture(panel) * roomOpening(w, id, other, d) * clearFace(w, id, d, other, panel)
+    if (!open) return
+    const a = head(id)
+    const b = lake
+      ? {
+          source: -1,
+          id: -1,
+          pressure: P_ATM_BAR,
+          depth: 1,
+          column: lakeSource.density * GRAVITY_BAR,
+          head: P_ATM_BAR + lakeSource.density * GRAVITY_BAR,
+        }
+      : head(other)
+    const cap = cellVolume(w, id),
+      otherCap = cellVolume(w, other)
+    const bed = Math.max(depositAt(s, id) / cap, depositAt(s, other) / otherCap)
+    const threshold = panel ? Math.max(slot(panel).lo, bed) : bed
+    const atHeight = (base: number, level: typeof a) =>
+      level.id === -1
+        ? level.pressure + (1 - threshold) * level.column
+        : threshold === 0
+          ? level.head
+          : level.head - hydro(w, base, 0) + hydro(w, base, threshold)
+    let diff = atHeight(id, a) - atHeight(other, b)
+    if (Math.abs(diff) < 1e-8) return
+    // An unobstructed common headspace has one free-surface pressure for
+    // the slower hydraulic solve. A local vent transient moves gas first.
+    // A wall, closed valve or liquid seal still transmits the full backpressure.
+    if (!lake && Math.abs(a.pressure - b.pressure) > 1e-9 && ventPath(g, a.id, b.id)) {
+      diff -= a.pressure - b.pressure
+      if (Math.abs(diff) < 1e-8) return
+    }
+    const src = diff > 0 ? a : b,
+      dst = diff > 0 ? b : a
+    const from = diff > 0 ? id : other
+    if (src.depth <= threshold) return
+    const wet = src.depth - threshold
+    if (!lake && dst.depth <= EPS && wet < 1e-4 && !panel) return
+    const floor = cellVolume(w, from)
+    const base = threshold * floor
+    // A free face spans all exposed layers. A valve samples its own height.
+    const parts: { part: Sample; share: number }[] = []
+    if (src.source === -1) parts.push({ part: lakeSource, share: 1 })
+    else if (panel?.span) {
+      parts.push(...sampleSlit(s, from, base, slot(panel).hi * floor))
+    } else if (panel || s.liquids.get(from)?.layers.length === 1) {
+      const part = sampleLiquid(s, from, base)
+      if (part) parts.push({ part, share: 1 })
+    } else {
+      let start = depositAt(s, from)
+      for (const l of s.liquids.get(from)?.layers ?? []) {
+        const exposed = Math.max(0, start + l.liters - Math.max(base, start))
+        if (exposed)
+          parts.push({
+            part: { ...l, available: exposed },
+            share: exposed / (liquidAt(s, from) + depositAt(s, from) - base),
+          })
+        start += l.liters
+      }
+    }
+    for (const { part, share } of parts) {
+      // On a uniform filled riser the surface parcel can move directly,
+      // preserving the pressure-displacement scheme of the original pools.
+      const top = src.source !== from && src.source >= 0 ? sampleLiquid(s, src.source, 0, true) : undefined
+      const useTop =
+        top && top.group === part.group && !different(top, part) && Math.abs(top.temp - part.temp) < 1e-6
+      const sample = useTop ? top : part
+      const donor = src.source === -1 || useTop ? src.source : from
+      const available = Math.min(wet, Math.abs(diff) / (GRAVITY_BAR * sample.density))
+      const scale = Math.max(1, Math.ceil(Math.max(a.depth, b.depth)))
+      const amount = Math.min(
+        sample.available,
+        (cap * available * Math.min(0.115, dt * 1.6 * mobility(sample.viscosity)) * open * share) / scale,
+      )
+      if (!(amount > EPS)) continue
+      requests.push({
+        dir: diff > 0 ? d : opposite[d],
+        from: donor,
+        to: dst.id,
+        amount,
+        maxAbs: dst.pressure + Math.abs(diff),
+        counter: !lake,
+        sample,
+        panel,
+        sign: panel?.cell === from ? 1 : -1,
+      })
+    }
+  }
+  const ids = [...s.liquids.keys()].sort((a, b) => a - b)
+  for (const id of ids) for (const d of DIRECTIONS) link(id, d)
+  for (const id of s.changed)
+    if (heightOf(id) === -1 && !solid(w, id) && !s.liquids.has(id)) {
+      for (const d of DIRECTIONS) if (lakeCell(w, adjacent(s, id, d))) link(id, d)
+    }
+  distribute(g, requests, dt)
+  for (const id of ids) {
+    for (const d of [1, 2] as const) {
+      const other = adjacent(s, id, d)
+      const left = s.liquids.get(id),
+        right = s.liquids.get(other)
+      if (!left || !right) continue
+      const p = panelAt(s, id, d)
+      const open = aperture(p) * roomOpening(w, id, other, d) * clearFace(w, id, d, other, p)
+      if (!open) continue
+      const h = p ? p.height * cellVolume(w, id) : Math.max(depositAt(s, id), depositAt(s, other))
+      const a = sampleLiquid(s, id, h),
+        b = sampleLiquid(s, other, h)
+      if (!a || !b) continue
+      if (a.group === b.group) {
+        if (different(a, b))
+          swap(g, id, other, a, b, Math.min(0.5, dt * 0.6) * open * Math.min(a.liters, b.liters))
+      } else if (!p) {
+        // A broad face can exchange a dense bottom stream and a light
+        // return stream even if neither full cell has free space.
+        const heavy = a.density > b.density ? id : other
+        const light = heavy === id ? other : id
+        const lo = sampleLiquid(s, heavy, h),
+          hi = sampleLiquid(s, light, 0, true)
+        if (!lo || !hi || lo.density <= hi.density) continue
+        const diff = lo.liters - (s.liquids.get(light)?.layers.find((l) => l.group === lo.group)?.liters ?? 0)
+        swap(g, heavy, light, lo, hi, Math.min(diff / 2, dt * open * cellVolume(w, id)))
+      }
+    }
+  }
+}
+
+export function stepLiquids(game: GameState, dt: number) {
+  const s = game.world.space
+  const resting = dt > 0 && hydraulicsAtRest(game.world, dt)
+  s.flows.clear()
+  s.currents.clear()
+  if (!(dt > 0)) return
+  // Free liquid moves at the simulation rate. The slower air pass must not
+  // overwrite a wet aperture's reading or change L/s into SL/s.
+  for (const p of surfaces(s).vents) {
+    const other = adjacent(s, p.cell, p.dir)
+    const wet =
+      submerged(game.world, p.cell, p.dir, slot(p).lo) ||
+      (other >= 0 &&
+        (lakeCell(game.world, other) || submerged(game.world, other, opposite[p.dir], slot(p).lo)))
+    if (wet || p.medium === 'liquid' || !p.opening) {
+      p.rate = 0
+      p.medium = wet ? 'liquid' : 'gas'
+      portMeter(p)
+      p.message = !p.opening ? '已关闭' : wet ? '液位平衡' : '等待换气'
+    }
+  }
+  if (resting || (!s.liquids.size && !s.changed.size)) return
+  const steps = Math.ceil(dt * 15)
+  for (let i = 0; i < steps; i++) {
+    fall(game, dt / steps)
+    relaxSurface(game, dt / steps)
+    levelLiquids(game, dt / steps)
+  }
+}

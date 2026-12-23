@@ -6,9 +6,9 @@ import type { GameState } from '@/core/types/game'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { readAir } from '@/simulation/environment/air'
 import { stepSimulation } from '@/simulation/step'
-import { boilAt, waterRule } from '@/simulation/space/phase'
-import { surface } from '@/simulation/space/water'
-import { buildingAt, panelAt, waterAt } from '@/world/space/geometry'
+import { boilAt, waterRule } from './z-helpers'
+import { surface } from '@/simulation/space/liquid'
+import { buildingAt, panelAt, liquidAt } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 import { measureLab, at, build, bottom, boilerLab, inlet, outlet, relief, run, sumWater } from './z-helpers'
 import { checkpoint } from './experiment'
@@ -68,12 +68,12 @@ test('C1、C2 从冷态 PF 到独立电网带载，跨步长、气液存量和�
     time: s.elapsed,
     heater: heater.chamberTemp,
     plate: copper.temp,
-    water: s.water.get(at())!.temp,
+    water: s.liquids.get(at())!.layers[0]!.temp,
     pressure: top(g).pressure,
     generated: s.ledger.vaporized,
   })
   expect(heater.chamberTemp).toBeGreaterThan(copper.temp)
-  expect(copper.temp).toBeGreaterThan(s.water.get(at())!.temp)
+  expect(copper.temp).toBeGreaterThan(s.liquids.get(at())!.layers[0]!.temp)
   expect(copper.heat).toBeGreaterThan(0)
   expect(s.ledger.heatIn).toBeGreaterThan(0)
   run(g, 67)
@@ -81,7 +81,7 @@ test('C1、C2 从冷态 PF 到独立电网带载，跨步长、气液存量和�
     time: s.elapsed,
     heater: heater.chamberTemp,
     plate: copper.temp,
-    water: s.water.get(at())?.temp,
+    water: s.liquids.get(at())?.layers[0]?.temp,
     pressure: top(g).pressure,
     steam: top(g).fractions.steam,
     generated: s.ledger.vaporized,
@@ -213,8 +213,8 @@ test('C5 空烧无新增水蒸气，断供耗尽不再持续带载', { timeout: 
   expect(g.world.space.ledger.vaporized).toBeGreaterThan(0)
   expect(panelAt(g.world.space, inlet.cell, inlet.dir)?.opening).toBe(0)
   run(g, 95)
-  measureLab('C5', { water: waterAt(g.world.space, at()), gen: machines(g).turbine.genKW })
-  expect(waterAt(g.world.space, at())).toBeLessThan(0.001)
+  measureLab('C5', { water: liquidAt(g.world.space, at()), gen: machines(g).turbine.genKW })
+  expect(liquidAt(g.world.space, at())).toBeLessThan(0.001)
   expect(machines(g).turbine.genKW).toBe(0)
   expect(ledger.pipeIn).toEqual(admitted)
   expect(stock(g) + ledger.steamOut / waterRule.slPerL).toBeCloseTo(before, 4)

@@ -30,9 +30,12 @@ export const workshop = {
   fitting: 'wall' as Fitting,
   opening: 1,
   height: 0.05,
+  span: 0,
   thickness: 1,
   layers: 1,
-  water: 250,
+  liters: 250,
+  feed: 'water',
+  temperature: 25,
   axis: 'x' as 'x' | 'y',
   preview: null as Preview | null,
   undo: null as null | { run: () => boolean; elapsed: number },
@@ -61,12 +64,16 @@ export function syncRail() {
 
 export function resetWorkshop() {
   workshop.focus = null
+  workshop.feed = 'water'
+  workshop.temperature = 25
+  workshop.liters = 250
   workshop.page = 'inspect'
   workshop.layers = 1
   workshop.fitting = 'wall'
   workshop.material = 'iron'
   workshop.thickness = workshop.opening = 1
   workshop.height = 0.05
+  workshop.span = 0
   workshop.dir = 5
   workshop.changed = true
   closeWorkshop()

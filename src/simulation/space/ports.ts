@@ -4,11 +4,12 @@ import type { Amounts } from '@/core/types/material'
 import type { Face, Panel } from '@/core/types/space'
 import { isDirection } from '@/core/directions'
 import { P_ATM_BAR } from '@/data/balance'
-import { liquidRules } from '@/data/phase'
+import { gasMeter, portMeter } from './meter'
 import { hasIntake, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { filterTankPortFluidMap } from '@/buildings/ports'
-import { takeWater } from '@/world/space/edit'
+import { hydraulic, liquidHead, liquidName, mobility, GRAVITY_BAR } from '../fluid/liquids'
+import { sampleLiquid, sampleSlit, type Sample, takeLiquid, recordLiquid } from './matter'
 import {
   adjacent,
   buildingAt,
@@ -18,12 +19,12 @@ import {
   opposite,
   siteOf,
   UP,
-  waterAt,
 } from '@/world/space/geometry'
 import { surfaces } from '@/world/space/sections'
 import { atLevel } from '@/world/space/levels'
-import { submerged } from '@/world/space/links'
-import { airStock, emitGas, readAir, withdrawAir } from '../environment/air'
+import { submerged, clearance, slot } from '@/world/space/links'
+import { mixtureCapacity } from '../thermal/physics'
+import { airStock, emitGas, exhaustRoom, readAir, withdrawAir } from '../environment/air'
 import { PortBatch } from './batch'
 import {
   getFluidMapKind,
@@ -35,9 +36,8 @@ import {
   syncLegacyFluidFields,
 } from '../fluid/properties'
 import { pushFluidToTarget } from '../fluid/transfer'
-import { facePressure, HEAD_BAR, injectWater, surface } from './water'
+import { facePressure, injectLiquid, surface, receivingRoom } from './liquid'
 
-const vapor = liquidRules.get('water')!.gas
 function pressed(b: Container, d: Face) {
   return isTankBuilding(b) ? (d === UP ? (b.gasPress ?? 0) : getTankPortPressure(b, d)) : b.pressure
 }
@@ -63,7 +63,7 @@ function source(g: GameState, b: Container, id: number, d: Face) {
     debit(amount: number) {
       if (!amount) return
       for (const [k, v] of Object.entries(fluids)) {
-        const left = (b.fluids[k] ?? 0) - (v * amount) / total
+        const left = (b.fluids[k] ?? 0) - v * (amount / total)
         if (left <= 0) delete b.fluids[k]
         else b.fluids[k] = left
       }
@@ -71,9 +71,9 @@ function source(g: GameState, b: Container, id: number, d: Face) {
     },
   }
 }
-function quantity(gas: boolean, dp: number, dt: number) {
+function quantity(gas: boolean, dp: number, dt: number, viscosity = 1) {
   if (!(dp > 1e-6)) return 0
-  return dt * (gas ? Math.min(2400, 850 * dp) : Math.min(80, 600 * dp))
+  return dt * (gas ? Math.min(2400, 850 * dp) : Math.min(80, 600 * dp * mobility(viscosity)))
 }
 
 function through(g: GameState, p: Panel, other: number, dt: number, batch: PortBatch) {
@@ -88,7 +88,8 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
   if (pump) {
     p.medium = 'liquid'
     p.rate = (pump === here ? 1 : -1) * (pump.lastWaterLS ?? 0)
-    p.message = p.rate ? '泵送中' : '检查水源及供电'
+    if (p.rate) portMeter(p, pump.lastFractions, p.rate)
+    p.message = p.rate ? '泵送中' : '检查液源及供电'
     return
   }
   if (!isContainer(here) || !isContainer(there)) {
@@ -108,12 +109,12 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
     const stream = source(g, a, id, dir)
     if (!stream) continue
     const gas = stream.medium === 'gas'
-    const lift = gas ? 0 : (heightOf(to) - heightOf(id)) * HEAD_BAR
+    const lift = gas ? 0 : (heightOf(to) - heightOf(id)) * liquidHead(stream.fluids)
     const dp = stream.pressure - pressed(b, opposite[dir]) - lift
     // Legacy pipe gauges are quantized to 0.01 bar. A smaller residual
     // difference can only shuttle the same water between two idle pipes.
     if (!gas && dp <= 0.01) continue
-    const n = quantity(gas, dp, dt) * p.opening * stream.rate
+    const n = quantity(gas, dp, dt, gas ? 1 : hydraulic(stream.fluids).viscosity) * p.opening * stream.rate
     if (n <= 0) continue
     batch.request(
       a,
@@ -131,6 +132,7 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
         stream.debit(moved)
         p.medium = stream.medium
         p.rate = ((forward ? 1 : -1) * moved) / dt
+        portMeter(p, stream.fluids, p.rate / stream.total)
         p.back = pressed(b, opposite[dir])
         p.message = gas ? '管内送气' : '管内送液'
       },
@@ -141,8 +143,7 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
 }
 
 function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBatch) {
-  const w = g.world,
-    ledger = w.space.ledger
+  const w = g.world
   const b = buildingAt(w, other)
   if (!isContainer(b)) {
     p.message = '面外未接供料管'
@@ -157,20 +158,23 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
   const gas = stream.medium === 'gas'
   // A socket in the roof is at the base of the next layer. A feed from
   // below must lift the liquid one interval to reach a floor socket.
-  const abs = P_ATM_BAR + stream.pressure - (!gas && p.dir === DOWN ? HEAD_BAR : 0)
+  const abs = P_ATM_BAR + stream.pressure - (!gas && p.dir === DOWN ? liquidHead(stream.fluids) : 0)
   const back = facePressure(g, p.cell, p.dir, p.height)
-  const atBase = gas ? abs : abs + surface(g, p.cell).head - back
+  const column = surface(g, p.cell)
+  const atBase = gas ? abs : abs + column.head - back
   p.back = back - P_ATM_BAR
   p.medium = stream.medium
-  if (!gas && stream.fluids.water !== stream.total) {
-    p.message = '自由液体仅支持水'
-    return
-  }
   if (gas && submerged(w, p.cell, p.dir, p.height)) {
     p.message = '气口浸没'
     return
   }
-  const want = Math.min(stream.total, quantity(gas, abs - back, dt) * p.opening * stream.rate)
+  const want = Math.min(
+    stream.total,
+    quantity(gas, abs - back, dt, gas ? 1 : hydraulic(stream.fluids).viscosity) *
+      p.opening *
+      clearance(w, p.cell, p.dir, p) *
+      stream.rate,
+  )
   if (!(want > 0)) {
     p.message = '压头不足'
     return
@@ -185,16 +189,29 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
     (amount) => {
       const moved = gas
         ? emitGas(atLevel(g, z), x, y, stream.fluids, amount, stream.temp, false, 0, abs)
-        : injectWater(g, p.cell, amount, stream.temp, atBase)
+        : injectLiquid(g, p.cell, stream.fluids, stream.temp, atBase, amount, column)
       if (gas) {
-        ledger.gasIn += moved
-        ledger.steamIn += (moved * (stream.fluids[vapor] ?? 0)) / stream.total
+        const parts = Object.fromEntries(Object.entries(stream.fluids).map(([k, n]) => [k, n / stream.total]))
+        gasMeter(w.space, 'in', parts, moved, stream.temp)
       }
       stream.debit(moved)
       p.rate = -moved / dt
-      p.message = moved ? (gas ? '进气' : '补水') : '空间不足或背压过高'
+      portMeter(p, stream.fluids, p.rate / stream.total)
+      p.message = moved ? (gas ? '进气' : '补液') : '空间不足或背压过高'
     },
     true,
+    undefined,
+    gas
+      ? {
+          id: p.cell,
+          liters: exhaustRoom(
+            readAir(g, p.cell),
+            stream.temp,
+            mixtureCapacity(stream.fluids) / stream.total,
+            abs,
+          ),
+        }
+      : { id: column.id, liters: receivingRoom(g, column.id, atBase - column.column) },
   )
 }
 
@@ -207,9 +224,9 @@ function outlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBa
     return
   }
   const { x, y, z } = siteOf(other)
-  const wet = submerged(w, p.cell, p.dir, p.height)
+  const wet = submerged(w, p.cell, p.dir, slot(p).lo)
   const air = readAir(g, p.cell)
-  const liquid = s.water.get(p.cell)
+
   const back = isContainer(b)
     ? pressed(b, opposite[p.dir])
     : b.type === 'vent'
@@ -218,52 +235,77 @@ function outlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBa
   p.back = back
   p.medium = wet ? 'liquid' : 'gas'
   const level = p.dir === DOWN ? 0 : p.dir === UP ? 1 : p.height
-  const head = wet ? facePressure(g, p.cell, p.dir, p.height) + (p.dir === DOWN ? HEAD_BAR : 0) : air.pressure
-  const gauge = head - P_ATM_BAR
-  const available = wet
-    ? waterAt(s, p.cell) - (p.dir === UP ? 0 : level * cellVolume(w, p.cell))
-    : air.amountSL
-  const want = Math.min(available, quantity(!wet, gauge - back, dt) * p.opening)
-  if (!(want > 0)) {
-    p.message = wet ? '水位或压头不足' : air.amountSL ? '背压过高或液面低于出口' : '无气体'
-    return
-  }
-  const temp = wet && liquid ? liquid.temp : air.temp
-  const map: Amounts = wet ? { water: want } : airStock(air)
-  // A vertical socket mates with plain pipe ends. Horizontal sockets can
-  // also feed a directional machine through its normal admission function.
-  batch.request(p.cell, p.medium, want, available, map, isContainer(b) ? b : null, (amount) => {
-    const moved = isDirection(p.dir)
-      ? pushFluidToTarget(
-          atLevel(g, z),
-          x,
-          y,
-          p.dir,
-          map,
-          amount,
-          temp,
-          getPressureTier(b.type) ?? 'low',
-          gauge,
-          'space',
-          batch.admit,
-        )
-      : isContainer(b) && b.type !== 'valve'
-        ? batch.admit(b, map, amount, temp)
-        : 0
-    if (!moved) {
-      p.message = wet ? '出口浸没 · 请接液管或降低水位' : '下游堵塞 · 检查方向与余量'
+  const cap = cellVolume(w, p.cell)
+  if (wet && p.span && p.dir < 4) {
+    const { lo, hi } = slot(p)
+    const parts = sampleSlit(s, p.cell, lo * cap, hi * cap)
+    if (!parts.length) p.message = '接口处缺液'
+    for (const { part, mid, share } of parts) request(part, mid / cap, share)
+  } else request(wet ? sampleLiquid(s, p.cell, level * cap, p.dir === UP) : undefined, level, 1)
+
+  function request(liquid: Sample | undefined, height: number, share: number) {
+    if (!b || b.type === 'bridge') return
+    if (wet && !liquid) {
+      p.message = '出口被固体封堵'
       return
     }
-    if (wet) s.ledger.pipeOut += takeWater(g, p.cell, moved)
-    else {
-      s.ledger.gasOut += withdrawAir(g, readAir(g, p.cell), moved)
-      const steam = moved * (air.fractions[vapor] ?? 0)
-      s.ledger.steamOut += steam
-      p.steamRate = steam / dt
+    const head = liquid
+      ? facePressure(g, p.cell, p.dir, height) + (p.dir === DOWN ? liquid.density * GRAVITY_BAR : 0)
+      : air.pressure
+    const gauge = head - P_ATM_BAR
+    const available = liquid?.available ?? air.amountSL
+    const want = Math.min(available, quantity(!wet, gauge - back, dt, liquid?.viscosity) * p.opening * share)
+    if (!(want > 0)) {
+      p.message = wet ? '液位或压头不足' : air.amountSL ? '背压过高或液面低于出口' : '无气体'
+      return
     }
-    p.rate = moved / dt
-    p.message = wet ? '出水' : (air.fractions[vapor] ?? 0) > 0.95 ? '排汽' : '混合气'
-  })
+    const temp = wet && liquid ? liquid.temp : air.temp
+    const map: Amounts = liquid?.fluids ?? airStock(air)
+    // A vertical socket mates with plain pipe ends. Horizontal sockets can
+    // also feed a directional machine through its normal admission function.
+    batch.request(
+      p.cell,
+      wet ? 'liquid' : 'gas',
+      want,
+      available,
+      map,
+      isContainer(b) ? b : null,
+      (amount) => {
+        const moved = isDirection(p.dir)
+          ? pushFluidToTarget(
+              atLevel(g, z),
+              x,
+              y,
+              p.dir,
+              map,
+              amount,
+              temp,
+              getPressureTier(b.type) ?? 'low',
+              gauge,
+              'space',
+              batch.admit,
+            )
+          : isContainer(b) && b.type !== 'valve'
+            ? batch.admit(b, map, amount, temp)
+            : 0
+        if (!moved) {
+          p.message = wet ? '出口浸没 · 请接液管或降低液面' : '下游堵塞 · 检查方向与余量'
+          return
+        }
+        if (liquid) {
+          const n = takeLiquid(g, p.cell, liquid, moved)
+          recordLiquid(s, 'out', map, n, liquid.liters, liquid.temp)
+        } else {
+          gasMeter(s, 'out', air.fractions, withdrawAir(g, readAir(g, p.cell), moved), air.temp)
+        }
+        p.rate = (p.rate ?? 0) + moved / dt
+        portMeter(p, liquid?.fluids ?? air.fractions, moved / dt / (liquid?.liters ?? 1), undefined, 0, true)
+        p.message = wet ? '出液' : '排气'
+      },
+      false,
+      liquid?.group,
+    )
+  }
 }
 
 /** Process each shared fitting once in a stable order. Every receiver
@@ -277,13 +319,17 @@ export function stepPorts(g: GameState, dt: number) {
   for (const p of ports) {
     p.rate = 0
     p.medium = undefined
-    p.steamRate = 0
+    portMeter(p)
     p.back = undefined
     if (!p.opening) {
       p.message = '已关闭'
       continue
     }
     const other = adjacent(s, p.cell, p.dir)
+    if (p.fitting !== 'pipe' && !clearance(g.world, p.cell, p.dir, p)) {
+      p.message = '固体封堵 · 加热或溶解'
+      continue
+    }
     if (p.fitting === 'pipe') through(g, p, other, dt, batch)
     if (p.fitting === 'inlet') inlet(g, p, other, dt, batch)
     if (p.fitting === 'outlet') outlet(g, p, other, dt, batch)
@@ -303,23 +349,23 @@ export function drainAt(game: GameState, id: number) {
   const pressure = (d: Face) => (isContainer(b) ? pressed(b, d) : (b.inPress ?? 0))
   if (!getFluidTotal(stock)) return '管内有凝固物或滞留相，请先恢复流动'
   const liquid = getLiquidTotal(stock)
-  const water = stock.water ?? 0
+  const liquids = getPhaseSubMap(stock, 'liquid')
   const { x, y, z } = siteOf(id)
   const view = atLevel(game, z)
   let moved: number
   if (liquid) {
-    if (water !== liquid) return '混合液或其他液体需经管路排出'
-    const head = P_ATM_BAR + Math.max(0, pressure(DOWN)) + HEAD_BAR
-    moved = injectWater(view, id, water, temp, head)
-    if (moved >= water) delete stock.water
-    else stock.water = water - moved
+    const head = P_ATM_BAR + Math.max(0, pressure(DOWN)) + liquidHead(liquids)
+    moved = injectLiquid(view, id, liquids, temp, head)
+    for (const [key, n] of Object.entries(liquids)) {
+      if (moved >= liquid) delete stock[key]
+      else stock[key] = n * (1 - moved / liquid)
+    }
   } else {
     const sum = getFluidTotal(stock)
     const head = Math.min(2.5, P_ATM_BAR + Math.max(0, pressure(UP)) + 0.01)
     moved = emitGas(view, x, y, stock, sum, temp, false, 0, head)
     if (moved > 0) {
-      s.ledger.gasIn += moved
-      s.ledger.steamIn += (moved * (stock[vapor] ?? 0)) / sum
+      gasMeter(s, 'in', Object.fromEntries(Object.entries(stock).map(([k, n]) => [k, n / sum])), moved, temp)
       for (const k of Object.keys(stock)) {
         if (moved >= sum) delete stock[k]
         else stock[k] = stock[k]! * (1 - moved / sum)
@@ -338,7 +384,7 @@ export function drainAt(game: GameState, id: number) {
   return (
     '已排出 ' +
     Number(moved.toPrecision(5)) +
-    (liquid ? ' L 水' : ' SL 气体') +
+    (liquid ? ' L ' + liquidName(liquids) : ' SL 气体') +
     (getFluidTotal(stock) > 0 ? ' · 仍有余量' : '')
   )
 }

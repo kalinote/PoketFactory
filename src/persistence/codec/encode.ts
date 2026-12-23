@@ -1,4 +1,5 @@
-import { isFluidId, type FluidId } from '@/data/fluids'
+import { SUBSTANCES } from '@/data/species'
+import { FLUIDS, SOLUTIONS, isFluidId, type FluidId } from '@/data/fluids'
 import { isItemId, type ItemId } from '@/data/items'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
 import { hasRotor, needsProcessState } from '../process'
@@ -49,14 +50,59 @@ import {
   SUBSTANCE_LIST,
 } from './tables'
 
+// New catalogs cannot be indexed by the frozen PF 1..9 tables. Select
+// the named, full-precision snapshot for expanded planar worlds as well.
+const additionalIds = new Set([
+  ...Object.keys(FLUIDS).filter((k) => !FLUID_LIST.includes(k as FluidId)),
+  ...Object.keys(SUBSTANCES).filter((k) => !SUBSTANCE_LIST.includes(k)),
+])
+// Empty filters, stored solid items and air recipes can mention a new ID
+// even in the absence of a drop of liquid. Check what this save uses, not
+// what happens to be installed in the catalog at export time.
+function needsNamedKeys(value: unknown): boolean {
+  if (typeof value === 'string') return additionalIds.has(value)
+  if (value === null || typeof value !== 'object') return false
+  if (Array.isArray(value)) return value.some(needsNamedKeys)
+  return Object.entries(value).some(([key, v]) => additionalIds.has(key) || needsNamedKeys(v))
+}
+// Preserve compact, interoperable exports for old single-fluid equipment.
+// Quantizing tiny traces, dissolved stocks or relative amounts in a mixture
+// can change the next flash or discard a whole component.
+function needsExactPhases(...maps: (Amounts | undefined)[]) {
+  let liquid: string | undefined
+  for (const stock of maps)
+    if (stock)
+      for (const key in stock) {
+        const n = stock[key]!
+        if (!(n > 0)) continue
+        if (n < 1e-5 || SOLUTIONS[key]) return true
+        const id = FLUIDS[key]?.substance
+        if (!id || !SUBSTANCES[id]?.liquid) continue
+        if (liquid && id !== liquid) return true
+        liquid = id
+      }
+  return false
+}
 export async function encodeSaveString(game: GameState) {
   game = atLevel(game, 0)
-  if (game.world.space.enabled) {
-    // Body 10 shares the fully validated spatial snapshot with local storage.
+  const exact =
+    game.world.space.enabled ||
+    game.world.grid.some((row) =>
+      row.some(
+        (b) =>
+          b &&
+          ((isContainer(b) && needsExactPhases(b.fluids, b.held, b.frozen)) ||
+            (hasIntake(b) && needsExactPhases(b.inFluids)) ||
+            (b.type === 'bottler' && needsExactPhases(b.fluids))),
+      ),
+    )
+  const snapshot = exact || additionalIds.size ? serializeGame(game) : undefined
+  if (snapshot && (exact || needsNamedKeys(snapshot))) {
+    // Body 11 uses stable IDs and shares the validated local snapshot.
     // One byte version tag, then UTF-8 under the existing compressed envelope.
-    const json = new TextEncoder().encode(JSON.stringify(serializeGame(game)))
+    const json = new TextEncoder().encode(JSON.stringify(snapshot))
     const body = new Uint8Array(1 + json.length)
-    body[0] = 10
+    body[0] = 11
     body.set(json, 1)
     return encodeEnvelope(body)
   }

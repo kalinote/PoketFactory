@@ -1,3 +1,4 @@
+import { drawContents, layerColor } from './matter'
 import { game } from '@/app/session'
 import type { Face, Panel } from '@/core/types/space'
 import { plates } from '@/data/structure'
@@ -58,11 +59,12 @@ function projection(id: number) {
     ctx.fillRect(-18, -18, 36, 2)
   }
   if (!ws.ghost || ui.airView) return
-  const wet = s.water.has(below)
+  const upper = s.liquids.get(below)?.layers.at(-1)
+  const wet = !!upper || s.deposits.has(below)
   const machine = buildingAt(w, below)
   const built = s.panels.size && FACES.some((d) => panelAt(s, below, d))
   if (!wet && !machine && !built) return
-  ctx.fillStyle = wet ? '#259ac46b' : '#78cbc719'
+  ctx.fillStyle = upper ? layerColor(upper) + '6b' : '#78cbc719'
   ctx.fillRect(-17, -17, 34, 34)
   ctx.save()
   ctx.setLineDash([4, 3])
@@ -102,20 +104,21 @@ function deck(panel: Panel, top: boolean) {
   }
 }
 
-function liquid(id: number, liters: number, temp: number) {
+function liquid(id: number, liters: number, temp: number, color: string) {
   const w = game.world,
     s = w.space
   const v = liters / cellVolume(w, id)
   const t = game.runtime.beltAnimTime
   const pulse = Math.sin(id + t * 2.7)
-  ctx.fillStyle = v > 0.92 ? '#116794e6' : v > 0.22 ? '#1284a9dc' : '#1a9ec894'
+  ctx.fillStyle = '#0b1d26a6'
+  ctx.fillRect(-19, -19, 38, 38)
+  ctx.fillStyle = color + (v > 0.92 ? 'c4' : v > 0.22 ? '9d' : '72')
   ctx.fillRect(-19, -19, 38, 38)
   ctx.fillStyle = '#77defd23'
   ctx.fillRect(-18, -17, 36, 7)
   ctx.fillStyle = '#081d2fbd'
-  ctx.fillRect(-16, -13, 4, 26)
-  ctx.fillStyle = '#88efff'
-  ctx.fillRect(-15, 12 - 24 * v, 2, Math.max(1, 24 * v))
+  ctx.fillRect(-17, -13, 6, 26)
+  drawContents(ctx, s, id, cellVolume(w, id), -16, -12, 4, 24)
   ctx.strokeStyle = '#b4f9ffad'
   ctx.lineWidth = 1.3
   ctx.beginPath()
@@ -134,7 +137,7 @@ function liquid(id: number, liters: number, temp: number) {
     }
     arrow((current.dir % 4) + (current.dir === DOWN ? 1 : 0), '#e0faff', pulse * 2)
   }
-  if (temp >= 80 || (s.phaseRates.get(id) ?? 0) > 0) {
+  if (temp >= 80 || (s.phaseRates.get(id) ?? 0) > 0.0001) {
     for (let i = 0; i < 3; i++) {
       const phase = (t * 1.3 + i * 0.4) % 1
       ctx.beginPath()
@@ -153,12 +156,30 @@ export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: numbe
       const id = cellId(x, y, w.level)
       if (solid(w, id)) continue
       const floor = panelAt(s, id, DOWN)
-      const water = s.water.get(id)
-      if (!floor && !water && w.level === 0 && !s.changed.has(cellId(x, y, -1))) continue
+      const cell = s.liquids.get(id),
+        bed = s.deposits.get(id)
+      if (!floor && !cell && !bed && w.level === 0 && !s.changed.has(cellId(x, y, -1))) continue
       tile(x, y)
       if (floor) deck(floor, false)
       else projection(id)
-      if (water) liquid(id, water.liters, water.temp)
+      if (cell) {
+        const upper = cell.layers.at(-1)!
+        liquid(id, cell.liters, upper.temp, layerColor(upper))
+      }
+      if (bed) {
+        // Distinct crystalline facets remain visible underneath a liquid film.
+        ctx.fillStyle = '#e1eef6c9'
+        ctx.beginPath()
+        ctx.moveTo(-8, 15)
+        ctx.lineTo(-3, 7)
+        ctx.lineTo(0, 10)
+        ctx.lineTo(5, 4)
+        ctx.lineTo(10, 9)
+        ctx.lineTo(14, 7)
+        ctx.lineTo(17, 15)
+        ctx.fill()
+        if (!cell) drawContents(ctx, s, id, cellVolume(w, id), -17, -16, 34, 32)
+      }
       ctx.restore()
     }
 }

@@ -2,10 +2,13 @@ import { game } from '@/app/session'
 import { sfxDemolish, sfxPlace } from '@/audio/effects'
 import type { Position } from '@/core/types/building'
 import { faceNames, formatLevel } from '@/data/structure'
-import { readAir } from '@/simulation/environment/air'
+import { gasMeter } from '@/simulation/space/meter'
+import { injectSolid } from '@/simulation/space/fusion'
+import { feed, describeFeed } from './materials'
+import { emitGas, readAir } from '@/simulation/environment/air'
 import type { Face } from '@/core/types/space'
 import { aperture, submerged } from '@/world/space/links'
-import { facePressure, injectWater } from '@/simulation/space/water'
+import { facePressure, injectLiquid } from '@/simulation/space/liquid'
 import {
   cellId,
   ground,
@@ -42,7 +45,7 @@ function commands(start: Position, end: Position) {
         const cell = cellId(u, v, w.level + step * i)
         const { tool: action, dir, material, fitting, height, opening, thickness } = ws
         if (action === 'panel')
-          edits.push({ action, cell, dir, material, fitting, height, opening, thickness })
+          edits.push({ action, cell, dir, material, fitting, height, opening, thickness, span: ws.span })
         if (action === 'remove') edits.push({ action, cell, dir })
         if (action === 'fill' || action === 'dig') edits.push({ action, cell })
       }
@@ -59,13 +62,34 @@ function pour(at: Position, preview: boolean) {
   const w = {
     ...base,
     media: new Map(base.media),
-    space: { ...s, enabled: true, water: new Map(s.water), ledger: { ...s.ledger } },
+    level: game.world.level,
+    space: {
+      ...s,
+      enabled: true,
+      liquids: new Map(s.liquids),
+      deposits: new Map(s.deposits),
+      materials: { ...s.materials, in: { ...s.materials.in }, solidIn: { ...s.materials.solidIn } },
+      ledger: { ...s.ledger },
+    },
   }
-  const result = injectWater({ ...game, world: w }, cell, ws.water, 25, 12)
+  const model = { ...game, world: w }
+  const f = feed()
+  const stock = { [f.key]: ws.liters }
+  const result =
+    f.kind === 'gas'
+      ? emitGas(model, at.x, at.y, stock, ws.liters, ws.temperature, preview, 0, 100)
+      : f.kind === 'solid'
+        ? injectSolid(model, cell, f.key, ws.liters, ws.temperature)
+        : injectLiquid(model, cell, stock, ws.temperature, 12)
   if (!preview && result) {
     s.enabled = true
     s.revision++
-    s.water = w.space.water
+    if (f.kind === 'gas') {
+      gasMeter(w.space, 'in', { [f.key]: 1 }, result, ws.temperature)
+    }
+    s.deposits = w.space.deposits
+    s.liquids = w.space.liquids
+    s.materials = w.space.materials
     Object.assign(s.ledger, w.space.ledger)
     base.media.clear()
     for (const [id, p] of w.media) base.media.set(id, p)
@@ -85,10 +109,10 @@ function exposure(edits: Edit[]) {
     wet = false
   function inspect(id: number, dir: Face, height = 0) {
     if (solid(w, id)) return
-    const liquid = s.water.get(id)
+    const liquid = s.liquids.get(id)
     const air = readAir(game, id)
     if (liquid && submerged(w, id, dir, height)) wet = true
-    hot = Math.max(hot, liquid?.temp ?? 0, air.temp)
+    hot = Math.max(hot, ...(liquid?.layers.map((l) => l.temp) ?? []), s.deposits.get(id)?.temp ?? 0, air.temp)
     pressure = Math.max(pressure, facePressure(game, id, dir, height))
   }
   for (const e of edits) {
@@ -111,7 +135,7 @@ function exposure(edits: Edit[]) {
   return [
     pressure > 1.15 ? '泄压 ' + pressure.toFixed(2) + ' bar' : '',
     hot >= 80 ? '高温 ' + Math.round(hot) + ' °C' : '',
-    wet ? '可能泄水' : '',
+    wet ? '可能泄液' : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -127,9 +151,9 @@ export function previewEdit(start: Position, end: Position) {
     prev.start = end
     const actual = pour(end, true)
     prev.message = !game.runtime.creativeMode
-      ? '试验注水只在创造模式开放'
+      ? '试验投料只在创造模式开放'
       : actual
-        ? '注入 ' + Number(actual.toFixed(2)) + ' L · 25 °C'
+        ? '注入 ' + describeFeed(actual)
         : '无可用容积或背压过高'
     prev.error = !actual
     prev.count = actual ? 1 : 0
@@ -184,9 +208,9 @@ export function submitEdit() {
   if (!preview || preview.error || !preview.count || preview.level !== game.world.level) return
   if (ws.tool === 'pour') {
     const n = pour(preview.end, false)
-    if (!n) return showToast('注水受阻，检查水位和压力')
+    if (!n) return showToast('投料受阻，检查占位和压力')
     ws.undo = null
-    showToast('注入 ' + Number(n.toFixed(2)) + ' L 水')
+    showToast('注入 ' + describeFeed(n))
   } else {
     const r = editSpace(game, preview.commands)
     if (!r.ok) return showToast(r.reason)

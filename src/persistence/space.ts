@@ -1,3 +1,7 @@
+import { isFluidId } from '@/data/fluids'
+import { layer } from '@/simulation/fluid/liquids'
+import { setLayers } from '@/simulation/space/matter'
+import { solidStock } from '@/simulation/fluid/solids'
 import * as v from 'valibot'
 import type { Building } from '@/core/types/building'
 import type { GameState, RuntimeState, WorldState } from '@/core/types/game'
@@ -34,8 +38,15 @@ const positive = v.pipe(finite, v.minValue(0))
 const ratio = v.pipe(positive, v.maxValue(1))
 const temp = v.pipe(finite, v.minValue(-273), v.maxValue(10000))
 const cells = AREA * (2 * MAX_HEIGHT + 1)
+const stock = v.record(
+  v.pipe(
+    v.string(),
+    v.guard(isFluidId, (issue) => '存档含未注册物质 ' + String(issue.input)),
+  ),
+  positive,
+)
 const format = v.object({
-  version: v.literal(1),
+  version: v.picklist([1, 2]),
   minZ: coord,
   maxZ: coord,
   liters: v.optional(v.pipe(finite, v.minValue(1), v.maxValue(1e6))),
@@ -53,12 +64,41 @@ const format = v.object({
     condensed: positive,
     heatIn: positive,
     heatOut: positive,
+    carriedIn: v.optional(finite, 0),
+    carriedOut: v.optional(finite, 0),
+    pumpHeat: v.optional(finite, 0),
+    atmosphericHeat: v.optional(finite, 0),
+    groundHeat: v.optional(finite, 0),
     latent: finite,
     excavated: count,
     filled: count,
   }),
   changed: v.pipe(v.array(count), v.maxLength(cells)),
-  water: v.pipe(v.array(v.tuple([count, v.pipe(finite, v.gtValue(0)), temp])), v.maxLength(cells)),
+  water: v.optional(
+    v.pipe(v.array(v.tuple([count, v.pipe(finite, v.gtValue(0)), temp])), v.maxLength(cells)),
+  ),
+  liquids: v.optional(
+    v.pipe(
+      v.array(v.tuple([count, v.pipe(v.array(v.tuple([stock, temp])), v.minLength(1))])),
+      v.maxLength(cells),
+    ),
+  ),
+  deposits: v.optional(v.pipe(v.array(v.tuple([count, stock, temp])), v.maxLength(cells))),
+  materials: v.optional(
+    v.object({
+      in: stock,
+      solidIn: stock,
+      absorbed: stock,
+      released: stock,
+      out: stock,
+      vaporized: stock,
+      condensed: stock,
+      frozen: stock,
+      melted: stock,
+      precipitated: stock,
+      dissolved: stock,
+    }),
+  ),
   panels: v.pipe(
     v.array(
       v.object({
@@ -67,6 +107,7 @@ const format = v.object({
         material: v.picklist(['iron', 'copper', 'insulated']),
         fitting: v.picklist(['wall', 'valve', 'inlet', 'outlet', 'pipe', 'heat']),
         height: ratio,
+        span: v.optional(ratio),
         opening: ratio,
         temp,
         thickness: v.pipe(finite, v.minValue(0.25), v.maxValue(4)),
@@ -122,27 +163,30 @@ export function saveSpace(
   }
   const panels = Array.from(
     s.panels.values(),
-    ({ cell, dir, material, fitting, opening, height, temp, thickness, paid }) => ({
+    ({ cell, dir, material, fitting, opening, height, span, temp, thickness, paid }) => ({
       cell,
       dir,
       material,
       fitting,
       opening,
       height,
+      span,
       temp,
       thickness,
       paid,
     }),
   )
   return {
-    version: 1,
+    version: 2,
     minZ: s.minZ,
     maxZ: s.maxZ,
     liters: s.liters,
     elapsed: s.elapsed,
     ledger: s.ledger,
     changed: [...s.changed],
-    water: Array.from(s.water, ([id, w]) => [id, w.liters, w.temp]),
+    liquids: Array.from(s.liquids, ([id, c]) => [id, c.layers.map((l) => [l.fluids, l.temp])]),
+    deposits: Array.from(s.deposits, ([id, d]) => [id, d.amounts, d.temp]),
+    materials: s.materials,
     panels,
     levels,
     placeDir: runtime.placeDir,
@@ -150,6 +194,14 @@ export function saveSpace(
   }
 }
 export function parseSpace(game: GameState, raw: unknown) {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'version' in raw &&
+    typeof raw.version === 'number' &&
+    raw.version > 2
+  )
+    throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
   const w = game.world,
     s = w.space
@@ -188,10 +240,44 @@ export function parseSpace(game: GameState, raw: unknown) {
 export function restoreLevels(game: GameState, data: Snapshot) {
   const w = game.world,
     s = w.space
-  for (const [id, liters, temp] of data.water) {
-    if (!validCell(s, id) || solid(w, id) || liters > cellVolume(w, id) + 1e-7 || s.water.has(id))
+  if (data.version === 1 && (!data.water || data.liquids || data.deposits || data.materials))
+    throw Error('旧版空间库存格式无效')
+  if (data.version === 2 && data.water) throw Error('新版空间不能混入旧水格')
+  if (data.version === 2 && (!data.liquids || !data.deposits || !data.materials))
+    throw Error('空间物质库存缺失')
+  if (data.materials) s.materials = data.materials
+  else {
+    // In v1, the only free liquid was water. Earlier sensors recorded
+    // total gas and one vapour counter, not the remaining gas identities.
+    const l = s.ledger,
+      m = s.materials
+    if (l.pipeIn + l.lakeIn) m.in.water = l.pipeIn + l.lakeIn
+    if (l.pipeOut + l.lakeOut) m.out.water = l.pipeOut + l.lakeOut
+    if (l.steamIn) m.in.steam = l.steamIn
+    if (l.steamOut) m.out.steam = l.steamOut
+    if (l.vaporized) m.vaporized.water = l.vaporized
+    if (l.condensed) m.condensed.water = l.condensed
+  }
+  for (const [id, liters, temp] of data.water ?? []) {
+    if (!validCell(s, id) || solid(w, id) || liters > cellVolume(w, id) + 1e-7 || s.liquids.has(id))
       throw Error('水体无效或重复')
-    s.water.set(id, { liters, temp })
+    setLayers(s, id, [layer({ water: liters }, temp)])
+  }
+  for (const [id, amounts, temp] of data.deposits ?? []) {
+    const d = solidStock(amounts, temp)
+    if (!validCell(s, id) || solid(w, id) || s.deposits.has(id) || d.liters > cellVolume(w, id) + 1e-7)
+      throw Error('沉积物超容或重复')
+    s.deposits.set(id, d)
+  }
+  for (const [id, parts] of data.liquids ?? []) {
+    if (!validCell(s, id) || solid(w, id) || s.liquids.has(id)) throw Error('液体位置无效或重复')
+    const layers = parts.map(([map, t]) => layer(map, t))
+    if (
+      new Set(layers.map((l) => l.group)).size !== layers.length ||
+      layers.reduce((n, l) => n + l.liters, 0) > gasVolume(w, id) + 1e-7
+    )
+      throw Error('液层超容或重复')
+    setLayers(s, id, layers)
   }
   for (const plane of data.levels) {
     if (!plane.z || s.levels.has(plane.z)) throw Error('重复的高度层')

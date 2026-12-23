@@ -19,8 +19,8 @@ export const plates: Record<Plate, ReturnType<typeof metal>> = {
 }
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
   wall: { name: '封板', price: 0, hint: '隔开气液，热量经板材传递' },
-  valve: { name: '开孔阀', price: 2, hint: '在板上开可控孔。水没过孔时排水，否则通气' },
-  inlet: { name: '进料口', price: 2, hint: '从面外的管道向所选格注水或进气' },
+  valve: { name: '开孔阀', price: 2, hint: '在板上开可控孔。液面没过孔时排液，否则通气' },
+  inlet: { name: '进料口', price: 2, hint: '从面外的管道向所选格注液或进气' },
   outlet: { name: '出料口', price: 2, hint: '从所选格取样，接面外的管道或轮机' },
   pipe: { name: '穿板管', price: 2, hint: '在管道之间接通。竖管用上、下表面，墙外不漏气' },
   heat: { name: '导热接头', price: 2, hint: '将面外的热源接到内侧，或连接上下导热管' },

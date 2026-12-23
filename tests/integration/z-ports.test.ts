@@ -8,11 +8,13 @@ import { getFluidTotal, syncLegacyFluidFields } from '@/simulation/fluid/propert
 import { demolishAt, evaluatePlacement } from '@/world/placement'
 import { demolishBox } from '@/world/selection'
 import { stepPorts, drainAt } from '@/simulation/space/ports'
-import { facePressure, HEAD_BAR, injectWater } from '@/simulation/space/water'
+import { GRAVITY_BAR as HEAD_BAR } from '@/simulation/fluid/liquids'
+import { facePressure } from '@/simulation/space/liquid'
+import { waterEquivalent, evaporatedWater, injectWater } from './z-helpers'
 import { RoutePlan } from '@/world/plan'
 import { getBuildingAt, setBuildingAt } from '@/world/grid'
 import { shell, type FaceEdit } from '@/world/space/edit'
-import { DOWN, panelAt, siteOf, UP, waterAt } from '@/world/space/geometry'
+import { DOWN, panelAt, siteOf, UP, liquidAt } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 import { at, build, lab, place, run, settle } from './z-helpers'
 
@@ -99,7 +101,7 @@ test('B3 顶阀与液下孔位的压力差等于其水头，同一供压能从�
   stepPorts(g, 1 / 30)
   expect(a.fluids.water).toBe(10)
   expect(b.fluids.water).toBeLessThan(10)
-  expect(waterAt(g.world.space, top) + b.fluids.water!).toBeCloseTo(510, 8)
+  expect(liquidAt(g.world.space, top) + b.fluids.water!).toBeCloseTo(510, 8)
 })
 
 test('B3 进水、底侧取水口高度与背压，露出后停水', () => {
@@ -116,14 +118,14 @@ test('B3 进水、底侧取水口高度与背压，露出后停水', () => {
   a.pressure = 1.4
   stepPorts(g, 0.2)
   expect(a.volL).toBe(0)
-  expect(waterAt(s, at())).toBeCloseTo(220)
+  expect(liquidAt(s, at())).toBeCloseTo(220)
   build(g, [outlet])
   b.pressure = 2
   stepPorts(g, 0.2)
   expect(b.volL).toBe(0)
   b.pressure = 0
   for (let i = 0; i < 60; i++) stepPorts(g, 1 / 30)
-  expect(waterAt(s, at())).toBeCloseTo(200, 5)
+  expect(liquidAt(s, at())).toBeCloseTo(200, 5)
   expect(b.fluids.water).toBeCloseTo(20, 5)
   expect(s.ledger.pipeOut).toBeCloseTo(20, 5)
   expect(b.fluids.n2).toBeUndefined()
@@ -183,7 +185,11 @@ test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后�
   })
   const tank = place(g, 1, 0, 3, 'tank')
   if (tank.type !== 'tank' || pump.type !== 'pump') throw Error('未连接泵与罐')
-  const total = () => waterAt(s, at(-1)) + tank.volL + pipes.reduce((sum, p) => sum + p.volL, 0)
+  const total = () =>
+    liquidAt(s, at(-1)) +
+    evaporatedWater(g) +
+    waterEquivalent(tank.fluids) +
+    pipes.reduce((sum, p) => sum + waterEquivalent(p.fluids, p.held), 0)
   run(atLevel(g, -3), 6)
   const wet = tank.volL
   expect(wet).toBeGreaterThan(100)
@@ -196,14 +202,14 @@ test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后�
   run(g, 4)
   expect(tank.volL).toBeGreaterThan(wet + 100)
   expect(demolishAt(g, 13, 21)).toBe(true)
-  const left = waterAt(s, at(-1))
+  const left = liquidAt(s, at(-1)) + evaporatedWater(g)
   run(g, 10)
   expect(pump.lastWaterLS).toBe(0)
-  expect(waterAt(s, at(-1))).toBeCloseTo(left, 7)
+  expect(liquidAt(s, at(-1)) + evaporatedWater(g)).toBeCloseTo(left, 7)
   expect(total()).toBeCloseTo(900, 5)
-  const stopped = tank.volL
+  const stopped = waterEquivalent(tank.fluids)
   run(g, 3)
-  expect(tank.volL).toBeCloseTo(stopped, 3)
+  expect(waterEquivalent(tank.fluids)).toBeCloseTo(stopped, 3)
   expect(total()).toBeCloseTo(900, 5)
 })
 
@@ -218,7 +224,7 @@ test('Z-7 满管保护覆盖单拆、批拆与改桥，排入空间再拆不丢�
   expect(evaluatePlacement(g, 14, 20, 'bridge').ok).toBe(false)
   const prior = readAir(g, at(1))
   expect(drainAt(g, at())).toContain('65 L')
-  expect(waterAt(s, at())).toBeCloseTo(65)
+  expect(liquidAt(s, at())).toBeCloseTo(65)
   expect(a.volL).toBe(0)
   // Water displaced a parcel towards the adjacent column.
   const before = readAir(g, at(1))
@@ -231,7 +237,7 @@ test('Z-7 满管保护覆盖单拆、批拆与改桥，排入空间再拆不丢�
     (before.fractions.ar ?? 0) * before.amountSL + 5,
   )
   expect(demolishBox(g, { x1: 14, y1: 20, x2: 15, y2: 20 })?.count).toBe(2)
-  expect(waterAt(s, at())).toBeCloseTo(65)
+  expect(liquidAt(s, at())).toBeCloseTo(65)
 })
 
 test('Z-3 多管口同时请求等分余量，新到的气团下一步才会穿过第二块板', () => {
@@ -296,7 +302,7 @@ test('Z-5B 同高孔各取一半可排出的水，阀门水流单位不被换气
   stepPorts(g, 1 / 30)
   expect(a.volL).toBeCloseTo(1)
   expect(b.volL).toBeCloseTo(1)
-  expect(waterAt(s, at())).toBeCloseTo(200)
+  expect(liquidAt(s, at())).toBeCloseTo(200)
   build(g, [{ ...joint, dir: 1, fitting: 'valve' }])
   settle(g, 0.2)
   const p = panelAt(s, at(), 1)!

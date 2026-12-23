@@ -1,4 +1,4 @@
-import { HEAD_BAR } from '../space/water'
+import { liquidHead } from './liquids'
 import { isPortClosed } from '@/buildings/masks'
 import {
   adjacent,
@@ -93,10 +93,14 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
     s = w.space
   const fill = (b: Container) =>
     getLiquidTotal(b.fluids) / (isTankBuilding(b) ? b._capL || getFluidCap(b.type) : getFluidCap(b.type))
+  // A mixed-density loop must not generate infinite head by repeatedly
+  // walking its downhill side. Propagate a given pump front once per cell.
+  const visited = new Set<number>()
   for (let i = 0; i < seeds.length; i++) {
     const id = seeds[i]!,
       a = buildingAt(w, id)
-    if (!isContainer(a) || fill(a) < 0.7) continue
+    if (!isContainer(a) || fill(a) < 0.7 || visited.has(id)) continue
+    visited.add(id)
     const loss = (a.lastFlowLS ?? 0) > 0.05 ? Math.min(0.04, 0.0028 * (a.lastFlowLS ?? 0)) : 0
     for (const d of FACES) {
       const face = panelAt(s, id, d)
@@ -108,7 +112,9 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
       if (b.type === 'valve' && (!b.open || b.dir !== d)) continue
       if (isPortClosed(a, d) || isPortClosed(b, opposite[d])) continue
       if (fill(b) < (isTankBuilding(b) ? 0.98 : 0.7)) continue
-      const pressure = a.pressure - loss - (d === UP ? HEAD_BAR : d === DOWN ? -HEAD_BAR : 0)
+      if (visited.has(to)) continue
+      const pressure =
+        a.pressure - loss - (d === UP ? liquidHead(a.fluids) : d === DOWN ? -liquidHead(a.fluids) : 0)
       if (pressure <= 0.05 || pressure <= b.pressure + 0.005) continue
       b.pressure = pressure
       seeds.push(to)

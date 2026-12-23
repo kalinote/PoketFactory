@@ -1,3 +1,6 @@
+import { gasPressure } from '../thermal/physics'
+import { retainedVolume } from '@/simulation/fluid/solids'
+import { hydraulic } from './liquids'
 import { vessels, type VesselSpec } from '@/data/vessels'
 import { beginThermalStep, reactorCapacity, reservedGas } from '../thermal/process'
 import { refreshTankLimits } from '@/buildings/tanks'
@@ -9,17 +12,12 @@ import { exchangePhases } from './phaseChange'
 import { FLUIDS } from '@/data/fluids'
 import { tryRemeltComposedSolids } from '@/simulation/chemistry/remelt'
 import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
-import {
-  getFluidTotal,
-  getGasTotal,
-  getLiquidTotal,
-  syncLegacyFluidFields,
-} from '@/simulation/fluid/properties'
+import { getGasTotal, getLiquidTotal, syncLegacyFluidFields } from '@/simulation/fluid/properties'
 
 import type { TankStats } from '@/buildings/tanks'
 import type { Tank } from '@/core/types/building'
 import { sendTankSolids } from './tankOutputs'
-import { stepTankReaction } from './tankReactions'
+import { startReaction, stepTankReaction } from './tankReactions'
 
 export function updateTankPressure(game: GameState, x: number, y: number, b: Tank, dt: number) {
   const spec = vessels[b.type]
@@ -63,6 +61,9 @@ export function stepReservoir(
   if (dt <= 0 || (!hasSolids && !b.activeRuleId && !b.frozen && !b.volL)) return
   const area = Math.min(4, stats.mixMult * spec.contactArea)
   const exposure = contact(b, gasInventory(b), area, b.lastGasFlow ?? 0)
+  // Reserve a complete, already viable charge before a trace of vapour
+  // can steal the last drop. Only mobile, unreserved material evaporates.
+  if (getGasTotal(b.fluids) > 0 && getLiquidTotal(b.fluids) > 0) startReaction(b, spec.outputSlots)
   exchangePhases(b, dt, capacity, exposure, spec)
   if (hasSolids) tryRemeltComposedSolids(b, b.fluids, b.temp, dt)
   measurePressure(b, stats, hasSolids, spec)
@@ -76,11 +77,11 @@ function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStat
   const fMap = b.fluids
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap)
-  const headspaceL = Math.max(vessels[b.type].minHeadspaceL, capL - liqL - getFluidTotal(b.frozen ?? {}))
+  const headspaceL = Math.max(vessels[b.type].minHeadspaceL, capL - liqL - retainedVolume(b.frozen))
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
 
   // Only gas leaves an open lid, against the absolute pressure of the local parcel.
-  const atmGasSL = headspaceL * (298.15 / tK) * sampleAir(game, x, y).pressure
+  const atmGasSL = (headspaceL * (298.15 / tK) * sampleAir(game, x, y).pressure) / P_ATM_BAR
   b.ventingNow = false
   if (b.ventOpen && gasSL > atmGasSL + 0.05) {
     const excessSL = gasSL - atmGasSL
@@ -90,7 +91,7 @@ function vent(game: GameState, x: number, y: number, b: Tank, { capL }: TankStat
     for (const [k, amount] of Object.entries(fMap)) {
       if (FLUIDS[k] && FLUIDS[k].kind === 'gas') {
         const left = amount - amount * frac
-        if (left < 1e-8) delete fMap[k]
+        if (left <= 0) delete fMap[k]
         else fMap[k] = left
       }
     }
@@ -114,10 +115,10 @@ function measurePressure(b: Tank, { capL, maxBar }: Conditions, hasSolidsTank: b
   syncLegacyFluidFields(b)
   const liqL = getLiquidTotal(fMap)
   const gasSL = getGasTotal(fMap) + reservedGas(b)
-  const hsL = Math.max(spec.minHeadspaceL, capL - liqL - getFluidTotal(b.frozen ?? {}))
+  const hsL = Math.max(spec.minHeadspaceL, capL - liqL - retainedVolume(b.frozen))
   const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
-  const gasGauge = gasSL > 0.05 ? Math.max(0, (gasSL / hsL) * (tK / 298.15) - P_ATM_BAR) : 0
-  const liqGauge = liqL > 0.01 ? (liqL / capL) * 2.2 : 0
+  const gasGauge = gasSL > 0.05 ? Math.max(0, gasPressure(gasSL, hsL, tK - 273.15) - P_ATM_BAR) : 0
+  const liqGauge = liqL > 0.01 ? (liqL / capL) * 2.2 * hydraulic(fMap).density : 0
   b.gasPress = +Math.min(maxBar, gasGauge).toFixed(2)
   b.liqHead = +liqGauge.toFixed(2)
   b.pressure = +Math.min(maxBar, gasGauge + liqGauge).toFixed(2)

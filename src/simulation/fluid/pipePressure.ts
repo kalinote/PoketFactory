@@ -1,6 +1,8 @@
+import { retainedVolume } from '@/simulation/fluid/solids'
 import type { Container, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { AMBIENT_TEMP } from '@/data/balance'
+import { gasPressure } from '../thermal/physics'
+import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
 import { vessels } from '@/data/vessels'
 import { hasPerk } from '@/progression/contracts'
 import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
@@ -8,7 +10,6 @@ import { exchangePhases } from './phaseChange'
 import { pipeCapacity } from '../thermal/process'
 import {
   getFluidCap,
-  getFluidTotal,
   getLiquidTotal,
   getGasTotal,
   getMaxBarForType,
@@ -44,14 +45,14 @@ export function updatePipePressure(
 
   exchangePhases(b, dt, pipeCapacity(b))
   const curTot = syncLegacyFluidFields(b)
-  const free = Math.max(1, getFluidCap(b.type) - getFluidTotal(b.frozen ?? {}))
+  const free = Math.max(1, getFluidCap(b.type) - retainedVolume(b.frozen))
   const gas = getGasTotal(b.fluids) + getGasTotal(b.held ?? {})
   if (gas > 0) {
     const geoL = Math.max(1, free - getLiquidTotal(b.held ?? {}) - getLiquidTotal(b.fluids))
     const tK = Math.max(50, (b.temp ?? AMBIENT_TEMP) + 273.15)
-    const pAbs = (gas / geoL) * (tK / 298.15)
+    const pAbs = gasPressure(gas, geoL, tK - 273.15)
     const maxBar = getMaxBarForType(b.type)
-    b.pressure = +Math.min(maxBar, Math.max(0.05, pAbs - 1.0)).toFixed(2)
+    b.pressure = +Math.min(maxBar, Math.max(0.05, pAbs - P_ATM_BAR)).toFixed(2)
   } else {
     const fill = Math.min(1, curTot / free)
     b.pressure = +(fill * 1.5).toFixed(2)

@@ -1,84 +1,199 @@
 import type { GameState } from '@/core/types/game'
-import type { Panel } from '@/core/types/space'
+import type { Amounts } from '@/core/types/material'
+import type { LiquidLayer, Panel } from '@/core/types/space'
 import { P_ATM_BAR } from '@/data/balance'
-import { liquidRules } from '@/data/phase'
-import { SUBSTANCES } from '@/data/substances'
-import { takeWater } from '@/world/space/edit'
-import { adjacent, gasVolume, panelAt, UP, waterAt } from '@/world/space/geometry'
+import { FLUIDS } from '@/data/fluids'
+import { liquidRules, vaporRules, type PhaseRule } from '@/data/phase'
+import { adjacent, gasVolume, panelAt, UP, liquidAt } from '@/world/space/geometry'
 import { roomOpening } from '@/world/space/links'
 import { airStock, partialPressure, readAir, setAirStock, type AirSample } from '../environment/air'
 import { getFluidPhasePoints } from '../fluid/properties'
-import { limitToEquilibrium, saturationBar } from '../thermal/phase'
-import { contactHeat, mixtureCapacity } from '../thermal/physics'
+import { liquidActivity, molesPerUnit } from '../fluid/balance'
+import { phaseBoundary, latentAt, surfaceRate, limitToEquilibrium, saturationBar } from '../thermal/phase'
+import { contactHeat, gasPressure } from '../thermal/physics'
+import { addSolid } from './fusion'
+import { dissolveGas } from './solutions'
+import { salts } from '../fluid/solids'
+import { availableSolvent, splitSolvent } from '../fluid/solutions'
+import { addAmounts } from '../fluid/liquids'
+import { mixtureCapacity } from '../thermal/physics'
+import { addLiquid, pinAir, replaceLayer } from './matter'
 
-// The first free liquid. Capacity, pressure curve, volume change and
-// latent heat all come from the same substance table as tanks and pipes.
-export const waterRule = liquidRules.get('water')!
-const { id: substance, liquid, gas, slPerL, vaporization } = waterRule
-const reference = SUBSTANCES[substance].boilK - 273.15
-export const waterCp = mixtureCapacity({ [liquid]: 1 })
-const vaporCp = mixtureCapacity({ [gas]: slPerL })
-export function boilAt(absolute: number) {
-  return getFluidPhasePoints(substance, absolute - P_ATM_BAR).boilC
+export function boilAt(rule: PhaseRule, absolute: number) {
+  return getFluidPhasePoints(rule.id, absolute - P_ATM_BAR).boilC
+}
+function account(g: GameState, id: number, r: PhaseRule, delta: number, dt: number) {
+  const { ledger, phaseRates, materials } = g.world.space
+  const k = delta > 0 ? 'vaporized' : 'condensed'
+  ledger[k] += Math.abs(delta)
+  materials[k][r.liquid] = (materials[k][r.liquid] ?? 0) + Math.abs(delta)
+  ledger.latent += delta * r.vaporization
+  phaseRates.set(id, (phaseRates.get(id) ?? 0) + delta / dt)
 }
 
-// Common enthalpy datum. One litre of water and the corresponding SL of
-// vapour differ by exactly the table latent heat at normal boiling point.
-export function enthalpy(liquidL: number, temp: number, air: AirSample) {
-  return (
-    liquidL * waterCp * (temp - reference) +
-    air.capacity * (air.temp - reference) +
-    (((air.fractions[gas] ?? 0) * air.amountSL) / slPerL) * vaporization
-  )
-}
-function account(g: GameState, id: number, deltaL: number, dt: number) {
-  const { ledger, phaseRates } = g.world.space
-  if (deltaL > 0) ledger.vaporized += deltaL
-  else ledger.condensed -= deltaL
-  ledger.latent += deltaL * vaporization
-  phaseRates.set(id, (phaseRates.get(id) ?? 0) + deltaL / dt)
+interface Flux {
+  rule: PhaseRule
+  fraction: number
+  pressure: number
+  deficit: number
+  amount: number
 }
 
-function evaporate(g: GameState, id: number, air: AirSample, dt: number) {
-  const w = g.world,
-    water = w.space.water.get(id)
-  if (!water || water.temp <= 25 || !air.volumeL) return
-  const { temp, liters } = water
-  const boiling = boilAt(air.pressure)
-  const excess = temp - boiling
-  const vapor = air.amountSL * (air.fractions[gas] ?? 0)
-  const deficit = saturationBar(waterRule, temp) - partialPressure(air, gas)
-  if (deficit <= 1e-6) return
-  // Only bulk boiling can use the fast path. The exposed interface can
-  // also evaporate slowly into an unsaturated mixture below boiling.
-  const flux = excess > 0 ? Math.min(8, 0.25 * deficit + excess * 2) : Math.min(0.25, 0.12 * deficit)
-  const initial = liters * waterCp
-  const after = (n: number) =>
-    reference + (initial * (temp - reference) - n * vaporization) / (initial + n * (vaporCp - waterCp))
-  const gasT = (n: number, t: number) =>
-    (air.capacity * air.temp + n * vaporCp * t) / (air.capacity + n * vaporCp)
-  const amount = limitToEquilibrium(Math.min(liters, flux * dt), (n) => {
-    const t = after(n)
-    if (t < 25) return false
-    const volume = air.volumeL + (id === air.id ? n : 0)
-    const bar = (P_ATM_BAR * (gasT(n, t) + 273.15)) / 298.15 / volume
-    return excess > 0
-      ? t >= boilAt((air.amountSL + n * slPerL) * bar)
-      : saturationBar(waterRule, t) >= (vapor + n * slPerL) * bar
+// A free interface and its gas pocket exchange one parcel containing
+// all volatile species. Trial amounts share the same heat and headroom.
+// This makes the result independent of the order of the species catalog.
+function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt: number) {
+  if (!air.volumeL || !l.capacity) return
+  const fractions = liquidActivity(l.fluids)
+  const fluxes: Flux[] = []
+  let bubble = 0
+  for (const key of Object.keys(fractions).sort()) {
+    const r = liquidRules.get(key)
+    if (!r) continue
+    const limit = phaseBoundary(r, air.pressure, l.temp)
+    if (limit) {
+      g.world.space.phaseLimit.set(id, r.name + ' · ' + limit)
+      continue
+    }
+    const fraction = fractions[key]!
+    const p = saturationBar(r, l.temp) * fraction
+    bubble += p
+    fluxes.push({ rule: r, fraction, pressure: p, deficit: p - partialPressure(air, r.gas), amount: 0 })
+  }
+  if (!fluxes.length || !bubble) return
+  const boiling = bubble > air.pressure + 1e-7
+  const superheat =
+    fluxes.length === 1
+      ? l.temp - boilAt(fluxes[0]!.rule, air.pressure)
+      : Math.max(0, Math.log(bubble / Math.max(0.01, air.pressure)) * 25)
+  const boilingFlux = boiling ? Math.min(8, 0.25 * (bubble - air.pressure) + 2 * Math.max(0, superheat)) : 0
+  let volume = 0,
+    sl = 0,
+    vaporCapacity = 0,
+    deltaCapacity = 0,
+    heat = 0
+  const vaporUnits = fluxes.reduce((sum, f) => sum + f.pressure / molesPerUnit(f.rule.liquid), 0)
+  for (const f of fluxes) {
+    if (f.deficit <= 1e-7) continue
+    const r = f.rule
+    // Slow diffusion at low vapour pressure, with no artificial temperature
+    // floor. Once boiling, distribute by the equilibrium vapour composition.
+    const evaporation = surfaceRate(f.deficit, bubble)
+    const rate = boiling
+      ? Math.max(evaporation, (boilingFlux * f.pressure) / molesPerUnit(r.liquid) / vaporUnits)
+      : evaporation
+    const n = Math.min(availableSolvent(l.fluids, r.liquid), rate * dt)
+    if (!(n > 0)) continue
+    f.amount = n
+    volume += n
+    sl += n * r.slPerL
+    vaporCapacity += n * r.vaporCp
+    deltaCapacity += n * (r.vaporCp - r.liquidCp)
+    heat += n * latentAt(r, l.temp)
+  }
+  if (!(volume > 0)) return
+  const bound = fluxes.some((f) => f.amount > (l.fluids[f.rule.liquid] ?? 0))
+  // Only an exhausted free component can bring dissolved material to the
+  // interface. Its carrier gas and heat participate in trial pressure too.
+  function split(x: number) {
+    const fluids = { ...l.fluids },
+      gases: Amounts = {},
+      deposits: Amounts = {}
+    let dh = 0,
+      expansion = 0
+    for (const f of fluxes)
+      if (f.amount) {
+        const v = splitSolvent(fluids, f.rule.liquid, x * f.amount)
+        addAmounts(gases, v.gases)
+        addAmounts(deposits, v.deposits)
+        dh += v.heat
+        expansion += v.expansion
+      }
+    return { fluids, gases, deposits, dh, expansion }
+  }
+  const extra = (x: number) => {
+    if (!bound) return { heat: 0, c: 0, sl: 0, expansion: 0 }
+    const { gases, deposits, fluids, dh, expansion } = split(x)
+    let c = mixtureCapacity(fluids) + mixtureCapacity(gases) - l.capacity
+    for (const key in deposits) c += deposits[key]! * salts.get(key)!.solidCp
+    c += fluxes.reduce((n, f) => n + x * f.amount * f.rule.liquidCp, 0)
+    return { heat: dh + c * l.temp, c, expansion, sl: Object.values(gases).reduce((a, b) => a + b, 0) }
+  }
+  // An extremely thin film can reach gas temperature many times in one
+  // step. Include that finite heat reservoir when evaporating the final
+  // fraction, so the film cannot cool without bound on vanishing capacity.
+  const coupled = air.capacity > 0 && l.capacity * 20 < 85 * dt && Math.abs(l.temp - air.temp) < 1e-5
+  const gasCapacity = coupled ? air.capacity : 0
+  const after = (x: number) => {
+    const e = extra(x)
+    return (
+      l.temp +
+      (gasCapacity * (air.temp - l.temp) - x * heat - e.heat) /
+        (l.capacity + gasCapacity + x * deltaCapacity + e.c)
+    )
+  }
+  const gasT = (x: number, t: number) => {
+    if (coupled) return t
+    const c = x * vaporCapacity + (bound ? mixtureCapacity(split(x).gases) : 0)
+    return (air.capacity * air.temp + c * t) / (air.capacity + c)
+  }
+  const scale = limitToEquilibrium(1, (x) => {
+    const t = after(x)
+    if (!(t >= -273 && t <= 4000)) return false
+    const e = extra(x)
+    const freed = volume * x - e.expansion
+    if (id !== air.id && freed < 0) return false
+    const room = air.volumeL + (id === air.id ? freed : 0)
+    if (room <= 0) return false
+    const bar = gasPressure(1, room, gasT(x, t))
+    let total = 0
+    for (const f of fluxes) {
+      const r = f.rule
+      const p = saturationBar(r, t) * f.fraction
+      total += p
+      if (!boiling && f.amount) {
+        const v = air.amountSL * (air.fractions[r.gas] ?? 0) + f.amount * x * r.slPerL
+        if (p < v * bar) return false
+      }
+    }
+    return !boiling || total >= (air.amountSL + sl * x + e.sl) * bar
   })
-  if (!(amount > 0)) return
-  const t = after(amount)
-  takeWater(g, id, amount)
-  water.temp = t
+  if (!(scale > 0)) return
+  const temp = after(scale)
+  const { fluids: left, gases, deposits } = split(scale)
   const stock = airStock(air)
-  stock[gas] = vapor + amount * slPerL
-  setAirStock(g, air.id, stock, gasT(amount, t))
-  account(g, id, amount, dt)
+  if (id !== air.id) pinAir(g, id)
+  addAmounts(stock, gases)
+  addAmounts(g.world.space.materials.released, gases)
+  for (const [key, n] of Object.entries(deposits)) {
+    addSolid(g.world.space, id, key, n, temp)
+    const m = g.world.space.materials.precipitated
+    m[key] = (m[key] ?? 0) + n
+  }
+  for (const { rule: r, amount } of fluxes) {
+    if (!amount) continue
+    const moved = scale * amount
+    stock[r.gas] = (stock[r.gas] ?? 0) + moved * r.slPerL
+    account(g, id, r, moved, dt)
+  }
+  replaceLayer(g.world.space, id, l, left, temp)
+  setAirStock(g, air.id, stock, gasT(scale, temp))
 }
 
-// A cold wall receives both latent and sensible heat. Condensate is a
-// free droplet in this cell and falls in the next gravity pass. Never put
-// it through the wall or in the inventory of an unrelated machine.
+interface DewRequest {
+  r: PhaseRule
+  vapor: number
+  partial: number
+  critical: number
+  triple: number
+  activity: number
+  heat: number
+  request: number
+  amount: number
+}
+
+// Candidate vapours come from the gas itself, including in a previously
+// dry cell. Energy released goes to one wall OR to the receiving liquid.
 export function condense(
   g: GameState,
   air: AirSample,
@@ -88,60 +203,122 @@ export function condense(
   k: number,
   dt: number,
 ) {
-  const vapor = air.amountSL * (air.fractions[gas] ?? 0)
-  if (vapor <= 0 || !air.volumeL || !cap || !k) return 0
-  const partial = partialPressure(air, gas)
-  const excess = partial - saturationBar(waterRule, t)
-  if (excess <= 1e-6) return 0
-  const heat = vaporization + vaporCp * (air.temp - reference) - waterCp * (t - reference)
-  if (heat <= 0) return 0
-  const max = Math.min(vapor / slPerL, air.volumeL * 0.99, excess * k * dt)
-  const amount = limitToEquilibrium(max, (n) => {
-    const pressure = (partial * (1 - (n * slPerL) / vapor)) / (1 - n / air.volumeL)
-    return pressure >= saturationBar(waterRule, t + (n * heat) / (wall ? cap : cap + waterCp * n))
-  })
-  if (!(amount > 0)) return 0
-  const stock = airStock(air)
-  stock[gas] = Math.max(0, vapor - amount * slPerL)
-  setAirStock(g, air.id, stock, air.temp)
+  if (!air.volumeL || !cap || !k || !(dt > 0)) return 0
   const s = g.world.space
-  const before = s.water.get(air.id)
-  const old = before?.liters ?? 0
-  const temp =
-    (old * (before?.temp ?? 0) + t * amount + (wall ? 0 : (heat * amount) / waterCp)) / (old + amount)
-  s.water.set(air.id, { liters: old + amount, temp })
-  if (wall) wall.temp += (heat * amount) / cap
-  account(g, air.id, -amount, dt)
-  return amount
+  const layer = wall ? undefined : s.liquids.get(air.id)?.layers.at(-1)
+  let activities: Amounts | undefined
+  // Gather all requests from one snapshot. In particular two otherwise
+  // identical vapours must share a small cold wall equally, regardless of ID.
+  const candidates: DewRequest[] = []
+  for (const key in air.fractions) {
+    const r = vaporRules.get(key)
+    if (!r) continue
+    const vapor = air.amountSL * (air.fractions[key] ?? 0)
+    const partial = partialPressure(air, key)
+    const def = FLUIDS[key]!
+    const critical = def.critTempC ?? Infinity,
+      triple = def.triplePBar ?? 0
+    if (!(vapor > 0) || t >= critical || partial < triple) continue
+    if (layer) activities ??= liquidActivity(layer.fluids)
+    const activity = activities?.[r.liquid] ?? 1
+    const excess = partial - activity * saturationBar(r, t)
+    if (excess <= 1e-7) continue
+    const heat = latentAt(r, t) + r.vaporCp * (air.temp - t)
+    if (heat <= 0) continue
+    const request = Math.min(vapor / r.slPerL, air.volumeL * 0.99, excess * k * dt)
+    candidates.push({ r, vapor, partial, critical, triple, activity, heat, request, amount: 0 })
+  }
+  if (!candidates.length) return 0
+  // Advance to the first dew point, then spend any remaining contact time
+  // on the vapours that are still supersaturated. Each round either consumes
+  // all remaining time, runs out of room, or retires at least one species.
+  let active = candidates
+  let sum = 0,
+    gained = 0,
+    capacity = cap,
+    remaining = 1
+  while (active.length && remaining > 0) {
+    let volume = 0,
+      heat = 0,
+      added = 0
+    for (const f of active) {
+      volume += f.request
+      heat += f.request * f.heat
+      if (!wall) added += f.request * f.r.liquidCp
+    }
+    if (!(volume > 0)) break
+    const available = Math.min(remaining, (air.volumeL * 0.99 - sum) / volume)
+    const valid = (f: DewRequest, x: number) => {
+      const temp = t + (gained + x * heat) / (capacity + x * added)
+      const n = f.amount + x * f.request
+      const pressure = (f.partial * (1 - (n * f.r.slPerL) / f.vapor)) / (1 - (sum + x * volume) / air.volumeL)
+      return (
+        temp < f.critical &&
+        temp <= 10000 &&
+        pressure >= f.triple &&
+        pressure >= f.activity * saturationBar(f.r, temp)
+      )
+    }
+    const scale = limitToEquilibrium(available, (x) => active.every((f) => valid(f, x)))
+    const next = scale < available ? active.filter((f) => valid(f, scale + available * 1e-6)) : []
+    for (const f of active) f.amount += scale * f.request
+    sum += scale * volume
+    gained += scale * heat
+    capacity += scale * added
+    remaining -= scale
+    if (next.length === active.length) break
+    active = next
+  }
+  if (!(sum > 0)) return 0
+  const stock = airStock(air)
+  const liquid: Amounts = {}
+  for (const { r, vapor, amount } of candidates) {
+    if (!amount) continue
+    stock[r.gas] = Math.max(0, vapor - amount * r.slPerL)
+    liquid[r.liquid] = amount
+    account(g, air.id, r, -amount, dt)
+  }
+  setAirStock(g, air.id, stock, air.temp)
+  if (wall) wall.temp += gained / cap
+  const outTemp = wall ? t : t + gained / capacity
+  if (layer) layer.temp = outTemp
+  addLiquid(s, air.id, liquid, outTemp)
+  return sum
 }
 
-/** Liquid against the actual gas pocket above it. A flooded stack has
- * only one free surface. Empty headspace may initially be a vacuum. */
-export function phaseContact(g: GameState, id: number, dt: number) {
+export function headspace(g: GameState, id: number) {
   const w = g.world,
-    s = w.space,
-    water = s.water.get(id)
-  if (!water || water.liters <= 0) return
-  let top = id
-  if (gasVolume(w, id) < 1e-7) {
-    top = adjacent(s, id, UP)
-    if (
-      top < 0 ||
-      panelAt(s, id, UP) ||
-      gasVolume(w, top) <= 0 ||
-      waterAt(s, top) > 0 ||
-      !roomOpening(w, id, top, UP)
-    )
-      return
-  }
+    s = w.space
+  if (gasVolume(w, id) >= 1e-7) return id
+  const top = adjacent(s, id, UP)
+  if (
+    top < 0 ||
+    panelAt(s, id, UP) ||
+    gasVolume(w, top) <= 0 ||
+    liquidAt(s, top) > 0 ||
+    s.deposits.has(top) ||
+    !roomOpening(w, id, top, UP)
+  )
+    return -1
+  return top
+}
+
+export function phaseContact(g: GameState, id: number, dt: number) {
+  let l = g.world.space.liquids.get(id)?.layers.at(-1)
+  if (!l || !(dt > 0)) return
+  const top = headspace(g, id)
+  if (top < 0) return
+  l = dissolveGas(g, id, top, l, dt)
   let air = readAir(g, top)
-  const cap = waterCp * water.liters
-  const q = contactHeat(water.temp - air.temp, cap, air.capacity, 85, dt)
-  if (Math.abs(q) > 1e-9) {
-    water.temp -= q / cap
+  const q = Math.min(
+    (4000 - air.temp) * air.capacity,
+    contactHeat(l.temp - air.temp, l.capacity, air.capacity, 85, dt),
+  )
+  if (q && Math.abs(l.temp - air.temp) > 1e-10) {
+    l.temp -= q / l.capacity
     setAirStock(g, top, airStock(air), air.temp + q / air.capacity)
     air = readAir(g, top)
   }
-  if (top === id && condense(g, air, undefined, cap, water.temp, 0.28, dt) > 0) return
-  evaporate(g, id, air, dt)
+  if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28, dt) > 0) return
+  evaporate(g, id, l, air, dt)
 }

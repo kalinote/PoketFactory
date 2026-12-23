@@ -13,6 +13,8 @@ import { airActivation, reactAir } from '../environment/reactions'
 import { getEnvTemp, addEnvHeat } from '../environment/temperature'
 import { contactHeat } from '../thermal/physics'
 
+import { fluidEnthalpy, vaporOffset } from '../fluid/balance'
+import { portMeter } from './meter'
 type Node = {
   air: AirSample
   incoming: Amounts
@@ -144,9 +146,9 @@ function skyLimits(g: GameState) {
     cached = { heights, rev: s.revision }
     roofs.set(s, cached)
   }
-  if (!s.water.size) return cached.heights
+  if (!s.liquids.size && !s.deposits.size) return cached.heights
   const heights = cached.heights.slice()
-  for (const id of s.water.keys()) {
+  for (const id of [...s.liquids.keys(), ...s.deposits.keys()]) {
     const z = heightOf(id)
     if (z > 0 && z - 1 > heights[id % AREA]!) heights[id % AREA] = z - 1
   }
@@ -157,7 +159,8 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
   const id = air.id
   const w = game.world
   const active = air.temp >= airActivation - 0.5
-  const ground = id < AREA && !panelAt(w.space, id, DOWN) && !w.space.water.has(id)
+  const ground =
+    id < AREA && !panelAt(w.space, id, DOWN) && !w.space.liquids.has(id) && !w.space.deposits.has(id)
   const x = id % COLS,
     y = Math.floor(id / COLS)
   const groundT = ground ? getEnvTemp(game, x, y) : 25
@@ -177,13 +180,17 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
     const incoming = nominal * exchanged
     const outgoing = amount * exchanged
     const atm = w.atmosphere
+    const incomingHeat = incoming * mixtureCapacity(ambient.fractions) * ambient.tempC
+    let boundaryHeat = incomingHeat - heat * exchanged
     for (const k in stock) {
       const n = stock[k]! * exchanged
+      boundaryHeat -= vaporOffset(k) * n
       stock[k] = stock[k]! - n
       atm.exported[k] = (atm.exported[k] ?? 0) + n
     }
     for (const k in ambient.fractions) {
       const n = incoming * ambient.fractions[k]!
+      boundaryHeat += vaporOffset(k) * n
       stock[k] = (stock[k] ?? 0) + n
       atm.imported[k] = (atm.imported[k] ?? 0) + n
     }
@@ -192,19 +199,23 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
     flow.incoming += incoming
     flow.outgoing += outgoing
     amount += incoming - outgoing
-    heat = heat * (1 - exchanged) + incoming * mixtureCapacity(ambient.fractions) * ambient.tempC
+    heat = heat * (1 - exchanged) + incomingHeat
+    w.space.ledger.atmosphericHeat += boundaryHeat
     // Merge only tiny outdoor residuals, balancing each species through
     // the same sky opening. A sealed or fully flooded cell is never reset.
     if (
       !exchange &&
       !active &&
-      !w.space.water.has(id) &&
+      !w.space.liquids.has(id) &&
+      !w.space.deposits.has(id) &&
       Math.abs(amount - nominal) < 0.05 &&
       Object.keys(stock).every((k) => Math.abs(stock[k]! - (ambient.fractions[k] ?? 0) * nominal) < 0.05) &&
       Math.abs(heat / Math.max(1e-9, mixtureCapacity(stock)) - ambient.tempC) < 0.02
     ) {
+      w.space.ledger.atmosphericHeat += nominal * mixtureCapacity(ambient.fractions) * ambient.tempC - heat
       for (const k in stock) {
         const diff = stock[k]! - (ambient.fractions[k] ?? 0) * nominal
+        w.space.ledger.atmosphericHeat -= diff * vaporOffset(k)
         if (diff > 0) {
           atm.exported[k] = (atm.exported[k] ?? 0) + diff
           flow.outsideOut += diff
@@ -225,6 +236,7 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
   if (exchange && capacity > 0) {
     const q = contactHeat(excess - (temp - air.space.tempC), capacity, 120, 4, MIX_STEP)
     addEnvHeat(game, x, y, -q / 120)
+    w.space.ledger.groundHeat += q
     temp += q / capacity
   }
   // Exact default parcels (e.g. a uniform through-wind) need no storage.
@@ -268,12 +280,13 @@ export function mixSpatialAir(game: GameState) {
   for (const id of atm.jets.keys()) active.add(id)
   for (const id of atm.interfaces) active.add(id)
   for (const [id, spec] of atm.spaces) if (spec.tempC >= airActivation - 0.5) active.add(id)
-  for (const id of s.water.keys()) active.add(id)
+  for (const id of s.liquids.keys()) active.add(id)
+  for (const id of s.deposits.keys()) active.add(id)
   for (const p of surfaces(s).vents) {
     if (p.medium !== 'liquid') {
       p.rate = 0
       p.medium = 'gas'
-      p.steamRate = 0
+      portMeter(p)
       p.message = p.opening ? '气压平衡' : '已关闭'
     }
     active.add(p.cell)
@@ -306,8 +319,8 @@ export function mixSpatialAir(game: GameState) {
     if (panel) {
       panel.rate = (a.air.id === panel.cell ? net : -net) / MIX_STEP
       panel.medium = 'gas'
-      const steam = forward * (a.air.fractions.steam ?? 0) - back * (b.air.fractions.steam ?? 0)
-      panel.steamRate = (a.air.id === panel.cell ? steam : -steam) / MIX_STEP
+      const sign = (a.air.id === panel.cell ? 1 : -1) / MIX_STEP
+      portMeter(panel, a.air.fractions, sign * forward, b.air.fractions, -sign * back)
       panel.message = panel.rate > 0 ? '向外排气' : panel.rate < 0 ? '向内补气' : '气压平衡'
     }
     if (outside) {
@@ -315,6 +328,9 @@ export function mixSpatialAir(game: GameState) {
       a.flow.outsideIn += back
       add(atm.exported, a.air, forward)
       add(atm.imported, b.air, back)
+      s.ledger.atmosphericHeat +=
+        back * fluidEnthalpy(b.air.fractions, b.air.temp) -
+        forward * fluidEnthalpy(a.air.fractions, a.air.temp)
     }
   }
   for (const n of nodes.values()) commit(game, n, ceilings)

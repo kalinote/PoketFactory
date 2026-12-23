@@ -1,7 +1,8 @@
+import { drawContents } from '@/rendering/matter'
 import { game } from '@/app/session'
 import { COLS, ROWS } from '@/data/balance'
 import { formatLevel, plates } from '@/data/structure'
-import { buildingAt, cellId, cellVolume, DOWN, panelAt, solid, UP, waterAt } from '@/world/space/geometry'
+import { buildingAt, cellId, cellVolume, DOWN, panelAt, solid, UP } from '@/world/space/geometry'
 import { canvasContext, element } from '../dom'
 import { workshop as ws } from './state'
 
@@ -45,13 +46,9 @@ export function drawSlice() {
       const p = pos(u),
         id = cellId(p.x, p.y, z)
       const x = pad + u * dx
-      const depth = waterAt(s, id) / cellVolume(w, id)
       ctx.fillStyle = solid(w, id) ? '#624e3d' : z >= 0 ? '#20373e' : '#303b39'
       ctx.fillRect(x + 1, y + 1, dx - 2, dy - 2)
-      if (depth) {
-        ctx.fillStyle = '#36bced'
-        ctx.fillRect(x, y + dy * (1 - depth), dx, Math.max(2, dy * depth))
-      }
+      drawContents(ctx, s, id, cellVolume(w, id), x + 1, y + 1, dx - 2, dy - 2)
       if (buildingAt(w, id)) {
         ctx.fillStyle = '#ffc16f'
         ctx.fillRect(x + 8, y + 6, dx - 16, dy - 12)

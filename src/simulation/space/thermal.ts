@@ -17,12 +17,17 @@ import {
 } from '@/world/space/geometry'
 import { surfaces } from '@/world/space/sections'
 import { atLevel } from '@/world/space/levels'
-import { aperture, boundary, roomOpening } from '@/world/space/links'
+import { aperture, boundary, roomOpening, clearFace } from '@/world/space/links'
 import { readAir, storeAir } from '../environment/air'
 import { createThermalNodes } from '../thermal/nodes'
 import { contactHeat } from '../thermal/physics'
-import { condense, phaseContact, waterCp } from './phase'
+import { vaporRules } from '@/data/phase'
+import { FLUIDS } from '@/data/fluids'
+import { dissolveSolids } from './solutions'
+import { exchangeSolids } from './fusion'
+import { condense, phaseContact } from './phase'
 
+type ThermalStock = import('@/core/types/space').LiquidLayer | import('@/core/types/space').Deposit
 function meter(g: GameState, q: number) {
   const l = g.world.space.ledger
   if (q > 0) l.heatIn += q
@@ -62,27 +67,46 @@ function wall(g: GameState, p: Panel, dt: number) {
         return q
       }
     }
-    const water = s.water.get(id)
-    const wet = !water
-      ? 0
-      : dir === DOWN
-        ? 1
-        : dir === UP
-          ? Number(water.liters >= cellVolume(w, id) - 1e-7)
-          : water.liters / cellVolume(w, id)
+    const cell = s.liquids.get(id),
+      bed = s.deposits.get(id)
+    const volume = cellVolume(w, id)
     const area = p.fitting === 'valve' ? 1 - p.opening * 0.2 : 1
-    let total = 0
-    if (water && wet > 0) {
-      const c = water.liters * waterCp
-      const q = contactHeat(p.temp - water.temp, cap, c, k * wet * area, dt)
+    let total = 0,
+      wet = 0
+    const part = (body: ThermalStock, fraction: number) => {
+      wet += fraction
+      if (!(fraction > 0)) return
+      const multiplier = Math.min(2, Math.sqrt(body.conductivity / 0.6))
+      const q = contactHeat(p.temp - body.temp, cap, body.capacity, k * fraction * area * multiplier, dt)
       p.temp -= q / cap
-      water.temp += q / c
+      body.temp += q / body.capacity
       total += q
+    }
+    if (dir === DOWN) {
+      const floor = bed ?? cell?.layers[0]
+      if (floor) part(floor, 1)
+    } else if (dir === UP) {
+      const ceiling = cell?.layers.at(-1) ?? bed
+      if (ceiling && gasVolume(w, id) <= 1e-7) part(ceiling, 1)
+    } else {
+      if (bed) part(bed, bed.liters / volume)
+      if (cell) for (const l of cell.layers) part(l, l.liters / volume)
     }
     if (wet < 1 && gasVolume(w, id) > 1e-7) {
       const air = readAir(g, id)
       const factor = (1 - wet) * area
-      const q = contactHeat(p.temp - air.temp, cap, air.capacity, Math.min(k, 12) * factor, dt)
+      let conductivity = 0
+      for (const key in air.fractions) conductivity += air.fractions[key]! * (FLUIDS[key]?.conductivity ?? 0)
+      const q = Math.min(
+        (4000 - air.temp) * air.capacity,
+        contactHeat(
+          p.temp - air.temp,
+          cap,
+          air.capacity,
+          Math.min(k, 12 * Math.sqrt(conductivity / 0.026)) * factor,
+          dt,
+        ),
+      )
       if (Math.abs(q) > 1e-8) {
         p.temp -= q / cap
         storeAir(g, id, air.amountSL, air.fractions, air.temp + q / air.capacity)
@@ -110,23 +134,50 @@ function wall(g: GameState, p: Panel, dt: number) {
             : '向外传热'
 }
 
+function exchange(a: ThermalStock, b: ThermalStock, mixing: number, dt: number) {
+  if (Math.abs(a.temp - b.temp) < 1e-10) return
+  const q = contactHeat(
+    a.temp - b.temp,
+    a.capacity,
+    b.capacity,
+    Math.min(a.capacity, b.capacity) * mixing,
+    dt,
+  )
+  a.temp -= q / a.capacity
+  b.temp += q / b.capacity
+}
 function convection(g: GameState, dt: number) {
   const w = g.world,
     s = w.space
-  for (const [id, a] of s.water) {
+  for (const id of [...s.liquids.keys()].sort((a, b) => a - b)) {
+    const layers = s.liquids.get(id)!.layers
+    const bed = s.deposits.get(id)
+    if (bed) exchange(bed, layers[0]!, 0.35, dt)
+    for (let i = 1; i < layers.length; i++) exchange(layers[i - 1]!, layers[i]!, 0.08, dt)
     for (const dir of [UP, 1, 2] as const) {
       const next = adjacent(s, id, dir)
-      const b = s.water.get(next)
-      if (!b || Math.abs(a.temp - b.temp) < 1e-9) continue
+      const right = s.liquids.get(next)
+      if (!right) continue
       if (dir === UP && gasVolume(w, id) > 1e-7) continue
-      const open = aperture(panelAt(s, id, dir)) * roomOpening(w, id, next, dir)
+      const panel = panelAt(s, id, dir)
+      const open = aperture(panel) * roomOpening(w, id, next, dir) * clearFace(w, id, dir, next, panel)
       if (!open) continue
-      const ac = a.liters * waterCp,
-        bc = b.liters * waterCp
-      const mixing = dir === UP && a.temp > b.temp ? 0.8 : 0.08
-      const q = contactHeat(a.temp - b.temp, ac, bc, open * mixing * Math.min(ac, bc), dt)
-      a.temp -= q / ac
-      b.temp += q / bc
+      if (dir === UP) {
+        const a = layers.at(-1)!,
+          b = right.layers[0]!
+        exchange(a, b, open * (a.temp > b.temp ? 0.8 : 0.08), dt)
+      } else {
+        let low = bed?.liters ?? 0
+        for (const a of layers) {
+          let base = s.deposits.get(next)?.liters ?? 0
+          for (const b of right.layers) {
+            const overlap = Math.min(low + a.liters, base + b.liters) - Math.max(low, base)
+            if (overlap > 0) exchange(a, b, (open * 0.08 * overlap) / Math.min(a.liters, b.liters), dt)
+            base += b.liters
+          }
+          low += a.liters
+        }
+      }
     }
   }
 }
@@ -135,13 +186,14 @@ export function stepSpatialHeat(g: GameState, dt: number) {
   if (!(dt > 0)) return
   const s = g.world.space
   s.phaseRates.clear()
+  s.phaseLimit.clear()
   // Deterministic contact order, also after importing or editing in reverse.
   const idle = (id: number) => {
     if (id < 0) return true
-    if (s.water.has(id)) return false
+    if (s.liquids.has(id) || s.deposits.has(id)) return false
     const gas = g.world.media.get(id)
     const local = gas ?? boundary(g.world, id)
-    return local.tempC === AMBIENT_TEMP && !local.fractions.steam
+    return local.tempC === AMBIENT_TEMP && !Object.keys(local.fractions).some((k) => vaporRules.has(k))
   }
   for (const p of surfaces(s).faces) {
     if (p.fitting === 'wall' && p.temp === AMBIENT_TEMP && idle(p.cell) && idle(adjacent(s, p.cell, p.dir))) {
@@ -151,5 +203,9 @@ export function stepSpatialHeat(g: GameState, dt: number) {
     wall(g, p, dt)
   }
   convection(g, dt)
-  for (const id of s.water.keys()) phaseContact(g, id, dt)
+  for (const id of new Set([...s.liquids.keys(), ...s.deposits.keys()])) {
+    dissolveSolids(g, id)
+    exchangeSolids(g, id, dt)
+    phaseContact(g, id, dt)
+  }
 }

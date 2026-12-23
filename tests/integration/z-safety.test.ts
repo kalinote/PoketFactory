@@ -9,7 +9,7 @@ import { restoreJson } from '@/persistence/json/restore'
 import { saveGame } from '@/persistence/local'
 import { SAVE_KEY } from '@/persistence/version'
 import { readAir, setAirStock } from '@/simulation/environment/air'
-import { injectWater } from '@/simulation/space/water'
+import { injectWater } from './z-helpers'
 import { stepPorts } from '@/simulation/space/ports'
 import { setupStarterFactory } from '@/world/starter'
 import { editSpace, shell } from '@/world/space/edit'
@@ -60,6 +60,41 @@ test('Z-7 对面重复、无容积库存、越界改造、悬空设备和板材�
     { changed: [at(0, 0, 10)] },
     { changed: [at() + AREA * 128] },
     { water: [[at() + AREA * 129, 200, 25]] },
+    { version: 3 },
+    { water: [[at(), 1, 20]] },
+    { liquids: [[at(), [[{ n2: 1 }, 20]]]] },
+    {
+      liquids: [
+        [
+          at(),
+          [
+            [{ water: 800 }, 20],
+            [{ hexadecane: 250 }, 32],
+          ],
+        ],
+      ],
+    },
+    {
+      liquids: [
+        [
+          at(),
+          [
+            [{ water: 1 }, 20],
+            [{ ch3oh: 1 }, 32],
+          ],
+        ],
+      ],
+    },
+    { liquids: [[at(), [[{ water: -1 }, 20]]]] },
+    { liquids: [[at(), [[{ new_missing_id: 1 }, 20]]]] },
+    { deposits: [[at(), { water: 1000 }, -4]] },
+    {
+      deposits: [
+        [at(), { water: 1 }, -4],
+        [at(), { water: 1 }, -3],
+      ],
+    },
+    { liquids: [[at(), [[{ ch3oh: 980 }, 20]]]], deposits: [[at(), { water: 40 }, -4]] },
     { changed: [at(7, 2, -1)] },
     { levels: [{ z: 3, buildings: [{ x: 14, y: 20, t: 'pipe', d: 1 }], temp: [] }] },
   ]
@@ -68,7 +103,10 @@ test('Z-7 对面重复、无容积库存、越界改造、悬空设备和板材�
   const conflict = serializeGame(g)
   expect(() =>
     restoreJson(
-      JSON.stringify({ ...conflict, space: { ...(conflict.space as object), water: [[at(), 1000, 25]] } }),
+      JSON.stringify({
+        ...conflict,
+        space: { ...(conflict.space as object), liquids: [[at(), [[{ water: 1000 }, 25]]]] },
+      }),
     ),
   ).toThrow(/气相/)
   expect(readAir(g, at()).amountSL).toBe(200)

@@ -43,6 +43,7 @@ export function getSubstancePhase(key: string, tempK = AMBIENT_K, pAbsBar = P_AT
   if (def.triplePBar && pts.pAbs < def.triplePBar) return tempK < pts.boilK ? 'solid' : 'gas'
   if (def.critical && tempK >= cToK(def.critical.tempC)) return 'gas'
   if (tempK < pts.meltK) return 'solid'
+  if (!def.boilK) return def.liquid ? 'liquid' : def.gas ? 'gas' : 'solid'
   if (tempK >= pts.boilK) return 'gas'
   return 'liquid'
 }

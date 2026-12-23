@@ -7,7 +7,7 @@ import { atLevel } from '@/world/space/levels'
 import { surfaces, section, visibleFaces } from '@/world/space/sections'
 import { traceRegion, gasLink } from '@/world/space/links'
 import { stepSimulation } from '@/simulation/step'
-import { injectWater } from '@/simulation/space/water'
+import { injectWater } from './z-helpers'
 import { readAir, setAirStock } from '@/simulation/environment/air'
 import { checkpoint } from './experiment'
 import { at, build, lab, settle } from './z-helpers'
@@ -61,9 +61,12 @@ test('Z-4 连接支撑、洞穴、回填排挤和满水拒绝', async () => {
   build(g, [{ action: 'dig', cell: pit }])
   injectWater(g, pit, 800, 25, 10)
   expect(editSpace(g, [{ action: 'fill', cell: pit }])).toMatchObject({ ok: false })
-  expect(s.water.get(pit)?.liters).toBe(800)
+  expect(s.liquids.get(pit)?.liters).toBe(800)
   for (const restored of await checkpoint(upper)) {
-    expect(restored.world.space.water.get(pit)).toEqual({ liters: 800, temp: 25 })
+    expect(restored.world.space.liquids.get(pit)).toMatchObject({
+      liters: 800,
+      layers: [{ temp: 25, fluids: { water: 800 } }],
+    })
     expect(restored.world.space.panels.size).toBe(6)
   }
 })
@@ -192,8 +195,8 @@ test('Z-5B 上下两室之间的淹没阀只泄水，封闭下室压缩，不会
   setAirStock(g, top, { n2: 500 }, 25)
   setAirStock(g, at(), { ar: 1000 }, 25)
   settle(g, 3)
-  expect(s.water.get(at())?.liters).toBeGreaterThan(1)
-  expect(s.water.get(top)?.liters).toBeGreaterThan(300)
+  expect(s.liquids.get(at())?.liters).toBeGreaterThan(1)
+  expect(s.liquids.get(top)?.liters).toBeGreaterThan(300)
   expect(readAir(g, at()).amountSL).toBeCloseTo(1000, 6)
   expect(readAir(g, top).amountSL).toBeCloseTo(500, 6)
   expect(readAir(g, at()).pressure).toBeGreaterThan(readAir(g, top).pressure)
@@ -201,6 +204,6 @@ test('Z-5B 上下两室之间的淹没阀只泄水，封闭下室压缩，不会
   expect(readAir(g, at()).fractions).toEqual({ ar: 1 })
   build(g, [{ action: 'remove', cell: top, dir: DOWN }])
   settle(g, 15)
-  expect(s.water.get(at())?.liters).toBeCloseTo(500)
+  expect(s.liquids.get(at())?.liters).toBeCloseTo(500)
   expect(readAir(g, top).fractions.ar).toBeGreaterThan(0.1)
 })

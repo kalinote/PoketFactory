@@ -90,4 +90,4 @@ npm run release
 
 [性能脚本](../scripts/benchmark-simulation.ts) 在同一环境、相同 600 台设备的布局中分别运行基线与本轮代码。每次预热 120 步，再记录 600 步。单步耗时中位数由 12.40 ms 变为 6.84 ms，第 95 百分位由 18.59 ms 变为 11.35 ms，采样结束时 Node 进程常驻内存由 221.3 MiB 变为 190.6 MiB。这里测量模拟计算，浏览器绘制、设备性能和并发负载会影响实际体验。
 
-扩展时可以从[测试工质](../tests/integration/material-rules.test.ts)、[夹套容器与回流](../tests/integration/vessel-rules.test.ts)、[表面与平衡](../tests/integration/chemical-rules.test.ts)、[测试燃料](../tests/integration/firebox.test.ts)、[多端口约束](../tests/integration/port-budgets.test.ts)和[模内相变](../tests/integration/fusion.test.ts)开始。需要持久化的新身份必须追加到编号表。需要新物理模型或新反应时要补相应数据和规则，现有路径可直接复用已有机制。
+扩展时可以从[测试工质](../tests/integration/material-rules.test.ts)、[夹套容器与回流](../tests/integration/vessel-rules.test.ts)、[表面与平衡](../tests/integration/chemical-rules.test.ts)、[测试燃料](../tests/integration/firebox.test.ts)、[多端口约束](../tests/integration/port-budgets.test.ts)和[模内相变](../tests/integration/fusion.test.ts)开始。MAT 版本中新增物质使用稳定键保存。参见[单条配置与迁移说明](matter-implementation.md)。需要新物理模型或新反应时要补相应数据和规则，现有路径可直接复用已有机制。

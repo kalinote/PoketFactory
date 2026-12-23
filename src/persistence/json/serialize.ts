@@ -227,9 +227,27 @@ function serializeBuilding(b: Building, x: number, y: number, spatial = false): 
   return record
 }
 
+// PF 1–9 quantize process temperatures and small inventories. Use the same
+// unrounded snapshot for active planar plants as for multilevel vessels.
+export function needsMatterPrecision({ world }: Pick<GameState, 'world'>) {
+  return (
+    world.space.enabled ||
+    world.grid.some((row) =>
+      row.some(
+        (b) =>
+          b &&
+          ((isContainer(b) && (b.frozen || b.held || getFluidTotal(b.fluids) > 0)) ||
+            (hasIntake(b) && b.inFluids && getFluidTotal(b.inFluids) > 0) ||
+            (b.type === 'bottler' && getFluidTotal(b.fluids) > 0)),
+      ),
+    )
+  )
+}
+
 export function serializeGame({ world, progress, economy, runtime }: GameState): SaveData {
   world = ground(world)
-  const record = (b: Building, x: number, y: number) => serializeBuilding(b, x, y, world.space.enabled)
+  const precise = needsMatterPrecision({ world })
+  const record = (b: Building, x: number, y: number) => serializeBuilding(b, x, y, precise)
   const buildings: SavedBuilding[] = []
   for (const [y, row] of world.grid.entries()) {
     for (const [x, b] of row.entries()) if (b) buildings.push(record(b, x, y))
@@ -256,7 +274,7 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     mixingTime: world.mixingTime,
     envTemp:
       world.envTempGrid.length === ROWS
-        ? world.envTempGrid.map((row) => row.map((t) => (world.space.enabled ? t : Math.round(t * 10) / 10)))
+        ? world.envTempGrid.map((row) => row.map((t) => (precise ? t : Math.round(t * 10) / 10)))
         : undefined,
     buildings,
   }

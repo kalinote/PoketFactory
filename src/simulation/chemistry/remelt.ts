@@ -1,3 +1,4 @@
+import { retainedVolume } from '@/simulation/fluid/solids'
 import { liquidAmount, setLiquid } from './inventory'
 import { EMERGENT_RULES } from '@/data/reactions'
 import { AMBIENT_TEMP, CAST_MOLDS, TANK_CAP_L } from '@/data/balance'
@@ -83,7 +84,7 @@ export function tryRemeltComposedSolids(
           continue
         }
       } else if (
-        getLiquidTotal(targetLiqMap) + getFluidTotal(vessel.frozen ?? {}) + mould.needL >
+        getLiquidTotal(targetLiqMap) + retainedVolume(vessel.frozen) + mould.needL >
         (vessel._capL ?? TANK_CAP_L) + 1e-8
       ) {
         if (vessel.thermal) vessel.thermal.limit = 'output'

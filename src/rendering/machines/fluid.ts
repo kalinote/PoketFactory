@@ -37,7 +37,7 @@ export function drawPump(b: Building<'pump'>, { px, py, cx, cy }: TileFrame) {
   ctx.fill()
   ctx.save()
   ctx.translate(cx, cy)
-  if (b.stateTag === '抽水中' && b.powered) ctx.rotate(game.runtime.beltAnimTime * 5)
+  if ((b.lastWaterLS ?? 0) > 0 && b.powered) ctx.rotate(game.runtime.beltAnimTime * 5)
   ctx.strokeStyle = '#a9e7ff'
   for (let n = 0; n < 3; n++) {
     ctx.beginPath()

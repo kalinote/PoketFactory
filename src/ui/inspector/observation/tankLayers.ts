@@ -3,16 +3,15 @@ import { requiredAt } from '@/core/collections'
 import type { Amounts } from '@/core/types/material'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
-import { getFluidTotal, getTankVerticalLayers } from '@/simulation/fluid/properties'
+import { describeDeposits } from '../deposits'
+import { retainedVolume } from '@/simulation/fluid/solids'
+import { solidColor } from '@/data/phase'
+import { mixtureColor } from '@/rendering/matter'
+import { getTankVerticalLayers } from '@/simulation/fluid/properties'
 
 import type { Tank } from '@/core/types/building'
 function getLayerDisplayColor(lyr: ReturnType<typeof getTankVerticalLayers>[number]) {
-  if (lyr.isMix) {
-    const keys = Object.keys(lyr.map || {})
-    const first = keys[0]
-    return (first && FLUIDS[first]?.color) || '#a78bfa'
-  }
-  return FLUIDS[lyr.id]?.color || '#38bdf8'
+  return mixtureColor(lyr.map, lyr.total)
 }
 
 export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, topY: number, botY: number) {
@@ -21,7 +20,7 @@ export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, to
   const outSolids = b.outputQueue
   const solids = [...b.solids, ...outSolids]
   const sCnt = solids.length
-  const frozenL = getFluidTotal(b.frozen ?? {})
+  const frozenL = retainedVolume(b.frozen)
   const topP = b.gasPress
   const botP = b.pressure
   // 2. Build visual bands from density-sorted layers + settled solids at bottom
@@ -30,14 +29,14 @@ export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, to
   const gasLike = rawLayers.filter((l) => l.pipeKind === 'gas')
 
   const bedH = sCnt > 0 ? Math.min(tankH * 0.16, 12 + sCnt * 1.3) : 0
-  const iceH =
+  const depositH =
     frozenL > 0
       ? Math.min(
           tankH - bedH - (liqLike.length ? 16 : 0) - (gasLike.length ? 12 : 0),
           Math.max(14, (tankH * frozenL) / obsCapL),
         )
       : 0
-  const solidH = bedH + iceH
+  const solidH = bedH + depositH
   const availH = tankH - solidH
   const totalLiqLikeVol = liqLike.reduce((s, l) => s + l.total, 0)
   const liqColH =
@@ -85,7 +84,7 @@ export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, to
       const bh =
         i === liqLike.length - 1 ? Math.max(6, botY - solidH - curY) : Math.max(10, liqColH * shareOfCol)
       const y1 = Math.min(botY - solidH, curY + bh)
-      const layerHead = (effL / obsCapL) * 2.2 * Math.max(0.5, l.density)
+      const layerHead = (effL / obsCapL) * 2.2 * l.density
       cumP = Math.min(obsSt.maxBar, cumP + layerHead)
       const pctOfTank = (effL / obsCapL) * 100
       bands.push({
@@ -109,24 +108,19 @@ export function getTankBands(b: Tank, obsSt: ReturnType<typeof getTankStats>, to
     }
   }
 
-  if (iceH > 0) {
-    const labels = Object.entries(b.frozen ?? {}).map(
-      ([key, amount]) =>
-        (key === 'water' ? '冰' : (FLUIDS[key]?.name ?? key).replace(/^液态/, '')) +
-        ' ' +
-        +amount.toFixed(3) +
-        'L',
-    )
+  if (depositH > 0) {
+    const stock = b.frozen!
+    const d = describeDeposits(stock)
     bands.push({
       y0: botY - solidH,
       y1: botY - bedH,
-      midY: botY - bedH - iceH / 2,
+      midY: botY - bedH - depositH / 2,
       isFrozen: true,
-      color: '#a5f3fc',
-      name: '凝固层',
-      shortName: '凝固层',
-      amountText: labels.join(' + '),
-      pressText: '按液态体积计 · 加热可熔化',
+      color: solidColor(Object.keys(stock)[0]!),
+      name: '沉积层',
+      shortName: '沉积层',
+      amountText: d.text,
+      pressText: d.hint,
       density: 1,
     })
   }

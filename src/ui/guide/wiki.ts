@@ -4,6 +4,8 @@ import { buildingIcon } from '@/ui/icons'
 import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
 import { COSTS } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
+import { fusionRules } from '@/data/phase'
+import { SUBSTANCES } from '@/data/species'
 import { ITEMS } from '@/data/items'
 import { ui } from '@/ui/state'
 
@@ -39,6 +41,7 @@ function getWikiEntries() {
 
   // 2. Fluids & Gases
   for (const [k, def] of Object.entries(FLUIDS)) {
+    const solid = fusionRules.get(k)
     const kindName = def.kind === 'liquid' ? '液态流体' : '气态介质'
     list.push({
       id: 'fl_' + k,
@@ -48,8 +51,8 @@ function getWikiEntries() {
       title: `${def.name} (${def.formula})`,
       badge: `ρ ${def.density >= 0.01 ? def.density.toFixed(2) : def.density}`,
       badgeColor: def.color,
-      sub: `cp ${+def.cp.toFixed(4)} J/(g·K) · ${def.solvent ? def.phaseLimit : `熔 ${def.meltC}°C · ${def.triplePBar ? '升华' : '沸'} ${def.boilC}°C`}`,
-      searchText: `${def.name} ${def.formula} ${k} ${kindName} 流体 气体 沸点 熔点`,
+      sub: `cp ${+def.cp.toFixed(4)} J/(g·K) · ${def.phaseLimit ? def.phaseLimit : `熔 ${def.meltC}°C · ${def.triplePBar ? '升华' : '沸'} ${def.boilC}°C`}`,
+      searchText: `${def.name} ${def.formula} ${k} ${def.substance} ${solid?.solidName ?? ''} ${kindName} 流体 气体 沸点 熔点`,
       renderDetail: () => `
               <div class="recipe-chain">
                 <div class="wiki-props">
@@ -58,13 +61,21 @@ function getWikiEntries() {
                   <div class="wiki-prop"><span class="wiki-prop-k">标准密度 ρ</span><span class="wiki-prop-v">${def.density} g/cm³</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">比热容 cₚ</span><span class="wiki-prop-v">${+def.cp.toFixed(4)} J/(g·K)</span></div>
                   <div class="wiki-prop"><span class="wiki-prop-k">汽化焓 ΔH_vap</span><span class="wiki-prop-v">${def.dHvap ? def.dHvap + ' J/mol' : '无独立数据'}</span></div>
-                  <div class="wiki-prop"><span class="wiki-prop-k">绝热指数 γ</span><span class="wiki-prop-v">${def.gamma}</span></div>
+                  <div class="wiki-prop"><span class="wiki-prop-k">导热系数</span><span class="wiki-prop-v">${def.conductivity} W/(m·K)</span></div>
+                  ${def.kind === 'liquid' ? `<div class="wiki-prop"><span class="wiki-prop-k">动力黏度</span><span class="wiki-prop-v">${def.viscosity} mPa·s</span></div>` : ''}
+                  ${def.kind === 'gas' ? `<div class="wiki-prop"><span class="wiki-prop-k">绝热指数 γ</span><span class="wiki-prop-v">${def.gamma}</span></div>` : ''}
+                  ${
+                    solid
+                      ? `<div class="wiki-prop"><span class="wiki-prop-k">${solid.solidName} · 熔点</span><span class="wiki-prop-v">${def.meltC} °C</span></div>
+                  <div class="wiki-prop"><span class="wiki-prop-k">熔化焓</span><span class="wiki-prop-v">${SUBSTANCES[solid.id]!.dHfus} J/mol</span></div>`
+                      : ''
+                  }
                   ${typeof def.critTempC === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">临界温度</span><span class="wiki-prop-v">${def.critTempC}°C</span></div>` : ''}
                   ${typeof def.critPressBar === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">临界压力</span><span class="wiki-prop-v">${def.critPressBar} bar</span></div>` : ''}
                   ${typeof def.liqDensity === 'number' ? `<div class="wiki-prop"><span class="wiki-prop-k">液态密度</span><span class="wiki-prop-v">${def.liqDensity} g/cm³</span></div>` : ''}
                 </div>
                 ${def.phaseLimit ? `<div class="chain-row">${def.phaseLimit}</div>` : ''}
-                ${def.solvent ? '' : renderPhaseCurveSvg('fluid', k, def)}
+                ${def.phaseLimit ? '' : renderPhaseCurveSvg('fluid', k, def)}
               </div>
             `,
     })

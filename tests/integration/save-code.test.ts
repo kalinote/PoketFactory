@@ -109,11 +109,19 @@ test('变长整数、跨字节位段及尾部补位可往返，超长字段被�
 })
 
 test('v1 代码表完整且无重复，与显示配置的顺序无关', () => {
+  // The v1–9 codecs use the original 25/20 indices. Extra catalog
+  // entries are named and must never require a new positional index.
+  for (const [table, size, registry] of [
+    [FLUID_LIST, 25, FLUIDS],
+    [SUBSTANCE_LIST, 20, SUBSTANCES],
+  ] as const) {
+    expect(table).toHaveLength(size)
+    expect(new Set(table).size).toBe(size)
+    for (const key of table) expect(Object.hasOwn(registry, key)).toBe(true)
+  }
   for (const [codes, expected] of [
     [BTYPE_LIST, Object.keys(COSTS)],
-    [FLUID_LIST, Object.keys(FLUIDS)],
     [ITEM_LIST, Object.keys(ITEMS)],
-    [SUBSTANCE_LIST, Object.keys(SUBSTANCES)],
     [FORM_LIST, Object.keys(FORMS)],
     [RULE_LIST, EMERGENT_RULES.map((r) => r.id)],
     [PERK_LIST, ENG_PERKS.map((p) => p.id)],

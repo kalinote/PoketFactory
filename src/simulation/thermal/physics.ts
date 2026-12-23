@@ -147,3 +147,8 @@ export function convertWork(work: number, rotor: number, dt: number, part: Gener
   const workKW = rotorKW + (available - input)
   return { rotorKW, workKW, generationKW, heatKW: workKW - generationKW }
 }
+// One standard litre occupies 1 L at the atmosphere reference state.
+// Keep absolute and gauge pressure conversions outside the phase rules.
+export function gasPressure(standardLiters: number, volume: number, temp: number) {
+  return volume > 0 ? P_ATM_BAR * (standardLiters / volume) * ((temp + 273.15) / 298.15) : 0
+}

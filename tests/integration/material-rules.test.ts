@@ -33,7 +33,7 @@ vi.mock('@/data/species', async (importOriginal) => {
       ...data.SUBSTANCES,
       test_x: fluid('test_x'),
       test_y: fluid('test_y', 20325),
-      incomplete: fluid('incomplete', 0),
+      incomplete: { ...fluid('incomplete', 0), vaporExchange: false as const },
     },
   }
 })

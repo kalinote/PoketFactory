@@ -1,3 +1,4 @@
+import type { Solution } from './solutions'
 import { FURNACE_BURN_TIME } from './balance'
 import type { Amounts } from '@/core/types/material'
 
@@ -13,6 +14,7 @@ export interface Fuel {
 // describe forms the game can transport. A known boiling point alone does
 // not imply that a condensed inventory or a latent heat is available.
 export interface TransportForm {
+  shortName?: string
   key: string
   name?: string
   formula?: string
@@ -21,10 +23,21 @@ export interface TransportForm {
   defaultTemp: number
 }
 export interface SubstanceDefinition {
+  solidName?: string
+  /** Enables the molten metal appearance in the chamber viewer. */
+  metal?: true
   liquid?: TransportForm
   gas?: TransportForm
+  /** Explicitly transport two phases without claiming a vapour model. */
+  vaporExchange?: false
+  /** Optional dissolved transport form. Automatically registered with the pure phases. */
+  dissolved?: Solution & { key: string }
   permeance?: Partial<Record<import('./membranes').Film, number>>
   gasDensity?: number
+  /** Dynamic viscosity (mPa·s) and thermal conductivity (W/m/K) at the reference state. */
+  viscosity?: number
+  liquidConductivity?: number
+  gasConductivity?: number
   slPerL?: number
   jouleThomson?: number
   critical?: { tempC: number; bar: number }
@@ -57,8 +70,87 @@ export interface SubstanceDefinition {
   sublimeK?: number
   triplePBar?: number
 }
+// Missing phases have no required property blocks. Older chemistry and
+// item views have a dense numeric shape. Fill only their unused slots here,
+// never infer a transport key or a thermodynamic transition.
+type CondensedRecord = Omit<SubstanceDefinition, 'cp' | 'color' | 'gas' | 'gamma' | 'boilK' | 'dHvap'> & {
+  liquid: TransportForm
+  gas?: never
+  cp: { liquid: number; solid: number }
+  color: { liquid: string; solid: string }
+}
+type GasRecord = Pick<
+  SubstanceDefinition,
+  | 'name'
+  | 'formula'
+  | 'molarMass'
+  | 'gamma'
+  | 'gasDensity'
+  | 'permeance'
+  | 'jouleThomson'
+  | 'stroke'
+  | 'dissolved'
+> & {
+  gas: TransportForm
+  gasConductivity: number
+  cp: { gas: number }
+  color: { gas: string }
+}
+// A nonvolatile solute can be introduced without inventing a melt or a vapour.
+// In this model its only mobile form is the dissolved stock.
+type SoluteRecord = Pick<
+  SubstanceDefinition,
+  'name' | 'formula' | 'molarMass' | 'solidName' | 'solidProps' | 'stroke'
+> & {
+  dissolved: Solution & { key: string; precipitation: NonNullable<Solution['precipitation']> }
+  density: { solid: number }
+  cp: { solid: number }
+  color: { solid: string }
+}
+type RecordInput = SubstanceDefinition | CondensedRecord | GasRecord | SoluteRecord
+function complete(s: RecordInput): SubstanceDefinition {
+  if ('boilK' in s) return s
+  if ('liquid' in s) {
+    return {
+      ...s,
+      boilK: 0,
+      dHvap: 0,
+      gamma: 1,
+      color: { ...s.color, gas: s.color.liquid },
+      cp: { ...s.cp, gas: 0 },
+    }
+  }
+  if (!('gas' in s)) {
+    return {
+      ...s,
+      density: { ...s.density, liquid: 0 },
+      cp: { ...s.cp, gas: 0, liquid: 0 },
+      color: { ...s.color, gas: s.color.solid, liquid: s.color.solid },
+      meltK: 0,
+      boilK: 0,
+      dHfus: 0,
+      dHvap: 0,
+      gamma: 1,
+      baseValue: 0,
+    }
+  }
+  return {
+    ...s,
+    density: { liquid: 0, solid: 0 },
+    solidProps: { conductivity: 0, strength: 0 },
+    meltK: 0,
+    dHfus: 0,
+    boilK: 0,
+    dHvap: 0,
+    baseValue: 0,
+    cp: { solid: 0, liquid: 0, ...s.cp },
+    color: { solid: s.color.gas, liquid: s.color.gas, ...s.color },
+  }
+}
+
 const substancesDefinitions = {
   ar: {
+    gasConductivity: 0.018,
     permeance: { polymer: 1.5, sieve: 0.9 },
     name: '氩',
     formula: 'Ar',
@@ -79,6 +171,7 @@ const substancesDefinitions = {
     critical: { tempC: -122.46, bar: 48.63 },
   },
   n2: {
+    gasConductivity: 0.026,
     permeance: { polymer: 1, sieve: 0.65 },
     name: '氮',
     formula: 'N₂',
@@ -100,12 +193,17 @@ const substancesDefinitions = {
     critical: { tempC: -146.95, bar: 33.96 },
   },
   h2o: {
+    gasConductivity: 0.025,
+    viscosity: 1,
+    liquidConductivity: 0.6,
     permeance: { polymer: 6, sieve: 3 },
     electrolyte: { acid: false, resistance: 1 },
+    solidName: '冰',
     liquid: { key: 'water', name: '水', formula: 'H₂O', defaultTemp: 20, darkColor: '#0284c7' },
     gas: {
       key: 'steam',
       name: '水蒸气',
+      shortName: '蒸汽',
       formula: 'H₂O(g)',
       defaultTemp: 280,
       color: '#e0f2fe',
@@ -135,6 +233,10 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   fe: {
+    metal: true,
+    gasConductivity: 0.025,
+    viscosity: 6,
+    liquidConductivity: 30,
     electrode: { slot: 'anode' },
     liquid: { key: 'molten_iron', defaultTemp: 1580, darkColor: '#e11d48' },
     gas: { key: 'iron_vapor', defaultTemp: 2882 },
@@ -155,6 +257,10 @@ const substancesDefinitions = {
     baseValue: 18,
   },
   cu: {
+    metal: true,
+    gasConductivity: 0.026,
+    viscosity: 4.3,
+    liquidConductivity: 160,
     electrode: { slot: 'cathode', hydrogen: { lossV: 0.04, wear: 1 } },
     liquid: { key: 'molten_copper', defaultTemp: 1120, darkColor: '#c2410c' },
     gas: { key: 'copper_vapor', defaultTemp: 2582 },
@@ -175,6 +281,10 @@ const substancesDefinitions = {
     baseValue: 22,
   },
   pb: {
+    metal: true,
+    gasConductivity: 0.018,
+    viscosity: 2.4,
+    liquidConductivity: 16,
     electrode: { slot: 'anode' },
     liquid: { key: 'molten_lead', defaultTemp: 380, darkColor: '#3730a3' },
     gas: { key: 'lead_vapor', defaultTemp: 1769 },
@@ -195,6 +305,9 @@ const substancesDefinitions = {
     baseValue: 20,
   },
   feo: {
+    gasConductivity: 0.024,
+    viscosity: 24,
+    liquidConductivity: 3,
     liquid: { key: 'molten_feo', defaultTemp: 1420, darkColor: '#78716c' },
     gas: { key: 'feo_vapor', defaultTemp: 3434 },
     name: '氧化亚铁',
@@ -294,6 +407,7 @@ const substancesDefinitions = {
     baseValue: 8,
   },
   o2: {
+    gasConductivity: 0.027,
     permeance: { polymer: 5, sieve: 1 },
     gas: { key: 'o2', name: '氧气', defaultTemp: 25, color: '#22d3ee', darkColor: '#0891b2' },
     gasDensity: 0.001308,
@@ -316,6 +430,7 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   h2: {
+    gasConductivity: 0.18,
     permeance: { polymer: 2.8, sieve: 8 },
     gas: { key: 'h2', name: '氢气', defaultTemp: 25, color: '#f472b6', darkColor: '#db2777' },
     gasDensity: 0.0000824,
@@ -338,6 +453,7 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   co: {
+    gasConductivity: 0.025,
     permeance: { polymer: 1.1, sieve: 0.7 },
     gas: { key: 'co', defaultTemp: 25, darkColor: '#7c3aed' },
     gasDensity: 0.001145,
@@ -360,6 +476,9 @@ const substancesDefinitions = {
     baseValue: 12,
   },
   co2: {
+    gasConductivity: 0.017,
+    viscosity: 0.12,
+    liquidConductivity: 0.12,
     permeance: { polymer: 9, sieve: 2.2 },
     gas: { key: 'co2', defaultTemp: 25, darkColor: '#475569' },
     gasDensity: 0.0018,
@@ -386,6 +505,9 @@ const substancesDefinitions = {
     baseValue: 10,
   },
   so2: {
+    gasConductivity: 0.01,
+    viscosity: 0.37,
+    liquidConductivity: 0.21,
     permeance: { polymer: 8, sieve: 0.45 },
     gas: { key: 'so2', defaultTemp: 25, color: '#eab308', darkColor: '#a16207' },
     gasDensity: 0.00262,
@@ -410,6 +532,9 @@ const substancesDefinitions = {
     baseValue: 14,
   },
   ch3oh: {
+    gasConductivity: 0.016,
+    viscosity: 0.55,
+    liquidConductivity: 0.2,
     liquid: { key: 'ch3oh', name: '甲醇', formula: 'CH₃OH', defaultTemp: 25, darkColor: '#0f766e' },
     gas: { key: 'ch3oh_vapor', defaultTemp: 84.7 },
     miscible: 'polar',
@@ -431,8 +556,31 @@ const substancesDefinitions = {
     stroke: '#0f766e',
     baseValue: 16,
   },
+  // Demonstration solid–liquid model for n-hexadecane. Its vapour
+  // transport and combustion chemistry are outside the declared phases.
+  c16h34: {
+    name: '十六烷',
+    formula: 'C₁₆H₃₄',
+    molarMass: 226.44,
+    solidName: '固态十六烷',
+    liquid: { key: 'hexadecane', name: '十六烷', defaultTemp: 25 },
+    density: { liquid: 0.773, solid: 0.85 },
+    cp: { solid: 430, liquid: 500 },
+    meltK: 291.32,
+    dHfus: 53500,
+    liquidConductivity: 0.144,
+    viscosity: 3.03,
+    solidProps: { strength: 3, conductivity: 0.004 },
+    color: { liquid: '#facc68', solid: '#fff1bf' },
+    stroke: '#854d0e',
+    baseValue: 0,
+  },
   h2so4: {
+    gasConductivity: 0.018,
+    viscosity: 24,
+    liquidConductivity: 0.36,
     electrolyte: { acid: true, resistance: 0 },
+    miscible: 'polar',
     liquid: { key: 'h2so4', name: '硫酸', formula: 'H₂SO₄', defaultTemp: 25, darkColor: '#65a30d' },
     gas: { key: 'h2so4_vapor', defaultTemp: 357 },
     aqueous: true,
@@ -489,11 +637,16 @@ const substancesDefinitions = {
     stroke: '#64748b',
     baseValue: 14,
   },
-} as const satisfies Record<string, SubstanceDefinition>
+} as const satisfies Record<string, RecordInput>
 type FormKey<T> = T extends { key: infer K extends string } ? K : never
-type TransportKeys<T> = T extends SubstanceDefinition ? FormKey<T['liquid'] | T['gas']> : never
+type TransportKeys<T> = T extends RecordInput ? FormKey<T[Extract<keyof T, 'liquid' | 'gas'>]> : never
+type DissolvedKey<T> = T extends { dissolved: { key: infer K extends string } } ? K : never
+export type DissolvedId = DissolvedKey<(typeof substancesDefinitions)[keyof typeof substancesDefinitions]>
 export type TransportId = TransportKeys<(typeof substancesDefinitions)[keyof typeof substancesDefinitions]>
 export type SubstanceId = keyof typeof substancesDefinitions
 export const SUBSTANCES: Readonly<
   Record<string, SubstanceDefinition> & Record<SubstanceId, SubstanceDefinition>
-> = substancesDefinitions
+> = Object.fromEntries(Object.entries(substancesDefinitions).map(([key, d]) => [key, complete(d)])) as Record<
+  SubstanceId,
+  SubstanceDefinition
+>

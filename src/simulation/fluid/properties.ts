@@ -1,3 +1,4 @@
+import { liquidLayers } from './liquids'
 import { requiredAt } from '@/core/collections'
 import type { Building, FluidVolume, Tank } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
@@ -34,7 +35,7 @@ export function getGasCapSL(type: string) {
 export function ensureFluidsMap(b: FluidVolume) {
   if (!b.fluids || typeof b.fluids !== 'object') {
     b.fluids = {}
-    if (b.fluidType && b.volL > 1e-8) {
+    if (b.fluidType && b.volL > 0) {
       b.fluids[b.fluidType] = b.volL
     }
   }
@@ -43,7 +44,7 @@ export function ensureFluidsMap(b: FluidVolume) {
 
 export function getFluidMapKind(fMap: Amounts) {
   for (const [k, v] of Object.entries(fMap || {})) {
-    if (v > 1e-8 && FLUIDS[k]) return FLUIDS[k].kind
+    if (v > 0 && FLUIDS[k]) return FLUIDS[k].kind
   }
   return null
 }
@@ -75,7 +76,7 @@ export function getGasTotal(fMap: Amounts) {
 export function getPhaseSubMap(fMap: Amounts, kind: FluidKind) {
   const out: Amounts = {}
   for (const [k, v] of Object.entries(fMap || {})) {
-    if (v > 1e-8 && FLUIDS[k] && FLUIDS[k].kind === kind) out[k] = v
+    if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === kind) out[k] = v
   }
   return out
 }
@@ -120,48 +121,24 @@ export function getTankVerticalLayers(tank: Tank) {
     isMix: boolean
   }[] = []
   const gasItems = []
-  const mixtures = new Map<string, { map: Amounts; mass: number; volume: number }>()
-
-  for (const [k, v] of Object.entries(fMap)) {
-    if (v <= 1e-8 || !FLUIDS[k]) continue
-    const def = FLUIDS[k]
-    const rho = getEffectiveFluidDensity(k, tempC, pBar)
-    if (def.kind === 'liquid') {
-      if (def.miscible) {
-        const group = mixtures.get(def.miscible) ?? { map: {} as Amounts, mass: 0, volume: 0 }
-        group.map[k] = v
-        group.volume += v
-        group.mass += rho * v
-        mixtures.set(def.miscible, group)
-        continue
-      }
-      layers.push({
-        id: k,
-        label: def.name,
-        pipeKind: 'liquid',
-        density: rho,
-        map: { [k]: v },
-        total: v,
-        isMix: false,
-      })
-    } else {
-      gasItems.push({ k, v, def, rho })
-    }
-  }
-
-  for (const { map: aqueous, mass: aqueousMass, volume: aqueousVolume } of mixtures.values()) {
-    const keys = Object.keys(aqueous)
+  for (const item of liquidLayers(fMap, tempC)) {
+    const keys = Object.keys(item.fluids)
+    const key = keys[0]!
     const mix = keys.length > 1
-    const key = requiredAt(keys, 0)
     layers.push({
       id: mix ? 'solution' : key,
       label: mix ? '混合溶液' : (FLUIDS[key]?.name ?? key),
       pipeKind: 'liquid',
-      density: aqueousMass / aqueousVolume,
-      map: aqueous,
-      total: aqueousVolume,
+      density: item.density,
+      map: item.fluids,
+      total: item.liters,
       isMix: mix,
     })
+  }
+  for (const [k, v] of Object.entries(fMap)) {
+    const def = FLUIDS[k]
+    if (v > 0 && def?.kind === 'gas')
+      gasItems.push({ k, v, def, rho: getEffectiveFluidDensity(k, tempC, pBar) })
   }
   if (gasItems.length === 1) {
     const g = requiredAt(gasItems, 0)
@@ -248,7 +225,7 @@ export function syncLegacyFluidFields(b: FluidVolume) {
   let primary = null,
     bestV = 0
   for (const [k, v] of Object.entries(fMap)) {
-    if (v < 1e-8 || !isFluidId(k)) {
+    if (!(v > 0) || !Number.isFinite(v) || !isFluidId(k)) {
       delete fMap[k]
       continue
     }
@@ -280,7 +257,10 @@ export function getFluidMatterState(fluidKey: string, tempC: number, gaugeBar = 
   const sDef = sid ? SUBSTANCES[sid] : null
   const fDef = FLUIDS[fluidKey]
   const pAbs = Math.max(0.05, P_ATM_ABS + (Number(gaugeBar) || 0))
-  const phase = fDef?.phaseLimit ? fDef.kind : getSubstancePhase(sid || fluidKey, cToK(tempC), pAbs)
+  const phase =
+    fDef?.phaseLimit && (!sDef?.liquid || sDef.gas)
+      ? fDef.kind
+      : getSubstancePhase(sid || fluidKey, cToK(tempC), pAbs)
   if (phase === 'unknown') return { id: 'unknown', phase, name: '缺少物性', color: '#94a3b8' }
   if (phase === 'supercritical') return { id: 'gas', phase, name: '超临界', color: '#c084fc' }
   if (phase === 'solid')

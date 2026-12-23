@@ -1,3 +1,4 @@
+import { feed, feeds } from './materials'
 import { game } from '@/app/session'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
 import { SPACE_BACKUP_KEY } from '@/persistence/local'
@@ -90,6 +91,7 @@ function parts() {
     (plate || ws.tool === 'remove'
       ? '<div class="z-row z-fields">' +
         layers() +
+        (height ? number('zSpan', '孔径 %', Number((ws.span * 100).toFixed(3)), 0, 100, 0.1) : '') +
         (plate ? number('zThickness', '厚度', ws.thickness, 0.25, 4, 0.25) : '') +
         '</div>'
       : '') +
@@ -98,7 +100,7 @@ function parts() {
       : '') +
     '<div class="z-note">' +
     (plate
-      ? fittings[ws.fitting].hint
+      ? fittings[ws.fitting].hint + (height ? '。孔径 0 为单点，宽孔按各层接触面积取液。' : '')
       : ws.tool === 'remove'
         ? '只拆选定的面，保留设备和库存。'
         : '拖选矩形生成底板、四壁和顶板。层数决定内高。') +
@@ -116,14 +118,62 @@ function samples() {
     /* Storage notice is handled by the normal save path. */
   }
   return (
-    '<div class="z-note">可拆改的创造地图 · 1,000 L / 格。载入前备份当前工厂，实验之间切换保留原备份。</div>' +
+    '<div class="z-note">载入前自动备份当前工厂，切换实验保留原备份。</div>' +
     Array.from(
       experiments,
-      ([i, { name }]) => '<button class="z-link" data-sample="' + i + '">' + name + '　›</button>',
+      ([i, { name, liters }]) =>
+        '<button class="z-link" data-sample="' +
+        i +
+        '">' +
+        name +
+        ' <small>' +
+        (liters ?? 1000).toLocaleString('zh-CN') +
+        ' L/格</small>　›</button>',
     ).join('') +
     (backup ? '<button class="z-link" data-sample="3">返回实验前的工厂　›</button>' : '') +
     (migration ? '<button class="z-link" data-sample="4">恢复首次空间编辑前的旧档　›</button>' : '') +
     '<p class="z-note">键盘 · Page Up / Down 切层，Home 回地表，G 切投影，Z 开关工坊。暂停时施工可以撤销。</p>'
+  )
+}
+function materialFields() {
+  const f = feed()
+  const groups = [
+    ['liquid', '液体与溶液'],
+    ['gas', '气体与蒸气'],
+    ['solid', '固体与结晶'],
+  ]
+  const list = groups
+    .map(
+      ([id, label]) =>
+        '<optgroup label="' +
+        label +
+        '">' +
+        feeds
+          .filter((m) => m.kind === id)
+          .map(
+            (m) =>
+              '<option value="' +
+              m.id +
+              '" ' +
+              (m.id === f.id ? 'selected' : '') +
+              '>' +
+              m.name +
+              '</option>',
+          )
+          .join('') +
+        '</optgroup>',
+    )
+    .join('')
+  return (
+    '<label class="z-material"><span><i class="z-chip" style="background:' +
+    f.color +
+    '"></i>物质</span><select id="zLiquid">' +
+    list +
+    '</select></label>' +
+    '<div class="z-row">' +
+    number('zLiters', f.kind === 'solid' ? '体积 L' : '注入量 ' + f.unit, ws.liters, 0.01, 1000000, 0.01) +
+    number('zTemp', '温度 °C', ws.temperature, -273, f.kind === 'gas' ? 4000 : 10000, 0.01) +
+    '</div>'
   )
 }
 function content() {
@@ -133,19 +183,20 @@ function content() {
       tools([
         ['dig', '挖掘'],
         ['fill', '回填'],
-        ['pour', '注水'],
+        ['pour', '投料'],
       ]) +
-      '<div class="z-row z-fields">' +
-      (ws.tool === 'pour' ? number('zLiters', '注入量 L', ws.water, 0.01, 1000000, 0.01) : layers()) +
+      (ws.tool === 'pour'
+        ? '<div class="z-fields z-feed">' + materialFields()
+        : '<div class="z-row z-fields">' + layers()) +
       '</div>' +
       '<div class="z-note">' +
       (ws.tool === 'dig'
         ? '从地表下一层开挖。点按一格或拖出长方形。'
         : ws.tool === 'fill'
-          ? '排空积水后回填，气体需要出口。'
+          ? '清空物质后回填，气体需要出口。'
           : game.runtime.creativeMode
-            ? '选中进水格。每次最多填满一格，水会自然流动。'
-            : '手动注水需创造模式。普通模式可接泵和进料口。') +
+            ? '点选空腔或池面，确认前可调整温度与投料量。'
+            : '投料需创造模式。普通模式可接泵和进料口。') +
       '</div>'
     )
   if (ws.page === 'section')
@@ -153,7 +204,7 @@ function content() {
       '<div class="z-row">' +
       choice('axis', 'x', '沿行 · X', ws.axis === 'x') +
       choice('axis', 'y', '沿列 · Y', ws.axis === 'y') +
-      '</div><canvas id="zSlice" role="img" aria-label="只读剖面，点击切换至相应高度"></canvas><div class="z-note">点击剖面定位 · 蓝色为水，金色为设备，浅绿为接口</div>'
+      '</div><canvas id="zSlice" role="img" aria-label="只读剖面，点击切换至相应高度"></canvas><div class="z-note">点击剖面定位 · 色带为液层，斜纹为固体，金色为设备</div>'
     )
   if (ws.page === 'parts') return parts()
   return faces() + '<button id="zAdjust" class="z-link">编辑选中面　›</button><div id="zReading"></div>'
@@ -199,7 +250,7 @@ export function refreshWorkshop(time = 0) {
   element('zCancel', 'button').textContent = pv ? '取消' : '观察'
   const button = element('zConfirm', 'button')
   button.disabled = !pv?.count || pv.error
-  button.textContent = ws.tool === 'pour' ? '确认注水' : '确认施工'
+  button.textContent = ws.tool === 'pour' ? '确认投料' : '确认施工'
   if (ws.page === 'inspect') refreshProbe()
   if (ws.page === 'section' && ws.focus) drawSlice()
 }

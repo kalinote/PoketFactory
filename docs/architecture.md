@@ -44,17 +44,23 @@ test('初始矿线可以自动交付', () => {
 
 [stepSimulation](../src/simulation/step.ts) 的调用顺序会影响同一步内的物资流向。按行遍历的阶段先处理上方的行，同一行从左到右。后面的设备可能在这一模拟步内就读到之前格子的写入。
 
-1. 更新传送带动画时间、经济救助。由地表统一调度[有设备的高度层](../src/world/space/levels.ts)，重置各层本步移动标记。地形、板和自由气液通过共享的 `world.space` 与 `world.media` 索引。
+1. 更新传送带动画时间、经济救助。由地表统一调度[有设备的高度层](../src/world/space/levels.ts)，重置各层本步移动标记。地形、板、液层、沉积物和气体通过共享的 `world.space` 与 `world.media` 索引。
 2. [生产与物流](../src/simulation/production/update.ts) 处理设备、物品、热腔与反应。各类设备仍在同一轮遍历内运行。
-3. [储罐及管道压力](../src/simulation/fluid/pressure.ts) 保留上一步压力，随后抽水、更新进气和传播压力。
+3. [储罐及管道压力](../src/simulation/fluid/pressure.ts) 保留上一步压力，随后[按实际组分泵送](../src/simulation/fluid/pump.ts)、更新进气和传播压力。
 4. [流体设备](../src/simulation/fluid/devices.ts) 收集导热设备。[热网络](../src/simulation/thermal/conduction.ts) 在发现节点的过程中处理局部换热，再按连接次序做四次传热子步。扩展块共用主机热容。调压设备改变负载时重算电网。
-5. 先应用压力变化造成的温变，再[转移流体](../src/simulation/fluid/flow.ts)。各层平面处理完成后，[空间接口](../src/simulation/space/ports.ts)按共享库存和下游容量分配输运请求。随后计算[自由水](../src/simulation/space/water.ts)的下落、水头和排气，再结算[壁面传热与相变](../src/simulation/space/thermal.ts)。
+5. 先应用压力变化造成的温变，再[转移流体](../src/simulation/fluid/flow.ts)。各层平面处理完成后，[空间接口](../src/simulation/space/ports.ts)按共享库存和下游容量分配输运请求。随后计算[自由液体](../src/simulation/space/liquid.ts)的下落、分层置换、液柱压差和排气，再结算[壁面传热](../src/simulation/space/thermal.ts)、[溶解与析出](../src/simulation/space/solutions.ts)、[凝固与复熔](../src/simulation/space/fusion.ts)和[气液相变](../src/simulation/space/phase.ts)。
 6. 每累计 0.2 秒，[环境介质](../src/simulation/environment/media.ts)分别交换水域及气体组分。首次空间改造前沿用[原输运](../src/simulation/environment/transport.ts)，此后由[六面空气输运](../src/simulation/space/atmosphere.ts)处理局地压差、外界开口、风、浮力与反应。各设备层每个模拟步[更新环境温度](../src/simulation/environment/temperature.ts)。
 7. 全厂统一累计稳态阶段目标，按每秒模拟时间采样各层运行统计，发送一次 `tick` 事件。切换观察层不改变推进顺序。
 
 空间结构使用[批量编辑事务](../src/world/space/edit.ts)和[规范化面键](../src/world/space/geometry.ts)。分区、连通搜索与观察统计都是派生值。测试输入和读数见[立体建造实验](z-level-implementation.md)。
 
 修改遍历顺序前，使用[首版产线](v1-regression.md)比对第一个发生偏移的时间点。针对单个子系统，可以直接运行 `npm test -- tests/integration/conduction.test.ts` 等用例。
+
+## 新增物质
+
+在[物质库](../src/data/species.ts)的 `substancesDefinitions` 增加一条记录。[流体注册表](../src/data/fluids.ts)校验运输键、物性和溶剂引用，[相态索引](../src/data/phase.ts)按所声明的相态生成规则。[创造模式投料](../src/ui/space/materials.ts)和[库存核算](../src/simulation/fluid/balance.ts)直接使用这些索引。只具备固液两相时可以省略气相字段。
+
+[配置与验收指南](matter-implementation.md)列出字段、单位、示例和适用范围。`npm run verify:matter` 在临时目录生成随机身份，验证同物性改名、打乱顺序、更改单个参数和缺失配置时的行为。
 
 ## 追踪一次放置或新增设备
 
@@ -72,9 +78,9 @@ test('初始矿线可以自动交付', () => {
 | 本地 JSON | [显式序列化](../src/persistence/json/serialize.ts)、[Valibot 校验](../src/persistence/json/schema.ts)、[恢复与迁移](../src/persistence/json/restore.ts) | 使用 `pocket_factory_v1`。接受首版缺少结构版本号的记录。旧字段在还原建筑时转换，保留环境温度和合同数据。                              |
 | PF 存档码 | [编码](../src/persistence/codec/encode.ts)、[解码](../src/persistence/codec/decode.ts)、[长度与校验](../src/persistence/codec/envelope.ts)              | [固定代码表](../src/persistence/codec/tables.ts) 的顺序决定二进制含义。更改位宽、字段顺序或枚举值时保留旧解码器，并给新协议独立版本。 |
 
-[环境存档](../src/persistence/air.ts)供 JSON 和 PF 数据体 8 共用。地图背景与局部偏差分别保存，空库存要显式编码。旧档沿用原始背景。新增气态物质需在固定索引末尾追加编号，验证步骤见[空气与环境物质系统](atmosphere-implementation.md)。
+[环境存档](../src/persistence/air.ts)供 JSON 和 PF 数据体 8 共用。地图背景与局部偏差分别保存，空库存要显式编码。旧档沿用原始背景。[空气与环境物质系统](atmosphere-implementation.md)保留旧版编号解释。新增气体与液体一律使用稳定运输键，旧编号表保持冻结。
 
-[空间版本](z-level-implementation.md) 继续使用外层 PF v1。启用三维模拟后使用数据体 10，压缩封装经过同一校验的本地快照，保留分层库存与温度。旧数据体 1 至 9 继续解码。未启用时沿用紧凑编码。
+[空间存档](../src/persistence/space.ts)从版本 1 升至 2，继续使用外层 PF v1。启用三维模拟、引用新键或需要保留多组分精度时，使用数据体 11 封装经过校验的具名快照。仍可解码旧数据体 1 至 10。符合条件的平面工厂沿用紧凑编码。
 
 旧数据体采用紧凑字段，会量化数值、限制部分队列长度，并省略一些本地字段。导入先检查版本、校验和、长度及尾部位。解压后的数据上限为 16 MiB。地图种子最多 24 个 UTF-16 代码单元，对应最多 72 字节 UTF-8。
 

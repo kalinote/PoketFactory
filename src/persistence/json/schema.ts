@@ -5,7 +5,7 @@ import { isBuildingId, type BuildingId } from '@/data/buildings'
 import { isItemId } from '@/data/items'
 import { isFluidId } from '@/data/fluids'
 import { isRecipeId } from '@/data/recipes'
-import { FORMS } from '@/data/substances'
+import { FORMS, resolveSubstanceId } from '@/data/substances'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { SAVE_VERSION } from '../version'
 
@@ -21,9 +21,22 @@ const identifier = v.pipe(
 )
 const key = v.optional(identifier)
 const itemKey = v.pipe(identifier, v.guard(isItemId))
-const fluidKey = v.pipe(identifier, v.guard(isFluidId))
+const fluidKey = v.pipe(
+  identifier,
+  v.guard(isFluidId, (issue) => '存档含未注册物质 ' + String(issue.input)),
+)
 const amount = v.pipe(number, v.minValue(0))
 const quantities = v.record(identifier, amount)
+const composition = v.record(
+  v.pipe(
+    identifier,
+    v.check(
+      (k) => resolveSubstanceId(k) !== null,
+      (issue) => '存档含未注册物质 ' + String(issue.input),
+    ),
+  ),
+  amount,
+)
 const fluids = v.optional(v.record(fluidKey, amount))
 const remainders = v.optional(v.record(itemKey, v.pipe(amount, v.maxValue(1))))
 const mask = v.optional(v.pipe(count, v.maxValue(15)))
@@ -40,7 +53,7 @@ const materialFields = {
   fluidKind: v.optional(v.picklist(['gas', 'liquid'])),
   temp: maybeNumber,
   fluids,
-  comp: v.optional(quantities),
+  comp: v.optional(composition),
   form: v.optional(
     v.pipe(
       identifier,
@@ -207,7 +220,7 @@ export const building = v.object({
       finished: v.optional(solid),
     }),
   ),
-  gs: v.optional(v.object({ tg: key, po: port, wo: port, om: mask, pf: filters, cm: mask })),
+  gs: v.optional(v.object({ tg: v.optional(fluidKey), po: port, wo: port, om: mask, pf: filters, cm: mask })),
   el: v.optional(
     v.object({
       ho: port,

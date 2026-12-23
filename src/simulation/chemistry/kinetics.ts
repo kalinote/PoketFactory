@@ -1,3 +1,4 @@
+import { retainedVolume } from '@/simulation/fluid/solids'
 import { chambers, vessels } from '@/data/vessels'
 import { isChamber } from '@/buildings/guards'
 import type { Amounts } from '@/core/types/material'
@@ -17,7 +18,7 @@ export function contact(b: Vessel, gas: Amounts, area: number, flow: number, vol
     ? (volume ?? CHAMBER_BASE_VOL_L)
     : Math.max(
         vessels[b.type].minHeadspaceL,
-        (b._capL ?? TANK_CAP_L) - getLiquidTotal(b.fluids) - getFluidTotal(b.frozen ?? {}),
+        (b._capL ?? TANK_CAP_L) - getLiquidTotal(b.fluids) - retainedVolume(b.frozen),
       )
   const pressure = Math.min(
     (isChamber(b) ? b.chamberPress : b.gasPress) + P_ATM_BAR,

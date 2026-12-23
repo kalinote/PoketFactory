@@ -6,7 +6,7 @@ import { AREA, createAtmosphere } from '@/data/atmosphere'
 import { COLS, ROWS, P_ATM_BAR } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { getBuildingAt, inBounds } from '@/world/grid'
-import { mixtureCapacity } from '../thermal/physics'
+import { gasPressure, mixtureCapacity } from '../thermal/physics'
 
 export interface AirSample {
   id: number
@@ -63,8 +63,15 @@ export function readAir(game: GameState, id: number, background = false): AirSam
     p?.amountSL ?? (spatial ? volumeL * (space.amountSL / space.volumeL) : space.amountSL / layers)
   const temp = p?.tempC ?? space.tempC
   const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
-  let mass = 0
-  for (const k in fractions) mass += (fractions[k] ?? 0) * (FLUIDS[k]?.density ?? 0)
+  let mass = 0,
+    capacity = 0
+  for (const key in fractions) {
+    const f = FLUIDS[key]
+    if (!f) continue
+    const density = fractions[key]! * f.density
+    mass += density
+    capacity += density * 1000 * f.cp
+  }
   return {
     id,
     space,
@@ -72,9 +79,9 @@ export function readAir(game: GameState, id: number, background = false): AirSam
     amountSL,
     volumeL,
     temp,
-    capacity: amountSL * mixtureCapacity(fractions),
+    capacity: amountSL * (0.15 * capacity),
     density: volumeL ? (mass * 1000 * amountSL) / volumeL : 0,
-    pressure: volumeL ? P_ATM_BAR * (amountSL / volumeL) * ((temp + 273.15) / 298.15) : 0,
+    pressure: gasPressure(amountSL, volumeL, temp),
   }
 }
 

@@ -56,8 +56,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     name: '液体泵',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
     spec: `${PUMP_RATE_LS}L/s · 扬程 2.8bar`,
-    desc: '从水域取水，水温和成分随当地水体变化。冷却用水的取水口要远离热排水。',
-    tip: '供水量影响蒸汽产率。向高压管送水时，在水泵后接低压管和压缩机。',
+    desc: '从天然水域或人工容器的底层取液，保留成分和温度。入口遇到沉积物会停止输送。',
+    tip: '不同高度的出料口可以分取不同液层。浓稠的液体流得更慢，重液需要更高的提升压力。',
     bp: BLUEPRINTS.furnace_steam,
   },
   {

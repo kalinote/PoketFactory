@@ -4,6 +4,8 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     include: mode === 'campaign' ? ['tests/regression/campaign.ts'] : ['tests/**/*.test.ts'],
+    // The default compact reporter hides console measurements on passing tests.
+    reporters: process.env.Z_METRICS === '1' ? ['verbose'] : ['default'],
     testTimeout: 60000,
     maxWorkers: 3,
   },

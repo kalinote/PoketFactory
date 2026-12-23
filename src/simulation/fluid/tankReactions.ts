@@ -1,3 +1,4 @@
+import { retainedVolume } from '@/simulation/fluid/solids'
 import type { Tank } from '@/core/types/building'
 import { reserveBatch, releaseProducts, solidProducts } from '../chemistry/inventory'
 import { vessels, type VesselSpec } from '@/data/vessels'
@@ -6,7 +7,8 @@ import { rankedBatches, batchSpeed } from '../chemistry/kinetics'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { getLiquidTotal, getGasTotal, getFluidTotal, getMaxBarForType } from './properties'
 
-function startReaction(tank: Tank, slots: number) {
+export function startReaction(tank: Tank, slots: number) {
+  if (tank.activeRuleId || tank.outputQueue.length >= slots) return
   const rule = rankedBatches(tank).find(
     (candidate) =>
       tank.outputQueue.length + solidProducts(candidate).length <= slots && canIgnite(tank, candidate),
@@ -32,7 +34,7 @@ export function stepTankReaction(
 
   // 连续流体产量取本步进度差，固体只在完成时入队一次。读档续算也遵循同一规则。
   const cap = tank._capL ?? spec.capacityL
-  const liquid = getLiquidTotal(tank.fluids) + getFluidTotal(tank.frozen ?? {})
+  const liquid = getLiquidTotal(tank.fluids) + retainedVolume(tank.frozen)
   const maxGas =
     (1 + (tank._maxBar ?? getMaxBarForType(tank.type))) * Math.max(spec.minHeadspaceL, cap - liquid)
   const gasYield = rule.gasOutputs ? getFluidTotal(rule.gasOutputs) : 0

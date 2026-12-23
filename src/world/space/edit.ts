@@ -17,7 +17,7 @@ import {
   solid,
   terrain,
   validCell,
-  waterAt,
+  liquidAt,
 } from './geometry'
 import { unsupported } from './support'
 import { getOre, isHub } from '../grid'
@@ -30,6 +30,7 @@ export type FaceEdit = {
   material: Plate
   fitting: Fitting
   height?: number
+  span?: number
   opening?: number
   thickness?: number
 }
@@ -101,7 +102,8 @@ function updateBlock(g: GameState, id: number, fill: boolean) {
   const reason = blockReason(g, id)
   if (reason) return reason
   if (fill) {
-    if (waterAt(s, id) > 0) return '先排空积水再回填'
+    if (s.deposits.has(id)) return '先移除固体沉积再回填'
+    if (liquidAt(s, id) > 0) return '先排空液体再回填'
     for (const d of FACES) {
       const p = s.panels.get(faceKey(s, id, d))
       if (p && p.fitting !== 'wall') return '请先拆除或封闭相邻接口'
@@ -132,6 +134,7 @@ function orientationEqual(a: Panel, b: Panel) {
     a.fitting === b.fitting &&
     a.thickness === b.thickness &&
     a.height === b.height &&
+    (a.span ?? 0) === (b.span ?? 0) &&
     a.opening === b.opening &&
     (a.cell === b.cell || a.fitting === 'wall' || a.fitting === 'valve' || a.fitting === 'pipe')
   )
@@ -182,10 +185,12 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         !(e.fitting === 'valve' && lakeCell(world, other))
       )
         return fail('接口两侧需要可用空间', id)
-      const { cell, dir, material, fitting, height = 0.05, opening = 1, thickness = 1 } = e
+      const { cell, dir, material, fitting, height = 0.05, span = 0, opening = 1, thickness = 1 } = e
       if (!(
         height >= 0 &&
         height <= 1 &&
+        span >= 0 &&
+        span <= 1 &&
         opening >= 0 &&
         opening <= 1 &&
         thickness >= 0.25 &&
@@ -201,6 +206,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         material,
         fitting,
         height,
+        span: dir < 4 && span ? span : undefined,
         opening,
         thickness,
         paid,
@@ -260,17 +266,4 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     return true
   }
   return { ok: true, cost, count, undo }
-}
-
-export function takeWater(game: GameState, cell: number, amount: number) {
-  const s = game.world.space
-  if (!(amount > 0)) return 0
-  const entry = s.water.get(cell)
-  if (!entry) return 0
-  const moved = Math.min(amount, entry.liters)
-  const air = readAir(game, cell)
-  entry.liters -= moved
-  if (!entry.liters) s.water.delete(cell)
-  storeAir(game, cell, air.amountSL, air.fractions, air.temp)
-  return moved
 }

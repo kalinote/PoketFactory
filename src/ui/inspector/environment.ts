@@ -1,13 +1,28 @@
 import type { GameState } from '@/core/types/game'
 import type { Building } from '@/core/types/building'
 import { COLS, DX, DY } from '@/data/balance'
-import { inBounds } from '@/world/grid'
+import { cellId } from '@/world/space/geometry'
+import { sampleLiquid } from '@/simulation/space/matter'
+import { getObstacle, inBounds } from '@/world/grid'
 import { game } from '@/app/session'
 import { FLUIDS } from '@/data/fluids'
 import { portLayer, sampleAir } from '@/simulation/environment/air'
 import { sampleMedium } from '@/simulation/environment/media'
 
 export function mediumText(x: number, y: number, water = false) {
+  if (water && getObstacle(game, x, y) !== 'water') {
+    const id = cellId(x, y, game.world.level)
+    const l = sampleLiquid(game.world.space, id)
+    if (!l) return game.world.space.deposits.has(id) ? '取液口被固体封堵' : '取液口缺液'
+    return (
+      Object.entries(l.fluids)
+        .map(([k, v]) => FLUIDS[k]!.name + ' ' + Number(((100 * v) / l.liters).toFixed(2)) + '%')
+        .join(' · ') +
+      ' · ' +
+      l.temp.toFixed(1) +
+      ' °C'
+    )
+  }
   const level = portLayer(game, x, y)
   const air = sampleAir(game, x, y, level)
   const { fractions, temp } = water ? sampleMedium(game, x, y, true) : air

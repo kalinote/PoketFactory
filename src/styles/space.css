@@ -395,3 +395,66 @@
     padding: 4px 0;
   }
 }
+.z-feed {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.z-feed .z-row {
+  min-width: 0;
+}
+.z-chip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50% 50% 50% 2px;
+  border: 1px solid #ffffff75;
+}
+.z-stratum {
+  margin: 6px 0;
+  border-radius: 6px;
+  border-left: 4px solid var(--tint, #cbc4b4);
+  padding: 6px 9px;
+  line-height: 1.6;
+  background: #142c32;
+  color: #d7e5dd;
+  overflow-wrap: anywhere;
+}
+.z-bed {
+  background: repeating-linear-gradient(135deg, #403b33, #403b33 5px, #36332e 5px, #36332e 10px);
+}
+.z-bed .z-chip {
+  border-radius: 2px;
+}
+#zBalance summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--accent-2);
+}
+#zBalance small,
+.z-stratum small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+#zBalance b {
+  display: inline-block;
+  margin: 8px 0 3px;
+}
+#zBalance,
+#zReading,
+#zBody {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-height: 680px), (max-width: 420px) {
+  .z-fields.z-feed {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.8fr);
+    align-items: end;
+    gap: 5px;
+  }
+  .z-feed :is(input, select) {
+    padding-inline: 3px;
+  }
+}

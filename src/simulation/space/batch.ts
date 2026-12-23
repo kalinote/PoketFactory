@@ -18,6 +18,7 @@ interface Request {
  * its source. Deferred pipe credits prevent a cascade through empty risers. */
 export class PortBatch {
   private supplies = new Map<Container | number, Map<string, Share>>()
+  private cells = new Map<number, Map<string, Share>>()
   private capacity = new Map<Container, Map<string, Share>>()
   private outgoing: Request[] = []
   private incoming: Request[] = []
@@ -33,6 +34,8 @@ export class PortBatch {
     target: Container | null,
     deliver: (volume: number) => void,
     toSpace = false,
+    layerId?: string,
+    spaceRoom?: { id: number; liters: number },
   ) {
     const shares: Share[] = []
     const share = (group: Map<string, Share>, key: string, demand: number, limit: number) => {
@@ -49,11 +52,16 @@ export class PortBatch {
     }
     let stock = this.supplies.get(source)
     if (!stock) this.supplies.set(source, (stock = new Map()))
-    if (typeof source === 'number') share(stock, kind, amount, available)
+    if (typeof source === 'number') share(stock, layerId ?? kind, amount, available)
     else {
       // A historic tank may select a different phase at each port.
       for (const [k, n] of Object.entries(fluids))
         if (n > 0) share(stock, k, (amount * n) / available, source.fluids[k] ?? 0)
+    }
+    if (spaceRoom) {
+      let room = this.cells.get(spaceRoom.id)
+      if (!room) this.cells.set(spaceRoom.id, (room = new Map()))
+      share(room, kind, amount, spaceRoom.liters)
     }
     if (target) {
       let room = this.capacity.get(target)

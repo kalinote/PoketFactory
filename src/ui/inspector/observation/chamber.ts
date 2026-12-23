@@ -6,11 +6,14 @@ import { requiredAt } from '@/core/collections'
 import type { Amounts } from '@/core/types/material'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
+import { SUBSTANCES } from '@/data/species'
 import { ITEMS } from '@/data/items'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 
 import type { ChamberTile } from '@/core/types/building'
 import { drawObserveCallout, type ObservationFrame } from './callout'
+
+const metallic = (key: string) => SUBSTANCES[FLUIDS[key]!.substance]?.metal
 
 export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFooter }: ObservationFrame) {
   const hostObj = b.type === 'chamber_ext' ? getChamberHost(game, gx, gy) : { x: gx, y: gy, b }
@@ -104,7 +107,7 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
   const watH = feedLiqL > 0.01 ? Math.max(14, Math.min(chH * 0.32, (feedLiqL / maxW) * chH * 0.32)) : 0
   const watY0 = liqY0 - watH
   if (gTot > 0.5) {
-    const topGas = FLUIDS[requiredAt(gEntries, 0)[0]] || FLUIDS.steam
+    const topGas = FLUIDS[requiredAt(gEntries, 0)[0]]!
     const gGrad = ctx.createLinearGradient(0, topY, 0, watY0)
     gGrad.addColorStop(0, topGas.color + '55')
     gGrad.addColorStop(1, topGas.color + '20')
@@ -125,7 +128,7 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
   if (liqH > 0 && liqEntries.length > 0) {
     const topLiqKey = requiredAt(liqEntries, 0)[0]
     const topLiqDef = FLUIDS[topLiqKey] || { color: '#fb923c' }
-    const isMolten = topLiqKey.startsWith('molten_')
+    const isMolten = metallic(topLiqKey)
     ctx.beginPath()
     ctx.moveTo(chX, liqY0 + liqH)
     ctx.lineTo(chX, liqY0)
@@ -239,7 +242,7 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
       .join(' ')
     cards.push({
       y: topY + Math.max(14, (watY0 - topY) * 0.45),
-      color: FLUIDS[requiredAt(gEntries, 0)[0]]?.color ?? FLUIDS.steam.color,
+      color: FLUIDS[requiredAt(gEntries, 0)[0]]!.color,
       title: '腔内气体',
       l1: `${gTot.toFixed(0)} SL`,
       l2: gStr,
@@ -259,7 +262,7 @@ export function drawChamberView(b: ChamberTile, { ctx, W, H, gx, gy, t, setFoote
       name: requiredAt(liqEntries, 0)[0],
       color: '#fb923c',
     }
-    const isMolten = requiredAt(liqEntries, 0)[0].startsWith('molten_')
+    const isMolten = metallic(requiredAt(liqEntries, 0)[0])
     const lStr = liqEntries
       .slice(0, 2)
       .map(([k, v]) => `${FLUIDS[k]?.name || k} ${v.toFixed(1)}L`)

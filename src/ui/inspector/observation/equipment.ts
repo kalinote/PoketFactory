@@ -244,8 +244,8 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
       : `开采进度 ${Math.round((b.timer / MINER_TIME) * 100)}%`
   } else if (b.type === 'pump' || b.type === 'intake') {
     if (b.type === 'pump') {
-      topTxt = '就地取水'
-      botTxt = b.powered ? '供电正常 · 按水源成分取水' : '未供电 · 待机'
+      topTxt = '就地取液 · ' + Number((b.lastWaterLS ?? 0).toFixed(2)) + ' L/s'
+      botTxt = b.powered ? '供电正常 · 按底层成分取液' : '未供电 · 待机'
     } else {
       const tRpmO = Math.round(
         typeof b.targetRpm === 'number' ? b.targetRpm : (b.speedMult || 1) * INTAKE_BASE_RPM,

@@ -3,15 +3,19 @@
 import { sandbox as lab } from '@/world/space/sandbox'
 export { lab }
 import type { GameState } from '@/core/types/game'
+import { setAirStock } from '@/simulation/environment/air'
 import { stepMedia } from '@/simulation/environment/media'
-import { stepWater, injectWater } from '@/simulation/space/water'
+import { stepLiquids, injectLiquid } from '@/simulation/space/liquid'
 import type { BuildingId } from '@/data/buildings'
 import { getBuildingAt } from '@/world/grid'
 import { placeAt } from '@/world/placement'
 import { editSpace, shell, type Edit, type FaceEdit } from '@/world/space/edit'
-import { cellId, DOWN, UP } from '@/world/space/geometry'
+import { cellId, DOWN, UP, siteOf } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 
+export function injectWater(g: GameState, id: number, liters: number, temp: number, absolute: number) {
+  return injectLiquid(g, id, { water: liters }, temp, absolute)
+}
 export const at = (x = 0, y = 0, z = 0) => cellId(14 + x, 20 + y, z)
 export function build(g: GameState, edits: Edit[]) {
   const result = editSpace(g, edits)
@@ -27,7 +31,7 @@ export function place(g: GameState, x: number, y: number, z: number, type: Build
 // continue with the full simulation, including heat and machinery.
 export function settle(g: GameState, seconds: number, dt = 1 / 30) {
   for (let i = 0; i < Math.round(seconds / dt); i++) {
-    stepWater(g, dt)
+    stepLiquids(g, dt)
     stepMedia(g, dt)
   }
 }
@@ -145,4 +149,31 @@ export function boilerLab(start = 12, supply = true, reserve = 650) {
   place(g, 1, 1, 2, 'intake')
   place(g, 2, 1, 2, 'vent')
   return g
+}
+
+export function mixedLab() {
+  // 24 columns, each with a full bottom cell and a partially filled upper
+  // cell. A miscible pair, dissolved salt and an immiscible phase share
+  // the same volume. Open six roof plates at the end of the warm-up.
+  const g = lab(),
+    panels = shell(cellId(12, 16, 0), 6, 4, 2, 'insulated')
+  build(g, panels)
+  const ids: number[] = []
+  for (let x = 12; x < 18; x++)
+    for (let y = 16; y < 20; y++) {
+      const bottom = cellId(x, y, 0),
+        top = cellId(x, y, 1)
+      setAirStock(g, bottom, {}, 25)
+      if (injectLiquid(g, bottom, { water: 500, ch3oh: 300, feso4: 100, hexadecane: 100 }, 25, 5) < 999.999)
+        throw Error('混液初态缺料')
+      injectLiquid(g, top, { water: 180, ch3oh: 80, hexadecane: 40 }, 25, 5)
+      ids.push(top)
+    }
+  // First displace ambient gas with the liquid. Only then equalise all
+  // sealed headspaces so the last pour cannot pre-compress an adjacent one.
+  for (const id of ids) setAirStock(g, id, { n2: 1120, o2: 280 }, 25)
+  const holes = panels
+    .filter((p) => p.dir === UP && siteOf(p.cell).y === 16)
+    .map((p) => ({ action: 'remove' as const, cell: p.cell, dir: p.dir }))
+  return { g, ids, holes }
 }

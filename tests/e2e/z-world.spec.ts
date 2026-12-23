@@ -2,6 +2,13 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { openEmptyFactory, menuAction, offlineURL } from './game'
 
+type Liquids = [number, [Record<string, number>, number][]][]
+const total = (cells: Liquids) =>
+  cells.reduce(
+    (sum, [, layers]) => sum + layers.reduce((v, [f]) => v + Object.values(f).reduce((a, b) => a + b, 0), 0),
+    0,
+  )
+
 function readSpace(page: Page) {
   return page.evaluate(() => {
     const raw = JSON.parse(localStorage.getItem('pocket_factory_v1')!)
@@ -12,7 +19,8 @@ function readSpace(page: Page) {
         | {
             changed: number[]
             panels: { cell: number; dir: number; opening: number; fitting: string }[]
-            water: number[][]
+            liquids: Liquids
+            deposits: [number, Record<string, number>, number][]
             levels: { z: number }[]
             elapsed: number
           },
@@ -194,7 +202,7 @@ for (const [width, height] of [
       expect(errors).toEqual([])
     })
 
-    test('实测三份实验地图、读出压力、修改并恢复阀门、返回原工厂', async ({ page }) => {
+    test('实测立体与物质实验、读出压力、修改并恢复阀门、返回原工厂', async ({ page }) => {
       const errors = await openEmptyFactory(page, width === 667)
       page.on('dialog', (d) => d.accept())
       const hit = async (selector: string) => {
@@ -218,8 +226,7 @@ for (const [width, height] of [
       if (touch) await page.touchscreen.tap(p.x, p.y)
       else await page.mouse.click(p.x, p.y)
       await hit('#zConfirm')
-      const total = (cells: number[][]) => cells.reduce((n, v) => n + v[1]!, 0)
-      expect(total((await readSpace(page)).space!.water) - total(pond.water)).toBeCloseTo(75)
+      expect(total((await readSpace(page)).space!.liquids) - total(pond.liquids)).toBeCloseTo(75)
       await load(1)
       for (let i = 0; i < 3; i++) await hit('#zUp')
       await hit('[data-face="4"]')
@@ -235,7 +242,7 @@ for (const [width, height] of [
       expect((await valve())?.opening).toBe(1)
       await hit('#zUndo')
       expect((await valve())?.opening).toBe(0)
-      expect((await readSpace(page)).space!.water).toEqual(before.space!.water)
+      expect((await readSpace(page)).space!.liquids).toEqual(before.space!.liquids)
       if (width === 375 || width === 1280) {
         await hit('[data-tab=inspect]')
         const outlet = read.locator('[data-go]').filter({ hasText: '出料口' }).first()
@@ -245,9 +252,9 @@ for (const [width, height] of [
         await expect(read).toContainText('孔位绝压 2.218 bar')
         await hit('#zAdjust')
         await hit('[data-open="1"]')
-        await expect(page.locator('#zStatus')).toContainText('泄压 2.22 bar · 可能泄水')
+        await expect(page.locator('#zStatus')).toContainText('泄压 2.22 bar · 可能泄液')
         await hit('#zCancel')
-        expect((await readSpace(page)).space!.water).toEqual(before.space!.water)
+        expect((await readSpace(page)).space!.liquids).toEqual(before.space!.liquids)
       }
       await load(2)
       await hit('#zUp')
@@ -274,6 +281,22 @@ for (const [width, height] of [
       await hit('[data-plane="-1"]')
       await expect(page.locator('#zHome')).toHaveText('Z-1')
       await expect(page.locator('#zDevice')).toBeVisible()
+      // Switching between the 1,000 L and 100 L examples must keep the
+      // original factory backup intact. Read the real player-facing saves.
+      for (const [index, key, volume] of [
+        [7, 'hexadecane', 300],
+        [8, 'ch3oh', (90 * 32.04) / 792],
+        [9, 'molten_lead', 5],
+        [10, 'feso4', 6],
+      ] as const) {
+        await load(index)
+        const entries = (await readSpace(page)).space!.liquids
+        expect(entries.flatMap(([, ls]) => ls).reduce((n, [f]) => n + (f[key] ?? 0), 0)).toBeCloseTo(
+          volume,
+          2,
+        )
+        await expect(page.locator('#zReading')).toBeVisible()
+      }
       await load(3)
       await expect(page.locator('#zWorkshop')).toBeHidden()
       expect(await readSpace(page)).toEqual({ coins: 250, space: undefined })
@@ -396,7 +419,7 @@ test('空白场手建 66 面容器，注入 18,000 L，气相达到两倍绝压'
     await click('#zUp')
   }
   const snapshot = await readSpace(page)
-  expect(snapshot.space!.water.reduce((n, w) => n + w[1]!, 0)).toBeCloseTo(18000)
+  expect(total(snapshot.space!.liquids)).toBeCloseTo(18000)
   await click('[data-tab=inspect]')
   await expect(page.locator('#zReading')).toContainText('18,000 / 36,000 L')
   await click('#btnPause')
@@ -499,7 +522,7 @@ test('空白场从铜底、绝热板与开放供水池开始，接通锅炉和�
   expect(snap.panels.find((p) => p.fitting === 'inlet')?.opening).toBeCloseTo(0.0065, 7)
   expect(snap.panels.find((p) => p.fitting === 'outlet')?.opening).toBe(0.55)
   expect(snap.panels.filter((p) => p.fitting === 'heat')).toHaveLength(1)
-  expect(snap.water.reduce((n, w) => n + w[1]!, 0)).toBe(662)
+  expect(total(snap.liquids)).toBe(662)
   await click('[data-cat=pan]')
   await tile(0, 0)
   await click('#zOpen')
@@ -507,5 +530,174 @@ test('空白场从铜底、绝热板与开放供水池开始，接通锅炉和�
   await click('#btnPause')
   await expect(page.locator('#zReading')).toContainText(/蒸汽 [1-9][0-9,.]+ SL\/s/, { timeout: 40000 })
   await click('#btnPause')
+  expect(errors).toEqual([])
+})
+const trial = process.env.MAT_TRIAL
+  ? (JSON.parse(process.env.MAT_TRIAL) as { liquid: string; gas: string; name: string })
+  : { liquid: 'ch3oh', gas: 'ch3oh_vapor', name: '甲醇' }
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [568, 320],
+  [1280, 800],
+] as const) {
+  const touch = width !== 1280
+  test.describe('物质实验 ' + width + '×' + height, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+    test('MAT-7 选料、三相投料、孔高、堵塞、剖面、网页与单文件互导', async ({ page, context }, info) => {
+      test.setTimeout(70000)
+      const errors = await openEmptyFactory(page)
+      page.on('dialog', (d) => d.accept())
+      const hit = (selector: string) =>
+        touch ? page.locator(selector).tap() : page.locator(selector).click()
+      await hit('#zOpen')
+      await hit('#zLabs')
+      await hit('[data-sample="5"]')
+      const origin = await aim(page)
+      const mark = () =>
+        touch ? page.touchscreen.tap(origin.x, origin.y) : page.mouse.click(origin.x, origin.y)
+      await hit('[data-tab=parts]')
+      await hit('[data-tool=shell]')
+      await mark()
+      await hit('#zConfirm')
+      await hit('[data-tool=panel]')
+      await hit('[data-face="1"]')
+      await page.locator('#zFitting').selectOption('outlet')
+      await page.locator('#zHeight').fill('3')
+      await page.locator('#zHeight').blur()
+      await page.locator('#zSpan').fill('2')
+      await page.locator('#zSpan').blur()
+      if (await page.locator('#zConfirm').isDisabled()) await mark()
+      await hit('#zConfirm')
+      const pour = async (key: string, n: number, t: number) => {
+        const before = await readSpace(page)
+        await page.locator('#zLiquid').selectOption(key)
+        await page.locator('#zLiters').fill(String(n))
+        await page.locator('#zTemp').fill(String(t))
+        await page.locator('#zTemp').blur()
+        await mark()
+        await expect(page.locator('#zStatus')).toContainText(trial.name)
+        expect(await readSpace(page)).toEqual(before)
+        await hit('#zConfirm')
+        await expect(page.locator('#zUndo')).toBeHidden()
+      }
+      await hit('[data-tab=ground]')
+      await hit('[data-tool=pour]')
+      await pour(trial.liquid, 250, 28)
+      await pour(trial.gas, 40, 85)
+      await pour('solid:' + trial.liquid, 50, -125)
+      const snapshot = await readSpace(page)
+      expect(snapshot.space!.liquids[0]![1][0]).toEqual([{ [trial.liquid]: 250 }, 28])
+      expect(snapshot.space!.deposits[0]![1][trial.liquid]).toBeGreaterThan(0)
+      await hit('[data-tab=section]')
+      await expect(page.locator('#zSlice')).toBeVisible()
+      await hit('#zUp')
+      await hit('#zDown')
+      await hit('[data-tab=inspect]')
+      await hit('[data-face="1"]')
+      const read = page.locator('#zReading')
+      await expect(read).toContainText(trial.name)
+      await expect(read).toContainText('固体封堵')
+      await expect(read).toContainText('畅通截面 0%')
+      await expect(read).toContainText('250 L')
+      await expect(read).toContainText('28 °C')
+      await hit('#zBalance summary')
+      await expect(page.locator('#zBalance')).toContainText('40 SL')
+      expect(
+        await page.locator('#zBody').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1)
+      expect(await readSpace(page)).toEqual(snapshot)
+      if (process.env.MAT_SCREENS) {
+        await page.locator('.z-stratum').first().scrollIntoViewIfNeeded()
+        await page.screenshot({ path: info.outputPath('probe.png') })
+      }
+      await hit('#zClose')
+      const exportCode = async () => {
+        await menuAction(page, 'btnSave')
+        const box = page.locator('#exportBox')
+        await expect(box).toHaveValue(/^PF/)
+        const code = await box.inputValue()
+        await hit('#closeSave')
+        return code
+      }
+      const load = async (code: string) => {
+        await menuAction(page, 'btnSave')
+        await page.locator('#importBox').fill(code)
+        await hit('#btnImportSave')
+        await expect(page.locator('#saveModal')).toBeHidden()
+        expect(await readSpace(page)).toEqual(snapshot)
+      }
+      const web = await exportCode()
+      await context.setOffline(true)
+      await page.goto(offlineURL)
+      await hit('#btnPause')
+      await load(web)
+      const exported = await exportCode()
+      await context.setOffline(false)
+      await page.goto('/')
+      await hit('#btnPause')
+      await load(exported)
+      await hit('#btnPause')
+      await expect(page.locator('#pauseBanner')).not.toHaveClass(/show/)
+      await page.waitForFunction(() => document.querySelector('#gameCanvas') !== null)
+      await hit('#btnPause')
+      expect(errors).toEqual([])
+    })
+  })
+}
+test('MAT-7 玩家从空场搭建跨层供液，用原泵、管和排放口取回试验物质', async ({ page }) => {
+  test.setTimeout(75000)
+  const { click, paint, field, pour, origin, errors } = await freshBench(page)
+  await click('[data-tab=parts]')
+  await click('[data-tool=shell]')
+  await field('zLayers', 2)
+  await paint(0, 0)
+  await click('[data-tool=panel]')
+  await click('[data-face="1"]')
+  await page.locator('#zFitting').selectOption('pipe')
+  await paint(0, 0)
+  await click('#zUp')
+  await pour(40)
+  await page.locator('#zLiquid').selectOption(trial.liquid)
+  await paint(0, 0)
+  await click('#zDown')
+  await click('[data-tab=inspect]')
+  const read = page.locator('#zReading')
+  await click('#btnPause')
+  await expect(read.locator('.z-stratum').first()).toContainText(trial.name)
+  await click('#btnPause')
+  await click('#zClose')
+  const tile = (x: number, y: number) => page.mouse.click(origin.x + 38 * x, origin.y + 38 * y)
+  for (const [cat, key, x] of [
+    ['prod', 'pump', 0],
+    ['fluid', 'pipe', 1],
+  ] as const) {
+    await click('#allTools')
+    await click('[data-cat="' + cat + '"]')
+    await click('[data-tool="' + key + '"]:visible')
+    await tile(x, 0)
+  }
+  await click('#favorites [data-tool=terminal]')
+  await tile(0, 1)
+  await click('#favorites [data-tool=solar]')
+  await tile(1, 1)
+  await click('[data-cat=pan]')
+  await tile(1, 0)
+  await click('#zOpen')
+  await click('#btnPause')
+  await expect(page.locator('#zDrain')).toBeVisible({ timeout: 12000 })
+  await click('#btnPause')
+  await click('#zDrain')
+  await expect(read.locator('.z-stratum')).toContainText(trial.name)
+  await click('#zBalance summary')
+  await expect(page.locator('#zBalance')).toContainText('出料　' + trial.name)
+  await click('#zClose')
+  await menuAction(page, 'btnRecipes')
+  await click('#guideTabs [data-tab=wiki]')
+  await page.locator('#wikiSearch').fill(trial.liquid)
+  await click('[data-wid="fl_' + trial.liquid + '"]')
+  await expect(page.locator('#wikiDetail')).toContainText(trial.name)
+  await expect(page.locator('#wikiDetail')).toContainText('动力黏度')
   expect(errors).toEqual([])
 })

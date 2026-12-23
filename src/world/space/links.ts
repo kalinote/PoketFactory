@@ -6,6 +6,7 @@ import {
   buildingAt,
   cellVolume,
   DOWN,
+  depositAt,
   FACES,
   gasVolume,
   heightOf,
@@ -13,14 +14,47 @@ import {
   panelAt,
   solid,
   UP,
-  waterAt,
+  liquidAt,
 } from './geometry'
 
 export function aperture(p: Panel | undefined) {
   return !p ? 1 : p.fitting === 'valve' ? p.opening : 0
 }
+// Height is the centre line. A finite vertical slit is clipped to its
+// panel. Deposits mask only the portion that they actually cover.
+export function slot(p: Panel) {
+  const half = (p.span ?? 0) / 2
+  return { lo: Math.max(0, p.height - half), hi: Math.min(1, p.height + half) }
+}
+export function clearance(w: WorldState, id: number, dir: Face, p: Panel) {
+  if (!p.span || dir >= UP) return buried(w, id, dir, p.height) ? 0 : 1
+  const { lo, hi } = slot(p)
+  return Math.max(0, (hi - Math.max(lo, depositAt(w.space, id) / cellVolume(w, id))) / (hi - lo))
+}
+// Deposits occupy the bottom slab. Side sockets lie at one exact elevation.
+// A clear face has a continuous aperture above the higher of both beds.
+export function buried(w: WorldState, id: number, dir: Face, height: number) {
+  const bed = depositAt(w.space, id)
+  if (!bed) return false
+  return dir === DOWN || bed >= cellVolume(w, id) * (dir === UP ? 1 : height) - 1e-9
+}
+export function clearFace(w: WorldState, id: number, dir: Face, other: number, p: Panel | undefined) {
+  if (!w.space.deposits.size) return 1
+  if (p) return Math.min(clearance(w, id, dir, p), other >= 0 ? clearance(w, other, opposite[dir], p) : 1)
+  if (dir >= UP) {
+    return buried(w, id, dir, 0) || (other >= 0 && buried(w, other, opposite[dir], 0)) ? 0 : 1
+  }
+  return Math.max(
+    0,
+    1 -
+      Math.max(
+        depositAt(w.space, id) / cellVolume(w, id),
+        other < 0 ? 0 : depositAt(w.space, other) / cellVolume(w, other),
+      ),
+  )
+}
 export function submerged(w: WorldState, id: number, dir: Face, height: number) {
-  const water = waterAt(w.space, id)
+  const water = liquidAt(w.space, id) + depositAt(w.space, id)
   if (dir === DOWN) return water > 0
   const cap = cellVolume(w, id)
   return dir === UP ? water >= cap - 1e-8 : water > height * cap
@@ -51,16 +85,23 @@ export function roomOpening(w: WorldState, id: number, other: number, d: Face) {
 }
 export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.space, id, d)) {
   const p = panelAt(w.space, id, d)
-  const open = aperture(p)
+  const open = aperture(p) * clearFace(w, id, d, other, p)
   if (!open || gasVolume(w, id) < 1e-7 || (other >= 0 && gasVolume(w, other) < 1e-7)) return 0
   // Condensate falling through an open shaft does not span the whole
   // section. A flooded cell or a submerged aperture still seals it.
   if (d >= UP) {
     const upper = d === UP ? other : id
-    if (upper >= 0 && waterAt(w.space, upper) > 0) {
+    if (upper >= 0 && liquidAt(w.space, upper) > 0) {
       if (p) return 0
       return (open * roomOpening(w, id, other, d) * gasVolume(w, upper)) / cellVolume(w, upper)
     }
+  }
+  if (d < 4 && p?.span) {
+    const { lo, hi } = slot(p)
+    const level = (cell: number) =>
+      cell < 0 ? 0 : (liquidAt(w.space, cell) + depositAt(w.space, cell)) / cellVolume(w, cell)
+    const dry = Math.max(0, hi - Math.max(lo, level(id), level(other))) / (hi - lo)
+    return dry * aperture(p) * roomOpening(w, id, other, d)
   }
   if (d < 4 && p && (submerged(w, id, d, p.height) || (other >= 0 && submerged(w, other, d, p.height))))
     return 0
@@ -88,7 +129,7 @@ export function traceRegion(w: WorldState, start: number, kind: 'gas' | 'geometr
   for (let i = 0; i < queue.length && !escape; i++) {
     const id = queue[i]!
     capacity += cellVolume(w, id)
-    water += waterAt(s, id)
+    water += liquidAt(s, id)
     for (const dir of search) {
       const other = adjacent(s, id, dir)
       const p = panelAt(s, id, dir)

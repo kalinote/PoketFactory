@@ -128,7 +128,7 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   const next = current.map((row) => row.slice())
 
   function exchange(x: number, y: number, nx: number, ny: number) {
-    const delta = valueAt(current, nx, ny) - valueAt(current, x, y)
+    const delta = current[ny]![nx]! - current[y]![x]!
     if (delta === 0) return
     const capA = valueAt(capacities, x, y)
     const capB = valueAt(capacities, nx, ny)
@@ -149,11 +149,27 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   return next
 }
 
+function uniformPlane(w: GameState['world']) {
+  if (Object.keys(w.obstacles).length) return false
+  for (let y = 0; y < ROWS; y++) {
+    const row = w.envTempGrid[y]!,
+      speeds = w.envWindBoost[y]!,
+      dirs = w.envWindDir[y]!
+    for (let x = 0; x < COLS; x++)
+      if (row[x] !== AMBIENT_TEMP || speeds[x] !== 0 || dirs[x] !== -1) return false
+  }
+  return true
+}
+
 export function stepEnvironmentTemperature(game: GameState, dt: number) {
   const world = game.world
   if (world.envTempGrid.length !== ROWS) initEnvTempGrid(game)
   if (dt <= 0) return
 
+  // Elevated workshop floors are often entirely at rest. Check actual
+  // temperatures and blower state so a new heat injection wakes them
+  // immediately, including direct edits on the current floor.
+  if (world.level !== 0 && uniformPlane(world)) return
   const terrain = thermalTerrain(game)
   // Only the gas inventory advects. The surface stores and conducts heat;
   // moving both fields with the same jet would count the plume twice.
@@ -167,6 +183,7 @@ export function stepEnvironmentTemperature(game: GameState, dt: number) {
     const temperatures = requiredAt(world.envTempGrid, y)
     const speeds = requiredAt(world.envWindBoost, y)
     const directions = requiredAt(world.envWindDir, y)
+    const row = next[y]!
     for (let x = 0; x < COLS; x++) {
       const wet = terrain.water[y]?.[x]
       const base = wet ? 20 : AMBIENT_TEMP
@@ -176,7 +193,7 @@ export function stepEnvironmentTemperature(game: GameState, dt: number) {
         const rate = wet ? 0.08 * (1 + 1.2 * wind) : 0.045 * (1 + 2.4 * wind + 0.35 * wind * wind)
         decay = Math.exp(-rate * dt)
       }
-      const t = base + (valueAt(next, x, y) - base) * decay
+      const t = base + (row[x]! - base) * decay
       temperatures[x] = Math.max(-40, Math.min(1200, Math.abs(t - base) < 0.01 ? base : t))
       const remaining = wind * windDecay
       speeds[x] = remaining < 0.02 ? 0 : remaining

@@ -1,3 +1,4 @@
+import { feed } from './materials'
 import { game } from '@/app/session'
 import { drainAt } from '@/simulation/space/ports'
 import { sfxRotate } from '@/audio/effects'
@@ -113,6 +114,7 @@ function copyFace() {
   ws.thickness = p.thickness
   ws.fitting = p.fitting
   ws.height = p.height
+  ws.span = p.span ?? 0
   ws.opening = p.opening
   ws.layers = 1
   ws.preview = null
@@ -188,7 +190,7 @@ async function action(e: MouseEvent) {
         break
       case 'zDrain': {
         if (!game.runtime.paused) return showToast('请先暂停，再释放库存')
-        if (confirm('将容器中的水或气体排入本格？高温或高压可能影响相邻区域，排放不可撤销。')) {
+        if (confirm('将容器中的液体或气体排入本格？高温或高压可能影响相邻区域，排放不可撤销。')) {
           ws.undo = null
           showToast(drainAt(game, selectedId()))
         }
@@ -217,6 +219,10 @@ async function action(e: MouseEvent) {
 function field(e: Event) {
   const el = e.target
   if (el instanceof HTMLSelectElement) {
+    if (el.id === 'zLiquid') {
+      ws.feed = el.value
+      ws.temperature = Number(feed().temp.toFixed(2))
+    }
     if (el.id === 'zMaterial') ws.material = el.value as Plate
     if (el.id === 'zFitting') ws.fitting = el.value as Fitting
   } else if (el instanceof HTMLInputElement) {
@@ -228,10 +234,12 @@ function field(e: Event) {
       return
     }
     const n = Math.min(Number(el.max), Math.max(Number(el.min), el.valueAsNumber))
-    if (el.id === 'zLiters') ws.water = n
+    if (el.id === 'zLiters') ws.liters = n
+    if (el.id === 'zTemp') ws.temperature = n
     if (el.id === 'zLayers') ws.layers = Math.floor(n)
     if (el.id === 'zThickness') ws.thickness = n
     if (el.id === 'zHeight') ws.height = n / 100
+    if (el.id === 'zSpan') ws.span = n / 100
     if (el.id === 'zOpening') ws.opening = n / 100
   } else return
   refreshPreview()

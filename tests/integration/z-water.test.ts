@@ -1,11 +1,25 @@
 import { expect, test } from 'vitest'
-import { cellId, heightOf, waterAt } from '@/world/space/geometry'
+import { cellId, heightOf, liquidAt } from '@/world/space/geometry'
 import { readAir } from '@/simulation/environment/air'
 import { stepMedia } from '@/simulation/environment/media'
-import { stepWater, surface, injectWater } from '@/simulation/space/water'
+import { stepLiquids, surface } from '@/simulation/space/liquid'
+import { injectWater } from './z-helpers'
 import { shell, type Edit } from '@/world/space/edit'
 import { checkpoint } from './experiment'
-import { measureLab, at, build, feed, lab, place, pool, run, settle, sumWater } from './z-helpers'
+import {
+  waterEquivalent,
+  evaporatedWater,
+  measureLab,
+  at,
+  build,
+  feed,
+  lab,
+  place,
+  pool,
+  run,
+  settle,
+  sumWater,
+} from './z-helpers'
 
 const cut = (cells: number[]): Edit[] => cells.map((cell) => ({ action: 'dig', cell }))
 const half = () => {
@@ -18,7 +32,7 @@ const half = () => {
 
 test('A1 地表放水落入 L 形坑，稳定水深 1.5，无穷水边界与人工池分开', async () => {
   const g = half()
-  const values = pool().map((id) => waterAt(g.world.space, id))
+  const values = pool().map((id) => liquidAt(g.world.space, id))
   measureLab('A1', {
     water: sumWater(g),
     min: Math.min(...values),
@@ -34,7 +48,7 @@ test('A1 地表放水落入 L 形坑，稳定水深 1.5，无穷水边界与人�
     expect(restored.world.space.ledger.lakeIn).toBe(0)
     expect(surface(restored, at(0, 0, -2)).depth).toBeCloseTo(1.5, 2)
     for (const [i, id] of pool().entries())
-      expect(Math.abs(waterAt(restored.world.space, id) - values[i]!)).toBeLessThan(1)
+      expect(Math.abs(liquidAt(restored.world.space, id) - values[i]!)).toBeLessThan(1)
   }
 })
 
@@ -109,7 +123,7 @@ test('A4 底部连通两池，水位平衡，交换顺序和时间步长不影�
   settle(g, 20)
   build(g, [{ action: 'remove', cell: at(2, 0, -2), dir: 1 }])
   const [other] = await checkpoint(g)
-  other.world.space.water = new Map([...other.world.space.water].reverse())
+  other.world.space.liquids = new Map([...other.world.space.liquids].reverse())
   for (const [game, dt] of [
     [g, 1 / 30],
     [other, 1 / 60],
@@ -120,7 +134,7 @@ test('A4 底部连通两池，水位平衡，交换顺序和时间步长不影�
     for (const dx of [0, 3]) {
       expect(Math.abs(sumWater(game, pool(dx)) - 3750)).toBeLessThan(20)
       for (const id of pool(dx))
-        if (heightOf(id) === -2) expect(waterAt(game.world.space, id)).toBeCloseTo(750, -1)
+        if (heightOf(id) === -2) expect(liquidAt(game.world.space, id)).toBeCloseTo(750, -1)
     }
   }
 })
@@ -153,16 +167,17 @@ test('A5 五台有电泵抽干原池，穿板计量，停流 60 秒不回填，�
   ])
   const motors = pumps.map(([x, y]) => place(g, x, y, -2, 'pump', y ? 2 : 0))
   const receivers = tanks.map(([x, y]) => place(g, x, y, -2, 'tank'))
-  const delivered = () => receivers.reduce((n, r) => n + (r.type === 'tank' ? (r.fluids.water ?? 0) : 0), 0)
+  const delivered = () =>
+    receivers.reduce((n, r) => n + (r.type === 'tank' ? waterEquivalent(r.fluids) : 0), 0)
   run(g, 1)
   expect(delivered()).toBe(0)
   grid.forEach(([x, y], i) => place(g, x, y, -2, i ? 'solar' : 'terminal'))
   run(g, 45)
-  expect(delivered()).toBeCloseTo(7500, 4)
+  expect(delivered() + evaporatedWater(g)).toBeCloseTo(7500, 4)
   expect(sumWater(g)).toBeLessThan(1e-6)
   for (const motor of motors) {
     expect(motor.powered).toBe(true)
-    expect(motor.stateTag).toMatch(/缺水/)
+    expect(motor.stateTag).toMatch(/缺液/)
   }
   run(g, 60)
   expect(sumWater(g)).toBe(0)
@@ -170,7 +185,7 @@ test('A5 五台有电泵抽干原池，穿板计量，停流 60 秒不回填，�
   expect(injectWater(g, at(0, 0, -2), 30, 21, 5)).toBe(30)
   run(g, 3)
   measureLab('A5', { delivered: delivered(), left: sumWater(g), lake: g.world.space.ledger.lakeIn })
-  expect(delivered()).toBeCloseTo(7530, 4)
+  expect(delivered() + evaporatedWater(g)).toBeCloseTo(7530, 4)
   expect(g.world.space.ledger.pipeOut).toBeCloseTo(7530)
 })
 
@@ -185,7 +200,7 @@ test('挖通湖岸获得可计量补水，封住后停止，水层不复用上�
   build(g, [{ action: 'panel', cell: shore, dir: 1, material: 'iron', fitting: 'wall' }])
   const before = w.space.ledger.lakeIn
   for (let i = 0; i < 600; i++) {
-    stepWater(g, 1 / 30)
+    stepLiquids(g, 1 / 30)
     stepMedia(g, 1 / 30)
   }
   expect(w.space.ledger.lakeIn).toBe(before)

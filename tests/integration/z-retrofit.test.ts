@@ -2,9 +2,10 @@ import { expect, test } from 'vitest'
 import { setAirStock } from '@/simulation/environment/air'
 import { stepPorts } from '@/simulation/space/ports'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
-import { injectWater } from '@/simulation/space/water'
-import { shell, takeWater, type Edit } from '@/world/space/edit'
-import { DOWN, panelAt, waterAt } from '@/world/space/geometry'
+import { injectWater } from './z-helpers'
+import { sampleLiquid, takeLiquid } from '@/simulation/space/matter'
+import { shell, type Edit } from '@/world/space/edit'
+import { DOWN, panelAt, liquidAt } from '@/world/space/geometry'
 import {
   measureLab,
   at,
@@ -32,7 +33,7 @@ test('C5 将排汽口改到液面以下，只能排水，不能透过水封抽�
   expect(panelAt(s, at(), 1)?.medium).toBe('liquid')
   expect(pipe.type === 'pipe' && pipe.fluids.water).toBeGreaterThan(0)
   expect(s.ledger.steamOut).toBe(0)
-  expect(s.ledger.pipeOut + waterAt(s, at())).toBeCloseTo(480)
+  expect(s.ledger.pipeOut + liquidAt(s, at())).toBeCloseTo(480)
 })
 
 test('C6 等温热源、等初温下对照接触面积、板厚和材料', () => {
@@ -52,7 +53,8 @@ test('C6 等温热源、等初温下对照接触面积、板厚和材料', () =>
       a.chamberTemp = b.chamberTemp = 350
       stepSpatialHeat(g, 1 / 30)
       const s = g.world.space
-      if ((s.water.get(at())!.temp + s.water.get(at(1))!.temp) * 0.5 >= 50) return i / 30
+      if ((s.liquids.get(at())!.layers[0]!.temp + s.liquids.get(at(1))!.layers[0]!.temp) * 0.5 >= 50)
+        return i / 30
     }
     return Infinity
   }
@@ -73,8 +75,8 @@ test('C6 同一个 B 储罐，保留 66 面外壳，改底板、加热源和气�
   // vessel without spending thousands of ticks heating 18 tonnes of water.
   let collected = 0
   const edits: Edit[] = []
-  for (const [id, w] of s.water) {
-    collected += takeWater(g, id, Math.max(0, w.liters - (id < at(0, 0, 1) ? 9 : 0)))
+  for (const [id, w] of s.liquids) {
+    collected += takeLiquid(g, id, sampleLiquid(s, id)!, Math.max(0, w.liters - (id < at(0, 0, 1) ? 9 : 0)))
   }
   expect(collected + sumWater(g)).toBeCloseTo(18000, 5)
   expect(sumWater(g)).toBeCloseTo(81, 4)

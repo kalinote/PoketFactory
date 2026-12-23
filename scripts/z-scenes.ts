@@ -8,16 +8,21 @@ import { decodeEnvelope } from '@/persistence/codec/envelope'
 import { cellId, siteOf, UP } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 import { shell, type Edit } from '@/world/space/edit'
-import { build, lab, boilerLab } from './z-labs'
+import { build, lab, boilerLab, mixedLab } from './z-labs'
 import pond from '../docs/examples/z-pool.txt?raw'
 import tank from '../docs/examples/z-tank.txt?raw'
 
 export async function scene(name: string) {
   let breach: (() => void) | undefined
   let settled: (() => boolean) | undefined
-  if (name === 'empty' || name === 'starter' || name === 'spatial') {
-    if (name === 'spatial') game.world.space.enabled = true
-    for (let z = -8; z <= 8; z++) atLevel(game, z)
+  if (['empty', 'starter', 'spatial', 'starter3', 'starter17'].includes(name)) {
+    const s = game.world.space
+    if (name !== 'starter' && name !== 'empty') s.enabled = true
+    if (name === 'starter3') {
+      s.minZ = -1
+      s.maxZ = 1
+    }
+    for (let z = s.minZ; z <= s.maxZ; z++) atLevel(game, z)
     if (game.world.space.levels.size) throw Error('观察空层产生了设备层')
   } else if (name === 'stack' || name === 'all') {
     const g = boilerLab()
@@ -36,7 +41,7 @@ export async function scene(name: string) {
         for (const id of s.changed) edits.push({ action: 'dig', cell: shift(id) })
         for (const p of s.panels.values()) edits.push({ ...p, action: 'panel', cell: shift(p.cell) })
         build(g, edits)
-        for (const [id, water] of s.water) g.world.space.water.set(shift(id), water)
+        for (const [id, water] of s.liquids) g.world.space.liquids.set(shift(id), water)
         for (const [id, air] of src.world.media) g.world.media.set(shift(id), air)
         g.world.space.ledger.pipeIn += s.ledger.pipeIn
       }
@@ -44,6 +49,11 @@ export async function scene(name: string) {
     // Start with the turbine already under load.
     for (let i = 0; i < 77 * 30; i++) stepSimulation(g, 1 / 30)
     applyCandidate(game, g)
+  } else if (name === 'mixed') {
+    const { g, ids, holes } = mixedLab()
+    applyCandidate(game, g)
+    breach = () => build(game, holes)
+    settled = () => ids.every((id) => Math.abs(readAir(game, id).pressure / 1.01325 - 1) < 0.02)
   } else if (name === 'breach') {
     const g = lab()
     const w = 12,

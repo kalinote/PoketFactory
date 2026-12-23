@@ -14,7 +14,10 @@ const id = v.pipe(finite, v.integer(), v.minValue(0), v.maxValue(AREA - 1))
 const direction = v.picklist([0, 1, 2, 3])
 const gasKey = v.pipe(
   v.string(),
-  v.check((k) => FLUIDS[k]?.kind === 'gas'),
+  v.check(
+    (k) => FLUIDS[k]?.kind === 'gas',
+    (issue) => '存档含未注册物质或非气体 ' + String(issue.input),
+  ),
 )
 const gases = v.record(gasKey, amount)
 const totals = v.record(gasKey, v.pipe(finite, v.minValue(0)))

@@ -66,7 +66,8 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
   const { candidate, count } = decodeBody(body)
   // Spatial imports may be substantially larger than old saves. Reserve
   // storage for the full validated candidate before changing the live state.
-  const spatial = !!game.storage && (game.world.space.enabled || candidate.world.space.enabled)
+  const spatial =
+    !!game.storage && (game.world.space.enabled || candidate.world.space.enabled || body[0] === 11)
   if (
     spatial &&
     (game.runtime.saveStatus === 'protected' || !saveGame({ ...candidate, storage: game.storage }))
@@ -82,9 +83,9 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
-  if (bodyVersion === 10) {
+  if (bodyVersion === 10 || bodyVersion === 11) {
     const candidate = restoreJson(new TextDecoder('utf-8', { fatal: true }).decode(body.subarray(1)))
-    if (!candidate.world.space.enabled) throw new Error('空间数据缺失')
+    if (bodyVersion === 10 && !candidate.world.space.enabled) throw new Error('空间数据缺失')
     let count = 0
     for (const w of occupiedLevels(candidate.world))
       for (const row of w.grid) for (const b of row) if (b) count++

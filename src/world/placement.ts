@@ -1,4 +1,5 @@
-import { cellId, waterAt } from './space/geometry'
+import { liquidName } from '@/simulation/fluid/liquids'
+import { cellId, liquidAt } from './space/geometry'
 import { supportedAt } from './space/support'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
@@ -101,15 +102,16 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
   if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
     return { ok: false, reason: '已有建筑' }
   if (type === 'pump') {
-    if (obs !== 'water' && !waterAt(game.world.space, id))
-      return { ok: false, reason: '需放置在水域上', toast: '液体泵必须放置在水域上' }
+    if (obs !== 'water' && !liquidAt(game.world.space, id))
+      return { ok: false, reason: '需要液体', toast: '将泵放在天然水域或有液体的格子上' }
+    const intake = game.world.space.liquids.get(id)?.layers[0]
     const netCost = game.runtime.creativeMode ? 0 : COSTS[type] || 0
     if (!game.runtime.creativeMode && game.economy.coins < netCost)
       return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
     const hasPwr = hasTerminalCoverage(game, x, y)
     return {
       ok: true,
-      reason: hasPwr ? '可抽取 水(H₂O)' : '可抽水 (需供电)',
+      reason: (intake ? '取液 · ' + liquidName(intake.fluids) : '天然水域取液') + (hasPwr ? '' : ' · 需供电'),
       canReplaceBelt: false,
       canReplacePipe: false,
       canReplaceForBridge: false,

@@ -6,8 +6,8 @@ import { BUILDING_NAMES } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
 import { readAir } from '@/simulation/environment/air'
-import { boilAt } from '@/simulation/space/phase'
-import { facePressure, surface } from '@/simulation/space/water'
+import { accounting, bubblePoint, layerReadings, num, portRates } from './readings'
+import { facePressure, surface } from '@/simulation/space/liquid'
 import {
   adjacent,
   buildingAt,
@@ -21,14 +21,12 @@ import {
   panelAt,
   siteOf,
   solid,
-  waterAt,
+  liquidAt,
 } from '@/world/space/geometry'
-import { aperture, traceRegion } from '@/world/space/links'
+import { aperture, traceRegion, clearance } from '@/world/space/links'
 import { basin, faults, type Fault } from '@/world/space/survey'
 import { element } from '../dom'
 import { workshop as ws } from './state'
-
-const num = (n: number, d = 1) => Number(n.toFixed(d)).toLocaleString('zh-CN', { maximumFractionDigits: d })
 
 export function selectedId() {
   return ws.focus ? cellId(ws.focus.x, ws.focus.y, game.world.level) : -1
@@ -54,7 +52,8 @@ function geometry(id: number) {
 let cached: ReturnType<typeof geometry> | undefined
 function region(id: number) {
   const s = game.world.space
-  if (cached?.id !== id || cached?.s !== s || cached.rev !== s.revision) cached = geometry(id)
+  if (s.deposits.size || cached?.id !== id || cached?.s !== s || cached.rev !== s.revision)
+    cached = geometry(id)
   return cached
 }
 
@@ -88,7 +87,12 @@ function diagnose(id: number) {
   let base = id
   while (base >= 0) {
     const lower = adjacent(s, base, DOWN)
-    if (!aperture(panelAt(s, base, DOWN)) || waterAt(s, lower) < cellVolume(w, lower) - 1e-7) break
+    if (
+      s.deposits.has(base) ||
+      !aperture(panelAt(s, base, DOWN)) ||
+      liquidAt(s, lower) < cellVolume(w, lower) - 1e-7
+    )
+      break
     base = lower
   }
   const column = surface(game, base)
@@ -96,38 +100,54 @@ function diagnose(id: number) {
   const a = readAir(game, pocket)
   const p = panelAt(s, id, ws.dir)
   const building = buildingAt(w, id)
-  const water = s.water.get(id)
+  const upper = s.liquids.get(id)?.layers.at(-1)
   const current = s.currents.get(id)
   let total = 0,
     phase = 0,
     volume = 0
   const included = new Set(survey.cells)
   for (const cell of included) {
-    total += waterAt(s, cell)
+    total += liquidAt(s, cell)
     volume += gasVolume(w, cell)
     phase += s.phaseRates.get(cell) ?? 0
   }
   const mixture = Object.entries(a.fractions)
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([k, n]) => (FLUIDS[k]?.formula ?? '') + ' ' + (n < 0.0001 ? '&lt;0.01' : num(100 * n, 2)) + '%')
+    .map(
+      ([k, n]) =>
+        (FLUIDS[k]?.name ?? k) +
+        ' ' +
+        (FLUIDS[k]?.formula ?? '') +
+        ' ' +
+        (n < 0.0001 ? '&lt;0.01' : num(100 * n, 2)) +
+        '%',
+    )
     .join(' · ')
   const level = heightOf(base) + column.depth
   const airId = pocket === id ? '' : ' · ' + formatLevel(heightOf(pocket))
-  const label = !survey.escape ? '围合容积' : survey.capacity ? '蓄水上限' : '当前格容'
-  const alert = !a.volumeL
-    ? '液体充满 · 无气相缓冲'
-    : a.pressure > 3.5
-      ? '高压 · 检查泄放通路'
-      : a.pressure < 0.05
-        ? '低压 · 检查补气通道'
-        : ''
+  const label = !survey.escape ? '围合容积' : survey.capacity ? '蓄液上限' : '当前格容'
+  const alert =
+    s.phaseLimit.get(id) ??
+    (!a.volumeL
+      ? '空间已满 · 无气相缓冲'
+      : a.pressure > 3.5
+        ? '高压 · 检查泄放通路'
+        : a.pressure < 0.05
+          ? '低压 · 检查补气通道'
+          : '')
   const rows = [
     stat('绝压' + airId, a.volumeL ? num(a.pressure, 4) + ' bar' : '无气相'),
-    stat('水深 · 液面', column.depth ? num(column.depth, 3) + ' 格 · ' + num(level, 2) : '无水'),
+    stat('液面高度 · 标高', column.depth ? num(column.depth, 3) + ' 格 · ' + num(level, 2) : '无液体'),
     stat('库存 / ' + label, num(total) + ' / ' + num(survey.capacity || cellVolume(w, id), 0) + ' L'),
     stat('气相空间 · 气温', num(volume, 0) + ' L · ' + num(a.temp) + ' °C'),
-    stat('水温 / 沸点', (water ? num(water.temp) : '—') + ' / ' + num(boilAt(column.pressure)) + ' °C'),
+    stat(
+      '表层温度 / 泡点',
+      (upper ? num(upper.temp) : '—') +
+        ' / ' +
+        (upper ? bubblePoint(upper.fluids, column.pressure) : '—') +
+        ' °C',
+    ),
     stat(
       '表压 · ' + (phase < 0 ? '冷凝' : '汽化'),
       num(a.pressure - P_ATM_BAR, 3) + ' bar · ' + num(Math.abs(phase), 3) + ' L/s',
@@ -150,7 +170,7 @@ function diagnose(id: number) {
   const exit = exitFace
     ? portFocus({ ...exitFace, reason: '通向室外' })
     : hasOpening
-      ? '阀孔已开 · 气路被水封或隔板阻断'
+      ? '阀孔已开 · 气路被液封或隔板阻断'
       : '已围合 · 无开放面'
   const port = p
     ? '<strong>' +
@@ -171,7 +191,8 @@ function diagnose(id: number) {
           '% · ' +
           num(p.rate ?? 0, 2) +
           (p.medium === 'liquid' ? ' L/s' : ' SL/s')) +
-      (p.steamRate ? ' · 蒸汽 ' + num(p.steamRate) + ' SL/s' : '') +
+      portRates(p) +
+      (p.span && p.dir < 4 ? ' · 畅通截面 ' + num(100 * clearance(w, p.cell, p.dir, p), 1) + '%' : '') +
       (p.fitting === 'valve' || p.fitting === 'inlet' || p.fitting === 'outlet'
         ? ' · 孔位绝压 ' + num(facePressure(game, id, ws.dir, p.height), 3) + ' bar'
         : '') +
@@ -180,6 +201,7 @@ function diagnose(id: number) {
   return (
     (alert ? '<div class="z-alert">' + alert + '</div>' : '') +
     (warning ? portFocus(warning) : '') +
+    layerReadings(id) +
     '<div class="z-stats">' +
     rows.join('') +
     '</div>' +
@@ -201,16 +223,17 @@ function diagnose(id: number) {
       ? '<button class="z-link" id="zDrain">拆前排放 · 释放到本格　›</button>'
       : '') +
     near.join('') +
-    '<div class="z-note">本格净水流 ' +
+    '<div class="z-note">本格净液流 ' +
     num(s.flows.get(id) ?? 0, 2) +
     ' L/s' +
     (current ? ' · 流向' + faceNames[current.dir] + '面' : '') +
     ' · 库存 ' +
-    num(water?.liters ?? 0, 2) +
+    num(liquidAt(s, id), 2) +
     ' L</div>'
   )
 }
 
+const lastMarkup = new WeakMap<HTMLElement, string>()
 export function refreshProbe() {
   const w = game.world,
     s = w.space
@@ -227,9 +250,9 @@ export function refreshProbe() {
   const ledger = s.ledger
   let html =
     status +
-    '<div class="z-note">全场累计 · 进水 ' +
+    '<div class="z-note">全场累计 · 进液 ' +
     num(ledger.pipeIn) +
-    ' L · 出水 ' +
+    ' L · 出液 ' +
     num(ledger.pipeOut) +
     ' L · 湖岸净补水 ' +
     num(ledger.lakeIn - ledger.lakeOut) +
@@ -237,9 +260,10 @@ export function refreshProbe() {
     num(ledger.vaporized, 3) +
     ' L · 冷凝 ' +
     num(ledger.condensed, 3) +
-    ' L · 排汽 ' +
-    num(ledger.steamOut, 0) +
-    ' SL</div>'
+    ' L · 排气 ' +
+    num(ledger.gasOut, 0) +
+    ' SL</div>' +
+    accounting(id >= 0 && !solid(w, id) ? id : -1)
   if (s.levels.size) {
     const power = occupiedLevels(w)
       .sort((a, b) => b.level - a.level)
@@ -267,5 +291,12 @@ export function refreshProbe() {
     const issue = faults(w).find((f) => f.id !== id)
     if (issue) html += portFocus(issue)
   }
-  if (!body.matches(':active') && body.innerHTML !== html) body.innerHTML = html
+  if (!body.matches(':active') && lastMarkup.get(body) !== html) {
+    lastMarkup.set(body, html)
+    const opened = body.querySelector('#zBalance[open]')
+    const focused = document.activeElement?.closest('#zBalance')
+    body.innerHTML = html
+    if (opened) body.querySelector('#zBalance')?.setAttribute('open', '')
+    if (focused) body.querySelector('summary')?.focus({ preventScroll: true })
+  }
 }

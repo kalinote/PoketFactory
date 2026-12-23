@@ -17,7 +17,22 @@ export function createSpace(): Space {
     levels: new Map(),
     changed: new Set(),
     panels: new Map(),
-    water: new Map(),
+    liquids: new Map(),
+    deposits: new Map(),
+    materials: {
+      in: {},
+      solidIn: {},
+      absorbed: {},
+      released: {},
+      out: {},
+      vaporized: {},
+      condensed: {},
+      frozen: {},
+      melted: {},
+      precipitated: {},
+      dissolved: {},
+    },
+    phaseLimit: new Map(),
     ledger: {
       lakeIn: 0,
       lakeOut: 0,
@@ -31,6 +46,11 @@ export function createSpace(): Space {
       condensed: 0,
       heatIn: 0,
       heatOut: 0,
+      carriedIn: 0,
+      carriedOut: 0,
+      pumpHeat: 0,
+      atmosphericHeat: 0,
+      groundHeat: 0,
       latent: 0,
       excavated: 0,
       filled: 0,
@@ -106,8 +126,11 @@ export function panelAt(s: Space, id: number, d: Face) {
 export function ground(w: WorldState) {
   return w.surface ?? w
 }
+// Reuse coordinate strings on every thermal, atmospheric and hydraulic
+// face. The obstacle lookup itself stays live for edits and old saves.
+const terrainKeys = Array.from({ length: AREA }, (_, i) => (i % COLS) + ',' + Math.floor(i / COLS))
 export function terrain(w: WorldState, id: number) {
-  return ground(w).obstacles[(id % COLS) + ',' + Math.floor((id % AREA) / COLS)]
+  return ground(w).obstacles[terrainKeys[id % AREA]!]
 }
 export function lakeCell(w: WorldState, id: number) {
   return heightOf(id) === -1 && terrain(w, id) === 'water'
@@ -126,11 +149,14 @@ export function cellVolume(w: WorldState, id: number) {
     ((z >= 0 && z < map.layers ? spaces.get(id % AREA) : undefined) ?? map.base).volumeL / map.layers
   )
 }
-export function waterAt(s: Space, id: number) {
-  return s.water.get(id)?.liters ?? 0
+export function depositAt(s: Space, id: number) {
+  return s.deposits.get(id)?.liters ?? 0
+}
+export function liquidAt(s: Space, id: number) {
+  return s.liquids.get(id)?.liters ?? 0
 }
 export function gasVolume(w: WorldState, id: number) {
-  return solid(w, id) ? 0 : Math.max(0, cellVolume(w, id) - waterAt(w.space, id))
+  return solid(w, id) ? 0 : Math.max(0, cellVolume(w, id) - liquidAt(w.space, id) - depositAt(w.space, id))
 }
 export function buildingAt(w: WorldState, id: number) {
   if (id < 0) return null

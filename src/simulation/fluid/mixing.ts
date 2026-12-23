@@ -1,3 +1,4 @@
+import { retainedHeat, retainedVolume } from '@/simulation/fluid/solids'
 import { mixedTemperature, mixtureCapacity } from '../thermal/physics'
 import { isTankBuilding } from '@/buildings/guards'
 import type { Container } from '@/core/types/building'
@@ -19,7 +20,7 @@ import {
 export function phaseCapacity(target: Container, kind: 'liquid' | 'gas') {
   const tank = isTankBuilding(target)
   const cap = (tank && target._capL) || getFluidCap(target.type)
-  const blocked = getFluidTotal(target.frozen ?? {}) + getLiquidTotal(target.held ?? {})
+  const blocked = retainedVolume(target.frozen) + getLiquidTotal(target.held ?? {})
   if (kind === 'liquid') return Math.max(0, cap - blocked)
   const maxBar = (tank && target._maxBar) || getMaxBarForType(target.type)
   const head = Math.max(
@@ -58,7 +59,7 @@ export function mixFluidMapInto(
   // Contact with a stable wall is handled by conduction. Mix only the
   // admitted parcel with the retained stock and any suspended solids.
   const retained =
-    mixtureCapacity(target.frozen) +
+    retainedHeat(target.frozen) +
     mixtureCapacity(target.held) +
     (targetIsTank ? target.solids.reduce((n, s) => n + solidCapacity(s.type), 0) : 0)
   target.temp = mixedTemperature(target.temp, tMap, addTemp, srcMap, frac, retained)

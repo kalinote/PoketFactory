@@ -1,7 +1,9 @@
+import { FLUIDS } from '@/data/fluids'
+import { vaporRules } from '@/data/phase'
 import type { WorldState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
-import { adjacent, cellVolume, DOWN, FACES, heightOf, lakeCell, panelAt, solid, waterAt } from './geometry'
-import { aperture, roomOpening } from './links'
+import { adjacent, cellVolume, DOWN, FACES, heightOf, lakeCell, panelAt, solid, liquidAt } from './geometry'
+import { aperture, clearance, clearFace, roomOpening } from './links'
 
 /** Flood in order of increasing rim height. The first route to a mapped
  * shore or the outdoor boundary fixes the spill elevation. Count only
@@ -52,7 +54,7 @@ export function basin(w: WorldState, start: number) {
         if (z === s.minZ && d === DOWN) continue
         const next = adjacent(s, id, d)
         const p = panelAt(s, id, d)
-        if (!aperture(p) || !roomOpening(w, id, next, d)) continue
+        if (!aperture(p) || !roomOpening(w, id, next, d) || !clearFace(w, id, d, next, p)) continue
         const edge = Math.max(rim, z + (d === 4 ? 1 : d < 4 ? (p?.height ?? 0) : 0))
         if (next < 0 || lakeCell(w, next)) {
           enqueue(-1, Math.max(edge, 0))
@@ -74,26 +76,34 @@ export function faults(w: WorldState) {
     if (p.fitting === 'wall' || !p.opening) continue
     const id = p.cell
     const alert = (reason: string) => list.push({ id, dir: p.dir, reason })
-    if (p.fitting === 'outlet' && p.medium === 'liquid' && p.message?.includes('浸没')) alert('出料口浸没')
-    else if (p.fitting === 'heat' && p.heat && p.heat > 100 && p.temp > 100 && !waterAt(s, id))
-      alert('热面缺水')
+    if (
+      (p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'valve') &&
+      !clearance(w, id, p.dir, p)
+    )
+      alert('固体封堵 · 加热或溶解')
+    else if (p.fitting === 'outlet' && p.medium === 'liquid' && p.message?.includes('浸没'))
+      alert('出料口浸没')
+    else if (p.fitting === 'heat' && p.heat && p.heat > 100 && p.temp > 100 && !liquidAt(s, id))
+      alert('热面缺液')
     else if (
       p.fitting === 'heat' &&
-      waterAt(s, id) &&
+      liquidAt(s, id) &&
       p.heat !== undefined &&
       p.heat <= 0 &&
       p.message !== '未接触热源或导热管'
     )
       alert('未向内供热 · 检查热源和供电')
-    else if (
-      p.fitting === 'outlet' &&
-      p.medium === 'gas' &&
-      p.steamRate &&
-      p.rate &&
-      p.steamRate < p.rate * 0.95
-    )
-      alert('蒸汽夹带其他气体 · 检查排气通道')
-    else if (
+    else if (p.fitting === 'outlet' && p.medium === 'gas' && p.rate && p.rates) {
+      const vapours = Object.entries(p.rates).filter(
+        ([key, rate]) => rate > 0 && vaporRules.has(key) && FLUIDS[key]!.boilC >= 25,
+      )
+      const rate = vapours.reduce((n, [, v]) => n + v, 0)
+      if (rate && rate < p.rate * 0.95) {
+        const k = vapours[0]![0]
+        const name = vapours.length > 1 ? '混合蒸气' : (FLUIDS[k]!.shortName ?? FLUIDS[k]!.name)
+        alert(name + '夹带其他气体 · 检查排气通道')
+      }
+    } else if (
       !p.rate &&
       p.message &&
       /未接|堵塞|不足|过高|两侧需要|已满|检查水源|检查阀门|无料|浸没|等级不同|面外请接/.test(p.message)

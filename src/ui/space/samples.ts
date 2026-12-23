@@ -1,3 +1,7 @@
+import layers from '../../../docs/examples/mat-layers.txt?raw'
+import casting from '../../../docs/examples/mat-casting.txt?raw'
+import distil from '../../../docs/examples/mat-distil.txt?raw'
+import salt from '../../../docs/examples/mat-salt.txt?raw'
 import pool from '../../../docs/examples/z-pool.txt?raw'
 import tank from '../../../docs/examples/z-tank.txt?raw'
 import boiler from '../../../docs/examples/z-boiler.txt?raw'
@@ -19,6 +23,7 @@ interface Experiment {
   hint: string
   focus: Site
   save?: string
+  liters?: number
 }
 export const experiments = new Map<number, Experiment>([
   [0, { name: '水池 · 挖坑与连通', hint: '点选坑底查看水深', focus: { x: 14, y: 20, z: -1 }, save: pool }],
@@ -31,6 +36,45 @@ export const experiments = new Map<number, Experiment>([
       hint: 'Z+2 排汽 · 负载 10 kW',
       focus: { x: 14, y: 20, z: 2 },
       save: running,
+    },
+  ],
+  [
+    7,
+    {
+      name: '分层取料 · 高低双口',
+      hint: '西口取下层，东口取上层 · 改孔高可换料',
+      focus: { x: 14, y: 20, z: 0 },
+      save: layers,
+    },
+  ],
+  [
+    8,
+    {
+      name: '蒸馏 · 观察首批冷凝液',
+      hint: '运行约 15 秒，对照左右两格的物质的量',
+      focus: { x: 15, y: 20, z: 0 },
+      save: distil,
+      liters: 100,
+    },
+  ],
+  [
+    9,
+    {
+      name: '铸造 · 冻堵与疏通',
+      hint: '先看东口堵塞，再打开底面导热接头',
+      focus: { x: 14, y: 20, z: 0 },
+      save: casting,
+      liters: 100,
+    },
+  ],
+  [
+    10,
+    {
+      name: '结晶 · 蒸发后再补液',
+      hint: '等晶体出现，关底部热桥，降温后补水',
+      focus: { x: 14, y: 20, z: 0 },
+      save: salt,
+      liters: 100,
     },
   ],
   [5, { name: '空白实验场 · 从零搭建', hint: '空白实验场 · 每格 1,000 L', focus: { x: 14, y: 20, z: 0 } }],
@@ -61,7 +105,10 @@ export async function loadSample(index: number) {
     if (sample) next.world.space.enabled = true
     if (oldWorld !== game.world.space) return false
     const old = game.storage.getItem(LAB_BACKUP)
-    const lab = game.storage.getItem(labFlag) === '1' && game.world.space.liters === 1000
+    const lab =
+      game.storage.getItem(labFlag) === '1' &&
+      game.runtime.creativeMode &&
+      game.world.space.liters !== undefined
     if (!old || (!lab && creating)) {
       const snapshot = JSON.stringify(serializeGame(game))
       restoreJson(snapshot)

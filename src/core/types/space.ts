@@ -1,3 +1,4 @@
+import type { Amounts } from './material'
 import type { Direction } from './building'
 import type { WorldState } from './game'
 
@@ -13,6 +14,8 @@ export interface Panel {
   fitting: Fitting
   opening: number
   height: number
+  /** Vertical span of a side opening. Omitted/zero for a point sample. */
+  span?: number
   temp: number
   thickness: number
   paid: number
@@ -21,12 +24,47 @@ export interface Panel {
   heat?: number
   medium?: 'liquid' | 'gas'
   steamRate?: number
+  rates?: Amounts
   back?: number
   message?: string
 }
-export interface Water {
+/** Composition in transport L. Other properties are derived, never serialized. */
+export interface LiquidLayer {
+  group: string
+  fluids: Amounts
   liters: number
   temp: number
+  capacity: number
+  density: number
+  viscosity: number
+  conductivity: number
+}
+export interface LiquidCell {
+  /** Bottom to top, dense to light. */
+  layers: LiquidLayer[]
+  liters: number
+}
+/** Solids rest on the cell floor. Amounts are equivalent L of the original
+ * liquid or loaded solution, distinct from actual occupied litres. */
+export interface Deposit {
+  conductivity: number
+  amounts: Amounts
+  liters: number
+  temp: number
+  capacity: number
+}
+export interface MaterialLedger {
+  in: Amounts
+  solidIn: Amounts
+  absorbed: Amounts
+  released: Amounts
+  out: Amounts
+  vaporized: Amounts
+  condensed: Amounts
+  frozen: Amounts
+  melted: Amounts
+  precipitated: Amounts
+  dissolved: Amounts
 }
 export interface SpaceLedger {
   lakeIn: number
@@ -41,6 +79,11 @@ export interface SpaceLedger {
   condensed: number
   heatIn: number
   heatOut: number
+  carriedIn: number
+  carriedOut: number
+  pumpHeat: number
+  atmosphericHeat: number
+  groundHeat: number
   latent: number
   excavated: number
   filled: number
@@ -56,7 +99,10 @@ export interface Space {
   /** Cells whose solidity differs from the original terrain. */
   changed: Set<number>
   panels: Map<number, Panel>
-  water: Map<number, Water>
+  liquids: Map<number, LiquidCell>
+  deposits: Map<number, Deposit>
+  materials: MaterialLedger
+  phaseLimit: Map<number, string>
   ledger: SpaceLedger
   elapsed: number
   revision: number
