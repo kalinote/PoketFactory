@@ -1,0 +1,271 @@
+import { game } from '@/app/session'
+import { occupiedLevels } from '@/world/space/levels'
+import { needsDrain } from '@/world/placement'
+import { P_ATM_BAR } from '@/data/balance'
+import { BUILDING_NAMES } from '@/data/buildings'
+import { FLUIDS } from '@/data/fluids'
+import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
+import { readAir } from '@/simulation/environment/air'
+import { boilAt } from '@/simulation/space/phase'
+import { facePressure, surface } from '@/simulation/space/water'
+import {
+  adjacent,
+  buildingAt,
+  cellId,
+  cellVolume,
+  DOWN,
+  FACES,
+  gasVolume,
+  heightOf,
+  lakeCell,
+  panelAt,
+  siteOf,
+  solid,
+  waterAt,
+} from '@/world/space/geometry'
+import { aperture, traceRegion } from '@/world/space/links'
+import { basin, faults, type Fault } from '@/world/space/survey'
+import { element } from '../dom'
+import { workshop as ws } from './state'
+
+const num = (n: number, d = 1) => Number(n.toFixed(d)).toLocaleString('zh-CN', { maximumFractionDigits: d })
+
+export function selectedId() {
+  return ws.focus ? cellId(ws.focus.x, ws.focus.y, game.world.level) : -1
+}
+
+function geometry(id: number) {
+  const w = game.world,
+    s = w.space
+  const shell = traceRegion(w, id, 'shell')
+  const survey = shell.escape ? traceRegion(w, id) : shell
+  const pool = shell.escape ? basin(w, id) : null
+  const cells = pool?.cells.length ? pool.cells : shell.escape ? [id] : shell.cells
+  return {
+    s,
+    rev: s.revision,
+    id,
+    cells,
+    capacity: pool?.capacity || (!shell.escape ? shell.capacity : 0),
+    escape: survey.escape,
+    ports: shell.ports,
+  }
+}
+let cached: ReturnType<typeof geometry> | undefined
+function region(id: number) {
+  const s = game.world.space
+  if (cached?.id !== id || cached?.s !== s || cached.rev !== s.revision) cached = geometry(id)
+  return cached
+}
+
+function portFocus(action: Fault) {
+  const { x, y, z } = siteOf(action.id)
+  return (
+    '<button class="z-link" data-go="' +
+    action.id +
+    '" data-dir="' +
+    action.dir +
+    '">' +
+    action.reason +
+    ' · ' +
+    formatLevel(z) +
+    ' (' +
+    (x + 1) +
+    ', ' +
+    (y + 1) +
+    ') ' +
+    faceNames[action.dir] +
+    '面　›</button>'
+  )
+}
+const stat = (label: string, value: string) =>
+  '<div><small>' + label + '</small><strong>' + value + '</strong></div>'
+
+function diagnose(id: number) {
+  const w = game.world,
+    s = w.space
+  const survey = region(id)
+  let base = id
+  while (base >= 0) {
+    const lower = adjacent(s, base, DOWN)
+    if (!aperture(panelAt(s, base, DOWN)) || waterAt(s, lower) < cellVolume(w, lower) - 1e-7) break
+    base = lower
+  }
+  const column = surface(game, base)
+  const pocket = gasVolume(w, id) > 1e-7 ? id : column.id
+  const a = readAir(game, pocket)
+  const p = panelAt(s, id, ws.dir)
+  const building = buildingAt(w, id)
+  const water = s.water.get(id)
+  const current = s.currents.get(id)
+  let total = 0,
+    phase = 0,
+    volume = 0
+  const included = new Set(survey.cells)
+  for (const cell of included) {
+    total += waterAt(s, cell)
+    volume += gasVolume(w, cell)
+    phase += s.phaseRates.get(cell) ?? 0
+  }
+  const mixture = Object.entries(a.fractions)
+    .filter(([, v]) => v > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => (FLUIDS[k]?.formula ?? '') + ' ' + (n < 0.0001 ? '&lt;0.01' : num(100 * n, 2)) + '%')
+    .join(' · ')
+  const level = heightOf(base) + column.depth
+  const airId = pocket === id ? '' : ' · ' + formatLevel(heightOf(pocket))
+  const label = !survey.escape ? '围合容积' : survey.capacity ? '蓄水上限' : '当前格容'
+  const alert = !a.volumeL
+    ? '液体充满 · 无气相缓冲'
+    : a.pressure > 3.5
+      ? '高压 · 检查泄放通路'
+      : a.pressure < 0.05
+        ? '低压 · 检查补气通道'
+        : ''
+  const rows = [
+    stat('绝压' + airId, a.volumeL ? num(a.pressure, 4) + ' bar' : '无气相'),
+    stat('水深 · 液面', column.depth ? num(column.depth, 3) + ' 格 · ' + num(level, 2) : '无水'),
+    stat('库存 / ' + label, num(total) + ' / ' + num(survey.capacity || cellVolume(w, id), 0) + ' L'),
+    stat('气相空间 · 气温', num(volume, 0) + ' L · ' + num(a.temp) + ' °C'),
+    stat('水温 / 沸点', (water ? num(water.temp) : '—') + ' / ' + num(boilAt(column.pressure)) + ' °C'),
+    stat(
+      '表压 · ' + (phase < 0 ? '冷凝' : '汽化'),
+      num(a.pressure - P_ATM_BAR, 3) + ' bar · ' + num(Math.abs(phase), 3) + ' L/s',
+    ),
+  ]
+  const meter = survey.capacity ? Math.min(100, (100 * total) / survey.capacity) : 0
+  const ports = [...survey.ports].map((code) => ({ id: Math.floor(code / 6), dir: FACES[code % 6]! }))
+  const near = ports.flatMap(({ id, dir }) => {
+    const port = panelAt(s, id, dir)
+    if (!port) return []
+    const value =
+      port.fitting === 'heat'
+        ? num(port.heat ?? 0, 0) + ' 热量/s'
+        : num(Math.abs(port.rate ?? 0), 2) + (port.medium === 'liquid' ? ' L/s' : ' SL/s')
+    return [portFocus({ id, dir, reason: fittings[port.fitting].name + ' ' + value })]
+  })
+  const warning = faults(w).find((f) => included.has(f.id))
+  const hasOpening = ports.some(({ id, dir }) => aperture(panelAt(s, id, dir)))
+  const exitFace = survey.escape ?? (hasOpening ? traceRegion(w, pocket, 'gas').escape : null)
+  const exit = exitFace
+    ? portFocus({ ...exitFace, reason: '通向室外' })
+    : hasOpening
+      ? '阀孔已开 · 气路被水封或隔板阻断'
+      : '已围合 · 无开放面'
+  const port = p
+    ? '<strong>' +
+      faceNames[ws.dir] +
+      '面 · ' +
+      plates[p.material].name +
+      ' · ' +
+      fittings[p.fitting].name +
+      '</strong>' +
+      '　' +
+      num(p.temp) +
+      ' °C<br>' +
+      (p.message ?? '') +
+      (p.fitting === 'wall' || p.fitting === 'heat'
+        ? ' · 向内热流 ' + num(p.heat ?? 0) + ' /s'
+        : ' · ' +
+          num((p.opening ?? 1) * 100, 2) +
+          '% · ' +
+          num(p.rate ?? 0, 2) +
+          (p.medium === 'liquid' ? ' L/s' : ' SL/s')) +
+      (p.steamRate ? ' · 蒸汽 ' + num(p.steamRate) + ' SL/s' : '') +
+      (p.fitting === 'valve' || p.fitting === 'inlet' || p.fitting === 'outlet'
+        ? ' · 孔位绝压 ' + num(facePressure(game, id, ws.dir, p.height), 3) + ' bar'
+        : '') +
+      (p.back != null ? ' · 背压 ' + num(p.back, 3) + ' bar' : '')
+    : '此面未铺板'
+  return (
+    (alert ? '<div class="z-alert">' + alert + '</div>' : '') +
+    (warning ? portFocus(warning) : '') +
+    '<div class="z-stats">' +
+    rows.join('') +
+    '</div>' +
+    '<div class="z-gauge"><i style="width:' +
+    meter +
+    '%"></i></div>' +
+    '<div class="z-note">' +
+    (mixture || '无气体') +
+    '</div>' +
+    '<div class="z-block">' +
+    port +
+    '<br>' +
+    exit +
+    '</div>' +
+    (building
+      ? '<button class="z-link" id="zDevice">查看' + BUILDING_NAMES[building.type] + '　›</button>'
+      : '') +
+    (building && needsDrain(game, building)
+      ? '<button class="z-link" id="zDrain">拆前排放 · 释放到本格　›</button>'
+      : '') +
+    near.join('') +
+    '<div class="z-note">本格净水流 ' +
+    num(s.flows.get(id) ?? 0, 2) +
+    ' L/s' +
+    (current ? ' · 流向' + faceNames[current.dir] + '面' : '') +
+    ' · 库存 ' +
+    num(water?.liters ?? 0, 2) +
+    ' L</div>'
+  )
+}
+
+export function refreshProbe() {
+  const w = game.world,
+    s = w.space
+  const id = selectedId()
+  const status =
+    id < 0
+      ? '点选一个格子'
+      : solid(w, id)
+        ? lakeCell(w, id)
+          ? '天然水域 · 岸边可开渠'
+          : '实心地层 · 挖掘可形成空腔'
+        : diagnose(id)
+  const body = element('zReading')
+  const ledger = s.ledger
+  let html =
+    status +
+    '<div class="z-note">全场累计 · 进水 ' +
+    num(ledger.pipeIn) +
+    ' L · 出水 ' +
+    num(ledger.pipeOut) +
+    ' L · 湖岸净补水 ' +
+    num(ledger.lakeIn - ledger.lakeOut) +
+    ' L<br>汽化 ' +
+    num(ledger.vaporized, 3) +
+    ' L · 冷凝 ' +
+    num(ledger.condensed, 3) +
+    ' L · 排汽 ' +
+    num(ledger.steamOut, 0) +
+    ' SL</div>'
+  if (s.levels.size) {
+    const power = occupiedLevels(w)
+      .sort((a, b) => b.level - a.level)
+      .map(({ level, powerState }) => {
+        const { totalSupply, totalDemand } = powerState
+        if (!totalSupply && !totalDemand) return ''
+        return (
+          '<button class="z-link" data-plane="' +
+          level +
+          '">' +
+          formatLevel(level) +
+          '　' +
+          num(totalSupply) +
+          ' / ' +
+          num(totalDemand) +
+          ' kW' +
+          (totalSupply < totalDemand ? ' · 供电不足' : '') +
+          '　›</button>'
+        )
+      })
+      .join('')
+    if (power) html += '<div class="z-block">分层电网 · 供电 / 需求' + power + '</div>'
+  }
+  if (s.enabled) {
+    const issue = faults(w).find((f) => f.id !== id)
+    if (issue) html += portFocus(issue)
+  }
+  if (!body.matches(':active') && body.innerHTML !== html) body.innerHTML = html
+}

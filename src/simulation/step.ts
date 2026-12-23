@@ -1,3 +1,9 @@
+import { propagateSpatialPressure } from './fluid/pressure'
+import { cellId } from '@/world/space/geometry'
+import { stepSpatialHeat } from './space/thermal'
+import { stepPorts } from './space/ports'
+import { stepWater } from './space/water'
+import { atLevel, occupiedLevels } from '@/world/space/levels'
 import type { GameState } from '@/core/types/game'
 import { tickStageSteadyGoals } from '@/progression/stages'
 import { recoverFunds } from '@/simulation/economy'
@@ -16,10 +22,52 @@ import { sampleAllBuildingsTelemetry } from '@/simulation/telemetry'
 import { solveConduction } from '@/simulation/thermal/conduction'
 
 export function stepSimulation(game: GameState, dt: number) {
+  const viewed = game.world.level
+  const source = game
+  game = atLevel(game, 0)
+  if (game.world.space.enabled) game.world.space.elapsed += dt
   const external = game.world.boundaryFlow
   external.airSL = external.waterL = external.exhaustSL = external.returnL = 0
   game.runtime.beltAnimTime += dt
   recoverFunds(game, dt)
+  const worlds = occupiedLevels(game.world)
+  const ready = []
+  const seeds: number[] = []
+  for (const world of worlds) {
+    const local = atLevel(game, world.level)
+    // Suppress positional effects belonging to a hidden slice.
+    const plane =
+      world.level === viewed
+        ? local
+        : {
+            ...local,
+            emit: (event: Parameters<GameState['emit']>[0]) => {
+              if (!('x' in event)) source.emit(event)
+            },
+          }
+    const prev = prepareMachinery(plane, dt, seeds)
+    ready.push({ plane, prev })
+  }
+  if (seeds.length) propagateSpatialPressure(game, seeds)
+  for (const { plane, prev } of ready) stepMachinery(plane, dt, prev)
+  if (game.world.space.enabled) {
+    stepPorts(game, dt)
+    stepWater(game, dt)
+    stepSpatialHeat(game, dt)
+  }
+  stepMedia(game, dt)
+  for (const world of worlds) stepEnvironmentTemperature(atLevel(game, world.level), dt)
+  tickStageSteadyGoals(game, dt)
+  game.runtime.telemetryAccum += dt
+  if (game.runtime.telemetryAccum >= 1) {
+    game.runtime.telemetryAccum -= 1
+    if (game.runtime.telemetryAccum >= 1) game.runtime.telemetryAccum = 0
+    for (const world of worlds) sampleAllBuildingsTelemetry(atLevel(game, world.level))
+  }
+  game.emit({ type: 'tick' })
+}
+
+function prepareMachinery(game: GameState, dt: number, seeds: number[]) {
   resetMovement(game, dt)
   // One row-major pass per stage. A cell can observe a neighbour changed earlier this tick.
   updateProduction(game, dt)
@@ -27,7 +75,13 @@ export function stepSimulation(game: GameState, dt: number) {
   if (sampleControls(game)) recomputePowerGrid(game)
   const pressureSeeds = pumpWater(game, dt)
   updateIntakes(game, dt)
-  propagatePressure(game, pressureSeeds)
+  if (game.world.space.panels.size) {
+    for (const { x, y } of pressureSeeds) seeds.push(cellId(x, y, game.world.level))
+  } else propagatePressure(game, pressureSeeds)
+  return prevPressures
+}
+
+function stepMachinery(game: GameState, dt: number, prevPressures: ReturnType<typeof updatePressure>) {
   const { thermalConduits, regulatorPowerChanged } = updateDevices(game, dt)
   solveConduction(game, thermalConduits, dt)
   if (regulatorPowerChanged) {
@@ -36,20 +90,4 @@ export function stepSimulation(game: GameState, dt: number) {
   }
   applyPressureHeat(prevPressures)
   transferFluids(game, dt)
-  // Gas carries sensible heat. The surface diffuses it in a separate reservoir.
-  stepMedia(game, dt)
-  stepEnvironmentTemperature(game, dt)
-
-  // Advance steady-state power & pressure stage goals
-  tickStageSteadyGoals(game, dt)
-
-  // Sample building telemetry once per simulated second for the Stats tab
-  game.runtime.telemetryAccum += dt
-  if (game.runtime.telemetryAccum >= 1.0) {
-    game.runtime.telemetryAccum -= 1.0
-    if (game.runtime.telemetryAccum >= 1.0) game.runtime.telemetryAccum = 0
-    sampleAllBuildingsTelemetry(game)
-  }
-
-  game.emit({ type: 'tick' })
 }

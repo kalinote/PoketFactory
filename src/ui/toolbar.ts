@@ -1,3 +1,4 @@
+import { closeWorkshop, workshop } from './space/state'
 import { isTool } from '@/data/tools'
 import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
@@ -85,6 +86,7 @@ export function updateCanvasCursor(tile: Position | null = null) {
 export function closeAirView() {
   if (!ui.airView) return
   ui.airView = null
+  element('zWorkshop').before(element('zRail'))
   element('airView').hidden = true
   clampCamera()
   element('btnAirView').setAttribute('aria-pressed', 'false')
@@ -92,6 +94,7 @@ export function closeAirView() {
 
 export function selectTool(tool: Tool) {
   if (!isTool(tool)) return
+  if (workshop.open) closeWorkshop()
   closeAirView()
   if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
   ui.longPressTimer = null

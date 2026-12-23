@@ -1,4 +1,5 @@
 import { rotate } from '@/core/directions'
+import { switchLevel } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { saveGame } from '@/persistence/local'
@@ -39,6 +40,7 @@ export function bindInputControls() {
 
   element('btnRecenter', 'button').addEventListener('click', () => {
     ensureAudio()
+    switchLevel(0)
     centerCamera(1)
     sfxRotate()
   })

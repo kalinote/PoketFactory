@@ -11,6 +11,8 @@ import { AMBIENT_TEMP, INTAKE_BASE_RPM, ROWS } from '@/data/balance'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { isActuator } from '@/simulation/fluid/control'
 import { saveModules } from '../modules'
+import { ground } from '@/world/space/geometry'
+import { saveSpace } from '../space'
 import { saveAir } from '../air'
 import { SAVE_VERSION } from '../version'
 import type { SavedBuilding, SaveData } from './schema'
@@ -50,7 +52,7 @@ function reactor(b: Chamber | Tank) {
   }
 }
 
-function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
+function serializeBuilding(b: Building, x: number, y: number, spatial = false): SavedBuilding {
   const record: SavedBuilding = { x, y, t: b.type, d: b.dir }
   if (hasIntake(b) && ((b.inFluids && getFluidTotal(b.inFluids)) || (hasRotor(b) && b.smoothKW)))
     record.stage = { f: b.inFluids, t: b.inTemp, p: b.inPress, rotor: hasRotor(b) ? b.smoothKW : undefined }
@@ -58,7 +60,8 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
   const pf = countBuildingPortFilters(b) > 0 ? b.portFilters : undefined
 
   if (isBelt(b) || b.type === 'splitter') {
-    if (b.item) record.bi = { ...solid(b.item), mp: nonzero(b.item.meltProg, 0.005, 3) }
+    if (b.item)
+      record.bi = { ...solid(b.item), mp: spatial ? b.item.meltProg : nonzero(b.item.meltProg, 0.005, 3) }
   } else if (isChamber(b)) {
     record.sm = {
       ...chamberPorts(b),
@@ -72,7 +75,7 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
       tt: b.targetTempC,
       be: flag(b.burnEnabled),
       ct: b.chamberTemp,
-      gc: nonzero(b.gasifyCoalRem, 0.0000005, 6),
+      gc: spatial ? b.gasifyCoalRem : nonzero(b.gasifyCoalRem, 0.0000005, 6),
       lf: b.liquidFeed,
       ss: b.surfaceStock,
       wIn: b.waterInL || undefined,
@@ -178,8 +181,18 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
         }
         break
       case 'intake':
-        if (b.blowMode !== 'auto' || b.speedMult !== 1 || b.targetRpm !== INTAKE_BASE_RPM) {
-          record.ik = { bm: b.blowMode, sp: b.speedMult, rpm: Math.round(b.targetRpm) }
+        if (
+          (spatial && b.actualRpm) ||
+          b.blowMode !== 'auto' ||
+          b.speedMult !== 1 ||
+          b.targetRpm !== INTAKE_BASE_RPM
+        ) {
+          record.ik = {
+            bm: b.blowMode,
+            sp: b.speedMult,
+            rpm: Math.round(b.targetRpm),
+            actual: spatial ? b.actualRpm : undefined,
+          }
         }
         break
       case 'heat_pipe':
@@ -194,13 +207,18 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
           pl: b.packPolicy,
           iv: b.packIntervalSec,
           tc: b.packTargetCount,
-          tm: nonzero(b.packTimer, 0.01, 2),
+          tm: spatial ? b.packTimer : nonzero(b.packTimer, 0.01, 2),
           bf: queue(b.buf),
           oq: queue(b.outQueue),
         }
         break
       case 'bottler':
-        record.bt = { md: b.mode, fm: fluids(b.fluids, 0.005), c: Math.round(b.temp), oq: queue(b.outQueue) }
+        record.bt = {
+          md: b.mode,
+          fm: fluids(b.fluids, spatial ? 0 : 0.005),
+          c: spatial ? b.temp : Math.round(b.temp),
+          oq: queue(b.outQueue),
+        }
         break
     }
   if (isActuator(b) && b.control) record.ctrl = { ...b.control }
@@ -210,9 +228,11 @@ function serializeBuilding(b: Building, x: number, y: number): SavedBuilding {
 }
 
 export function serializeGame({ world, progress, economy, runtime }: GameState): SaveData {
+  world = ground(world)
+  const record = (b: Building, x: number, y: number) => serializeBuilding(b, x, y, world.space.enabled)
   const buildings: SavedBuilding[] = []
   for (const [y, row] of world.grid.entries()) {
-    for (const [x, b] of row.entries()) if (b) buildings.push(serializeBuilding(b, x, y))
+    for (const [x, b] of row.entries()) if (b) buildings.push(record(b, x, y))
   }
   return {
     schemaVersion: SAVE_VERSION,
@@ -230,12 +250,13 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     deliveredFluids: economy.deliveredFluids,
     creativeMode: runtime.creativeMode,
     atmosphere: saveAir(world),
+    space: saveSpace(world, runtime, record),
     modules: saveModules(world),
     media: world.media.size ? Array.from(world.media, ([id, p]) => ({ id, ...p })) : undefined,
     mixingTime: world.mixingTime,
     envTemp:
       world.envTempGrid.length === ROWS
-        ? world.envTempGrid.map((row) => row.map((t) => Math.round(t * 10) / 10))
+        ? world.envTempGrid.map((row) => row.map((t) => (world.space.enabled ? t : Math.round(t * 10) / 10)))
         : undefined,
     buildings,
   }

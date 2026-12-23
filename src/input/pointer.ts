@@ -1,3 +1,6 @@
+import { focusSpace } from '@/ui/space/workshop'
+import { workshop } from '@/ui/space/state'
+import { editing, previewEdit } from '@/ui/space/editor'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { isBelt } from '@/buildings/guards'
@@ -74,6 +77,7 @@ function endPointer(e: PointerEvent) {
   ui.longPressTile = null
 
   if (e.type === 'pointercancel' || middlePan) {
+    if (editing()) workshop.preview = null
     ui.buildPreview = null
     ui.route = null
     ui.pointerId = null
@@ -81,14 +85,17 @@ function endPointer(e: PointerEvent) {
     if (ui.boxSelecting) clearBoxSelection()
     return
   }
-  if (ui.route) {
+  if (editing() && ui.downTile && tile) {
+    previewEdit(ui.downTile, tile)
+  } else if (ui.route) {
     const route = ui.route
     ui.route = null
     ui.buildPreview = null
     finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
-      if (ui.airView) {
+      if (workshop.open) focusSpace(tile)
+      else if (ui.airView) {
         ui.airView.pinned = { x: tile.x, y: tile.y }
         sfxRotate()
       } else if (isHub(game, tile.x, tile.y)) {
@@ -215,6 +222,7 @@ export function bindInputPointer() {
     }
 
     if (activePointers.size === 2) {
+      if (editing()) workshop.preview = null
       ui.route = null
       ui.isPointerDown = false
       ui.pointerId = null
@@ -256,6 +264,10 @@ export function bindInputPointer() {
     ui.downTile = tile
     ui.route = null
 
+    if (editing() && tile && !middlePan) {
+      previewEdit(tile, tile)
+      return
+    }
     if (isPlaceableBuildingTool(ui.activeTool) && tile) {
       ui.buildPreview = { x: tile.x, y: tile.y }
     }
@@ -326,6 +338,13 @@ export function bindInputPointer() {
 
     if (!ui.isPointerDown || e.pointerId !== ui.pointerId) return
 
+    if (editing() && !middlePan && ui.downTile) {
+      if (hoverTile && (hoverTile.x !== ui.lastDragTile?.x || hoverTile.y !== ui.lastDragTile?.y)) {
+        ui.lastDragTile = hoverTile
+        previewEdit(ui.downTile, hoverTile)
+      }
+      return
+    }
     if (ui.activeTool === 'pan' || middlePan) {
       const dx = e.clientX - ui.panLastX
       const dy = e.clientY - ui.panLastY

@@ -1,3 +1,4 @@
+import { switchLevel } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { categories, isTool } from '@/data/tools'
@@ -88,6 +89,7 @@ export function bindUiToolbar() {
 }
 
 function followTask() {
+  switchLevel(0)
   const next = nextTask()
   if (!next) return
   selectTool(next.tool)

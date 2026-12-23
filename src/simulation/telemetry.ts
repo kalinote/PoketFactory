@@ -148,7 +148,7 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
 }
 
 export function sampleAllBuildingsTelemetry(game: GameState) {
-  game.runtime.telemetrySec++
+  if (!game.world.level) game.runtime.telemetrySec++
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
@@ -158,5 +158,5 @@ export function sampleAllBuildingsTelemetry(game: GameState) {
       if (b._hist.length > TELEMETRY_MAX) b._hist.shift()
     }
   }
-  game.emit({ type: 'telemetry' })
+  if (!game.world.level) game.emit({ type: 'telemetry' })
 }

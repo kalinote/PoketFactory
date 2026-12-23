@@ -1,3 +1,6 @@
+import { mixSpatialAir } from '../space/atmosphere'
+import { FACES, adjacent } from '@/world/space/geometry'
+import { gasLink, obstruction } from '@/world/space/links'
 import type { GameState } from '@/core/types/game'
 import type { AirFlow } from '@/core/types/air'
 import type { Amounts } from '@/core/types/material'
@@ -32,6 +35,14 @@ function passage(game: GameState, id: number) {
 }
 
 export function linkOpenness(game: GameState, left: number, right: number) {
+  if (game.world.space.enabled) {
+    const d = FACES.find((d) => adjacent(game.world.space, left, d) === right)
+    if (d === undefined) return 0
+    return (
+      gasLink(game.world, left, d, right) *
+      Math.min(obstruction(game.world, left), obstruction(game.world, right))
+    )
+  }
   if (column(game, left).room !== column(game, right).room) return 0
   return Math.min(passage(game, left), passage(game, right))
 }
@@ -252,6 +263,7 @@ function commit(game: GameState, node: Frame) {
 }
 
 export function mixAir(game: GameState) {
+  if (game.world.space.enabled) return mixSpatialAir(game)
   const { world } = game
   const a = world.atmosphere
   a.flows.clear()

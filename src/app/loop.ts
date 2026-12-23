@@ -1,5 +1,6 @@
+import { refreshWorkshop } from '@/ui/space/panel'
 import { refreshAirPanel } from '@/ui/air'
-import { frameStarter } from '@/ui/guidance'
+import { frameStarter, frameStructures } from '@/ui/guidance'
 import { createFrameClock, FIXED_SIM_DT } from '@/app/clock'
 import { game } from '@/app/session'
 import { randomSeedString } from '@/core/random'
@@ -31,6 +32,7 @@ export function startGame() {
   updateHUD()
   resize()
   if (fresh) frameStarter()
+  else frameStructures()
   window.addEventListener('resize', resize)
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
   observer?.observe(stageWrap)
@@ -44,6 +46,7 @@ export function startGame() {
       stepParticles(visualDt)
       render(visualDt)
       refreshAirPanel(timestamp)
+      refreshWorkshop(timestamp)
       renderObservation(visualDt)
     } catch (error) {
       console.error('[loop]', error)

@@ -4,6 +4,9 @@ import { restoreJson } from './json/restore'
 import { serializeGame } from './json/serialize'
 import { SAVE_KEY } from './version'
 
+export const SPACE_BACKUP_KEY = SAVE_KEY + '_before_space'
+const backedUp = new WeakSet<GameState['world']['space']>()
+
 function report(game: GameState, status: SaveStatus) {
   game.runtime.saveStatus = status
   game.emit({ type: 'storage', status })
@@ -14,6 +17,12 @@ export function saveGame(game: GameState, replace = false): boolean {
   if (game.runtime.saveStatus === 'protected' && !replace) return false
   if (!game.storage) return false
   try {
+    const space = game.world.space
+    if (space.enabled && !backedUp.has(space)) {
+      const old = game.storage.getItem(SAVE_KEY)
+      if (old && !JSON.parse(old)?.space) game.storage.setItem(SPACE_BACKUP_KEY, old)
+      backedUp.add(space)
+    }
     game.storage.setItem(SAVE_KEY, JSON.stringify(serializeGame(game)))
   } catch {
     report(game, 'failed')

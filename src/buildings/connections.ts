@@ -1,3 +1,4 @@
+import { crossesPanel } from '@/world/space/geometry'
 import { isChamberDirSolidOut } from '@/buildings/chambers'
 import { isBelt, isChamber, isConduit, isContainer, isTankBuilding } from '@/buildings/guards'
 import { canHeatConductTarget } from '@/buildings/kinds'
@@ -41,6 +42,7 @@ export function resolveThroughBridge(game: GameState, nx: number, ny: number, di
   const bridges: Building<'bridge'>[] = []
   for (let hop = 0; hop < 8; hop++) {
     if (!inBounds(cx, cy)) return { x: cx, y: cy, b: null, bridges }
+    if (crossesPanel(game.world, cx, cy, dir)) return { x: -1, y: -1, b: null, bridges }
     const cell = getBuildingAt(game, cx, cy)
     if (!cell || cell.type !== 'bridge') return { x: cx, y: cy, b: cell, bridges }
     bridges.push(cell)

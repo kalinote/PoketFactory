@@ -47,6 +47,8 @@ export interface AirFlow {
 }
 
 export interface AirEvent {
+  /** The older high port samples Z+1 from a machine on Z0. */
+  sourceLevel: number
   action: '取气' | '排气' | '燃烧耗氧' | '排气受阻' | '缺氧'
   at: number
   amount: number

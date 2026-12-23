@@ -20,6 +20,8 @@ import {
   SMELTER_MAX_TEMP_C,
   STORAGE_CAP,
 } from '@/data/balance'
+import { restoreJson } from '../json/restore'
+import { occupiedLevels } from '@/world/space/levels'
 import { BitReader } from '@/persistence/codec/bits'
 import { saveGame } from '@/persistence/local'
 import { ensureFreeContracts } from '@/progression/contracts'
@@ -62,8 +64,16 @@ import { decodeEnvelope } from './envelope'
 export async function decodeAndApplySaveString(game: GameState, rawInput: string) {
   const body = await decodeEnvelope(rawInput)
   const { candidate, count } = decodeBody(body)
+  // Spatial imports may be substantially larger than old saves. Reserve
+  // storage for the full validated candidate before changing the live state.
+  const spatial = !!game.storage && (game.world.space.enabled || candidate.world.space.enabled)
+  if (
+    spatial &&
+    (game.runtime.saveStatus === 'protected' || !saveGame({ ...candidate, storage: game.storage }))
+  )
+    throw Error('本地空间不足或原档受保护，已保留当前工厂')
   applyCandidate(game, candidate)
-  const saved = saveGame(game)
+  const saved = spatial || saveGame(game)
   game.emit({ type: 'hud' })
   game.emit({ type: 'restored' })
   return { version: SAVE_VERSION, seed: candidate.world.mapSeed, count, saved }
@@ -72,6 +82,14 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
 export function decodeBody(body: Uint8Array) {
   const br = new BitReader(body)
   const bodyVersion = br.readVarUint()
+  if (bodyVersion === 10) {
+    const candidate = restoreJson(new TextDecoder('utf-8', { fatal: true }).decode(body.subarray(1)))
+    if (!candidate.world.space.enabled) throw new Error('空间数据缺失')
+    let count = 0
+    for (const w of occupiedLevels(candidate.world))
+      for (const row of w.grid) for (const b of row) if (b) count++
+    return { candidate, count }
+  }
   const modules = bodyVersion === 9
   const air = modules || bodyVersion === 8
   const rules = air || bodyVersion === 7

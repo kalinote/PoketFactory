@@ -1,3 +1,4 @@
+import type { Space } from './space'
 import type { Atmosphere } from './air'
 import type { ItemId } from '@/data/items'
 import type { BIOMES } from '@/data/biomes'
@@ -33,6 +34,10 @@ export interface Parcel {
   excess?: number
 }
 export interface WorldState {
+  level: number
+  space: Space
+  surface?: WorldState
+  preview?: boolean
   media: Map<number, Parcel>
   atmosphere: Atmosphere
   // Actual source replacement and accepted returns during this tick.

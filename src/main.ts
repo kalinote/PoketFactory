@@ -4,6 +4,8 @@ import './styles/modals.css'
 import './styles/factory.css'
 import './styles/library.css'
 import './styles/air.css'
+import './styles/space.css'
+import { bindWorkshop } from '@/ui/space/workshop'
 import { bindAirPanel } from '@/ui/air'
 import { game } from '@/app/session'
 import { startGame } from '@/app/loop'
@@ -21,6 +23,7 @@ import { bindInputSecondary } from '@/input/secondary'
 import { bindInputKeyboard } from '@/input/keyboard'
 
 game.emit = handleEvent
+bindWorkshop()
 bindAirPanel()
 bindInputPointer()
 bindUiToolbar()

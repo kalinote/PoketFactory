@@ -10,6 +10,7 @@ import { drawOverlays } from '@/rendering/overlays'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
 import { ctx } from '@/rendering/surface'
+import { drawGroundFeatures, drawStructure } from './space'
 import { drawTerrain } from '@/rendering/terrain'
 import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
@@ -35,6 +36,7 @@ export function render(visualDt = 0) {
   ctx.strokeRect(-1, -1, w + 2, h + 2)
 
   drawTerrain(w, h, visX0, visY0, visX1, visY1)
+  drawGroundFeatures(visX0, visY0, visX1, visY1)
   const beltCells = drawBelts()
   drawPipes(visX0, visY0, visX1, visY1)
   for (let y = visY0; y <= visY1; y++) {
@@ -91,5 +93,6 @@ export function render(visualDt = 0) {
     drawOverlays(w)
     drawParticles()
   }
+  drawStructure(visX0, visY0, visX1, visY1)
   ctx.restore()
 }

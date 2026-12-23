@@ -1,3 +1,4 @@
+import { parseSpace, restoreLevels } from '../space'
 import { createGame } from '@/core/state'
 import { hashSeed, mulberry32 } from '@/core/random'
 import { CONTRACT_POOL, ENG_PERKS } from '@/data/stages'
@@ -45,6 +46,7 @@ export function restoreJson(raw: string) {
     if (Number.isSafeInteger(num)) progress.contractSeq = Math.max(progress.contractSeq, num + 1)
   }
   ensureFreeContracts(candidate)
+  const space = data.space === undefined ? undefined : parseSpace(candidate, data.space)
   const occupied = new Set<string>()
   for (const record of data.buildings) {
     const { x, y, t } = record
@@ -52,11 +54,15 @@ export function restoreJson(raw: string) {
     if (occupied.has(key)) throw new Error('建筑坐标重复')
     occupied.add(key)
     const obstacle = getObstacle(candidate, x, y)
-    if (isHub(candidate, x, y) || (obstacle && !(t === 'pump' && obstacle === 'water'))) continue
+    if (isHub(candidate, x, y) || (obstacle && !(t === 'pump' && obstacle === 'water'))) {
+      if (space) throw Error('建筑坐标冲突')
+      continue
+    }
     setBuildingAt(candidate, x, y, restoreBuilding(record))
   }
   if (data.modules !== undefined) restoreModules(candidate, data.modules)
   if (data.atmosphere !== undefined) restoreAir(candidate, data.atmosphere)
   for (const { id, ...p } of data.media ?? []) restoreParcel(candidate, id, p)
+  if (space) restoreLevels(candidate, space)
   return candidate
 }

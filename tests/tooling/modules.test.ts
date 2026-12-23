@@ -26,6 +26,12 @@ for (const file of sources) {
     const spec = item.moduleSpecifier
     if (!spec || !ts.isStringLiteral(spec) || !/^(@\/|\.)/.test(spec.text) || spec.text.endsWith('.css'))
       continue
+    // Vite embeds the playable saves in both builds as text.
+    if (spec.text.endsWith('.txt?raw')) {
+      const asset = posix.join(posix.dirname(file), spec.text.slice(0, -4))
+      if (!readFileSync(asset, 'utf8').startsWith('PF')) throw Error('无效的实验存档 ' + asset)
+      continue
+    }
     const target = resolve(spec.text)
     all.add(target)
     const clause = ts.isImportDeclaration(item) ? item.importClause : item

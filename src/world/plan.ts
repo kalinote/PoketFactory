@@ -4,7 +4,7 @@ import { extendPath, type DragTool, type Crossing } from './drag'
 import { isBelt, isPipe } from '@/buildings/guards'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { getBuildingAt, keyOf, isHub, setBuildingAt } from './grid'
-import { finishPlacement } from './placement'
+import { finishPlacement, needsDrain } from './placement'
 import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
 
 // One isolated copy per gesture. Replay on the live grid on release so
@@ -23,7 +23,7 @@ export class RoutePlan {
     this.draft = {
       ...game,
       emit: () => {},
-      world: { ...game.world, grid },
+      world: { ...game.world, grid, preview: true },
       runtime: { ...game.runtime },
       economy: { ...game.economy, coins: Number.MAX_SAFE_INTEGER },
     }
@@ -55,6 +55,8 @@ export class RoutePlan {
     return !(endpoint && (b || isHub(this.draft, x, y)))
   }
   reason(game: GameState) {
+    if (game.world.level !== this.draft.world.level || game.world.space !== this.draft.world.space)
+      return '施工层已改变'
     if (this.cost > game.economy.coins) return '金币不足'
     for (const tile of this.tiles.values()) if (this.blocked(tile)) return '路线受阻'
     return ''
@@ -73,7 +75,8 @@ export class RoutePlan {
     return () => {
       for (const { x, y, b } of placed) {
         if (!b || getBuildingAt(game, x, y) !== b) return false
-        if ((isBelt(b) && b.item) || (isPipe(b) && getFluidTotal(b.fluids) > 0)) return false
+        if ((isBelt(b) && b.item) || (isPipe(b) && getFluidTotal(b.fluids) > 0) || needsDrain(game, b))
+          return false
       }
       for (const { x, y } of placed) setBuildingAt(game, x, y, null)
       game.economy.coins += cost

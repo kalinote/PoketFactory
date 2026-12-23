@@ -1,7 +1,8 @@
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { AirEvent, AirLayer, AirSpace } from '@/core/types/air'
-import { AREA, UPPER_AIR, createAtmosphere } from '@/data/atmosphere'
+import { cellId, cellVolume, gasVolume, heightOf } from '@/world/space/geometry'
+import { AREA, createAtmosphere } from '@/data/atmosphere'
 import { COLS, ROWS, P_ATM_BAR } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { getBuildingAt, inBounds } from '@/world/grid'
@@ -21,15 +22,25 @@ export interface AirSample {
 
 export function column(game: GameState, id: number) {
   const a = game.world.atmosphere
+  if (
+    (game.world.space.enabled || game.world.level !== 0) &&
+    (heightOf(id) < 0 || heightOf(id) >= a.map.layers)
+  )
+    return a.map.base
   return a.spaces.get(id % AREA) ?? a.map.base
 }
 
 export function airId(game: GameState, x: number, y: number, layer: AirLayer = 0) {
-  return y * COLS + x + (layer && game.world.atmosphere.map.layers === 2 ? UPPER_AIR : 0)
+  const w = game.world
+  return cellId(x, y, w.level + (layer && w.level === 0 && w.atmosphere.map.layers === 2 ? 1 : 0))
 }
 
 export function portLayer(game: GameState, x: number, y: number): AirLayer {
-  return getBuildingAt(game, x, y)?.highPort && game.world.atmosphere.map.layers === 2 ? 1 : 0
+  return game.world.level === 0 &&
+    getBuildingAt(game, x, y)?.highPort &&
+    game.world.atmosphere.map.layers === 2
+    ? 1
+    : 0
 }
 
 export function scaleMixture(map: Amounts, scale: number) {
@@ -45,8 +56,11 @@ export function readAir(game: GameState, id: number, background = false): AirSam
   const space = column(game, id)
   const p = background ? undefined : game.world.media.get(id)
   const layers = game.world.atmosphere.map.layers
-  const volumeL = space.volumeL / layers
-  const amountSL = p?.amountSL ?? space.amountSL / layers
+  const w = game.world
+  const spatial = w.space.enabled || w.level !== 0
+  const volumeL = !spatial ? space.volumeL / layers : background ? cellVolume(w, id) : gasVolume(w, id)
+  const amountSL =
+    p?.amountSL ?? (spatial ? volumeL * (space.amountSL / space.volumeL) : space.amountSL / layers)
   const temp = p?.tempC ?? space.tempC
   const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
   let mass = 0
@@ -59,8 +73,8 @@ export function readAir(game: GameState, id: number, background = false): AirSam
     volumeL,
     temp,
     capacity: amountSL * mixtureCapacity(fractions),
-    density: (mass * 1000 * amountSL) / volumeL,
-    pressure: P_ATM_BAR * (amountSL / volumeL) * ((temp + 273.15) / 298.15),
+    density: volumeL ? (mass * 1000 * amountSL) / volumeL : 0,
+    pressure: volumeL ? P_ATM_BAR * (amountSL / volumeL) * ((temp + 273.15) / 298.15) : 0,
   }
 }
 
@@ -96,7 +110,7 @@ export function setAirStock(game: GameState, id: number, stock: Amounts, temp: n
 
 export function airEvent(game: GameState, id: number, action: AirEvent['action'], amount: number) {
   const a = game.world.atmosphere
-  a.events.set(id, { action, amount, at: a.clock })
+  a.events.set(id, { action, amount, at: a.clock, sourceLevel: game.world.level })
 }
 
 // A device only debits a confirmed delivery. Selective withdrawal is limited to
@@ -123,7 +137,7 @@ export function withdrawAir(
 // Upper bound on injected standard litres. Hot gas also needs room to expand.
 // A high back pressure must stop a sender before it discards its own inventory.
 export function exhaustRoom(air: AirSample, temp: number, capacityPerSL: number, maxBar = 2.5) {
-  if (air.pressure >= maxBar || !(capacityPerSL > 0)) return 0
+  if (air.volumeL <= 0 || air.pressure >= maxBar || !(capacityPerSL > 0)) return 0
   // Solve (n+x)·T_mix = constant using heat-capacity-weighted temperature.
   // Merely adding the incoming partial pressure overfills a hot heavy plume.
   const target = (maxBar / P_ATM_BAR) * air.volumeL * 298.15

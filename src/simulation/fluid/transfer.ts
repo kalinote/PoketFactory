@@ -1,3 +1,4 @@
+import { crossesPanel } from '@/world/space/geometry'
 import { castingDie } from '@/data/components'
 import { channelTemperature } from '../thermal/wall'
 import { mixedTemperature } from '../thermal/physics'
@@ -45,12 +46,14 @@ export function pushFluidToTarget(
   addTemp: number,
   outTier = 'low',
   outPress = 0,
-  mode: 'preview' | 'deliver' = 'deliver',
+  mode: 'preview' | 'deliver' | 'space' = 'deliver',
+  admit = mixFluidMapInto,
 ): number {
   // A sender with multiple coproducts checks every port before making
   // the first delivery. Preview follows exactly the same admission rules.
   const preview = mode === 'preview'
   if (totalSend <= 1e-6 || !inBounds(tx, ty)) return 0
+  if (mode !== 'space' && crossesPanel(game.world, tx, ty, outDir)) return 0
   const srcKind = getFluidMapKind(srcMap)
   if (!srcKind) return 0
   const srcTot = getFluidTotal(srcMap)
@@ -77,6 +80,7 @@ export function pushFluidToTarget(
       outTier,
       outPress,
       mode,
+      admit,
     )
     if (!preview && moved > 1e-5) {
       const pKey = getPrimaryFluidKey(srcMap)
@@ -112,14 +116,14 @@ export function pushFluidToTarget(
     const th = getTankHost(game, tx, ty)
     if (!th || getPressureTier(th.b.type) !== outTier) return 0
     refreshTankLimits(game, th.x, th.y, th.b)
-    return mixFluidMapInto(th.b, srcMap, totalSend, addTemp, preview)
+    return admit(th.b, srcMap, totalSend, addTemp, preview)
   }
   if (isContainer(dst)) {
     if (getPressureTier(dst.type) !== outTier) return 0
     if (dst.type === 'valve' && (!dst.open || dst.dir !== outDir)) return 0
     if (isTankBuilding(dst)) refreshTankLimits(game, tx, ty, dst)
     const vMult = dst.type === 'valve' ? (dst.flowRate ?? 1.0) : 1.0
-    return mixFluidMapInto(dst, srcMap, totalSend * vMult, addTemp, preview)
+    return admit(dst, srcMap, totalSend * vMult, addTemp, preview)
   }
 
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)

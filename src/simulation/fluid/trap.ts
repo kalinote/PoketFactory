@@ -1,3 +1,4 @@
+import { crossesPanel } from '@/world/space/geometry'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -35,6 +36,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
   const { destination } = outletState(game, x, y, b.dir)
   let drained = 0
   function drain(source: Amounts, liquids: Amounts, temp: number) {
+    if (crossesPanel(game.world, ox, oy, b.dir)) return
     const total = getLiquidTotal(liquids)
     if (!total) return
     const take = Math.min(total, STEAM_TRAP_RATE_LS * dt - drained)

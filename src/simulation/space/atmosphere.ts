@@ -1,0 +1,323 @@
+import type { GameState } from '@/core/types/game'
+import type { AirFlow } from '@/core/types/air'
+import type { Amounts } from '@/core/types/material'
+import type { Face, Space } from '@/core/types/space'
+import { AREA, MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
+import { P_ATM_BAR, COLS, DX, DY } from '@/data/balance'
+import { adjacent, solid, DOWN, FACES, heightOf, opposite, panelAt, UP } from '@/world/space/geometry'
+import { surfaces } from '@/world/space/sections'
+import { gasLink, obstruction } from '@/world/space/links'
+import { mixtureCapacity } from '../thermal/physics'
+import { readAir, scaleMixture, storeAir, type AirSample } from '../environment/air'
+import { airActivation, reactAir } from '../environment/reactions'
+import { getEnvTemp, addEnvHeat } from '../environment/temperature'
+import { contactHeat } from '../thermal/physics'
+
+type Node = {
+  air: AirSample
+  incoming: Amounts
+  rate: number
+  receivedHeat: number
+  flow: AirFlow
+  pass: number
+  windX: number
+  windY: number
+}
+function frame(g: GameState, air: AirSample, roof: number, exterior = false): Node {
+  const atm = g.world.atmosphere
+  const jet = exterior ? undefined : atm.jets.get(air.id)
+  // An outdoor wind cannot drive a current under a sealed roof. Local
+  // blowers, buoyancy and pressure gradients remain active inside.
+  const wind = air.space.room === 0 && heightOf(air.id) > roof ? atm.map.wind : undefined
+  const x = (wind ? wind.speed * DX[wind.dir] : 0) + (jet ? jet.speed * DX[jet.dir] : 0)
+  const y = (wind ? wind.speed * DY[wind.dir] : 0) + (jet ? jet.speed * DY[jet.dir] : 0)
+  const factor = Math.min(0.09, 0.18 / (Math.abs(x) + Math.abs(y) || 1))
+  return {
+    air,
+    incoming: {},
+    rate: 0,
+    receivedHeat: 0,
+    flow: { incoming: 0, outgoing: 0, outsideIn: 0, outsideOut: 0, rise: 0, dx: 0, dy: 0 },
+    pass: exterior ? 1 : obstruction(g.world, air.id),
+    windX: x * factor,
+    windY: y * factor,
+  }
+}
+function add(map: Amounts, sample: AirSample, n: number) {
+  for (const key in sample.fractions) map[key] = (map[key] ?? 0) + n * (sample.fractions[key] ?? 0)
+}
+function deliver(source: Node, target: Node, request: number) {
+  const n =
+    request * (source.rate > 0.95 * source.air.amountSL ? (0.95 * source.air.amountSL) / source.rate : 1)
+  if (!(n > 0)) return 0
+  source.flow.outgoing += n
+  target.flow.incoming += n
+  add(target.incoming, source.air, n)
+  target.receivedHeat += source.air.temp * source.air.capacity * (n / source.air.amountSL)
+  return n
+}
+function record(flow: AirFlow, d: Face, n: number) {
+  if (d >= 4) {
+    flow.rise += d === UP ? n : -n
+    return
+  }
+  flow.dx += n * (DX[d as number] ?? 0)
+  flow.dy += n * (DY[d as number] ?? 0)
+  if (n > (flow.strongestOut ?? 1e-7)) {
+    flow.toward = d
+    flow.strongestOut = n
+  }
+  if (-n > (flow.strongestIn ?? 1e-7)) {
+    flow.from = d
+    flow.strongestIn = -n
+  }
+}
+
+interface Link {
+  a: Node
+  b: Node
+  d: Face
+  ab: number
+  ba: number
+  outside: boolean
+}
+function compositionDiff(a: Amounts, b: Amounts) {
+  if (a === b) return false
+  for (const k in a) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 2e-6) return true
+  for (const k in b) if (!a[k] && (b[k] ?? 0) > 2e-6) return true
+  return false
+}
+function request(a: Node, b: Node, d: Face, open: number, outside: boolean): Link | undefined {
+  const l = a.air,
+    r = b.air
+  const pass = open * Math.min(a.pass, b.pass)
+  if (!pass) return
+  const v = Math.min(l.volumeL, r.volumeL)
+  const diff = l.pressure - r.pressure
+  const horizontal = d < 4
+  const dx = DX[d as number] ?? 0,
+    dy = DY[d as number] ?? 0
+  const driveA = Math.max(0, a.windX * dx + a.windY * dy)
+  const driveB = Math.max(0, -b.windX * dx - b.windY * dy)
+  const gradient = Math.abs(l.temp - r.temp) > 0.02 || compositionDiff(l.fractions, r.fractions)
+  // Diffusion swaps equal amounts; a pressure difference moves net mass.
+  // An active air column cannot drain a tiny residual pocket in a single tick.
+  let swap = gradient ? 0.047 * v * Math.min(l.amountSL / l.volumeL, r.amountSL / r.volumeL) : 0
+  if (!horizontal) {
+    const upper = d === UP ? r : l,
+      lower = d === UP ? l : r
+    const buoyancy = Math.max(0, (upper.density - lower.density) / Math.max(1e-8, upper.density))
+    if (buoyancy > 0.00001 && gradient) swap += Math.min(l.amountSL, r.amountSL) * Math.sqrt(buoyancy) * 0.1
+  }
+  const drift = Math.abs(diff) > 0.00009 ? (0.13 * diff * v * 298.15) / P_ATM_BAR : 0
+  const ab = pass * (swap + driveA * l.amountSL + Math.max(0, drift) / (l.temp + 273.15))
+  const ba = pass * (swap + driveB * r.amountSL + Math.max(0, -drift) / (r.temp + 273.15))
+  if (ab + ba <= 1e-12) return
+  a.rate += ab
+  b.rate += ba
+  return { a, b, d, ab, ba, outside }
+}
+// A clear shaft into the unmapped sky has a finite ventilation rate.
+// Even a single roof, water seal or closed legacy damper blocks the entire
+// outside path. Open holes in plates exchange with their direct neighbour.
+const roofs = new WeakMap<Space, { rev: number; heights: Int16Array }>()
+function skyLimits(g: GameState) {
+  const w = g.world,
+    s = w.space
+  let cached = roofs.get(s)
+  if (!cached || cached.rev !== s.revision) {
+    const heights = new Int16Array(AREA).fill(-1)
+    const block = (i: number, z: number) => {
+      if (z > heights[i]!) heights[i] = z
+    }
+    // Plates and solids shade the cell below their upper face. A device
+    // and a partially filled cell can still exchange with the air above.
+    for (const p of surfaces(s).faces)
+      if (p.dir >= UP) block(p.cell % AREA, heightOf(p.cell) - (p.dir === DOWN ? 1 : 0))
+    for (const id of s.changed) if (solid(w, id)) block(id % AREA, heightOf(id))
+    for (const [z, plane] of s.levels)
+      if (z > 0) {
+        for (let y = 0; y < plane.grid.length; y++)
+          for (const [x, b] of plane.grid[y]!.entries()) if (b) block(y * COLS + x, z - 1)
+      }
+    for (const [id, column] of w.atmosphere.spaces) if (column.room) block(id, w.atmosphere.map.layers - 1)
+    cached = { heights, rev: s.revision }
+    roofs.set(s, cached)
+  }
+  if (!s.water.size) return cached.heights
+  const heights = cached.heights.slice()
+  for (const id of s.water.keys()) {
+    const z = heightOf(id)
+    if (z > 0 && z - 1 > heights[id % AREA]!) heights[id % AREA] = z - 1
+  }
+  return heights
+}
+function commit(game: GameState, node: Node, ceilings: Int16Array) {
+  const { air, flow } = node
+  const id = air.id
+  const w = game.world
+  const active = air.temp >= airActivation - 0.5
+  const ground = id < AREA && !panelAt(w.space, id, DOWN) && !w.space.water.has(id)
+  const x = id % COLS,
+    y = Math.floor(id / COLS)
+  const groundT = ground ? getEnvTemp(game, x, y) : 25
+  const excess = groundT > 25 ? groundT - 25 : groundT < 20 ? groundT - 20 : 0
+  const exchange = ground && (Math.abs(excess) > 0.02 || Math.abs(air.temp - air.space.tempC) > 0.02)
+  if (!flow.outgoing && !flow.incoming && !active && !exchange && !w.media.has(id)) return
+  const left = Math.max(0, air.amountSL - flow.outgoing)
+  const stock = scaleMixture(air.fractions, left)
+  for (const k in node.incoming) stock[k] = (stock[k] ?? 0) + (node.incoming[k] ?? 0)
+  let amount = left + flow.incoming
+  let heat = (air.amountSL ? (air.temp * air.capacity * left) / air.amountSL : 0) + node.receivedHeat
+  const vent = air.space.opening * node.pass
+  if (vent && air.volumeL > 0 && heightOf(id) > ceilings[id % AREA]!) {
+    const exchanged = 1 - Math.exp(-vent * MIX_STEP)
+    const ambient = air.space
+    const nominal = (air.volumeL * ambient.amountSL) / ambient.volumeL
+    const incoming = nominal * exchanged
+    const outgoing = amount * exchanged
+    const atm = w.atmosphere
+    for (const k in stock) {
+      const n = stock[k]! * exchanged
+      stock[k] = stock[k]! - n
+      atm.exported[k] = (atm.exported[k] ?? 0) + n
+    }
+    for (const k in ambient.fractions) {
+      const n = incoming * ambient.fractions[k]!
+      stock[k] = (stock[k] ?? 0) + n
+      atm.imported[k] = (atm.imported[k] ?? 0) + n
+    }
+    flow.outsideIn += incoming
+    flow.outsideOut += outgoing
+    flow.incoming += incoming
+    flow.outgoing += outgoing
+    amount += incoming - outgoing
+    heat = heat * (1 - exchanged) + incoming * mixtureCapacity(ambient.fractions) * ambient.tempC
+    // Merge only tiny outdoor residuals, balancing each species through
+    // the same sky opening. A sealed or fully flooded cell is never reset.
+    if (
+      !exchange &&
+      !active &&
+      !w.space.water.has(id) &&
+      Math.abs(amount - nominal) < 0.05 &&
+      Object.keys(stock).every((k) => Math.abs(stock[k]! - (ambient.fractions[k] ?? 0) * nominal) < 0.05) &&
+      Math.abs(heat / Math.max(1e-9, mixtureCapacity(stock)) - ambient.tempC) < 0.02
+    ) {
+      for (const k in stock) {
+        const diff = stock[k]! - (ambient.fractions[k] ?? 0) * nominal
+        if (diff > 0) {
+          atm.exported[k] = (atm.exported[k] ?? 0) + diff
+          flow.outsideOut += diff
+          flow.outgoing += diff
+        } else if (diff < 0) {
+          atm.imported[k] = (atm.imported[k] ?? 0) - diff
+          flow.outsideIn -= diff
+          flow.incoming -= diff
+        }
+      }
+      atm.flows.set(id, flow)
+      w.media.delete(id)
+      return
+    }
+  }
+  const capacity = mixtureCapacity(stock)
+  let temp = capacity ? heat / capacity : air.space.tempC
+  if (exchange && capacity > 0) {
+    const q = contactHeat(excess - (temp - air.space.tempC), capacity, 120, 4, MIX_STEP)
+    addEnvHeat(game, x, y, -q / 120)
+    temp += q / capacity
+  }
+  // Exact default parcels (e.g. a uniform through-wind) need no storage.
+  // Leave small residuals intact, including a recorded vacuum.
+  if (
+    !w.media.has(id) &&
+    Math.abs(amount - air.amountSL) < 1e-10 &&
+    Math.abs(temp - air.temp) < 1e-10 &&
+    Object.keys(stock).every((k) => Math.abs(stock[k]! - (air.fractions[k] ?? 0) * amount) < 1e-10)
+  ) {
+    w.atmosphere.flows.set(id, flow)
+    if (active) reactAir(game, id, MIX_STEP, flow)
+    return
+  }
+  storeAir(game, id, amount, scaleMixture(stock, amount ? 1 / amount : 0), temp)
+  w.atmosphere.flows.set(id, flow)
+  if (temp >= airActivation - 0.5) reactAir(game, id, MIX_STEP, flow)
+}
+
+/** Two passes over active faces. Normalise all simultaneous requests from
+ * each source before any inventory changes. The sky is an actual boundary. */
+export function mixSpatialAir(game: GameState) {
+  const w = game.world,
+    s = w.space,
+    atm = w.atmosphere
+  const nodes = new Map<number, Node>(),
+    active = new Set<number>(),
+    links: Link[] = []
+  const ceilings = skyLimits(game)
+  function node(id: number) {
+    let value = nodes.get(id)
+    if (!value) {
+      value = frame(game, readAir(game, id), ceilings[id % AREA]!)
+      nodes.set(id, value)
+    }
+    return value
+  }
+  atm.flows.clear()
+  for (const [id, event] of atm.events) if (atm.clock - event.at > 6) atm.events.delete(id)
+  for (const id of w.media.keys()) if (id < AREA || id >= UPPER_AIR) active.add(id)
+  for (const id of atm.jets.keys()) active.add(id)
+  for (const id of atm.interfaces) active.add(id)
+  for (const [id, spec] of atm.spaces) if (spec.tempC >= airActivation - 0.5) active.add(id)
+  for (const id of s.water.keys()) active.add(id)
+  for (const p of surfaces(s).vents) {
+    if (p.medium !== 'liquid') {
+      p.rate = 0
+      p.medium = 'gas'
+      p.steamRate = 0
+      p.message = p.opening ? '气压平衡' : '已关闭'
+    }
+    active.add(p.cell)
+  }
+  for (const [y, row] of w.envTempGrid.entries())
+    for (const [x, t] of row.entries()) {
+      if (t > 25.02 || t < 19.98 || atm.map.wind || atm.map.base.tempC >= airActivation - 0.5)
+        active.add(y * COLS + x)
+    }
+  for (const id of active) {
+    const a = node(id)
+    if (a.air.volumeL <= 1e-7) continue
+    for (const d of FACES) {
+      const next = adjacent(s, id, d)
+      if (next >= 0 && next < id && active.has(next)) continue
+      const open = gasLink(w, id, d, next)
+      if (!open) continue
+      const b = next < 0 ? frame(game, readAir(game, id, true), -1, true) : node(next)
+      const link = request(a, b, d, open, next < 0)
+      if (link) links.push(link)
+    }
+  }
+  for (const { a, b, d, ab, ba, outside } of links) {
+    const forward = deliver(a, b, ab),
+      back = deliver(b, a, ba)
+    const net = forward - back
+    record(a.flow, d, net)
+    record(b.flow, opposite[d], -net)
+    const panel = panelAt(s, a.air.id, d)
+    if (panel) {
+      panel.rate = (a.air.id === panel.cell ? net : -net) / MIX_STEP
+      panel.medium = 'gas'
+      const steam = forward * (a.air.fractions.steam ?? 0) - back * (b.air.fractions.steam ?? 0)
+      panel.steamRate = (a.air.id === panel.cell ? steam : -steam) / MIX_STEP
+      panel.message = panel.rate > 0 ? '向外排气' : panel.rate < 0 ? '向内补气' : '气压平衡'
+    }
+    if (outside) {
+      a.flow.outsideOut += forward
+      a.flow.outsideIn += back
+      add(atm.exported, a.air, forward)
+      add(atm.imported, b.air, back)
+    }
+  }
+  for (const n of nodes.values()) commit(game, n, ceilings)
+  s.active = nodes.size
+  atm.jets.clear()
+}

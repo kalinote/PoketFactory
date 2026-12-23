@@ -24,7 +24,12 @@ export function clampCamera() {
   const mapH = ROWS * ui.tileSize * cam.zoom
   const margin = 80
   const side = element('inspectorBar')
-  const air = ui.airView ? element('airProbe').getBoundingClientRect() : null
+  const shop = element('zWorkshop')
+  const air = ui.airView
+    ? element('airProbe').getBoundingClientRect()
+    : !shop.hidden
+      ? shop.getBoundingClientRect()
+      : null
   const portrait = air && air.width > ui.viewW * 0.7
   const inset = air
     ? portrait
@@ -36,7 +41,11 @@ export function clampCamera() {
   const bottomMargin = portrait
     ? ui.viewH - air.top + 20
     : Math.max(110, getActiveInspectorBottomOcclusion() + 44)
-  const topMargin = portrait ? element('airTools').getBoundingClientRect().bottom + 16 : 148
+  const topMargin = !shop.hidden
+    ? 78
+    : portrait
+      ? element('airTools').getBoundingClientRect().bottom + 16
+      : 148
   if (mapW <= ui.viewW - inset) {
     cam.x = (ui.viewW - inset - mapW) / 2
   } else {

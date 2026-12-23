@@ -7,6 +7,9 @@ import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
+import { cellId, panelAt } from '@/world/space/geometry'
+import { takeWater } from '@/world/space/edit'
+
 export function pumpWater(game: GameState, dt: number) {
   // Pass 2: Pumps extract water & seed discharge head pressure (low-pressure tier)
   const pressureSeeds = []
@@ -21,13 +24,21 @@ export function pumpWater(game: GameState, dt: number) {
       }
       const pFactor = b.powered ? b.powerRatio : 0
       let working = false
-      if (pFactor > 0 && getObstacle(game, x, y) === 'water') {
+      const id = cellId(x, y, game.world.level)
+      const water = game.world.space.water.get(id)
+      const natural = getObstacle(game, x, y) === 'water'
+      if (pFactor > 0 && (natural || water)) {
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
-        if (inBounds(nx, ny)) {
+        const socket = panelAt(game.world.space, id, b.dir)
+        if (inBounds(nx, ny) && (!socket || (socket.fitting === 'pipe' && socket.opening > 0))) {
           const target = getBuildingAt(game, nx, ny)
           if (target) {
-            const source = sampleMedium(game, x, y, true)
+            const source = water
+              ? { temp: water.temp, fractions: { water: 1 } }
+              : sampleMedium(game, x, y, true)
+            const quota = PUMP_RATE_LS * dt * pFactor * (socket?.opening ?? 1)
+            const requested = water && water.liters <= quota + 1e-7 ? water.liters : quota
             const pumpOutTemp = source.temp + 0.25 * pFactor
             const pumpHead = +(0.8 + 2.0 * pFactor).toFixed(2)
             const pushed = pushFluidToTarget(
@@ -35,16 +46,18 @@ export function pumpWater(game: GameState, dt: number) {
               nx,
               ny,
               b.dir,
-              scaleMixture(source.fractions, PUMP_RATE_LS * dt * pFactor),
-              PUMP_RATE_LS * dt * pFactor,
+              scaleMixture(source.fractions, requested),
+              requested,
               pumpOutTemp,
               'low',
               pumpHead,
+              socket ? 'space' : 'deliver',
             )
-            if (pushed > 1e-5) {
+            if (pushed > 0) {
               working = true
               b.lastWaterLS = pushed / dt
-              replenish(game, x, y, pushed, true)
+              if (water) game.world.space.ledger.pipeOut += takeWater(game, id, pushed)
+              else replenish(game, x, y, pushed, true)
             }
             if (
               isContainer(target) &&
@@ -65,7 +78,9 @@ export function pumpWater(game: GameState, dt: number) {
             ? pFactor < 1
               ? '电力不足'
               : '抽水中'
-            : '出口已满/未接管'
+            : !natural && !water
+              ? '取水口缺水'
+              : '出口已满/未接管'
       recordBuildingWork(b, dt * pFactor, working && pFactor > 0, tag)
     }
   }

@@ -1,0 +1,168 @@
+// node scripts/benchmark-z.ts  [empty spatial starter stack all breach]
+// Compare with a clean pre-Z checkout via BASELINE=/absolute/path.
+// To focus a session set SCREEN=desktop or SCREEN=phone.
+import { chromium } from '@playwright/test'
+import { createServer } from 'vite'
+import { cpus } from 'node:os'
+import { resolve } from 'node:path'
+import type { GameState } from '@/core/types/game'
+
+const base = process.env.BASELINE
+const root = resolve(base || '.')
+const server = await createServer({
+  root,
+  cacheDir: resolve(root, 'node_modules/.vite-measure'),
+  server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null },
+  logLevel: 'error',
+  plugins: [
+    {
+      name: 'time-fixed-step',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.endsWith('/src/simulation/step.ts')) return
+        return (
+          code.replace('export function stepSimulation(', 'function tick(') +
+          `
+       export function stepSimulation(game,dt){
+         const start=performance.now()
+         tick(game,dt)
+         window.__times?.push(performance.now()-start)
+       }`
+        )
+      },
+    },
+  ],
+})
+const scenes = process.argv.slice(2)
+if (!scenes.length)
+  scenes.push(...(base ? ['empty', 'starter'] : ['empty', 'spatial', 'starter', 'stack', 'all', 'breach']))
+const seconds = Number(process.env.SECONDS_TO_RUN ?? 60)
+const warm = Number(process.env.WARMUP ?? 10)
+await server.listen()
+try {
+  const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    args: ['--enable-precise-memory-info'],
+  })
+  try {
+    console.log({ root, browser: browser.version(), cpu: cpus()[0]!.model, seconds, warm })
+    for (const [screen, width, height, scale] of [
+      ['desktop', 1280, 800, 1],
+      ['phone', 375, 667, 2],
+    ] as const) {
+      if (process.env.SCREEN && process.env.SCREEN !== screen) continue
+      for (const name of scenes) {
+        const page = await browser.newPage({
+          viewport: { width, height },
+          deviceScaleFactor: scale,
+          isMobile: screen === 'phone',
+          hasTouch: screen === 'phone',
+        })
+        const errors: string[] = []
+        page.on('pageerror', (e) => errors.push(e.message))
+        page.on('console', (m) => {
+          if (m.type() === 'error') errors.push(m.text())
+        })
+        await page.goto(server.resolvedUrls!.local[0]!)
+        await page.locator('#favorites button').first().waitFor()
+        const report = await page.evaluate(
+          async ({ name, seconds, warm, baseline }) => {
+            const moduleAt = (path: string) => import('/' + path + '.ts')
+            const { game }: { game: GameState } = await moduleAt('src/app/session')
+            game.runtime.paused = true
+            const { setupStarterFactory } = await moduleAt('src/world/starter')
+            const { makeEmptyGrid } = await moduleAt('src/world/grid')
+            const { recomputePowerGrid } = await moduleAt('src/simulation/electricity/power')
+            const { encodeSaveString } = await moduleAt('src/persistence/codec/encode')
+            const { decodeBody } = await moduleAt('src/persistence/codec/decode')
+            const { decodeEnvelope } = await moduleAt('src/persistence/codec/envelope')
+            const { serializeGame } = await moduleAt('src/persistence/json/serialize')
+            const { restoreJson } = await moduleAt('src/persistence/json/restore')
+            setupStarterFactory(game, 'F-2026')
+            if (name === 'empty' || name === 'spatial') {
+              game.world.grid = makeEmptyGrid()
+              recomputePowerGrid(game)
+            }
+            const hooks = baseline ? {} : await (await moduleAt('scripts/z-scenes')).scene(name)
+            if (baseline) game.emit({ type: 'restored' })
+            const frame = () => new Promise<number>((done) => requestAnimationFrame(done))
+            const timing = window as typeof window & { __times?: number[] }
+            const heap = () =>
+              (performance as Performance & { memory: { usedJSHeapSize: number } }).memory.usedJSHeapSize
+            game.runtime.speedMult = 1
+            game.runtime.paused = false
+            const begin = await frame()
+            while ((await frame()) - begin < 1000 * warm) {
+              /* warm up the same renderer */
+            }
+            const start = await frame()
+            const steps: number[] = []
+            timing.__times = steps
+            const before = performance.now()
+            hooks.breach?.()
+            const openMs = performance.now() - before
+            let elapsed = 0,
+              frames = 0,
+              peak = heap(),
+              maxActive = 0,
+              recovery: number | undefined
+            const active = () => game.world.space?.active || game.world.media.size
+            let prev = start,
+              maxGap = 0
+            while (elapsed < seconds) {
+              const now = await frame()
+              maxGap = Math.max(maxGap, now - prev)
+              prev = now
+              elapsed = (now - start) / 1000
+              frames++
+              peak = Math.max(peak, heap())
+              maxActive = Math.max(maxActive, active())
+              if (recovery === undefined && hooks.settled?.()) recovery = elapsed
+            }
+            timing.__times = undefined
+            game.runtime.paused = true
+            if (!steps.length) throw Error('未收集到步长')
+            steps.sort((a, b) => a - b)
+            const round = (n: number) => Number(n.toFixed(3))
+            const local = JSON.stringify(serializeGame(game))
+            const code = await encodeSaveString(game)
+            const localStart = performance.now()
+            restoreJson(local)
+            const jsonMs = performance.now() - localStart
+            const pfStart = performance.now()
+            decodeBody(await decodeEnvelope(code))
+            const pfMs = performance.now() - pfStart
+            return {
+              scenario: name,
+              wall: round(elapsed),
+              simulated: round(steps.length / 30),
+              fps: round(frames / elapsed),
+              mean: round(steps.reduce((a, b) => a + b, 0) / steps.length),
+              p95: round(steps[Math.floor(0.95 * steps.length)]!),
+              max: round(steps.at(-1)!),
+              active: active(),
+              maxActive,
+              water: game.world.space?.water.size ?? 0,
+              maxGap: round(maxGap),
+              heapMiB: round(peak / 1048576),
+              jsonBytes: new TextEncoder().encode(local).length,
+              codeChars: code.length,
+              jsonMs: round(jsonMs),
+              pfMs: round(pfMs),
+              openMs: hooks.breach ? round(openMs) : undefined,
+              recovery: recovery && round(recovery),
+            }
+          },
+          { name, seconds, warm, baseline: !!base },
+        )
+        if (errors.length) throw Error(errors.join('\n'))
+        console.log(JSON.stringify({ screen, ...report }))
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+} finally {
+  await server.close()
+}

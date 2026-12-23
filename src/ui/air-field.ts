@@ -1,8 +1,8 @@
 import { game } from '@/app/session'
-import { AREA, MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
+import { AREA, MIX_STEP } from '@/data/atmosphere'
 import { COLS, ROWS, P_ATM_BAR } from '@/data/balance'
 import { cam } from '@/rendering/camera'
-import { readAir } from '@/simulation/environment/air'
+import { airId, readAir } from '@/simulation/environment/air'
 import { ui } from './state'
 
 export type View = NonNullable<typeof ui.airView>
@@ -71,14 +71,15 @@ type Field = {
 let field: Field | undefined
 export function airField(v: View) {
   const a = game.world.atmosphere
-  const key = v.mode + v.gas + v.layer
+  const offset = airId(game, 0, 0, v.layer)
+  const key = [v.mode, v.gas, offset, game.world.space.revision].join('/')
   if (field && field.map === a && field.clock === a.clock && field.key === key) return field
   let min = Infinity,
     max = -Infinity
   const values = new Float64Array(AREA)
   let flowing = v.mode === 'flow' ? 0 : null
   for (let i = 0; i < AREA; i++) {
-    const n = fieldValue(v, i + (v.layer ? UPPER_AIR : 0))
+    const n = fieldValue(v, i + offset)
     values[i] = n
     if (flowing !== null && n >= 0.1) flowing++
     min = Math.min(min, n)

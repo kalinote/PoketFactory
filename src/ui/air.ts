@@ -1,12 +1,15 @@
 import { game } from '@/app/session'
-import { AREA, MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
+import { AREA, MIX_STEP } from '@/data/atmosphere'
 import { COLS } from '@/data/balance'
 import { BUILDING_NAMES } from '@/data/buildings'
 import { FLUIDS, GAS_KEYS as gases } from '@/data/fluids'
 import { CHEMICAL_REACTIONS } from '@/data/reactions'
 import { saveGame } from '@/persistence/local'
 import { cam, clampCamera } from '@/rendering/camera'
-import { sampleAir, setRoomOpening, partialPressure, portLayer } from '@/simulation/environment/air'
+import { formatLevel } from '@/data/structure'
+import { heightOf, solid } from '@/world/space/geometry'
+import { switchLevel } from './space/state'
+import { airId, sampleAir, setRoomOpening, partialPressure, portLayer } from '@/simulation/environment/air'
 import { getBuildingAt } from '@/world/grid'
 import { airField, flowVector, probeAt, type View } from './air-field'
 import { element } from './dom'
@@ -40,8 +43,9 @@ function openView() {
   const pressure = pinned && sampleAir(game, pinned.x, pinned.y, layer).pressure >= 2.45
   ui.airView = { mode: pressure ? 'pressure' : 'gas', gas: element('airGas', 'select').value, layer, pinned }
   element('btnAirView').setAttribute('aria-pressed', 'true')
+  element('airHeight').before(element('zRail'))
   element('airView').hidden = false
-  element('airHeight').hidden = game.world.atmosphere.map.layers === 1
+  element('airHeight').hidden = game.world.level !== 0 || game.world.atmosphere.map.layers === 1
   details(false)
   refreshAirPanel()
   if (pinned) aim(ui.airView)
@@ -76,11 +80,16 @@ function findExhaust(v: View) {
     return
   }
   const p = probeAt(v)
-  const index = events.indexOf(p.y * COLS + p.x + (v.layer ? UPPER_AIR : 0))
+  const index = events.indexOf(airId(game, p.x, p.y, v.layer))
   const id = events[(index + 1) % events.length]!
   v.pinned = { x: id % COLS, y: Math.floor((id % AREA) / COLS) }
-  v.layer = id >= UPPER_AIR ? 1 : 0
-  aim(v)
+  // Read the height of the actual machine, even from a different slice
+  // on a legacy map. A raised port may discharge one level above it.
+  const source = game.world.atmosphere.events.get(id)!.sourceLevel
+  switchLevel(source)
+  const view = ui.airView ?? v
+  view.layer = heightOf(id) > source ? 1 : 0
+  aim(view)
 }
 
 export function bindAirPanel() {
@@ -164,9 +173,27 @@ export function refreshAirPanel(now = 0) {
   const dir = compass[(Math.round((Math.atan2(motion.y, motion.x) * 4) / Math.PI) + 8) % 8]
   const speed = motion.speed < 0.1 ? '水平静稳' : '向' + dir + ' ' + motion.speed.toFixed(1) + ' SL/s'
   const b = getBuildingAt(game, x, y)
-  const name = b ? BUILDING_NAMES[b.type] : air.space.room ? '厂房' : '露天'
+  const name = b
+    ? BUILDING_NAMES[b.type]
+    : air.space.room
+      ? '厂房'
+      : game.world.space.enabled
+        ? solid(game.world, air.id)
+          ? '土石'
+          : air.volumeL
+            ? '气相'
+            : '满水'
+        : '露天'
   const pinned = !!v.pinned
-  show('airPlace', name + ' · ' + (x + 1) + ', ' + (y + 1))
+  show(
+    'airPlace',
+    (game.world.space.enabled || game.world.level || v.layer ? formatLevel(heightOf(air.id)) + ' ' : '') +
+      name +
+      ' · ' +
+      (x + 1) +
+      ', ' +
+      (y + 1),
+  )
   show('airPin', pinned ? '取消固定' : '固定')
   element('airPin').setAttribute('aria-pressed', String(pinned))
   element('airInspect').hidden = !b || !pinned
@@ -235,7 +262,9 @@ export function refreshAirPanel(now = 0) {
     )
     const perSecond = (n = 0) => (Math.max(0, n) / MIX_STEP).toFixed(1)
     const vertical =
-      a.map.layers === 2 ? ' · ' + (v.layer ? '下行 ' : '上行 ') + perSecond(Math.abs(flow?.rise ?? 0)) : ''
+      game.world.space.enabled || a.map.layers === 2
+        ? ' · ' + ((flow?.rise ?? 0) < 0 ? '下行 ' : '上行 ') + perSecond(Math.abs(flow?.rise ?? 0))
+        : ''
     const name = ['北', '东', '南', '西']
     const from = flow?.from === undefined ? '' : ' · 主流来自' + name[flow.from] + '侧'
     const toward = flow?.toward === undefined ? '' : ' · 流向' + name[flow.toward] + '侧'

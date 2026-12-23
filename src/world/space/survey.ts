@@ -1,0 +1,104 @@
+import type { WorldState } from '@/core/types/game'
+import type { Face } from '@/core/types/space'
+import { adjacent, cellVolume, DOWN, FACES, heightOf, lakeCell, panelAt, solid, waterAt } from './geometry'
+import { aperture, roomOpening } from './links'
+
+/** Flood in order of increasing rim height. The first route to a mapped
+ * shore or the outdoor boundary fixes the spill elevation. Count only
+ * submerged portions, excluding the flat plain used to find the exit. */
+export function basin(w: WorldState, start: number) {
+  const s = w.space
+  let base = start
+  if (solid(w, base)) return null
+  while (base >= 0) {
+    const next = adjacent(s, base, DOWN)
+    if (solid(w, next) || !aperture(panelAt(s, base, DOWN)) || !roomOpening(w, base, next, DOWN)) break
+    base = next
+  }
+  const entry = new Map<number, number>()
+  const pending = new Map<number, Set<number>>()
+  function enqueue(id: number, rim: number) {
+    const old = entry.get(id)
+    if (old !== undefined && old <= rim) return
+    if (old !== undefined) pending.get(old)?.delete(id)
+    entry.set(id, rim)
+    let bucket = pending.get(rim)
+    if (!bucket) {
+      bucket = new Set()
+      pending.set(rim, bucket)
+    }
+    bucket.add(id)
+  }
+  function spill(height: number) {
+    let capacity = 0
+    const cells: number[] = []
+    for (const [id, at] of entry) {
+      if (at >= height) continue
+      const part = Math.min(1, height - heightOf(id))
+      if (part <= 0) continue
+      capacity += cellVolume(w, id) * part
+      cells.push(id)
+    }
+    return { height, cells, capacity }
+  }
+  enqueue(base, heightOf(base))
+  while (pending.size) {
+    const rim = Math.min(...pending.keys())
+    const bucket = pending.get(rim)!
+    for (const id of bucket) {
+      if (id < 0) return spill(rim)
+      const z = heightOf(id)
+      for (const d of FACES) {
+        if (z === s.minZ && d === DOWN) continue
+        const next = adjacent(s, id, d)
+        const p = panelAt(s, id, d)
+        if (!aperture(p) || !roomOpening(w, id, next, d)) continue
+        const edge = Math.max(rim, z + (d === 4 ? 1 : d < 4 ? (p?.height ?? 0) : 0))
+        if (next < 0 || lakeCell(w, next)) {
+          enqueue(-1, Math.max(edge, 0))
+          continue
+        }
+        if (!solid(w, next)) enqueue(next, edge)
+      }
+    }
+    pending.delete(rim)
+  }
+  return null
+}
+
+export type Fault = { id: number; dir: Face; reason: string }
+export function faults(w: WorldState) {
+  const s = w.space,
+    list: Fault[] = []
+  for (const p of s.panels.values()) {
+    if (p.fitting === 'wall' || !p.opening) continue
+    const id = p.cell
+    const alert = (reason: string) => list.push({ id, dir: p.dir, reason })
+    if (p.fitting === 'outlet' && p.medium === 'liquid' && p.message?.includes('浸没')) alert('出料口浸没')
+    else if (p.fitting === 'heat' && p.heat && p.heat > 100 && p.temp > 100 && !waterAt(s, id))
+      alert('热面缺水')
+    else if (
+      p.fitting === 'heat' &&
+      waterAt(s, id) &&
+      p.heat !== undefined &&
+      p.heat <= 0 &&
+      p.message !== '未接触热源或导热管'
+    )
+      alert('未向内供热 · 检查热源和供电')
+    else if (
+      p.fitting === 'outlet' &&
+      p.medium === 'gas' &&
+      p.steamRate &&
+      p.rate &&
+      p.steamRate < p.rate * 0.95
+    )
+      alert('蒸汽夹带其他气体 · 检查排气通道')
+    else if (
+      !p.rate &&
+      p.message &&
+      /未接|堵塞|不足|过高|两侧需要|已满|检查水源|检查阀门|无料|浸没|等级不同|面外请接/.test(p.message)
+    )
+      alert(p.message)
+  }
+  return list
+}

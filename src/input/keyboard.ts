@@ -1,3 +1,4 @@
+import { workshopKey } from '@/ui/space/workshop'
 import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
@@ -14,6 +15,7 @@ export function bindInputKeyboard() {
 
     if (document.querySelector('.modal-backdrop.show')) return
     if (e.key === 'Escape' && closeMenus()) return
+    if (workshopKey(e)) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key.toLowerCase() === 'a') document.getElementById('btnAirView')?.click()
     else if (e.key.toLowerCase() === 'q') copyBuilding()

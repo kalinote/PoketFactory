@@ -1,12 +1,14 @@
+import { cellId, waterAt } from './space/geometry'
+import { supportedAt } from './space/support'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
 import { createBuilding } from '@/buildings/factory'
-import { isBelt, isContainer, isTankBuilding } from '@/buildings/guards'
+import { hasIntake, isBelt, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isBeltType, isConsumerMachine, isDragPipeTool, isThermalChamber } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
 import { getAdjacentTankHosts, getTankHost, getTankStats, hasAdjacentTank, isTank } from '@/buildings/tanks'
 import { DIRECTIONS } from '@/core/directions'
-import type { Container } from '@/core/types/building'
+import type { Building, Container } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
 import { AMBIENT_TEMP, COLS, DIR_ARROWS, DX, DY, PIPE_CAP_L, ROWS } from '@/data/balance'
@@ -65,11 +67,25 @@ export type Placement =
       netCost: number
     }
 
+// A sealed line or vessel must be emptied before removing its last
+// physical boundary. This also guards bridge replacement and box tools.
+export function needsDrain(game: GameState, b: Building) {
+  if (!game.world.space.enabled) return false
+  if (hasIntake(b)) return getFluidTotal(b.inFluids ?? {}) > 0
+  return (
+    isContainer(b) &&
+    (getFluidTotal(b.fluids) > 0 || getFluidTotal(b.held ?? {}) > 0 || getFluidTotal(b.frozen ?? {}) > 0)
+  )
+}
+
 export function evaluatePlacement(game: GameState, x: number, y: number, type: BuildingId): Placement {
   if (!isBuildable(type)) return { ok: false, reason: '旧版设备仅供原位保留' }
   if (!inBounds(x, y)) return { ok: false, reason: '超出地图边界' }
   if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
   const obs = getObstacle(game, x, y)
+  const id = cellId(x, y, game.world.level)
+  if ((game.world.space.enabled || game.world.level !== 0) && !supportedAt(game.world, id))
+    return { ok: false, reason: '缺少支撑，先铺底板或接托架', toast: '请先铺底板或连接有支撑的墙板' }
   const existing = getBuildingAt(game, x, y)
   const canReplaceBelt =
     isBelt(existing) &&
@@ -80,10 +96,13 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
   const canReplacePipe = type === 'valve' && existing?.type === 'pipe'
   const canReplaceForBridge =
     type === 'bridge' && !!existing && (isBelt(existing) || isDragPipeTool(existing.type))
+  if (canReplaceForBridge && needsDrain(game, existing))
+    return { ok: false, reason: '管内有余量', toast: '先排空管内库存再改桥' }
   if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
     return { ok: false, reason: '已有建筑' }
   if (type === 'pump') {
-    if (obs !== 'water') return { ok: false, reason: '需放置在水域上', toast: '液体泵必须放置在水域上' }
+    if (obs !== 'water' && !waterAt(game.world.space, id))
+      return { ok: false, reason: '需放置在水域上', toast: '液体泵必须放置在水域上' }
     const netCost = game.runtime.creativeMode ? 0 : COSTS[type] || 0
     if (!game.runtime.creativeMode && game.economy.coins < netCost)
       return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
@@ -374,9 +393,11 @@ export function applyPlacement(
   if (canReplacePipe && existing?.type === 'pipe') {
     const fm = ensureFluidsMap(existing)
     const fTot = getFluidTotal(fm)
-    if (fTot > 1e-4) {
+    if (fTot > 1e-4 || needsDrain(game, existing)) {
       carriedFluid = {
         fluids: { ...fm },
+        frozen: existing.frozen && { ...existing.frozen },
+        held: existing.held && { ...existing.held },
         temp: typeof existing.temp === 'number' ? existing.temp : AMBIENT_TEMP,
       }
     }
@@ -412,6 +433,8 @@ export function applyPlacement(
   }
   if (carriedFluid && dst.type === 'valve') {
     dst.fluids = { ...carriedFluid.fluids }
+    if (carriedFluid.frozen) dst.frozen = carriedFluid.frozen
+    if (carriedFluid.held) dst.held = carriedFluid.held
     dst.temp = carriedFluid.temp
     syncLegacyFluidFields(dst)
   }
@@ -463,6 +486,10 @@ export function demolishAt(game: GameState, x: number, y: number) {
   if (!inBounds(x, y) || isHub(game, x, y)) return false
   const b = getBuildingAt(game, x, y)
   if (!b) return false
+  if (needsDrain(game, b)) {
+    game.emit({ type: 'toast', message: '仍有流体 · 请先接管排空或在结构工坊排至本格' })
+    return false
+  }
   const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0
   game.economy.coins += refund
   setBuildingAt(game, x, y, null)

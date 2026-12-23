@@ -87,14 +87,14 @@ export function coolAndEmitEnvHeat(
 type Field = number[][]
 type Obstacles = GameState['world']['obstacles']
 type ThermalTerrain = { capacities: Field; water: boolean[][] }
-const terrainCache = new WeakMap<Obstacles, ThermalTerrain & { snapshot: Obstacles }>()
+const terrainCache = new WeakMap<Obstacles, ThermalTerrain & { snapshot: Obstacles; changed: Set<number> }>()
 
 // Terrain usually stays fixed for the entire factory. An editor or a save
 // restore can replace the map or change a single tile in place.
 function thermalTerrain(game: GameState): ThermalTerrain {
   const obstacles = game.world.obstacles
   const cached = terrainCache.get(obstacles)
-  if (cached) {
+  if (cached && cached.changed === game.world.space.changed) {
     const keys = Object.keys(obstacles)
     if (
       keys.length === Object.keys(cached.snapshot).length &&
@@ -104,7 +104,7 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   }
   const capacities = game.world.envTempGrid.map((row, y) => row.map((_, x) => getTileThermalCap(game, x, y)))
   const water = game.world.envTempGrid.map((row, y) => row.map((_, x) => getObstacle(game, x, y) === 'water'))
-  const terrain = { capacities, water, snapshot: { ...obstacles } }
+  const terrain = { capacities, water, snapshot: { ...obstacles }, changed: game.world.space.changed }
   terrainCache.set(obstacles, terrain)
   return terrain
 }

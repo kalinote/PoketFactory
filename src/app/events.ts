@@ -1,3 +1,5 @@
+import { frameStructures } from '@/ui/guidance'
+import { resetWorkshop } from '@/ui/space/state'
 import { renderHubStats } from '@/ui/dialogs/hub'
 import { recordIncome } from '@/ui/income'
 import { game } from '@/app/session'
@@ -89,12 +91,13 @@ export function handleEvent(event: GameEvent) {
         ui.selectedCell = null
       break
     case 'reset-view':
+      resetWorkshop()
       selectTool('pan')
       ui.incomeLog = []
       ui.particles = []
       break
     case 'restored':
-      centerCamera(1)
+      if (!frameStructures()) centerCamera(1)
       updateInspector()
       render()
       break

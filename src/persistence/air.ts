@@ -1,3 +1,4 @@
+import { validCell } from '@/world/space/geometry'
 import * as v from 'valibot'
 import type { GameState, WorldState } from '@/core/types/game'
 import { AREA, UPPER_AIR, createAtmosphere, originalAtmosphere } from '@/data/atmosphere'
@@ -74,10 +75,10 @@ const fields = v.object({
       v.array(
         v.object({
           ...wind.entries,
-          id: v.pipe(finite, v.integer(), v.minValue(0), v.maxValue(3 * AREA - 1)),
+          id: v.pipe(finite, v.integer(), v.minValue(0), v.maxValue(128 * AREA - 1)),
         }),
       ),
-      v.maxLength(2 * AREA),
+      v.maxLength(65 * AREA),
     ),
   ),
   breezes: v.optional(v.pipe(v.array(v.object({ ...wind.entries, id })), v.maxLength(AREA))),
@@ -132,7 +133,12 @@ export function restoreAir(game: GameState, raw: unknown) {
     } else throw new Error('空气接口无效')
   }
   for (const { id, dir, speed } of data.jets ?? []) {
-    if ((id >= AREA && (id < UPPER_AIR || a.map.layers !== 2)) || a.jets.has(id))
+    if (
+      (world.space.enabled
+        ? !validCell(world.space, id)
+        : id >= AREA && (id < UPPER_AIR || a.map.layers !== 2)) ||
+      a.jets.has(id)
+    )
       throw new Error('风场坐标无效')
     a.jets.set(id, { dir, speed })
   }

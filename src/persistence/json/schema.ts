@@ -132,7 +132,7 @@ const storageItem = v.union([
   itemKey,
   v.object({ type: itemKey, c: maybeNumber, mt: v.nullish(material) }),
 ])
-const building = v.object({
+export const building = v.object({
   isolated: flag,
   stage: v.optional(
     v.object({ f: fluids, t: maybeNumber, p: v.optional(amount), rotor: v.optional(amount) }),
@@ -230,7 +230,7 @@ const building = v.object({
       items: v.optional(v.pipe(v.array(itemKey), v.maxLength(3))),
     }),
   ),
-  ik: v.optional(v.object({ bm: key, sp: maybeNumber, rpm: maybeNumber })),
+  ik: v.optional(v.object({ bm: key, sp: maybeNumber, rpm: maybeNumber, actual: maybeNumber })),
   hp: v.optional(v.object({ cm: mask, c: maybeNumber })),
   hx: v.optional(v.object({ cm: mask, c: maybeNumber, fcm: mask, fm: fluids })),
   pk: v.optional(
@@ -255,6 +255,7 @@ const save = v.object({
   deliveredFluids: fluids,
   creativeMode: v.optional(v.boolean()),
   atmosphere: v.optional(v.unknown()),
+  space: v.optional(v.unknown()),
   modules: v.optional(v.unknown()),
   media: v.optional(
     v.pipe(
@@ -267,7 +268,7 @@ const save = v.object({
           tempC: maybeNumber,
         }),
       ),
-      v.maxLength(3 * COLS * ROWS),
+      v.maxLength(66 * COLS * ROWS),
     ),
   ),
   mixingTime: v.optional(v.pipe(number, v.minValue(0), v.maxValue(0.2))),

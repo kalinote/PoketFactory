@@ -1,3 +1,5 @@
+import { siteOf } from '@/world/space/geometry'
+import { atLevel } from '@/world/space/levels'
 import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
 import type { BuildingId } from '@/data/buildings'
@@ -29,6 +31,23 @@ export function frameSite(points: Position[], maxZoom = 1) {
   updateZoomLabel()
   return cam.zoom
 }
+// Restored experiments may be many screens away from the starter hub.
+// Project each occupied column once, irrespective of the saved height.
+export function frameStructures() {
+  const s = game.world.space
+  if (!s.enabled) return false
+  const points = new Map<string, Position>()
+  const add = (id: number) => {
+    const { x, y } = siteOf(id)
+    points.set(x + ',' + y, { x, y })
+  }
+  for (const p of s.panels.values()) add(p.cell)
+  for (const id of s.changed) add(id)
+  for (const id of s.water.keys()) add(id)
+  if (!points.size) return false
+  frameSite([...points.values()], 1.4)
+  return true
+}
 export function hubBounds() {
   const { x, y } = game.world.hubOrigin
   return [
@@ -52,14 +71,15 @@ export function frameStarter() {
 type Guide = { title: string; action: string; tool: BuildingId | 'pan'; at?: Position }
 export function nextTask(): Guide | null {
   if (game.progress.stageIndex !== 0) return null
+  const surface = atLevel(game, 0)
   const p = game.progress.stageProg
   const { x: hx, y: hy } = game.world.hubOrigin
   let closest: Position | undefined, mine: Position | undefined
   let dist = Infinity
-  for (const [key, ore] of Object.entries(game.world.ores)) {
+  for (const [key, ore] of Object.entries(surface.world.ores)) {
     if (ore !== 'copper_ore') continue
     const [x, y] = parseKey(key)
-    const b = getBuildingAt(game, x, y)
+    const b = getBuildingAt(surface, x, y)
     if (b?.type === 'miner') {
       mine = { x, y }
       if (b.powered && b.powerRatio > 0) break
@@ -74,7 +94,7 @@ export function nextTask(): Guide | null {
   const count = p.s1_ore_cu ?? 0
   if (count < 6 && !mine && closest)
     return { title: '在橙色铜矿上放采矿机', action: '定位铜矿', tool: 'miner', at: closest }
-  const b = mine && getBuildingAt(game, mine.x, mine.y)
+  const b = mine && getBuildingAt(surface, mine.x, mine.y)
   if (count < 6 && b && !b.powered)
     return { title: '用输电端覆盖铜矿机', action: '连接电网', tool: 'terminal', at: mine }
   if ((count < 6 && b && b.powerRatio === 0) || ((p.s1_power ?? 0) < 8 && getMissionPower(game).supply < 40))

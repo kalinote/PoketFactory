@@ -1,3 +1,4 @@
+import { crossesPanel } from '@/world/space/geometry'
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { getTankHost } from '@/buildings/tanks'
 import { intakeTier } from './feed'
@@ -30,15 +31,20 @@ export function outletState(
   const front = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
   const exit = front?.type === 'bridge' ? resolveThroughBridge(game, ox, oy, dir) : { b: front, x: ox, y: oy }
   const destination = exit.b?.type === 'tank_ext' ? (getTankHost(game, exit.x, exit.y)?.b ?? null) : exit.b
-  const back = isTankBuilding(destination)
-    ? getTankPortPressure(destination, inlet, exit.b)
-    : isContainer(destination)
-      ? destination.pressure
-      : hasIntake(destination) && destination.inFluids && getFluidTotal(destination.inFluids) > 1e-8
-        ? (destination.inPress ?? 0)
-        : (!front || destination?.type === 'vent') && inBounds(exit.x, exit.y)
-          ? Math.max(0, sampleAir(game, exit.x, exit.y, portLayer(game, exit.x, exit.y)).pressure - P_ATM_BAR)
-          : 0
+  const back = crossesPanel(game.world, ox, oy, dir)
+    ? Infinity
+    : isTankBuilding(destination)
+      ? getTankPortPressure(destination, inlet, exit.b)
+      : isContainer(destination)
+        ? destination.pressure
+        : hasIntake(destination) && destination.inFluids && getFluidTotal(destination.inFluids) > 1e-8
+          ? (destination.inPress ?? 0)
+          : (!front || destination?.type === 'vent') && inBounds(exit.x, exit.y)
+            ? Math.max(
+                0,
+                sampleAir(game, exit.x, exit.y, portLayer(game, exit.x, exit.y)).pressure - P_ATM_BAR,
+              )
+            : 0
   return { ox, oy, front, destination, back }
 }
 

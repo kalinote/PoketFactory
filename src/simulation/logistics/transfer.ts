@@ -29,6 +29,7 @@ import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { deliverItem } from '@/progression/delivery'
+import { crossesPanel } from '@/world/space/geometry'
 import { cloneSolidMat, evalSolidEntity } from '@/simulation/chemistry/materials'
 import {
   ensureFluidsMap,
@@ -49,7 +50,7 @@ export function tryInsertItem(
   mat: Material | null = null,
   meltProg = 0,
 ): boolean {
-  if (!inBounds(nx, ny)) return false
+  if (!inBounds(nx, ny) || crossesPanel(game.world, nx, ny, moveDir)) return false
   if (isHub(game, nx, ny)) {
     deliverItem(game, itemType, nx, ny, mat)
     return true

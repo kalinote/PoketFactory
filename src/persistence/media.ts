@@ -1,3 +1,4 @@
+import { validCell } from '@/world/space/geometry'
 import type { GameState, Parcel } from '@/core/types/game'
 import { COLS } from '@/data/balance'
 import { UPPER_AIR, AREA } from '@/data/atmosphere'
@@ -16,7 +17,7 @@ export function restoreParcel(game: GameState, id: number, parcel: Parcel) {
   if (
     !Number.isInteger(id) ||
     id < 0 ||
-    id >= (layers + 1) * AREA ||
+    (game.world.space.enabled ? !water && !validCell(game.world.space, id) : id >= (layers + 1) * AREA) ||
     game.world.media.has(id) ||
     modern !== (parcel.tempC !== undefined) ||
     (!modern && (parcel.excess === undefined || Math.abs(parcel.excess) > 1240 || id >= UPPER_AIR)) ||

@@ -1,3 +1,4 @@
+import { generators } from '@/data/components'
 import { isActuator, validControl } from '@/simulation/fluid/control'
 import { createLegacyBuilding } from '@/buildings/factory'
 import { chargeStage, splitStage } from '@/data/electrochem'
@@ -141,6 +142,7 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     const rpm = r.ik.rpm ?? (r.ik.sp ?? 1) * INTAKE_BASE_RPM
     b.targetRpm = clamp(Math.round(rpm), INTAKE_MIN_RPM, INTAKE_MAX_RPM)
     b.speedMult = b.targetRpm / INTAKE_BASE_RPM
+    if (r.ik.actual !== undefined) b.actualRpm = clamp(r.ik.actual, 0, INTAKE_MAX_RPM)
   } else if (b.type === 'heat_pipe' && r.hp) {
     b.closedMask = r.hp.cm ?? 0
     b.temp = r.hp.c ?? AMBIENT_TEMP
@@ -232,7 +234,12 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.inFluids = r.stage.f
     b.inTemp = r.stage.t
     b.inPress = r.stage.p
-    if (hasRotor(b)) b.smoothKW = r.stage.rotor
+    if (hasRotor(b)) {
+      b.smoothKW = r.stage.rotor
+      const part = generators[b.type]
+      if (part.spinRate && b.smoothKW)
+        b.genKW = Math.round(Math.min(part.ratedKW * 1.25, b.smoothKW * part.efficiency))
+    }
   }
   if (isActuator(b) && r.ctrl) {
     if (!validControl(r.ctrl)) throw new Error('自动控制阈值无效')

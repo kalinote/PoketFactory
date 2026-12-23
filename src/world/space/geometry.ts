@@ -1,0 +1,147 @@
+import type { WorldState } from '@/core/types/game'
+import type { Face, Site, Space } from '@/core/types/space'
+import { AREA } from '@/data/atmosphere'
+import { COLS, ROWS } from '@/data/balance'
+
+export const UP = 4
+export const DOWN = 5
+export const FACES = [0, 1, 2, 3, UP, DOWN] as const
+export const opposite = [2, 3, 0, 1, DOWN, UP] as const
+export const MAX_HEIGHT = 32
+
+export function createSpace(): Space {
+  return {
+    enabled: false,
+    minZ: -8,
+    maxZ: 8,
+    levels: new Map(),
+    changed: new Set(),
+    panels: new Map(),
+    water: new Map(),
+    ledger: {
+      lakeIn: 0,
+      lakeOut: 0,
+      pipeIn: 0,
+      pipeOut: 0,
+      gasIn: 0,
+      gasOut: 0,
+      steamIn: 0,
+      steamOut: 0,
+      vaporized: 0,
+      condensed: 0,
+      heatIn: 0,
+      heatOut: 0,
+      latent: 0,
+      excavated: 0,
+      filled: 0,
+    },
+    elapsed: 0,
+    revision: 0,
+    active: 0,
+    flows: new Map(),
+    currents: new Map(),
+    phaseRates: new Map(),
+  }
+}
+
+// Stable indices for parcels. Band 1 still belongs to renewable lakes and
+// band 2 is the old upper atmosphere. No dependence on the current map depth.
+export function cellId(x: number, y: number, z: number) {
+  return (z === 0 ? 0 : z > 0 ? z + 1 : 128 + z) * AREA + y * COLS + x
+}
+export function heightOf(id: number) {
+  const band = Math.floor(id / AREA)
+  return band === 0 ? 0 : band > MAX_HEIGHT + 1 ? band - 128 : band - 1
+}
+export function siteOf(id: number): Site {
+  return { x: id % COLS, y: Math.floor((id % AREA) / COLS), z: heightOf(id) }
+}
+export function validCell(s: Space, id: number) {
+  if (!Number.isSafeInteger(id) || id < 0 || Math.floor(id / AREA) === 1) return false
+  const z = heightOf(id)
+  // A forged band 128..160 would otherwise alias an existing nonnegative Z.
+  return z >= s.minZ && z <= s.maxZ && id === cellId(0, 0, z) + (id % AREA)
+}
+export function inside(s: Pick<Space, 'minZ' | 'maxZ'>, { x, y, z }: Site) {
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    Number.isInteger(z) &&
+    x >= 0 &&
+    x < COLS &&
+    y >= 0 &&
+    y < ROWS &&
+    z >= s.minZ &&
+    z <= s.maxZ
+  )
+}
+export function adjacent(s: Space, id: number, d: Face) {
+  switch (d) {
+    case 0:
+      return id % AREA < COLS ? -1 : id - COLS
+    case 1:
+      return id % COLS === COLS - 1 ? -1 : id + 1
+    case 2:
+      return id % AREA >= AREA - COLS ? -1 : id + COLS
+    case 3:
+      return id % COLS === 0 ? -1 : id - 1
+    case UP:
+    case DOWN: {
+      const z = heightOf(id) + (d === UP ? 1 : -1)
+      return z < s.minZ || z > s.maxZ ? -1 : cellId(0, 0, z) + (id % AREA)
+    }
+  }
+}
+// The owner of a shared face lies west, north or below its neighbour.
+export function faceKey(s: Space, id: number, d: Face) {
+  if (d === 3 || d === 0 || d === DOWN) {
+    const other = adjacent(s, id, d)
+    if (other !== -1) return other * 6 + opposite[d]
+  }
+  return id * 6 + d
+}
+export function panelAt(s: Space, id: number, d: Face) {
+  return s.panels.get(faceKey(s, id, d))
+}
+export function ground(w: WorldState) {
+  return w.surface ?? w
+}
+export function terrain(w: WorldState, id: number) {
+  return ground(w).obstacles[(id % COLS) + ',' + Math.floor((id % AREA) / COLS)]
+}
+export function lakeCell(w: WorldState, id: number) {
+  return heightOf(id) === -1 && terrain(w, id) === 'water'
+}
+export function solid(w: WorldState, id: number) {
+  if (id < 0) return true
+  const z = heightOf(id)
+  const original = z < 0 || (z === 0 && terrain(w, id) === 'rock')
+  return original !== w.space.changed.has(id)
+}
+export function cellVolume(w: WorldState, id: number) {
+  const { map, spaces } = w.atmosphere
+  const z = heightOf(id)
+  return (
+    w.space.liters ??
+    ((z >= 0 && z < map.layers ? spaces.get(id % AREA) : undefined) ?? map.base).volumeL / map.layers
+  )
+}
+export function waterAt(s: Space, id: number) {
+  return s.water.get(id)?.liters ?? 0
+}
+export function gasVolume(w: WorldState, id: number) {
+  return solid(w, id) ? 0 : Math.max(0, cellVolume(w, id) - waterAt(w.space, id))
+}
+export function buildingAt(w: WorldState, id: number) {
+  if (id < 0) return null
+  const { x, y, z } = siteOf(id)
+  const plane = z === w.level ? w : z === 0 ? ground(w) : w.space.levels.get(z)
+  return plane?.grid[y]?.[x] ?? null
+}
+
+// A wall interrupts the automatic planar connection. A sealed feedthrough
+// is serviced exactly once by the port solver, also for horizontal faces.
+export function crossesPanel(w: WorldState, x: number, y: number, dir: number) {
+  if (!w.space.panels.size || dir < 0 || dir > 3) return false
+  return !!panelAt(w.space, cellId(x, y, w.level), ((dir + 2) % 4) as Face)
+}

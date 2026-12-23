@@ -1,0 +1,397 @@
+/* A shared elevation ruler and a separate work surface keep the map usable
+   while inspecting or drawing a vessel. */
+#zRail {
+  position: absolute;
+  left: var(--left);
+  top: clamp(calc(var(--top) + 86px), 36%, calc(100% - 338px));
+  display: grid;
+  width: 52px;
+  padding: 3px;
+  gap: 1px;
+  z-index: 9;
+}
+#zRail button,
+#zWorkshop button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  min-width: 0;
+  min-height: 39px;
+  gap: 4px;
+  color: var(--text);
+}
+#zRail button {
+  min-height: 41px;
+}
+#zRail #zHome {
+  background: #101e21;
+  color: #8cf2ec;
+  font:
+    800 15px ui-monospace,
+    monospace;
+  letter-spacing: -0.5px;
+  box-shadow: inset 0 1px 3px #060d11ad;
+}
+#zRail #zOpen {
+  border-top: 1px solid #617476;
+  color: var(--accent-2);
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 1px;
+}
+#zRail #zGhost {
+  color: #acbcbb;
+}
+#zRail #zGhost[aria-pressed='true'] {
+  color: var(--accent);
+}
+#zRail #zOpen[aria-expanded='true'] {
+  background: #594329;
+  box-shadow: inset 0 0 0 1px #e9b966;
+}
+#zRail button:disabled,
+#zWorkshop button:disabled {
+  opacity: 0.37;
+  cursor: default;
+}
+/* Dock the same ruler in the instrument header so a tall reading or a
+   landscape scroll can never cover either height button. */
+#airTools #zRail {
+  position: static;
+  display: flex;
+  width: auto;
+  padding: 0;
+  gap: 2px;
+  margin-left: auto;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+#airTools #zRail button {
+  width: 37px;
+  min-height: 36px;
+  padding: 0;
+}
+#airTools #zRail #zHome {
+  width: 44px;
+}
+#airTools #zRail :is(#zGhost, #zOpen),
+.air-head:has(#airHeight:not([hidden])) :is(strong, .air-mark) {
+  display: none;
+}
+.z-active :is(.dock, .mission, #pauseBanner) {
+  display: none;
+}
+#zWorkshop {
+  position: absolute;
+  top: calc(var(--top) + 64px);
+  right: var(--right);
+  width: min(355px, 48vw);
+  max-height: calc(100dvh - 64px - var(--top) - var(--btm));
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+#zWorkshop button {
+  background: #172629;
+  box-shadow: inset 0 0 0 1px #50656b;
+  padding: 4px 7px;
+}
+#zWorkshop button:active,
+#zRail button:active {
+  transform: translateY(1px);
+}
+#zWorkshop button[aria-pressed='true'] {
+  color: #9df4ef;
+  background: #214449;
+  box-shadow: inset 0 0 0 1px #77d2d5;
+}
+.z-head,
+.z-tabs,
+.z-row,
+#zActions,
+.z-faces {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+.z-head strong {
+  font-size: 15px;
+  color: #ffd493;
+  margin-right: auto;
+}
+#zWorkshop #zClose,
+#zWorkshop #zLabs {
+  background: transparent;
+  box-shadow: none;
+  min-width: 36px;
+}
+#zWorkshop #zLabs {
+  color: var(--accent-2);
+}
+#zWorkshop #zClose {
+  color: var(--muted);
+}
+.z-tabs button,
+.z-faces button,
+.z-row > *,
+#zActions button {
+  flex: 1;
+}
+.z-tabs button svg {
+  width: 17px;
+  height: 17px;
+}
+#zBody {
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-height: 0;
+  padding: 1px;
+}
+.z-faces button {
+  position: relative;
+}
+.z-faces i {
+  position: absolute;
+  bottom: 4px;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+.z-fields label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 3px;
+}
+.z-fields :is(input, select) {
+  width: 100%;
+  display: block;
+  height: 37px;
+  min-width: 0;
+  padding: 3px 7px;
+  color: var(--text);
+  background: #102023;
+  border-radius: 7px;
+  border: 1px solid #627376;
+  font-size: 15px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#zWorkshop .z-fields button {
+  flex: 0 0 52px;
+  align-self: end;
+  min-height: 37px;
+}
+#zWorkshop .z-link {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 7px 10px;
+  color: var(--accent);
+}
+.z-block,
+.z-note,
+#zStatus {
+  padding: 6px 8px;
+  line-height: 1.55;
+}
+.z-block,
+.z-stats,
+#zStatus {
+  background: #0f1e21;
+  border-radius: 7px;
+}
+.z-block .z-link {
+  margin-top: 6px;
+}
+#zStatus {
+  font-size: 12px;
+  color: #ffce80;
+}
+.z-alert,
+#zStatus.z-error {
+  color: var(--danger);
+}
+.z-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+#zReading {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.z-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 5px;
+}
+.z-stats div {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+}
+.z-stats small {
+  font-size: 12px;
+  color: #acc3c8;
+}
+.z-stats strong {
+  font-size: 14px;
+}
+.z-gauge {
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #0b181e;
+}
+.z-gauge i {
+  height: 5px;
+  display: block;
+  background: linear-gradient(90deg, #3199cf, #85e5ec);
+}
+#zWorkshop .z-primary {
+  background: linear-gradient(#ffda87, #ecad51);
+  color: #352308;
+  box-shadow:
+    inset 0 1px #ffe4ac,
+    0 2px #895423;
+  flex: 1.6;
+}
+#zSlice {
+  display: block;
+  cursor: crosshair;
+  width: 100%;
+  border-radius: 7px;
+  touch-action: manipulation;
+}
+.z-active #gameCanvas {
+  cursor: crosshair !important;
+}
+@media (max-width: 650px) and (orientation: portrait), (max-width: 520px) {
+  #zRail {
+    top: calc(var(--top) + 132px);
+    width: 47px;
+  }
+  .z-active #zRail {
+    top: calc(var(--top) + 60px);
+  }
+  #zWorkshop {
+    inset: auto var(--right) var(--btm) var(--left);
+    width: auto;
+    height: min(48dvh, 359px);
+    max-height: calc(100dvh - 265px);
+    padding: 7px;
+    gap: 5px;
+    border-radius: 13px;
+  }
+  .z-tabs button svg {
+    display: none;
+  }
+  #zWorkshop .z-head button {
+    min-height: 31px;
+  }
+  #zWorkshop .z-head svg {
+    width: 18px;
+    height: 18px;
+  }
+  #zBody {
+    flex: 1;
+    align-content: start;
+    gap: 6px;
+  }
+  .z-fields :is(input, select) {
+    font-size: 16px;
+  }
+  #zWorkshop button {
+    min-height: 36px;
+  }
+  #zStatus {
+    padding: 4px 6px;
+  }
+  #zRail button {
+    min-height: 37px;
+  }
+  .z-stats strong {
+    font-size: 12px;
+  }
+  .z-stats div {
+    padding: 4px;
+  }
+  .z-note {
+    padding: 4px;
+  }
+  .z-active #toast {
+    top: 24%;
+    max-width: 70vw;
+  }
+}
+@media (max-height: 520px) and (min-width: 521px) {
+  #zRail,
+  .z-active #zRail {
+    top: calc(var(--top) + 55px);
+    width: 46px;
+  }
+  #zRail button {
+    min-height: 34px;
+  }
+  #zRail #zOpen {
+    padding: 3px 0;
+  }
+  #zRail #zOpen small {
+    display: none;
+  }
+  #zWorkshop {
+    top: calc(var(--top) + 55px);
+    padding: 6px;
+    gap: 5px;
+    max-height: calc(100dvh - 55px - var(--top) - var(--btm));
+    width: min(324px, 48vw);
+  }
+  .z-tabs button svg {
+    display: none;
+  }
+  #zWorkshop button,
+  #zWorkshop .z-head button {
+    min-height: 32px;
+  }
+  #zStatus {
+    padding: 4px;
+  }
+  #zBody {
+    gap: 6px;
+  }
+}
+@media (max-height: 550px) {
+  .app:not(:has(.z-active)) #zRail #zGhost {
+    min-height: 30px;
+  }
+}
+@media (min-width: 651px) {
+  .z-active #toast {
+    left: 36%;
+  }
+}
+@media (max-width: 374px) {
+  #zWorkshop .z-fields button {
+    flex-basis: 42px;
+    padding: 2px;
+  }
+  #zRail button {
+    min-height: 35px;
+  }
+  #zRail #zOpen {
+    padding: 4px 0;
+  }
+}

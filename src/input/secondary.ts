@@ -1,3 +1,4 @@
+import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { getTileFromEvent } from '@/input/pointer'
@@ -88,6 +89,11 @@ export function bindInputSecondary() {
   window.addEventListener('pointerdown', (e) => {
     if (e.button !== 2) return
     e.preventDefault()
+    if (workshop.open) {
+      workshop.preview = null
+      workshop.changed = true
+      return
+    }
     ui.rightDemolishDone = false
     cancelRightDemolish()
 

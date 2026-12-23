@@ -21,7 +21,18 @@ function ensureTerrainCache() {
     for (let x = 0; x < COLS; x++) {
       const px = x * T,
         py = y * T
-      tc.fillStyle = (x + y) % 2 === 0 ? game.world.currentBiome.floorA : game.world.currentBiome.floorB
+      tc.fillStyle =
+        game.world.level > 0
+          ? (x + y) % 2
+            ? '#243b44'
+            : '#223840'
+          : game.world.level < 0
+            ? (x + y) % 2
+              ? '#423a30'
+              : '#39352e'
+            : (x + y) % 2 === 0
+              ? game.world.currentBiome.floorA
+              : game.world.currentBiome.floorB
       tc.fillRect(px, py, T, T)
       // Recessed panels with scattered rivets and soft variation across the floor.
       tc.fillStyle = '#73969713'
@@ -48,6 +59,19 @@ function ensureTerrainCache() {
           wB: getObstacle(game, x, y + 1) === 'water',
           wL: getObstacle(game, x - 1, y) === 'water',
         })
+        continue
+      } else if (obs === 'rock' && game.world.level !== 0) {
+        const shift = (17 * x + 13 * y) % 9
+        tc.fillStyle = '#695141'
+        tc.fillRect(px + 1, py + 1, T - 1, T - 1)
+        tc.fillStyle = '#7a6251'
+        tc.fillRect(px + 1, py + 1, T - 1, 3)
+        tc.fillStyle = '#5e493d'
+        tc.fillRect(px + 1, py + 31 - shift, T - 1, 9)
+        tc.fillRect(px + 11 + shift, py + 9, 6, 4)
+        tc.fillStyle = '#89705a'
+        tc.fillRect(px + shift + 25, py + 16, 7, 4)
+        tc.fillRect(px + 9, py + 29 - shift, 13, 3)
         continue
       } else if (obs === 'rock') {
         tc.save()
@@ -286,6 +310,7 @@ export function drawTerrain(
     ctx.restore()
   }
 
+  if (game.world.level !== 0) return
   // 2. Central 4x4 Hub
   const hx = game.world.hubOrigin.x * ui.tileSize
   const hy = game.world.hubOrigin.y * ui.tileSize

@@ -1,8 +1,8 @@
 import { game } from '@/app/session'
 import { COLS, DX, DY } from '@/data/balance'
-import { MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
+import { MIX_STEP } from '@/data/atmosphere'
 import { DIRECTIONS } from '@/core/directions'
-import { column } from '@/simulation/environment/air'
+import { airId as airIndex, column } from '@/simulation/environment/air'
 import { airField, fieldColor, flowVector, probeAt, type View } from '@/ui/air-field'
 import { ui } from '@/ui/state'
 import { ctx } from './surface'
@@ -48,7 +48,7 @@ function drawTraces(
   lastLayer = v.layer
   const size = ui.tileSize,
     px = 1 / cam.zoom
-  const offset = v.layer ? UPPER_AIR : 0
+  const offset = airIndex(game, 0, 0, v.layer)
   const streaks = new Path2D(),
     heads = new Path2D()
   const generation = Math.round(game.world.atmosphere.clock / MIX_STEP)
@@ -93,6 +93,7 @@ export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: 
   const size = ui.tileSize,
     px = 1 / cam.zoom
   const field = airField(v)
+  const offset = airIndex(game, 0, 0, v.layer)
   ctx.save()
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
@@ -103,12 +104,12 @@ export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: 
         top = y * size
       ctx.fillStyle = fieldColor(field, id)
       ctx.fillRect(left, top, size + 0.1, size + 0.1)
-      const space = column(game, id)
+      const space = column(game, id + offset)
       if (space.room) {
         ctx.strokeStyle = space.opening ? '#87e7e0' : '#ffbb63'
         ctx.lineWidth = 2 * px
         for (const d of DIRECTIONS) {
-          if (column(game, id + DX[d] + COLS * DY[d]).room === space.room) continue
+          if (column(game, id + offset + DX[d] + COLS * DY[d]).room === space.room) continue
           ctx.beginPath()
           ctx.moveTo(left + (d === 1 ? size : 0), top + (d === 2 ? size : 0))
           ctx.lineTo(left + (d === 3 ? 0 : size), top + (d === 0 ? 0 : size))
@@ -127,12 +128,28 @@ export function drawAirOverlay(v: View, x0: number, y0: number, x1: number, y1: 
       const id = y * COLS + x
       const left = x * size,
         top = y * size
-      const airId = id + (v.layer ? UPPER_AIR : 0)
+      const airId = id + offset
       if (
         v.mode === 'flow' &&
         ((focus.x === x && focus.y === y) || (x % spacing === 0 && y % spacing === 0))
       ) {
         const f = flowVector(airId)
+        const rise = (game.world.atmosphere.flows.get(airId)?.rise ?? 0) / MIX_STEP
+        if (Math.abs(rise) > 0.1 && size >= 18 * px) {
+          const up = rise > 0
+          const cx = left + size * 0.24
+          const cy = top + size * 0.28
+          const r = Math.min(size * 0.225, 9 * px)
+          ctx.beginPath()
+          ctx.arc(cx, cy, r, 0, 2 * Math.PI)
+          ctx.fillStyle = up ? '#106960' : '#98541e'
+          ctx.fill()
+          ctx.lineWidth = 1.3 * px
+          ctx.strokeStyle = up ? '#95ffed' : '#ffd299'
+          ctx.stroke()
+          const shift = animate ? Math.sin(game.runtime.beltAnimTime * 7) * r * 0.16 : 0
+          arrow(cx, cy + shift, 0, up ? -1 : 1, r * 0.59)
+        }
         if (f.speed >= 0.1)
           arrow(
             left + size / 2,

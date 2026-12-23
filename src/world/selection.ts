@@ -1,5 +1,6 @@
 import type { Box } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import { needsDrain } from './placement'
 import { COSTS } from '@/data/buildings'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { getBuildingAt, setBuildingAt } from '@/world/grid'
@@ -28,6 +29,10 @@ export function getBuildingsInBox(game: GameState, box: Box | null) {
 export function demolishBox(game: GameState, box: Box) {
   const items = getBuildingsInBox(game, box)
   if (!items.length) return null
+  if (items.some(({ b }) => needsDrain(game, b))) {
+    game.emit({ type: 'toast', message: '批量拆除已取消 · 请先排空管道、储罐和设备缓冲' })
+    return null
+  }
   let totalRefund = 0
   let sumX = 0,
     sumY = 0

@@ -1,3 +1,4 @@
+import { createSpace, ground } from './space/geometry'
 import { atmospherePreset, createAtmosphere } from '@/data/atmosphere'
 import type { ItemId } from '@/data/items'
 import { requiredAt } from '@/core/collections'
@@ -13,6 +14,8 @@ import { inBounds, keyOf, parseKey } from '@/world/grid'
 import { validateSeed } from './seed'
 
 export function generateMapFromSeed(game: GameState, seedStr: string, atmosphere = atmospherePreset()) {
+  game.world = ground(game.world)
+  game.world.space = createSpace()
   game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
   game.emit({ type: 'terrain' })
   const rng = mulberry32(hashSeed(game.world.mapSeed))

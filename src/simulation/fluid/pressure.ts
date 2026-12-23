@@ -1,3 +1,15 @@
+import { HEAD_BAR } from '../space/water'
+import { isPortClosed } from '@/buildings/masks'
+import {
+  adjacent,
+  buildingAt,
+  FACES,
+  opposite,
+  panelAt,
+  UP,
+  DOWN,
+  crossesPanel,
+} from '@/world/space/geometry'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
@@ -9,6 +21,7 @@ import {
   applyPressureThermalEffect,
   getFluidCap,
   getFluidMapKind,
+  getPressureTier,
   getLiquidTotal,
   getGasTotal,
   syncLegacyFluidFields,
@@ -55,7 +68,7 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
       if (a.type === 'valve' && (!a.open || d !== a.dir)) continue
       const nx = cur.x + DX[d]
       const ny = cur.y + DY[d]
-      if (!inBounds(nx, ny)) continue
+      if (!inBounds(nx, ny) || crossesPanel(game.world, nx, ny, d)) continue
       const nb = getBuildingAt(game, nx, ny)
       if (!nb || !isContainer(nb) || !getLiquidTotal(nb.fluids)) continue
       if (!canFluidConnect(a, nb, d)) continue
@@ -68,6 +81,37 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
         nb.pressure = nextP
         pressureSeeds.push({ x: nx, y: ny })
       }
+    }
+  }
+}
+
+// All occupied planes refresh their own static pressures before the
+// pumps charge a connected liquid line. The queue starts at powered pumps
+// only. Every cycle loses head or breaks even, including a complete riser.
+export function propagateSpatialPressure(game: GameState, seeds: number[]) {
+  const w = game.world,
+    s = w.space
+  const fill = (b: Container) =>
+    getLiquidTotal(b.fluids) / (isTankBuilding(b) ? b._capL || getFluidCap(b.type) : getFluidCap(b.type))
+  for (let i = 0; i < seeds.length; i++) {
+    const id = seeds[i]!,
+      a = buildingAt(w, id)
+    if (!isContainer(a) || fill(a) < 0.7) continue
+    const loss = (a.lastFlowLS ?? 0) > 0.05 ? Math.min(0.04, 0.0028 * (a.lastFlowLS ?? 0)) : 0
+    for (const d of FACES) {
+      const face = panelAt(s, id, d)
+      if (face ? face.fitting !== 'pipe' || !face.opening : d >= UP) continue
+      if (a.type === 'valve' && (!a.open || a.dir !== d)) continue
+      const to = adjacent(s, id, d)
+      const b = buildingAt(w, to)
+      if (!isContainer(b) || getPressureTier(a.type) !== getPressureTier(b.type)) continue
+      if (b.type === 'valve' && (!b.open || b.dir !== d)) continue
+      if (isPortClosed(a, d) || isPortClosed(b, opposite[d])) continue
+      if (fill(b) < (isTankBuilding(b) ? 0.98 : 0.7)) continue
+      const pressure = a.pressure - loss - (d === UP ? HEAD_BAR : d === DOWN ? -HEAD_BAR : 0)
+      if (pressure <= 0.05 || pressure <= b.pressure + 0.005) continue
+      b.pressure = pressure
+      seeds.push(to)
     }
   }
 }

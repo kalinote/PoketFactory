@@ -3,6 +3,15 @@ import { getBuildingSprite } from '@/rendering/sprites'
 import { canvasContext } from './dom'
 
 const paths: Record<string, string> = {
+  above: 'M5 15 12 8 19 15',
+  below: 'M5 9 12 16 19 9',
+  layers: 'M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16',
+  ghost: 'M2 7 12 2 22 7 12 12Z M2 13 6 15 M10 17 12 18 14 17 M18 15 22 13 M2 17 12 22 22 17',
+  experiment: 'M8 3H16 M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3 M8 14H16',
+  observe: 'M3 8V3H8 M16 3H21V8 M3 16V21H8 M16 21H21V16 M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12 M11 12H13',
+  dig: 'M16 2 22 8 19 10 14 5Z M16 8 10 14 M7 11 13 17 10 20 3 21 4 14Z',
+  shape: 'M3 7 12 2 21 7V17L12 22 3 17Z M3 7 12 12 21 7 M12 12V22 M7 5 16 10V19',
+  section: 'M3 5H21V19H3Z M3 12H9V16H15V9H21 M11 2V8 M11 20V22',
   coin: 'M12 2 21 7V17L12 22 3 17V7Z M12 7 16 10V14L12 17 8 14V10Z',
   power: 'M14 2 4 14H11L10 22 20 10H13Z',
   pause: 'M7 5H9V19H7Z M15 5H17V19H15Z',

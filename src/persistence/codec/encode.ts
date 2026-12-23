@@ -20,6 +20,8 @@ import {
   ROWS,
   SMELTER_MAX_TEMP_C,
 } from '@/data/balance'
+import { serializeGame } from '../json/serialize'
+import { atLevel } from '@/world/space/levels'
 import { BitWriter } from '@/persistence/codec/bits'
 import { compSignature, normalizeComp } from '@/simulation/chemistry/substances'
 import { ensureFluidsMap } from '@/simulation/fluid/properties'
@@ -48,6 +50,16 @@ import {
 } from './tables'
 
 export async function encodeSaveString(game: GameState) {
+  game = atLevel(game, 0)
+  if (game.world.space.enabled) {
+    // Body 10 shares the fully validated spatial snapshot with local storage.
+    // One byte version tag, then UTF-8 under the existing compressed envelope.
+    const json = new TextEncoder().encode(JSON.stringify(serializeGame(game)))
+    const body = new Uint8Array(1 + json.length)
+    body[0] = 10
+    body.set(json, 1)
+    return encodeEnvelope(body)
+  }
   const bw = new BitWriter()
   // Keep starter layouts byte-compatible. Body 2 extends phase inventories and fluid indices.
   const temperatures: [number, number][] = []

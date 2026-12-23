@@ -70,6 +70,50 @@
       </header>
       <main class="stage-wrap" id="stageWrap">
         <canvas id="gameCanvas"></canvas>
+        <nav id="zRail" class="plate" aria-label="世界高度">
+          <button id="zUp" aria-label="上一层" title="上一层 · Page Up" data-glyph="above"></button>
+          <button id="zHome" aria-label="返回地表" title="返回地表 · Home">Z0</button>
+          <button id="zDown" aria-label="下一层" title="下一层 · Page Down" data-glyph="below"></button>
+          <button
+            id="zOpen"
+            title="结构工坊 · Z"
+            aria-label="结构工坊"
+            aria-controls="zWorkshop"
+            aria-expanded="false"
+          >
+            <span data-glyph="layers"></span><small>结构</small>
+          </button>
+          <button
+            id="zGhost"
+            title="显示下层轮廓 · G"
+            aria-label="下层轮廓"
+            data-glyph="ghost"
+            aria-pressed="true"
+            hidden
+          ></button>
+        </nav>
+        <aside id="zWorkshop" class="plate" aria-label="结构工坊" hidden>
+          <div class="z-head">
+            <strong id="zLocation">结构工坊</strong>
+            <button id="zLabs" aria-label="实验存档" title="实验存档与备份">
+              <span data-glyph="experiment"></span>实验
+            </button>
+            <button id="zClose" aria-label="关闭结构工坊" data-glyph="close"></button>
+          </div>
+          <div class="z-tabs" id="zTabs">
+            <button data-tab="inspect"><span data-glyph="observe"></span>观察</button>
+            <button data-tab="ground"><span data-glyph="dig"></span>地形</button>
+            <button data-tab="parts"><span data-glyph="shape"></span>构件</button>
+            <button data-tab="section"><span data-glyph="section"></span>剖面</button>
+          </div>
+          <div id="zBody"></div>
+          <div id="zStatus" role="status"></div>
+          <div id="zActions" hidden>
+            <button id="zUndo" title="撤销本次施工" hidden>撤销</button>
+            <button id="zCancel">取消</button>
+            <button id="zConfirm" class="z-primary">确认施工</button>
+          </div>
+        </aside>
         <div class="pause-banner" id="pauseBanner">已暂停 · 可建造</div>
         <div class="toast" id="toast" role="status"></div>
         <button class="storage-notice" id="storageNotice" aria-live="polite" hidden></button>

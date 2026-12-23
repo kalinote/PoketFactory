@@ -1,3 +1,4 @@
+import { limitToEquilibrium } from '../thermal/phase'
 import { isTankBuilding } from '@/buildings/guards'
 import type { Container } from '@/core/types/building'
 import type { Amounts } from '@/core/types/material'
@@ -41,20 +42,6 @@ function debit(map: Amounts, key: string, amount: number) {
   const left = (map[key] ?? 0) - amount
   if (left < 1e-10) delete map[key]
   else map[key] = left
-}
-
-// Changing the amount of vapour also moves the phase boundary. Stop at
-// equilibrium instead of alternating between boiling and condensing each tick.
-function limitToEquilibrium(max: number, possible: (amount: number) => boolean) {
-  if (max <= 0 || possible(max)) return Math.max(0, max)
-  let lo = 0,
-    hi = max
-  for (let i = 0; i < 20; i++) {
-    const mid = (lo + hi) / 2
-    if (possible(mid)) lo = mid
-    else hi = mid
-  }
-  return lo
 }
 
 export function exchangePhases(
