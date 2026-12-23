@@ -1,0 +1,1671 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><title>口袋工厂 · 地形与结构交互样稿</title
+  ><style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      --ink: #f7f5e6;
+      --dim: #b6c8ce;
+      --gold: #ffcf74;
+      --jade: #83f0cb;
+      --blue: #8ee4f8;
+      --line: #496270;
+      background: #101922;
+      color: var(--ink);
+      font:
+        14px/1.5 'Noto Sans CJK SC',
+        'Microsoft Yahei',
+        sans-serif;
+      margin: 0;
+      overflow: hidden;
+      user-select: none;
+    }
+    button,
+    select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
+      border: 0;
+      background: none;
+      font: inherit;
+      font-weight: 600;
+      padding: 0 10px;
+      gap: 7px;
+      min-height: 44px;
+      min-width: 44px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:active {
+      filter: brightness(0.83);
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--gold);
+    }
+    button:hover {
+      background-color: #78bdcc17;
+    }
+    svg {
+      display: block;
+      flex: none;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      height: 48px;
+      gap: 5px;
+      justify-content: center;
+      border-bottom: 1px solid #374650;
+      background: #101820;
+    }
+    nav small {
+      font-weight: 700;
+      color: #a2b7c2;
+      letter-spacing: 1px;
+    }
+    nav select {
+      appearance: none;
+      padding: 0 4px;
+      text-align: center;
+      text-align-last: center;
+      color: var(--gold);
+      background: #101820;
+      font-size: 13px;
+    }
+    nav > span {
+      color: #779299;
+      font-size: 12px;
+    }
+    main {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      height: calc(100dvh - 48px);
+      width: 100%;
+      background: #45594e;
+    }
+    body.shot nav {
+      display: none;
+    }
+    body.shot main {
+      height: 100dvh;
+    }
+    canvas,
+    #ui {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #ui {
+      pointer-events: none;
+      touch-action: auto;
+    }
+    .guide .body {
+      touch-action: pan-y;
+    }
+    #ui button,
+    #ui .hit,
+    #ui input {
+      pointer-events: auto;
+    }
+    .plate,
+    .dock,
+    .tag,
+    .panel {
+      background: linear-gradient(#213340fa, #12212afc);
+      border: 1px solid #536a73;
+      box-shadow:
+        inset 0 1px #aecbdb25,
+        0 2px 0 #081318,
+        0 5px 12px #0004;
+      border-radius: 11px;
+    }
+    .hud {
+      position: absolute;
+      inset: 12px 12px auto;
+      display: flex;
+      gap: 8px;
+      align-items: start;
+    }
+    .hud .plate {
+      display: flex;
+      height: 46px;
+      align-items: center;
+    }
+    .wallet {
+      gap: 9px;
+      padding: 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+    }
+    .wallet span,
+    .center {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .wallet span + span {
+      color: var(--blue);
+      border-left: 1px solid #ffffff25;
+      padding-left: 9px;
+      font-size: 13px;
+    }
+    .book {
+      color: var(--gold);
+      margin-left: auto;
+    }
+    .height {
+      position: absolute;
+      top: 69px;
+      left: 12px;
+      color: #e6f3ec;
+    }
+    .height svg:first-child {
+      color: var(--jade);
+    }
+    .height svg:last-child {
+      width: 13px;
+    }
+    .clock button + button {
+      border-left: 1px solid #445663;
+    }
+    .clock button {
+      font-size: 15px;
+      color: #f0eede;
+    }
+    .dock,
+    .panel {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(480px, calc(100% - 22px));
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 78px;
+      border-radius: 15px;
+    }
+    .dock {
+      padding-left: 15px;
+    }
+    .dock .subject {
+      flex: 1;
+      min-width: 0;
+    }
+    .dock h2,
+    .subject button {
+      font-size: 16px;
+      line-height: 1.45;
+      font-weight: 700;
+    }
+    .subject button {
+      min-height: 44px;
+      margin: -9px 0 -8px;
+      padding: 0 2px 0 0;
+      color: var(--gold);
+    }
+    .subject p,
+    .muted {
+      font-size: 12px;
+      color: var(--dim);
+      margin-top: 3px;
+    }
+    .dock .primary {
+      color: #112d2d;
+      background: linear-gradient(#9af1d2, #62c9aa);
+      border: 1px solid #b6ffe6;
+      box-shadow:
+        0 3px #317664,
+        inset 0 -2px #264a4426;
+      border-radius: 9px;
+      font-size: 15px;
+      padding: 0 16px;
+    }
+    .primary.warn {
+      color: #412805;
+      background: linear-gradient(#ffdd96, #edb357);
+      border-color: #ffe4b2;
+      box-shadow: 0 3px #85592a;
+    }
+    .aux {
+      color: #cbdae1;
+      padding: 0 5px;
+    }
+    .tag {
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+    .tag.green {
+      color: var(--jade);
+      border-color: #69bba4;
+    }
+    .tag.amber {
+      color: var(--gold);
+      border-color: #e0a655;
+    }
+    .tag.blue {
+      color: var(--blue);
+    }
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      border: 2px solid #95ffe2;
+      background: #04262233;
+      box-shadow:
+        0 0 0 6px #51efbd33,
+        inset 0 0 12px #afffe344;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+    }
+    .pin:after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #d6fff0;
+    }
+    .panel {
+      display: block;
+    }
+    .panel header,
+    .pagehead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 16px;
+      margin-bottom: 5px;
+    }
+    .panel header button,
+    .pagehead button:last-child {
+      margin-right: -9px;
+    }
+    .panel header strong {
+      margin-right: auto;
+    }
+    .range {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(480px, calc(100% - 22px));
+      bottom: 102px;
+      padding: 11px 18px 9px;
+    }
+    .range .center {
+      justify-content: space-between;
+    }
+    .range input {
+      width: 100%;
+      margin: 0;
+      accent-color: #81ebcd;
+      height: 30px;
+      display: block;
+    }
+    .range .ticks {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 4px;
+      color: #bdcdd4;
+      font-size: 12px;
+    }
+    .gold {
+      color: var(--gold);
+    }
+    .green {
+      color: var(--jade);
+    }
+    .blue {
+      color: var(--blue);
+    }
+    .layers {
+      position: absolute;
+      left: 12px;
+      top: 122px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 4px;
+    }
+    .layers button {
+      justify-content: start;
+      border-radius: 7px;
+    }
+    .layers .on {
+      color: #9eeed7;
+      background: #244944;
+    }
+    .cut {
+      width: 100%;
+      height: auto;
+    }
+    .shade {
+      pointer-events: auto;
+      position: absolute;
+      inset: 0;
+      background: #08131bb0;
+      backdrop-filter: blur(2px);
+    }
+    .guide {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      max-height: 94%;
+      background: linear-gradient(150deg, #213442, #101e29 65%);
+      border: 1px solid #526b78;
+      border-radius: 21px 21px 0 0;
+      box-shadow: 0 -12px 45px #030c124d;
+    }
+    .pagehead {
+      padding: 12px 18px 8px;
+      border-bottom: 1px solid #374b56;
+      margin: 0;
+      font-weight: 700;
+      font-size: 17px;
+      justify-content: flex-start;
+    }
+    .pagehead button:first-child {
+      margin-left: -12px;
+    }
+    .pagehead button:last-child {
+      margin-left: auto;
+    }
+    .guide .body {
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 18px 19px 23px;
+      scrollbar-width: thin;
+      scrollbar-color: #4a636e #1e303e;
+    }
+    .intro {
+      font-size: 13px;
+      color: var(--dim);
+      padding-bottom: 9px;
+    }
+    .guide .entry {
+      display: flex;
+      text-align: left;
+      justify-content: start;
+      width: 100%;
+      padding: 10px 0;
+      gap: 13px;
+      border-bottom: 1px solid #344650;
+      border-radius: 0;
+    }
+    .entry .pic {
+      background: #14212d;
+      border: 1px solid #374f60;
+      border-radius: 9px;
+      width: 59px;
+      height: 49px;
+      display: grid;
+      place-items: center;
+    }
+    .entry strong {
+      font-size: 16px;
+      font-weight: 650;
+    }
+    .entry small {
+      display: block;
+      color: #acc5cc;
+      font-size: 12px;
+      font-weight: 400;
+      margin-top: 3px;
+    }
+    .entry > svg {
+      margin-left: auto;
+      color: #8ca5ad;
+    }
+    .intro span,
+    .kicker {
+      color: var(--gold);
+      font-size: 12px;
+      letter-spacing: 1px;
+      font-weight: 700;
+    }
+    .guide h1 {
+      font-size: 24px;
+      margin: 0 0 6px;
+    }
+    .guide .body > p {
+      color: #c6d6d9;
+      margin-bottom: 12px;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .diagram {
+      border-radius: 12px;
+      background: #102431;
+      background-image:
+        linear-gradient(90deg, #50809724 1px, transparent 1px),
+        linear-gradient(0deg, #50809724 1px, transparent 1px);
+      background-size: 16px 16px;
+      border: 1px solid #3b5765;
+      margin: 12px 0 16px;
+      padding: 6px;
+    }
+    .diagram svg {
+      width: 100%;
+      max-height: 192px;
+    }
+    .steps {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 12px 0;
+      color: #e1e9e8;
+      line-height: 1.65;
+    }
+    .steps b {
+      font: 700 13px/22px monospace;
+      color: var(--jade);
+      flex: none;
+    }
+    .check {
+      border-left: 3px solid #f3bf6a;
+      padding: 10px 12px;
+      color: #d4d8d4;
+      background: #f5c4760a;
+      font-size: 13px;
+      line-height: 1.7;
+      margin-top: 15px;
+    }
+    .check b {
+      color: var(--gold);
+      margin-right: 6px;
+    }
+    @media (min-width: 760px) {
+      .hud {
+        inset: 20px 22px auto;
+      }
+      .height,
+      .layers {
+        left: 22px;
+        top: 80px;
+      }
+      .layers {
+        top: 134px;
+      }
+      .dock,
+      .panel,
+      .range {
+        left: 22px;
+        transform: none;
+        width: 375px;
+      }
+      .dock,
+      .panel {
+        bottom: 22px;
+      }
+      .range {
+        bottom: 110px;
+      }
+      .panel {
+        width: 442px;
+      }
+      .guide {
+        right: 18px;
+        left: auto;
+        top: 18px;
+        bottom: 18px;
+        max-height: none;
+        width: min(412px, 42%);
+        border-radius: 17px;
+      }
+      .guide .body {
+        padding: 20px 25px;
+      }
+      .shade {
+        backdrop-filter: none;
+        background: linear-gradient(90deg, #04141d12, #08141c82);
+      }
+      .wallet {
+        font-size: 16px;
+      }
+      .book:after {
+        content: '指南';
+      }
+      .tag {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 355px) {
+      .hud {
+        inset: 8px 8px auto;
+        gap: 5px;
+      }
+      .wallet {
+        padding: 0 6px;
+        font-size: 13px;
+        gap: 5px;
+      }
+      .wallet span + span {
+        font-size: 11px;
+        padding-left: 4px;
+      }
+      .dock {
+        padding: 9px;
+        gap: 4px;
+      }
+      .dock .primary {
+        padding: 0 10px;
+        font-size: 14px;
+      }
+      .dock h2,
+      .subject button {
+        font-size: 14px;
+      }
+      .dock p {
+        font-size: 11px;
+      }
+      .guide .body {
+        padding: 10px 14px;
+      }
+      .entry small {
+        font-size: 11px;
+      }
+      .guide .entry {
+        gap: 9px;
+      }
+      nav small {
+        display: none;
+      }
+    }
+    @media (max-height: 490px) and (orientation: landscape) {
+      .dock {
+        width: 260px;
+        left: auto;
+        right: 8px;
+        transform: none;
+        gap: 5px;
+        padding: 7px;
+        bottom: 8px;
+        min-height: 58px;
+      }
+      .dock h2,
+      .subject button {
+        font-size: 13px;
+      }
+      .dock .primary {
+        font-size: 13px;
+        padding: 0 7px;
+      }
+      .dock p {
+        font-size: 10px;
+      }
+      .range {
+        bottom: 80px;
+        right: 8px;
+        width: 258px;
+        left: auto;
+        transform: none;
+      }
+      .panel {
+        width: 330px;
+        right: 6px;
+        bottom: 6px;
+        left: auto;
+        transform: none;
+        max-height: 96%;
+        overflow: auto;
+      }
+      .layers {
+        max-height: 52%;
+        overflow: auto;
+      }
+      .guide {
+        top: 0;
+        right: 0;
+        width: min(400px, 74%);
+        left: auto;
+        max-height: 100%;
+        border-radius: 12px 0 0 12px;
+      }
+      .tag {
+        font-size: 11px;
+        padding: 4px 7px;
+      }
+    }
+    @media (min-width: 760px) and (max-height: 730px) {
+      .guide .body {
+        padding: 10px 20px;
+      }
+      .guide h1 {
+        font-size: 21px;
+      }
+      .steps {
+        margin: 7px 0;
+        font-size: 13px;
+      }
+      .diagram {
+        margin: 6px 0 10px;
+      }
+      .diagram svg {
+        max-height: 152px;
+      }
+      .guide .entry {
+        padding: 6px 0;
+      }
+      .pagehead {
+        padding-top: 6px;
+        padding-bottom: 4px;
+      }
+      .guide .body > p {
+        font-size: 13px;
+      }
+      .check {
+        margin-top: 8px;
+      }
+    }
+    @media (max-height: 490px) and (orientation: landscape) {
+      .layers {
+        top: 118px;
+        max-height: calc(100% - 128px);
+      }
+      .panel header {
+        margin: 0;
+      }
+      .panel {
+        padding: 4px 11px;
+      }
+      .dock .primary svg {
+        display: none;
+      }
+      .tag {
+        max-width: 54vw;
+      }
+      .panel .cut {
+        max-height: 100px;
+      }
+      .guide .body {
+        padding: 10px 16px;
+      }
+      .pagehead {
+        padding: 0 15px;
+      }
+      .guide .entry {
+        padding: 6px 0;
+      }
+      .height {
+        left: 6px;
+        top: 60px;
+      }
+      .hud {
+        inset: 6px 6px auto;
+      }
+    }
+  </style>
+  <nav>
+    <small>设计样稿</small><button id="prev" aria-label="上一幅">‹</button
+    ><select id="jump" aria-label="选择示意场景"></select
+    ><span>▾</span><button id="next" aria-label="下一幅">›</button>
+  </nav>
+  <main id="stage">
+    <canvas id="map"></canvas>
+    <div id="ui"></div>
+  </main>
+  <script>
+    const pages = [
+      '选中地面',
+      '框选土方',
+      '调整深度',
+      '完工看坑底',
+      '引水预警',
+      '开渠进水',
+      '查看剖面',
+      '地下切层',
+      '点选墙面',
+      '安装接口',
+      '结构建议',
+      '指南详情',
+    ]
+    const guides = [
+      [
+        '蓄水池',
+        '挖坑与引水',
+        '水位低于渠底时，水会留在池中。',
+        '在地表框出池沿，向下挖两层。',
+        '先留一格河岸，确认坑内没有设备。',
+        '挖通一层深的进水沟，观察水线变化。',
+        '进水太少时，先看河水是否高于渠底，再检查沟里有没有隔板。',
+      ],
+      [
+        '密闭储罐',
+        '加压与排气',
+        '液体进入密闭空间后，剩余气体会被压缩。',
+        '铺设底板，沿外围逐段砌起四壁。',
+        '在低处安装进液口，在高处留排气阀。',
+        '封顶，少量注液，对比开阀和关阀时的气压。',
+        '气压始终不变时，检查顶盖和接缝。开盖前先停泵泄压。',
+      ],
+      [
+        '蒸汽锅炉',
+        '冷态启动与带载',
+        '底部受热，水变成蒸汽。蒸汽从高处引出，靠压差推动气轮机。',
+        '围出内腔，底部用导热板，侧壁和顶盖用隔热板。',
+        '低处接进水管，高处留蒸汽出口，另装独立泄压阀。',
+        '先加水，留出气相空间。确认排汽通畅后，从底部供热。',
+        '等出汽稳定再接负载。功率下降时，查看水位、供热和尾汽背压。',
+      ],
+      [
+        '分层取料',
+        '高低双口',
+        '不同液层可从不同高度的开口分别取出。',
+        '在同一侧墙上预留高、低两个接口。',
+        '加入能够稳定分层的两种液体，静置。',
+        '让两个接口分别落在不同液层内，再小流量取料。',
+        '液面下降时上口可能吸空，界面移动也会改变出料成分。',
+      ],
+      [
+        '蒸馏与冷凝',
+        '加热与冷却',
+        '较易挥发的组分优先进入蒸气，冷却后形成馏出液。',
+        '给原液容器留出气相空间，底部接热源。',
+        '从顶部引出蒸气，接入冷却支路。',
+        '把冷凝液导入单独的收集容器。',
+        '检查蒸气通道和冷端温度，对比原液与收集液的成分。',
+      ],
+      [
+        '铸造与疏通',
+        '熔体输送与凝固',
+        '把熔体保持到模口，再在需要成型的地方散热。',
+        '用导热面给熔体容器供热。',
+        '缩短输送距离，在易冷却的管段保温。',
+        '熔体进入模具后，降低温度让它凝固。',
+        '若管内堵塞，先检查固相存量，再对堵点局部加热。',
+      ],
+      [
+        '蒸发结晶',
+        '浓缩与析出',
+        '溶剂减少，溶液达到饱和后可析出晶体。',
+        '选择含可析出溶质的溶液。',
+        '保持顶部排气，给底部缓慢供热。',
+        '观察液面降低与底部沉积，保留取料通道。',
+        '未见晶体时，核对溶液成分与饱和度，检查蒸气能否排出。',
+      ],
+    ]
+    const $ = (s) => document.querySelector(s),
+      map = $('#map'),
+      ui = $('#ui'),
+      stage = $('#stage'),
+      jump = $('#jump')
+    let S = 0,
+      D = 1,
+      z = 0,
+      G = 2,
+      W,
+      H,
+      T,
+      X,
+      Y,
+      beforeGuide = 0,
+      base = 0,
+      paused = false,
+      anchor = null
+    let icons = {
+      dig: 'M13 3l3 3 3-3 2 2-3 3 3 3M17 7L9 15M6 12l6 6-2 2-7 1 1-7Z',
+      book: 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',
+      layers: 'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+      up: 'M5 15l7-7 7 7',
+      down: 'M5 9l7 7 7-7',
+      right: 'M9 5l7 7-7 7',
+      back: 'M15 5l-7 7 7 7',
+      x: 'M5 5l14 14M19 5L5 19',
+      coin: 'M12 2l9 5v10l-9 5-9-5V7ZM15 8H9v8h6',
+      power: 'M14 2L4 14h7l-1 8 10-13h-7Z',
+      water: 'M12 2Q5 11 5 14a7 7 0 0014 0Q19 11 12 2M9 14q0 3 3 3',
+      warn: 'M12 3l10 17H2ZM12 9v4m0 3v.5',
+      pause: 'M8 5v14M16 5v14',
+      play: 'M6 4l13 8-13 8Z',
+      slice: 'M3 4h18v16H3ZM3 10h5v6h7v-6h6',
+      axis: 'M4 7h14l-4-4M20 17H6l4 4',
+      pipe: 'M2 11h10v10h6V8q0-3-3-3H2ZM6 3v10m4 4h10',
+      undo: 'M8 5L3 10l5 5M4 10h10a6 6 0 010 12',
+    }
+    function icon(k, d = 18) {
+      return (
+        '<svg width="' +
+        d +
+        '" height="' +
+        d +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+        (k == 'pause' ? 3.5 : 2) +
+        '" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+        icons[k] +
+        '"/></svg>'
+      )
+    }
+    function b(a, v, cls = '', label = '') {
+      return (
+        '<button class="' +
+        cls +
+        '" data-a="' +
+        a +
+        '" aria-label="' +
+        (label || v.replace(/<[^>]*>/g, '')) +
+        '">' +
+        v +
+        '</button>'
+      )
+    }
+
+    let face = 0
+    const sides = ['南', '东', '北', '西']
+
+    function terrain(S = beforeGuide) {
+      const c = map.getContext('2d'),
+        r = devicePixelRatio || 1
+      map.width = W * r
+      map.height = H * r
+      c.scale(r, r)
+      c.translate(X, Y)
+      c.scale(T / 40, T / 40)
+      let seed = 3256
+      const rand = (n) => (((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) * n) | 0,
+        one = (a) => a[rand(a.length)],
+        box = (x, y, w, h, k) => {
+          c.fillStyle = k
+          c.fillRect(x, y, w, h)
+        },
+        stroke = (x, y, w, h, k, l = 1) => {
+          c.lineWidth = l
+          c.strokeStyle = k
+          c.strokeRect(x, y, w, h)
+        },
+        line = (p, k, w = 1, fill = false) => {
+          c.beginPath()
+          for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1])
+          if (fill) {
+            c.fillStyle = k
+            c.fill()
+          } else {
+            c.strokeStyle = k
+            c.lineWidth = w
+            c.stroke()
+          }
+        },
+        tile = (x, y, w, h, k) => box(40 * x, 40 * y, 40 * w, 40 * h, k)
+      let dark = z < 0,
+        l = Math.ceil(W / T) + 2,
+        h = Math.ceil(H / T) + 2
+      for (let x = -l; x < l; x++)
+        for (let y = -h; y < h; y++) {
+          let col = dark
+            ? one(['#4c4642', '#504840', '#453d39', '#544d46'])
+            : one(['#505e49', '#4c5b45', '#506049', '#52614b', '#495b48', '#4d6049'])
+          tile(x, y, 1.02, 1.02, col)
+          for (let k = 0; k < 19; k++)
+            box(
+              x * 40 + rand(38),
+              y * 40 + rand(38),
+              2 + rand(6),
+              1 + rand(3),
+              one(['#23322830', '#c3cf7e16', '#25332b2e', '#d0b98b19']),
+            )
+          if (!dark && rand(4) == 1) {
+            let a = x * 40 + rand(26),
+              b = y * 40 + rand(24) + 10
+            for (let j = 0; j < 6; j++) {
+              let m = a + rand(13),
+                n = b + rand(5)
+              box(m, n, 2, 3 + rand(4), '#354835')
+              box(m, n - 2, 2, 3, '#869554')
+            }
+          }
+          stroke(x * 40 + 0.5, y * 40 + 0.5, 39.8, 39.8, '#1a2c3040')
+          box(x * 40, y * 40, 2, 2, '#aabc9270')
+        }
+      const shore = [
+        -800, -100, -330, -100, -330, -88, -217, -88, -217, -98, -183, -98, -183, -113, -133, -113, -133,
+        -127, -79, -127, -79, -120, 57, -120, 57, -107, 106, -107, 106, -114, 135, -114, 135, -135, 193, -135,
+        193, -156, 243, -156, 243, -142, 336, -142, 336, -156, 800, -156,
+      ]
+      let top = []
+      for (let j = shore.length - 2; j >= 0; j -= 2) top.push(shore[j], shore[j + 1] - 107)
+      if (dark) {
+        let g = -z,
+          k = (g - 1) * 13
+        line(
+          [...shore.map((n, j) => (j % 2 ? n - k : n)), ...top.map((n, j) => (j % 2 ? n + k : n))],
+          ['#216e7b', '#1e586f', '#164660', '#17384d'][g - 1],
+          1,
+          true,
+        )
+        line(
+          shore.map((n, j) => (j % 2 ? n - k : n)),
+          '#78b5b0',
+          2,
+        )
+        for (let n = 0; n < 130; n++) box(rand(1250) - 625, -156 - k + rand(24), rand(17) + 4, 2, '#72b4c54d')
+      }
+      if (!dark) {
+        for (let [offset, color] of [
+          [16, '#263836'],
+          [13, '#a39b63'],
+          [10, '#745c43'],
+          [5, '#433734'],
+          [0, '#286e7a'],
+        ]) {
+          let v = [...shore, ...top].map((a, j) => (j % 2 ? a + (j < shore.length ? offset : -offset) : a))
+          line(v, color, 1, true)
+        }
+        c.save()
+        line([...shore, ...top], '#328787', 1, true)
+        c.clip()
+        for (let [dist, w, k] of [
+          [-53, 96, '#246e7a'],
+          [-52, 70, '#19546b'],
+          [-50, 44, '#13445d'],
+          [-54, 21, '#133e56'],
+        ]) {
+          c.lineJoin = 'round'
+          line(
+            shore.map((n, j) => (j % 2 ? n + dist : n)),
+            k,
+            w,
+          )
+        }
+        for (let i = 0; i < 770; i++) {
+          let x = rand(1500) - 750,
+            y = rand(180) - 262
+          box(x, y, rand(23) + 3, 1 + rand(3), one(['#0d364954', '#82ded641', '#1b758257', '#8bdec948']))
+          if (rand(5) == 1) line([x, y, x + 6, y, x + 8, y - 2, x + 19, y - 2], '#98dad773', 1.6)
+        }
+        line(shore, '#8ce4c9', 4)
+        line(top, '#7bb7ac', 4)
+        for (let [x, y] of [
+          [-185, -130],
+          [80, -116],
+          [131, -126],
+          [-95, -210],
+          [34, -212],
+          [259, -150],
+          [-312, -100],
+        ]) {
+          for (let j = 0; j < 8; j++) {
+            let a = x + ((j * 17) % 35) - 17,
+              b = y + ((j * 27) % 11)
+            box(a, b, 7, 4, '#183c40')
+            box(a + 1, b - 1, 5, 3, '#70a86b')
+          }
+        }
+        for (let x = -560; x <= 580; x += 135) {
+          let y = x < 130 ? -169 : -191
+          line([x, y, x + 19, y, x + 14, y - 4, x + 19, y, x + 14, y + 4], '#8ad9dcab', 1.7)
+        }
+        c.restore()
+      }
+      function rock(x, y, copper) {
+        let a = rand(5) + 5
+        box(x - a, y - 1, 2 * a, 7, '#1b2c2d70')
+        line(
+          [
+            x - a,
+            y,
+            x - a + 2,
+            y - a + 1,
+            x + 2,
+            y - a - 2,
+            x + a,
+            y - a + 3,
+            x + a - 1,
+            y + 3,
+            x + 1,
+            y + 5,
+            x - a,
+            y + 3,
+          ],
+          copper ? '#9a5336' : '#434a51',
+          1,
+          true,
+        )
+        line(
+          [x - a + 1, y - 2, x - a + 3, y - a + 1, x + 2, y - a - 1, x + a - 1, y - a + 3, x + 1, y + 1],
+          copper ? '#df9759' : '#87918a',
+          1,
+          true,
+        )
+        box(x - 3, y - a + 1, 6, 2, copper ? '#ffd294' : '#bfccc2')
+        box(x + 1, y, 4, 4, copper ? '#713920' : '#363c47')
+      }
+      for (let [x, y, n] of [
+        [-161, -52, 16],
+        [145, 86, 18],
+        [-185, 80, 6],
+        [308, 64, 30],
+        [-316, -2, 23],
+        [103, -278, 12],
+        [-98, -274, 27],
+        [441, -296, 24],
+        [568, 74, 28],
+        [172, 252, 16],
+      ]) {
+        for (let j = 0; j < n; j++) rock(x + rand(60) - 30, y + rand(36) - 18, x > 0)
+      }
+      function belt(y) {
+        box(-850, y - 14, 1700, 35, '#18252777')
+        box(-850, y - 16, 1700, 32, '#17212a')
+        box(-850, y - 13, 1700, 26, '#777e74')
+        box(-850, y - 10, 1700, 20, '#252d31')
+        for (let x = -860; x < 860; x += 16) {
+          box(x, y - 9, 14, 18, '#4d5352')
+          line([x + 4, y - 6, x + 10, y, x + 4, y + 6], '#b8a06a', 3)
+          if ((x + 860) % 64 == 0) rock(x + 4, y, true)
+        }
+      }
+      function machine(x, y, k) {
+        box(x - 36, y - 26, 76, 74, '#17272a70')
+        box(x - 36, y - 36, 72, 72, '#101d29')
+        box(x - 33, y - 34, 66, 66, '#3d515b')
+        box(x - 33, y - 33, 66, 56, '#95a197')
+        box(x - 30, y - 29, 60, 49, '#374954')
+        box(x - 28, y - 26, 56, 9, '#e6ad4f')
+        for (let i = 0; i < 6; i++) line([x - 28 + i * 9, y - 18, x - 22 + i * 9, y - 26], '#77502d', 3)
+        box(x - 24, y - 13, 48, 30, '#162c38')
+        if (k)
+          for (let i = 0; i < 6; i++) {
+            box(x - 22 + i * 8, y - 10, 5, 24, '#5a7581')
+            box(x - 22 + i * 8, y - 10, 2, 24, '#87979a')
+          }
+        else {
+          for (let i = 0; i < 4; i++) {
+            box(x - 21, y - 10 + 6 * i, 42, 4, '#893e21')
+            box(x - 16, y - 9 + 6 * i, 32, 2, '#ffb350')
+          }
+        }
+        for (let i of [-1, 1]) for (let j of [-1, 1]) box(x + 29 * i - 2, y + 25 * j - 4, 4, 4, '#c0c6b1')
+        box(x + 5, y + 25, 18, 3, '#83f2c7')
+      }
+      if (!dark) {
+        belt(162)
+        for (let x of [-478, -284, -122, 113, 315, 512]) machine(x, 162, x % 2 == 0)
+        for (let cx of [-285, 318, 500, -498]) {
+          box(cx - 10, 0, 20, 132, '#192832')
+          box(cx - 6, 0, 12, 132, '#738890')
+          box(cx - 3, 0, 4, 132, '#b7c2b8')
+          for (let y = 10; y < 134; y += 32) {
+            box(cx - 9, y, 18, 6, '#253741')
+            box(cx - 7, y, 14, 3, '#cc9857')
+          }
+          machine(cx, -4, true)
+        }
+      }
+      function wall(x, y, w, v = false) {
+        c.save()
+        c.translate(x, y)
+        if (v) c.rotate(Math.PI / 2)
+        for (let i = 0; i < w; i += 40) {
+          box(i, -8, 40, 20, '#172531')
+          box(i + 2, -6, 36, 15, '#496574')
+          box(i + 2, -7, 36, 10, '#899d9e')
+          box(i + 3, -7, 34, 2, '#d7e0cc')
+          box(i + 4, -4, 3, 3, '#2b434c')
+          box(i + 32, -4, 3, 3, '#2b434c')
+        }
+        c.restore()
+      }
+      let preview = S == 1 || S == 2,
+        pit = S > 0,
+        wet = S >= 5 && S <= 7,
+        part = S === 8 || S === 9,
+        d = preview ? D : 2
+      if (pit) {
+        let deep = dark ? Math.max(0, d + z) : d,
+          side = deep === 0 ? 0 : 6 + deep * 4,
+          down = deep * 14
+        box(-83, -43, 166, 126, '#15282a')
+        box(-81, -41, 162, 122, '#e4bc7a')
+        box(-79, -39, 158, 118, '#251e1e')
+        if (deep > 0) {
+          for (let k = 0; k < deep; k++) {
+            let a = -39 + k * 14
+            box(-79, a, 158, 14, ['#91603e', '#69422f', '#52382e', '#463132'][k % 4])
+            box(-79, a, 158, 2, '#e0ae6c')
+            box(-79, a + 12, 158, 2, '#392824')
+            for (let j = 0; j < 46; j++)
+              box(
+                rand(150) - 78,
+                a + 2 + rand(8),
+                2 + rand(8),
+                1 + rand(3),
+                one(['#ebbb794b', '#210e0f45', '#28181366']),
+              )
+          }
+          for (let j of [-1, 1]) {
+            line(
+              [j * 79, -39, j * (79 - side), -39 + down, j * (79 - side), 74, j * 79, 79],
+              j < 0 ? '#473328' : '#a37446',
+              1,
+              true,
+            )
+            for (let k = 1; k < deep; k++)
+              line(
+                [j * (79 - (side * k) / deep), -39 + 14 * k, j * (79 - (side * k) / deep), 77],
+                '#d5a35d',
+                1.4,
+              )
+          }
+        }
+        let dx = 79 - side,
+          dy = -39 + down
+        let g = c.createLinearGradient(0, dy, 0, 78)
+        g.addColorStop(0, '#211d1c')
+        g.addColorStop(0.3, '#48352a')
+        g.addColorStop(1, '#7a5c44')
+        box(-dx, dy, dx * 2, 76 - dy, g)
+        for (let j = 0; j < 130; j++)
+          box(rand(dx * 2 - 5) - dx, dy + rand(73 - dy), 2 + rand(5), 2, one(['#c48f5660', '#2d211d75']))
+        for (let j = 0; j < 4; j++)
+          for (let k = 0; k < 3; k++)
+            stroke(-dx + j * dx * 0.5, dy + (k * (76 - dy)) / 3, dx * 0.5, (76 - dy) / 3, '#151e2255')
+        if (dark && -z > d) {
+          box(-86, -45, 173, 130, '#524943')
+          for (let k = 0; k < 100; k++) box(rand(160) - 80, rand(120) - 40, 5, 2, '#3d35357a')
+        }
+        if (wet && -z <= d) {
+          let b = z < 0 ? -39 : -39 + Math.round(14 * D * 0.4)
+          box(-72, b, 144, 74 - b, '#20637b')
+          box(-70, b + 3, 140, 71 - b, '#1d536a')
+          box(-70, 60, 140, 14, '#236a78')
+          stroke(-72, b, 144, 74 - b, '#71c7b8', 2)
+          for (let k = 0; k < 64; k++)
+            box(
+              rand(121) - 68,
+              rand(68 - b) + b + 3,
+              4 + rand(13),
+              1 + rand(2),
+              one(['#c6fff950', '#5cabac8a', '#152d46a3']),
+            )
+          if (z >= -1) {
+            box(-43, -119, 46, 92, '#463429')
+            box(-40, -123, 40, 100, '#308686')
+            box(-36, -121, 32, 105, '#207181')
+            for (let j = 0; j < 3; j++) {
+              let y = -105 + j * 27
+              line([-27, y, -20, y + 6, -13, y], '#84ebda', 2)
+              c.beginPath()
+              c.ellipse(-20, -24, 12 + j * 8, 7 + j * 6, 0, 0.25, 2.88)
+              c.strokeStyle = '#b7efe4bd'
+              c.lineWidth = 2
+              c.stroke()
+            }
+          }
+        }
+        function corners(x, y, w, h, col) {
+          stroke(x, y, w, h, col, 2)
+          for (let i of [0, 1])
+            for (let j of [0, 1]) {
+              let m = x + w * i,
+                n = y + h * j
+              line([m + (1 - 2 * i) * 11, n, m, n, m, n + (1 - 2 * j) * 11], col, 4)
+              box(m - 3, n - 3, 6, 6, '#ffffe8')
+            }
+        }
+        if (preview || S === 4) {
+          let a = S === 4,
+            xx = a ? -40 : -80,
+            yy = a ? -120 : -40,
+            ww = a ? 40 : 160,
+            hh = a ? 80 : 120,
+            cl = a ? '#ffce68' : '#85ffda'
+          box(xx, yy, ww, hh, a ? '#f7aa3d58' : '#29d5b74a')
+          c.save()
+          c.beginPath()
+          c.rect(xx, yy, ww, hh)
+          c.clip()
+          for (let x = -250; x < 150; x += 12) line([x, yy, x + hh, yy + hh], cl + '64', 1.5)
+          c.restore()
+          corners(xx, yy, ww, hh, cl)
+        }
+        if (S === 3 || S === 5) {
+          line([86, -40, 94, -40, 94, -40 + 14 * D, 86, -40 + 14 * D], '#ffdf91', 2.5)
+          for (let k = 1; k < D; k++) box(90, -41 + k * 14, 4, 2, '#ffdf91')
+        }
+        if (S === 6) {
+          c.setLineDash([6, 4])
+          line([-20, -250, -20, 120], '#ffdd86', 2)
+          c.setLineDash([])
+        }
+        if (part || S >= 10) {
+          wall(-80, -40, 160)
+          wall(80, -40, 120, true)
+          wall(-80, -40, 120, true)
+          wall(-80, 80, 160)
+          if (part) {
+            c.save()
+            if (face == 1) {
+              c.translate(80, 0)
+              c.rotate(-Math.PI / 2)
+              c.translate(0, -80)
+            }
+            if (face == 2) {
+              c.translate(0, -40)
+              c.rotate(Math.PI)
+              c.translate(0, -80)
+            }
+            if (face == 3) {
+              c.translate(-80, 0)
+              c.rotate(Math.PI / 2)
+              c.translate(0, -80)
+            }
+            let ab = S == 8
+            box(-40, 69, 40, 24, '#53c9b26a')
+            corners(-40, 69, 40, 24, '#7dffda')
+            if (!ab) {
+              box(-30, 68, 20, 51, '#172737')
+              box(-26, 70, 12, 48, '#72949a')
+              box(-23, 70, 5, 48, '#d7e3c6')
+              box(-34, 71, 28, 15, '#182d38')
+              box(-32, 73, 24, 9, '#e2b254')
+              box(-30, 108, 20, 5, '#344755')
+            }
+            c.restore()
+          }
+        }
+      } else {
+        box(-40, 0, 40, 40, '#7bf3d532')
+        stroke(-40, 0, 40, 40, '#8bffcd', 2.5)
+      }
+    }
+    function diagram(i, mini = false) {
+      const heat = [2, 4, 5, 6].includes(i),
+        open = i === 0 || i === 6,
+        ink = '#b6ccce',
+        sky = '#90e8ff',
+        gold = '#ffc16a',
+        mint = '#86edc3'
+      let s = `<svg viewBox="${mini ? '57 14 203 159' : '0 0 320 180'}" xmlns="http://www.w3.org/2000/svg">`
+      function box(x, y, w, h, c) {
+        s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`
+      }
+      function l(d, c, w = 2, end = false) {
+        s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${end ? 'stroke-dasharray="4 4"' : ''}/>`
+      }
+      function t(x, y, a, c = ink) {
+        if (!mini)
+          s += `<text font-size="12" x="${x}" y="${y}" fill="${c}" font-weight="600" text-anchor="middle">${a}</text>`
+      }
+      function pipe(d, c) {
+        l(d, '#638196', 12)
+        l(d, '#0c2639', 8)
+        l(d, c, 2.5)
+      }
+      box(94, 40, 130, 98, '#1a3849')
+      box(97, 83, 125, 50, i === 5 ? '#cb5925' : '#206b88')
+      box(97, 81, 125, 3, i === 5 ? gold : sky)
+      if (i === 3) {
+        box(98, 69, 123, 34, '#be8543')
+        box(98, 69, 123, 3, gold)
+      }
+      if (i === 6 || i === 5)
+        for (let a = 0; a < 12; a++) {
+          let y = 113 + ((a * 7) % 13)
+          box(99 + a * 10, y, 10, 133 - y, i == 5 ? '#8f5840' : '#99c9da')
+        }
+      for (let a of [85, 224])
+        for (let j = 0; j < 4; j++) {
+          box(a, 34 + j * 26, 12, 24, open ? '#a77a4b' : '#8ba0a5')
+          box(a + 3, 37 + j * 26, 6, 18, open ? '#64482d' : '#486370')
+        }
+      for (let a = 0; a < 5; a++)
+        for (let y of open ? [136] : [28, 136]) {
+          box(85 + 31 * a, y, 29, 10, y == 136 && heat ? '#c27b47' : open ? '#73523c' : '#93a4ab')
+          box(87 + 31 * a, y + 2, 25, 3, y == 136 && heat ? '#ffbe78' : open ? '#b58450' : '#455f71')
+        }
+      if (i === 0) {
+        box(44, 41, 54, 16, '#48acc5')
+        box(45, 40, 53, 2, sky)
+        l('M49 49H108V70l-5-5m5 5 5-5', mint)
+        t(48, 29, '进水沟', sky)
+        t(159, 111, '蓄水区', sky)
+        t(275, 62, '坑壁')
+        l('M241 72l12-14h5', ink, 1.5)
+        t(160, 166, '坑底')
+      }
+      if (i === 1 || i === 2 || i === 3) {
+        pipe('M38 111H113', sky)
+        l('M105 106l7 5-7 5', sky)
+        t(48, 97, i === 3 ? '低位取料' : '进水', sky)
+        if (i !== 3) {
+          pipe('M117 46V12', gold)
+          box(106, 14, 22, 7, '#d9874a')
+          box(109, 9, 16, 4, gold)
+          t(66, 17, i === 1 ? '排气阀' : '泄压阀', gold)
+          l('M89 14H102', gold, 1)
+        }
+      }
+      if (i === 2 || i === 4) {
+        pipe('M202 48V14H275', mint)
+        l('M265 9l8 5-8 5', mint)
+        t(281, 33, i === 4 ? '去冷凝端' : '去气轮机', mint)
+      }
+      if (i === 3) {
+        pipe('M209 85H279', gold)
+        t(275, 72, '高位取料', gold)
+        t(159, 93, '上层', gold)
+        t(159, 125, '下层', sky)
+      }
+      if (i === 5) {
+        pipe('M209 110H276V131', gold)
+        t(274, 98, '去模具', gold)
+        t(160, 96, '熔体', gold)
+      }
+      if (i === 6) {
+        t(161, 103, '浓溶液', sky)
+        t(280, 124, '结晶', mint)
+        l('M208 127L259 121', mint)
+      }
+      if (heat) {
+        for (let x of [123, 149, 175, 201]) l(`M${x} 170v-17l-5 6m5-6 5 6`, gold, 3)
+        t(54, 161, '热量', gold)
+        if (i !== 5) for (let x of [133, 156, 179]) l(`M${x} 74q9-8 0-14t1-13`, mint, 2, true)
+        if (i === 2) {
+          t(161, 109, '液态水', sky)
+          l('M185 61H252', mint, 1)
+          t(273, 65, '蒸汽', mint)
+          l('M212 140l28 18h12', gold, 1)
+          t(278, 162, '导热板', gold)
+        }
+      }
+      if (i === 1) {
+        t(159, 61, '压缩气体', mint)
+        t(159, 110, '液体', sky)
+        t(161, 165, '密封底板')
+      }
+      return s + '</svg>'
+    }
+    function render() {
+      W = stage.clientWidth
+      H = stage.clientHeight
+      T = Math.min(W / 9.35, H / 14.5, 65)
+      X = W * 0.5
+      Y = H * 0.512
+      if (W >= 760 && S >= 10) X = (W - Math.min(412, W * 0.42)) * 0.5
+      if (S == 6 && H > 490) Y = H * 0.435
+      if (H <= 490 && W > H) X = W * (S === 6 ? 0.24 : 0.38)
+      terrain(S >= 10 ? beforeGuide : S)
+      jump.value = S
+      const tag = (x, y, txt, cl = '') =>
+          `<div class="tag ${cl}" style="left:${X + x * T}px;top:${Y + y * T}px">${txt}</div>`,
+        dock = (title, sub, a, button, sec = [], warn = false) =>
+          `<section class="dock plate hit"><div class="subject"><h2>${title}</h2><p>${sub}</p></div>${sec.length ? b(sec[0], sec[1], 'aux') : ''}${button ? b(a, button, 'primary' + (warn ? ' warn' : '')) : ''}</section>`
+      let stop = paused || [1, 2, 3, 4, 8, 9].includes(S)
+      let actual = S >= 10 ? beforeGuide : S
+      let cash = actual < 3 ? 144 : 144 - 12 * D - ([5, 6, 7].includes(actual) ? 2 : 0) - (installed ? 3 : 0)
+      let out = `<div class="hud"><div class="plate wallet"><span>${icon('coin', 17)}$${cash}</span><span>${icon('power', 16)}25 / 10 kW</span></div>${b('guide', icon('book', 21), 'plate book', '指南')}<div class="plate clock">${b('pause', icon(stop ? 'play' : 'pause'), '', stop ? '继续' : '暂停')}<span style="padding-right:12px;font-weight:700">1×</span></div></div>${b('layers', icon('layers', 17) + (z === 0 ? '地表' : '地下 ' + -z + ' 层') + icon('down'), 'height plate')}`
+      if (S === 0)
+        out += tag(-0.5, -0.75, '平地', 'green') + dock('平地', '地表 · 可施工', 1, icon('dig') + '挖掘')
+      if (S == 1 || S == 2) {
+        out += tag(0, -1.68, '4 × 3 格', 'green') + tag(0, 0.48, '下挖 ' + D + ' 层')
+        out += dock(
+          b('depth', '深度 ' + D + ' 层' + icon(S === 1 ? 'up' : 'down', 15)),
+          '挖去 ' + 12 * D + ' 格土方',
+          3,
+          '开挖 $' + 12 * D,
+          [0, '取消'],
+        )
+        if (S === 2)
+          out += `<div class="range plate hit"><div class="center"><strong>下挖深度</strong><span class="gold" id="read">${D} 层</span></div><input aria-label="下挖层数" type="range" min="1" max="4" step="1" value="${D}"><div class="ticks"><span>1 层</span><span>2 层</span><span>3 层</span><span>4 层</span></div></div>`
+      }
+      if (S === 3) {
+        out += tag(0, 2.65, '坑底  −' + D, 'amber') + tag(3.02, -1 + 0.175 * D, D + ' 层', 'amber')
+        out += dock('土坑 · 深 ' + D + ' 层', '4 × 3 格 · 干燥', 4, icon('dig') + '挖沟', [0, '撤销'])
+      }
+      if (S === 4) {
+        out +=
+          tag(0, -3.8, icon('warn', 17) + '挖通后河水会流入', 'amber') + tag(0, 0.6, '预计进水区', 'blue')
+        out += dock('开挖进水沟', '长 2 格 · 深 1 层', 5, '确认引水 $2', [3, '取消'], true)
+      }
+      if (S === 5)
+        out +=
+          tag(0, 2.68, '水深 ' + (D * 0.6).toFixed(1) + ' 层', 'blue') +
+          dock('河水正在流入', '水位上升 · 坑深 ' + D + ' 层', 6, icon('slice') + '看剖面')
+      if (S === 6) {
+        out += `<section class="panel hit"><header>${icon('slice')}<strong>河道与水池</strong><span class="muted">纵剖面</span>${b(5, icon('x'), '', '收起剖面')}</header>${section()}<div class="muted">点选剖面查看对应高度</div></section>`
+      }
+      if (S === 7) {
+        out += `<div class="plate hit layers">${[0, -1, -2, -3, -4].map((n) => b('z' + n, n === 0 ? '地表' : '−' + -n + ' 层', z === n ? 'on' : '')).join('')}</div>`
+        out += tag(0, 2.75, '当前切面  ' + (z === 0 ? '地表' : z + ' 层'), 'blue')
+        out += dock(z ? '地下 ' + -z + ' 层' : '地表', '切层只改变观察高度', 'doneZ', '完成')
+      }
+      if (S === 8 || S === 9) {
+        out += tag(0, 3.03, S === 8 ? '选中' + sides[face] + '侧墙面' : '进水口 · 朝' + sides[face], 'green')
+        out += installed
+          ? dock('进水口 · 已安装', '低位接口 · 朝南', 8, '返回')
+          : S === 8
+            ? dock('铁板墙', '轻点边缘切换墙面', 9, icon('pipe') + '开孔')
+            : dock('穿板接口', '低位进水 · 预览', 'install', '安装 $3', [8, '取消'])
+      }
+      if (S >= 10) {
+        const [name, caption, idea, a, bb, cc, tip] = guides[G]
+        out += `<div class="shade" data-a="close"></div><aside class="guide hit"><div class="pagehead">${S === 10 ? icon('book', 21) : b(10, icon('back'), '', '返回目录')}${S === 10 ? '指南' : '结构建议'}${b('close', icon('x'), '', '关闭指南')}</div><div class="body">`
+        if (S === 10)
+          out +=
+            `<h1>结构建议</h1><p>查看剖面图和搭建思路，再用手头的部件试一试。</p>` +
+            guides
+              .map(([n, k], i) =>
+                b(
+                  'g' + i,
+                  `<span class="pic">${diagram(i, true)}</span><span><strong>${n}</strong><small>${k}</small></span>${icon('right', 16)}`,
+                  'entry',
+                  n,
+                ),
+              )
+              .join('')
+        else
+          out += `<div class="kicker">${caption}</div><h1>${name}</h1><p>${idea}</p><div class="diagram">${diagram(G)}</div><h3>搭建思路</h3>${[a, bb, cc].map((k, j) => `<div class="steps"><b>0${j + 1}</b><span>${k}</span></div>`).join('')}<div class="check"><b>调试提示</b>${tip}</div>`
+        out += '</div></aside>'
+      }
+      ui.innerHTML = out
+    }
+    function section() {
+      let s = '<svg class="cut" viewBox="0 0 342 124"><rect width="342" height="124" rx="6" fill="#101d26"/>'
+      for (let x = 0; x < 17; x++) {
+        let n = [0, 1, 2, 3, 4, 4, 3, 2, 1, 1, 1, D, D, D, 0, 0, 0][x]
+        for (let y = 0; y < 5; y++) {
+          let a = 26 + x * 18,
+            m = 26 + y * 18
+          s +=
+            '<rect x="' +
+            a +
+            '" y="' +
+            m +
+            '" width="18" height="18" stroke="#18232b66" fill="' +
+            (n > y
+              ? ['#398e99', '#1f6f89', '#1b526d', '#113958'][y]
+              : ['#bb8757', '#8f633f', '#775136', '#574236', '#41332d'][y]) +
+            '"/>'
+        }
+        if (n > 0) s += '<path d="M' + (26 + x * 18) + ' 26h18" stroke="#90f2ec" stroke-width="2"/>'
+      }
+      s +=
+        '<path d="M45 26H226V' +
+        (26 + 18 * 0.4 * D) +
+        'h52" fill="none" stroke="#9bf9eb" stroke-width="2"/><rect x="224" y="25" width="54" height="' +
+        (18 * 0.4 * D + 1) +
+        '" fill="#101d26"/><path d="M225 ' +
+        (26 + 18 * 0.4 * D) +
+        'h53" stroke="#9ae6f3" stroke-width="2"/>'
+      for (let y = 0; y < 5; y++)
+        s +=
+          '<text x="12" y="' +
+          (30 + y * 18) +
+          '" text-anchor="middle" font-size="11" fill="#bcd0d4">' +
+          (y ? '−' + y : '0') +
+          '</text>'
+      return (
+        s +
+        '<g fill="#e4eae7" font-size="12" text-anchor="middle"><text x="104" y="17">河心 · 4 层</text><text x="194" y="17">水沟</text><text x="257" y="17">水池</text></g></svg>'
+      )
+    }
+    let installed = false,
+      origin = 0
+    function scene(n, reset = false) {
+      if (reset) {
+        face = 0
+        D = n === 1 ? 1 : 2
+        G = 2
+        paused = false
+        installed = false
+        origin = 5
+        beforeGuide = 8
+      }
+      if (n === 0 || (n === 1 && S !== 2)) D = 1
+      if (n === 0 || n === 8) installed = false
+      if (n === 7 && S !== 7) {
+        origin = S === 6 ? 5 : S
+        z = -1
+      } else if (n !== 7) z = 0
+      S = n
+      render()
+    }
+    function act(a) {
+      if (a === 'guide') {
+        beforeGuide = S
+        S = 10
+        render()
+      } else if (a === '10') {
+        S = 10
+        render()
+      } else if (a === 'close') {
+        S = beforeGuide
+        render()
+      } else if (a === 'layers') {
+        if (S === 7) scene(origin)
+        else scene(7)
+      } else if (a === 'doneZ') {
+        if (!z) scene(origin)
+        else {
+          let node = $('.layers')
+          node.style.display = 'none'
+          ui.querySelector('.dock').innerHTML =
+            '<div class="subject"><h2>地下 ' +
+            -z +
+            ' 层</h2><p>当前观察高度</p></div>' +
+            b('home', '回地表', 'primary')
+        }
+      } else if (a === 'home') scene(origin)
+      else if (a === 'pause') {
+        if ([1, 2, 3, 4, 8, 9].includes(S)) {
+          let old = ui.querySelector('.tag')
+          if (old) old.textContent = '施工预览中 · 暂停'
+        } else {
+          paused = !paused
+          render()
+        }
+      } else if (a === 'depth') {
+        scene(S === 1 ? 2 : 1)
+      } else if (a === 'install') {
+        installed = true
+        render()
+      } else if (a[0] === 'g') {
+        G = +a.slice(1)
+        S = 11
+        render()
+      } else if (a[0] === 'z') {
+        z = +a.slice(1)
+        render()
+      } else scene(+a)
+    }
+    jump.innerHTML = pages
+      .map((name, i) => '<option value="' + i + '">' + ('0' + (i + 1)).slice(-2) + '　' + name + '</option>')
+      .join('')
+    jump.onchange = () => scene(+jump.value, true)
+    $('#prev').onclick = () => scene((S + 11) % 12, true)
+    $('#next').onclick = () => scene((S + 1) % 12, true)
+    ui.addEventListener('click', (e) => {
+      const hit = e.target.closest('[data-a]')
+      if (hit) return act(hit.dataset.a)
+      const cut = e.target.closest('.cut')
+      if (cut) {
+        let r = cut.getBoundingClientRect(),
+          n = Math.max(-4, Math.min(0, -Math.floor((((e.clientY - r.top) / r.height) * 124 - 26) / 18) - 1))
+        scene(7)
+        z = n
+        render()
+      }
+    })
+    ui.addEventListener('input', (e) => {
+      if (e.target.type === 'range') {
+        D = +e.target.value
+        $('#read').textContent = D + ' 层'
+        terrain(S)
+        const el = ui.querySelectorAll('.tag')
+        el[1].textContent = '下挖 ' + D + ' 层'
+        ui.querySelector('.subject p').textContent = '挖去 ' + 12 * D + ' 格土方'
+        ui.querySelector('.subject button').innerHTML = '深度 ' + D + ' 层' + icon('down', 15)
+        ui.querySelector('.primary').textContent = '开挖 $' + 12 * D
+      }
+    })
+    map.onpointerdown = (e) => {
+      anchor = [e.clientX, e.clientY]
+      map.setPointerCapture(e.pointerId)
+    }
+    map.onpointerup = (e) => {
+      if (!anchor) return
+      anchor = null
+      if (S === 0) scene(1)
+      else if (S === 1 || S === 2) scene(S === 2 ? 1 : 2)
+      else if (S === 3) scene(4)
+      else if (S === 4) scene(3)
+      else if (S === 5) scene(6)
+      else if (S === 6) scene(5)
+      else if (S === 8 || S === 9) {
+        let px = e.clientX - X,
+          py = e.clientY - stage.getBoundingClientRect().top - Y - T * 0.5
+        face = Math.abs(px) * 0.75 > Math.abs(py) ? (px > 0 ? 1 : 3) : py > 0 ? 0 : 2
+        render()
+      } else if (S === 7) scene(origin)
+    }
+    window.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        if (S >= 10) act('close')
+        else scene([0, 0, 1, 0, 3, 5, 5, origin, 8, 8][S])
+      }
+      if (e.key === 'ArrowRight' && e.target === document.body) $('#next').click()
+      if (e.key === 'ArrowLeft' && e.target === document.body) $('#prev').click()
+    }
+    window.onresize = render
+    const p = new URLSearchParams(location.search)
+    if (p.has('shot')) document.body.classList.add('shot')
+    scene(Math.max(0, Math.min(11, +p.get('s') || 0)), true)
+    if (p.has('pool')) {
+      G = 0
+      render()
+    }
+  </script>
+</html>

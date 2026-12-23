@@ -101,6 +101,7 @@ npm run release
 
 ## 开发文档
 
+- [Z-Level 地形与结构交互重构计划](docs/z-level-ux-plan.md) 汇总待评审的双端样稿、只读结构建议和 ZUX-1 至 ZUX-5 验收标准。
 - [通用物质系统计划](docs/matter-system-plan.md) 与[实现记录](docs/matter-implementation.md) 说明如何只加一条物质配置并用 `npm run verify:matter` 验证。
 - [架构与开发指引](docs/architecture.md) 介绍入口、状态、模拟顺序、存档和新增设备的修改位置。
 - [Vite + TypeScript 重构方案与实施记录](docs/vite-typescript-refactor.md) 对照 P0–P7 目标和实际提交。
