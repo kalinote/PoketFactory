@@ -5,6 +5,7 @@ import { serializeGame } from './json/serialize'
 import { SAVE_KEY } from './version'
 
 export const SPACE_BACKUP_KEY = SAVE_KEY + '_before_space'
+export const TERRAIN_BACKUP_KEY = SAVE_KEY + '_before_terrain'
 const backedUp = new WeakSet<GameState['world']['space']>()
 
 function report(game: GameState, status: SaveStatus) {

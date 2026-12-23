@@ -1,3 +1,4 @@
+import { ventilatedRoom } from '../support/ventilated-room'
 import { test, expect, type Page } from '@playwright/test'
 import { openEmptyFactory, locateTiles, menuAction } from './game'
 
@@ -6,10 +7,16 @@ async function workshop(page: Page) {
   await page.locator('#seedInput').fill('F-2026')
   await page.locator('#airPreset').selectOption('valley')
   await expect(page.locator('#airPresetNote')).toContainText('西风')
-  await page.locator('#airPreset').selectOption('workshop')
-  await expect(page.locator('#airPresetNote')).toContainText('双层')
+  await expect(page.locator('#airPreset option[value=workshop]')).toHaveCount(0)
   await page.locator('#btnApplySeed').click()
   await expect(page.locator('#seedModal')).toBeHidden()
+  await page.evaluate((map) => {
+    const key = 'pocket_factory_v1'
+    const data = JSON.parse(localStorage.getItem(key)!)
+    data.atmosphere = { map }
+    localStorage.setItem(key, JSON.stringify(data))
+  }, ventilatedRoom())
+  await page.reload()
 }
 
 test('空气监测 · 桌面悬停与固定、图层切换、地图平移缩放和旧档', async ({ page }) => {

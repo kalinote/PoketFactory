@@ -13,7 +13,7 @@ export function bindInputKeyboard() {
     const tag = e.target instanceof Element ? e.target.tagName : ''
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
-    if (document.querySelector('.modal-backdrop.show')) return
+    if (document.querySelector('dialog[open], .modal-backdrop.show')) return
     if (e.key === 'Escape' && closeMenus()) return
     if (workshopKey(e)) return
     if (e.ctrlKey || e.metaKey || e.altKey) return

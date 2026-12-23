@@ -1,7 +1,7 @@
+import { ventilatedRoom } from '../support/ventilated-room'
 import { expect, test } from 'vitest'
 import { createBuilding } from '@/buildings/factory'
 import { createGame } from '@/core/state'
-import { atmospherePreset } from '@/data/atmosphere'
 import { SAVE_KEY } from '@/persistence/version'
 import { saveGame, SPACE_BACKUP_KEY } from '@/persistence/local'
 import { serializeGame } from '@/persistence/json/serialize'
@@ -87,7 +87,7 @@ test('Z-1 双层旧空气按原体积、成分与高度迁移，首次写入保�
       },
     },
   })
-  setupStarterFactory(g, 'F-2026', atmospherePreset('workshop'))
+  setupStarterFactory(g, 'F-2026', ventilatedRoom())
   setAirStock(g, cellId(26, 26, 1), { co2: 500 }, 92)
   expect(saveGame(g)).toBe(true)
   const old = storage.get(SAVE_KEY)
@@ -114,7 +114,7 @@ test('Z-1 双层旧空气按原体积、成分与高度迁移，首次写入保�
 
 test('迁移旧厂的双层房间可以关顶窗，升温烟气向上混合，打开后由高位接通室外', () => {
   const g = lab()
-  setupStarterFactory(g, 'F-2026', atmospherePreset('workshop'))
+  setupStarterFactory(g, 'F-2026', ventilatedRoom())
   const w = g.world
   w.space.enabled = true
   const lower = at(),

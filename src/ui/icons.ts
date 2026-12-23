@@ -7,7 +7,6 @@ const paths: Record<string, string> = {
   below: 'M5 9 12 16 19 9',
   layers: 'M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16',
   ghost: 'M2 7 12 2 22 7 12 12Z M2 13 6 15 M10 17 12 18 14 17 M18 15 22 13 M2 17 12 22 22 17',
-  experiment: 'M8 3H16 M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3 M8 14H16',
   observe: 'M3 8V3H8 M16 3H21V8 M3 16V21H8 M16 21H21V16 M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12 M11 12H13',
   dig: 'M16 2 22 8 19 10 14 5Z M16 8 10 14 M7 11 13 17 10 20 3 21 4 14Z',
   shape: 'M3 7 12 2 21 7V17L12 22 3 17Z M3 7 12 12 21 7 M12 12V22 M7 5 16 10V19',
@@ -30,9 +29,12 @@ const paths: Record<string, string> = {
   copy: 'M8 8H21V21H8ZM4 16H3V3H16V4',
   rotate: 'M20 11A8 8 0 1 0 18 18M20 4V11H13',
 }
+export function glyph(name: string, size = 22) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[name] ?? ''}"/></svg>`
+}
 export function bindIcons() {
   document.querySelectorAll<HTMLElement>('[data-glyph]').forEach((node) => {
-    node.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[node.dataset.glyph ?? '']}"/></svg>`
+    node.innerHTML = glyph(node.dataset.glyph ?? '')
   })
 }
 

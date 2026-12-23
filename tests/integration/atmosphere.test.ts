@@ -1,3 +1,4 @@
+import { ventilatedRoom } from '../support/ventilated-room'
 import { stepTurbine } from '@/simulation/electricity/turbine'
 import { test, expect } from 'vitest'
 import { createGame } from '@/core/state'
@@ -302,7 +303,7 @@ test('ENV-6 · 高低进排气和实体阻隔按真实所在层计算', () => {
 
 test('ENV-1/6 · JSON 和 PF 保留自定义背景、微量组分、真空、分层、供风与通风状态并继续模拟', async () => {
   const g = createGame()
-  const map = atmospherePreset('workshop')
+  const map = ventilatedRoom()
   setupStarterFactory(g, 'F-2026', map)
   g.world.grid = makeEmptyGrid()
   setRoomOpening(g, 1, 0)
@@ -341,7 +342,7 @@ test('ENV-1/6 · JSON 和 PF 保留自定义背景、微量组分、真空、分
     expect(resumed.fractions.ar).toBeCloseTo(original.fractions.ar!, 7)
   }
   function mapWithClosedRoof() {
-    const cfg = atmospherePreset('workshop')
+    const cfg = ventilatedRoom()
     cfg.regions[0]!.opening = 0
     return cfg
   }

@@ -1,13 +1,14 @@
+import { ventilatedRoom } from '../support/ventilated-room'
 import { expect, test } from 'vitest'
 import { createGame } from '@/core/state'
-import { AREA, MIX_STEP, UPPER_AIR, atmospherePreset, createAtmosphere } from '@/data/atmosphere'
+import { AREA, MIX_STEP, UPPER_AIR, createAtmosphere } from '@/data/atmosphere'
 import { COLS } from '@/data/balance'
 import { advanceTrace, startTrace } from '@/rendering/flow-traces'
 
 const id = 14 * COLS + 11
 function wind(speed: number, offset = 0) {
   const game = createGame()
-  game.world.atmosphere = createAtmosphere(atmospherePreset('workshop'))
+  game.world.atmosphere = createAtmosphere(ventilatedRoom())
   const speeds = new Float64Array(AREA).fill(Math.abs(speed))
   game.world.atmosphere.flows.set(id + offset, {
     dx: 2 * MIX_STEP * speed,

@@ -7,7 +7,7 @@ import type { Edit } from '@/world/space/edit'
 import { element } from '../dom'
 import { ui } from '../state'
 
-export type Page = 'inspect' | 'ground' | 'parts' | 'section' | 'samples'
+export type Page = 'inspect' | 'ground' | 'parts' | 'section'
 export type Action = 'dig' | 'fill' | 'panel' | 'shell' | 'remove' | 'pour'
 export interface Preview {
   start: Position

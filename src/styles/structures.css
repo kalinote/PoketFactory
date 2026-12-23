@@ -1,0 +1,219 @@
+#structureHelp {
+  top: var(--top);
+  left: calc(50% + 64px);
+  width: 52px;
+  height: 54px;
+  color: #ffcf74;
+}
+#readStructures {
+  font-size: 14px;
+  margin-left: auto;
+  min-height: 44px;
+  color: #ffe1a2;
+  padding-inline: 8px;
+}
+#structureBook {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: calc(100dvh - var(--top));
+  padding: 0;
+  width: min(100%, 500px);
+  background: linear-gradient(150deg, #213442, #101e29 65%);
+  color: #f2f5ea;
+  border: 1px solid #526b78;
+  border-radius: 21px 21px 0 0;
+  box-shadow: 0 -12px 45px #030c124d;
+  overflow: hidden;
+}
+#structureBook[open] {
+  display: flex;
+  flex-direction: column;
+}
+#structureBook::backdrop {
+  background: #08131bb0;
+  backdrop-filter: blur(2px);
+}
+#structureBook header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 16px;
+  border-bottom: 1px solid #40515c;
+  font-size: 17px;
+}
+#structureBook header button {
+  min-height: 44px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 28px;
+}
+#structureBack {
+  margin-left: -10px;
+}
+#closeStructureBook {
+  margin-left: auto;
+  margin-right: -10px;
+}
+#structureContent {
+  padding: 16px 19px max(18px, var(--btm));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #4a636e #1e303e;
+  touch-action: pan-y;
+  line-height: 1.65;
+}
+#structureContent h2 {
+  font-size: 23px;
+  line-height: 1.4;
+  margin: 0 0 6px;
+}
+#structureContent h3 {
+  font-size: 16px;
+  margin: 0;
+}
+#structureContent p {
+  margin: 0 0 10px;
+  color: #c6d6d9;
+}
+.structure-entry {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  min-height: 62px;
+  width: 100%;
+  gap: 13px;
+  padding: 9px 0;
+  border-radius: 0;
+  border-bottom: 1px solid #344650;
+}
+.structure-entry:hover {
+  background: #ffffff09;
+}
+.structure-entry span {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 50px;
+  border: 1px solid #374f60;
+  border-radius: 9px;
+  background: #14212d;
+}
+.structure-entry strong {
+  font-size: 16px;
+}
+.structure-entry small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: #acc5cc;
+  font-weight: 500;
+}
+.structure-entry i {
+  font-size: 22px;
+  color: #90adb7;
+  font-style: normal;
+  margin-left: auto;
+}
+.structure-plan {
+  padding: 6px;
+  margin: 12px 0 16px;
+  border-radius: 12px;
+  border: 1px solid #3b5765;
+  background-color: #102431;
+  background-image:
+    linear-gradient(90deg, #50809724 1px, transparent 1px),
+    linear-gradient(0deg, #50809724 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+#structureContent svg {
+  width: 100%;
+  display: block;
+  max-height: 192px;
+}
+#structureContent ol {
+  list-style: decimal-leading-zero;
+  margin: 0;
+  padding-left: 26px;
+}
+#structureContent li {
+  margin: 9px 0;
+  padding-left: 5px;
+}
+#structureContent li::marker {
+  color: #83f0cb;
+  font: bold 13px monospace;
+}
+#structureContent p.structure-tip {
+  font-size: 13px;
+  color: #d4d8d4;
+  background: #f5c4760a;
+  padding: 10px 12px;
+  border-left: 3px solid #f3bf6a;
+  margin: 15px 0 0;
+}
+.structure-caption,
+.structure-tip strong {
+  color: #ffcf74;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+@media (min-width: 760px), (orientation: landscape) and (max-height: 490px) {
+  #structureBook {
+    inset: var(--top) var(--right) var(--btm) auto;
+    margin: 0;
+    max-height: none;
+    width: min(412px, 65%);
+    border-radius: 16px;
+  }
+  #structureBook::backdrop {
+    background: linear-gradient(90deg, #04141d12, #08141c82);
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 1000px) {
+  #structureHelp {
+    left: auto;
+    right: calc(var(--right) + 169px);
+  }
+  .resources {
+    max-width: calc(100% - 256px);
+  }
+}
+@media (max-width: 650px), (max-height: 520px) and (max-width: 1000px) {
+  #structureHelp {
+    width: 46px;
+    height: 48px;
+    right: calc(var(--right) + 149px);
+  }
+  .resources {
+    max-width: calc(100% - 218px);
+  }
+}
+@media (max-width: 369px) {
+  .resources {
+    max-width: calc(100% - 166px);
+  }
+  #structureHelp {
+    display: none;
+  }
+  #readStructures {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
+#worldBackups summary {
+  cursor: pointer;
+  color: #aadbd9;
+  line-height: 44px;
+}
+#worldBackups button {
+  display: block;
+  margin-bottom: 4px;
+  min-height: 44px;
+  width: 100%;
+}

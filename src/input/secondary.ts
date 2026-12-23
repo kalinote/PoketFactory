@@ -87,7 +87,7 @@ export function bindInputSecondary() {
   })
 
   window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 2) return
+    if (e.button !== 2 || document.querySelector('dialog[open]')) return
     e.preventDefault()
     if (workshop.open) {
       workshop.preview = null

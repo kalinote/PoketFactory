@@ -1,13 +1,11 @@
 import { feed, feeds } from './materials'
 import { game } from '@/app/session'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
-import { SPACE_BACKUP_KEY } from '@/persistence/local'
 import { panelAt } from '@/world/space/geometry'
 import { element } from '../dom'
 import { workshop as ws } from './state'
 import { drawSlice } from './section'
 import { refreshProbe, selectedId } from './probe'
-import { experiments, LAB_BACKUP } from './samples'
 import { editing } from './editor'
 
 const choice = (k: string, val: string, label: string, active: boolean) =>
@@ -108,33 +106,6 @@ function parts() {
   )
 }
 
-function samples() {
-  let backup = false,
-    migration = false
-  try {
-    backup = !!game.storage?.getItem(LAB_BACKUP)
-    migration = !!game.storage?.getItem(SPACE_BACKUP_KEY)
-  } catch {
-    /* Storage notice is handled by the normal save path. */
-  }
-  return (
-    '<div class="z-note">载入前自动备份当前工厂，切换实验保留原备份。</div>' +
-    Array.from(
-      experiments,
-      ([i, { name, liters }]) =>
-        '<button class="z-link" data-sample="' +
-        i +
-        '">' +
-        name +
-        ' <small>' +
-        (liters ?? 1000).toLocaleString('zh-CN') +
-        ' L/格</small>　›</button>',
-    ).join('') +
-    (backup ? '<button class="z-link" data-sample="3">返回实验前的工厂　›</button>' : '') +
-    (migration ? '<button class="z-link" data-sample="4">恢复首次空间编辑前的旧档　›</button>' : '') +
-    '<p class="z-note">键盘 · Page Up / Down 切层，Home 回地表，G 切投影，Z 开关工坊。暂停时施工可以撤销。</p>'
-  )
-}
 function materialFields() {
   const f = feed()
   const groups = [
@@ -177,14 +148,9 @@ function materialFields() {
   )
 }
 function content() {
-  if (ws.page === 'samples') return samples()
   if (ws.page === 'ground')
     return (
-      tools([
-        ['dig', '挖掘'],
-        ['fill', '回填'],
-        ['pour', '投料'],
-      ]) +
+      tools([['dig', '挖掘'], ['fill', '回填'], ...(game.runtime.creativeMode ? [['pour', '物质']] : [])]) +
       (ws.tool === 'pour'
         ? '<div class="z-fields z-feed">' + materialFields()
         : '<div class="z-row z-fields">' + layers()) +
@@ -219,13 +185,10 @@ export function refreshWorkshop(time = 0) {
   next = time + 250
   const f = ws.focus
   element('zLocation').textContent =
-    ws.page === 'samples'
-      ? '实验台'
-      : formatLevel(game.world.level) + (f ? '　' + (f.x + 1) + ' , ' + (f.y + 1) : ' · 结构工坊')
+    formatLevel(game.world.level) + (f ? '　' + (f.x + 1) + ' , ' + (f.y + 1) : ' · 结构工坊')
   if (ws.changed) {
     for (const btn of document.querySelectorAll<HTMLElement>('#zTabs button'))
       btn.setAttribute('aria-pressed', String(btn.dataset.tab === ws.page))
-    element('zLabs').setAttribute('aria-pressed', String(ws.page === 'samples'))
     const body = element('zBody')
     const old = body.scrollTop
     body.innerHTML = content()

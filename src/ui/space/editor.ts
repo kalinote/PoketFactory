@@ -151,7 +151,7 @@ export function previewEdit(start: Position, end: Position) {
     prev.start = end
     const actual = pour(end, true)
     prev.message = !game.runtime.creativeMode
-      ? '试验投料只在创造模式开放'
+      ? '添加物质仅限创造模式'
       : actual
         ? '注入 ' + describeFeed(actual)
         : '无可用容积或背压过高'

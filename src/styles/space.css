@@ -126,14 +126,10 @@
   color: #ffd493;
   margin-right: auto;
 }
-#zWorkshop #zClose,
-#zWorkshop #zLabs {
+#zWorkshop #zClose {
   background: transparent;
   box-shadow: none;
   min-width: 36px;
-}
-#zWorkshop #zLabs {
-  color: var(--accent-2);
 }
 #zWorkshop #zClose {
   color: var(--muted);

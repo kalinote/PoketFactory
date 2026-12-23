@@ -31,7 +31,7 @@ export function frameSite(points: Position[], maxZoom = 1) {
   updateZoomLabel()
   return cam.zoom
 }
-// Restored experiments may be many screens away from the starter hub.
+// Restored structures may be many screens away from the starter hub.
 // Project each occupied column once, irrespective of the saved height.
 export function frameStructures() {
   const s = game.world.space

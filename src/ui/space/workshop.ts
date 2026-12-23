@@ -15,7 +15,6 @@ import { selectTool } from '../toolbar'
 import { editing, previewEdit, submitEdit, undoEdit } from './editor'
 import { refreshWorkshop } from './panel'
 import { selectedId } from './probe'
-import { experiments, loadSample } from './samples'
 import { pickSlice } from './section'
 import { closeWorkshop, switchLevel, syncRail, workshop as ws, type Page, type Action } from './state'
 
@@ -54,7 +53,6 @@ export function focusSpace(p: Position, dir?: Face) {
     FACES.find((d) => panelAt(game.world.space, id, d)) ??
     ws.dir
   ws.changed = true
-  if (ws.page === 'samples') setPage('inspect')
   refreshWorkshop()
 }
 
@@ -125,7 +123,7 @@ async function action(e: MouseEvent) {
   if (!(e.target instanceof Element)) return
   const button = e.target.closest('button')
   if (button) {
-    const { tab, tool, face, open, go, dir, axis, sample } = button.dataset
+    const { tab, tool, face, open, go, dir, axis } = button.dataset
     if (tab) setPage(tab as Page)
     if (button.dataset.plane !== undefined) {
       change(Number(button.dataset.plane))
@@ -153,23 +151,10 @@ async function action(e: MouseEvent) {
       center()
     }
     if (axis) ws.axis = axis as 'x' | 'y'
-    if (sample !== undefined) {
-      const index = Number(sample)
-      const experiment = experiments.get(index)
-      if ((await loadSample(index)) && experiment) {
-        change(experiment.focus.z)
-        cam.zoom = !experiment.save ? 1 : ui.viewW < 700 ? 1.12 : 1.72
-        toggle(experiment.focus)
-      }
-      return
-    }
     switch (button.id) {
       case 'zClose':
         closeWorkshop()
         return
-      case 'zLabs':
-        setPage(ws.page === 'samples' ? 'inspect' : 'samples')
-        break
       case 'zAdjust':
         setPage('parts')
         copyFace()

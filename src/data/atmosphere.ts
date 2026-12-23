@@ -26,7 +26,7 @@ export function originalAtmosphere(): AirMap {
   }
 }
 
-export type AirPreset = 'plain' | 'valley' | 'workshop'
+export type AirPreset = 'plain' | 'valley'
 export function atmospherePreset(preset: AirPreset = 'plain'): AirMap {
   const map = originalAtmosphere()
   map.version = 2
@@ -41,11 +41,6 @@ export function atmospherePreset(preset: AirPreset = 'plain'): AirMap {
       fractions: { n2: 0.7, o2: 0.18, ar: 0.01, co2: 0.11 },
       tempC: 32,
     })
-  }
-  if (preset === 'workshop') {
-    map.layers = 2
-    // The roof damper of this pre-existing room can be shut without editing terrain.
-    map.regions.push({ x: 12, y: 12, width: 24, height: 24, room: 1, opening: 0.45 })
   }
   return map
 }

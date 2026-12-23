@@ -5,7 +5,7 @@ import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
 import { BACKUP_KEY } from '@/persistence/retrofit'
 import { restoreJson } from '@/persistence/json/restore'
-import { saveGame } from '@/persistence/local'
+import { saveGame, SPACE_BACKUP_KEY, TERRAIN_BACKUP_KEY } from '@/persistence/local'
 import { SAVE_VERSION } from '@/persistence/version'
 import { centerCamera } from '@/rendering/camera'
 import { fallbackCopy } from '@/ui/controls/clipboard'
@@ -41,33 +41,45 @@ async function refreshExportCode() {
 
 const resetModal = element('resetModal')
 export function bindUiDialogsSave() {
-  const backup = element('btnRetrofitBackup', 'button')
-  backup.addEventListener('click', async () => {
-    backup.disabled = true
-    try {
-      const raw = game.storage?.getItem(BACKUP_KEY)
-      if (!raw) throw Error()
-      const code = await encodeSaveString(restoreJson(raw))
-      importBox.value = code
-      importError.textContent = ''
-      importBox.select()
-      showToast('已填入备份码。点击导入并恢复才会替换工厂')
-    } catch {
-      importError.textContent = '无法读取改造备份，当前工厂未改变'
-    } finally {
-      backup.disabled = false
-    }
-  })
+  const keys = [
+    ['btnRetrofitBackup', BACKUP_KEY],
+    ['readLabBackup', 'pocket_factory_z_lab_backup'],
+    ['readSpaceBackup', SPACE_BACKUP_KEY],
+    ['readTerrainBackup', TERRAIN_BACKUP_KEY],
+  ] as const
+  const backups = keys.map(([id, key]) => ({ key, backup: element(id, 'button') }))
+  for (const { key, backup } of backups)
+    backup.addEventListener('click', async () => {
+      backup.disabled = true
+      try {
+        const raw = game.storage?.getItem(key)
+        if (!raw) throw Error()
+        const code = await encodeSaveString(restoreJson(raw))
+        importBox.value = code
+        importError.textContent = ''
+        importBox.select()
+        showToast('已填入备份码。点击导入并恢复才会替换工厂')
+      } catch {
+        importError.textContent = '无法读取备份，当前工厂未改变'
+      } finally {
+        backup.disabled = false
+      }
+    })
   element('storageNotice').addEventListener('click', () => element('btnSave', 'button').click())
   element('btnSave', 'button').addEventListener('click', () => {
     importError.textContent = ''
     ensureAudio()
     importBox.value = ''
-    try {
-      backup.hidden = !game.storage?.getItem(BACKUP_KEY)
-    } catch {
-      backup.hidden = true
+    for (const { key, backup } of backups) {
+      try {
+        backup.hidden = !game.storage?.getItem(key)
+      } catch {
+        backup.hidden = true
+      }
     }
+    const details = element('worldBackups', 'details')
+    details.open = false
+    details.hidden = !backups.some(({ backup, key }) => !backup.hidden && key !== BACKUP_KEY)
     saveModal.classList.add('show')
     refreshExportCode()
   })
