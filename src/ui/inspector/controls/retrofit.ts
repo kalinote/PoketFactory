@@ -7,8 +7,6 @@ import type { ControlContext } from './context'
 
 function impact(b: Building) {
   switch (b.type) {
-    case 'coal_gen':
-      return '保留燃烧进度与燃料。另建火炉，独立进煤、进水，蒸汽接气轮机，尾汽接排气口。'
     case 'gas_sep':
       return '另接压缩机和膜分离器。渗透气与滞留气各占一条管，出口纯度随工况变化。'
     case 'electrolyzer':

@@ -9,7 +9,7 @@ import { AMBIENT_TEMP } from '@/data/balance'
 import { channelCapacity } from './wall'
 import { exchangerWall } from '@/data/vessels'
 
-type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'coal_gen' | 'caster'>
+type ThermalBody = Chamber | Container | Conduit | Building<'cell' | 'caster'>
 
 export interface ThermalNode extends Position {
   id: number
@@ -80,7 +80,6 @@ export function createThermalNodes(game: GameState) {
       case 'heat_exchanger':
         if (b.isolated) return null
         return register(b, x, y, 'hx', exchangerWall.capacity + channelCapacity(b.fluids))
-      case 'coal_gen':
       case 'cell':
         return register(b, x, y, 'cell', b.thermal?.capacity ?? thermalCasings[b.type].capacity)
       case 'caster':

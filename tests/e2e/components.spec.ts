@@ -32,7 +32,7 @@ for (const mobile of [true, false])
         await click('#allTools')
         await click('[data-cat="' + group + '"]')
         await expect(
-          page.locator('[data-tool="coal_gen"],[data-tool="gas_sep"],[data-tool="electrolyzer"]'),
+          page.locator('[data-tool="placeholder"],[data-tool="gas_sep"],[data-tool="electrolyzer"]'),
         ).toHaveCount(0)
         await click('[data-tool="' + type + '"]')
         await at(x)
@@ -163,5 +163,41 @@ test('在旧厂预览连接、改造和恢复备份，原设备保留原三种�
   await inspect()
   await expect(page.locator('.retrofit')).toBeVisible()
   await expect(page.getByRole('button', { name: '优先供氧' })).toHaveAttribute('aria-pressed', 'true')
+  expect(errors).toEqual([])
+})
+
+test('旧档占位可以查看，清除同格物质标记后原设备与独立占位仍在', async ({ page }) => {
+  test.setTimeout(45000)
+  const errors = await openEmptyFactory(page)
+  await page.evaluate(() => {
+    const key = 'pocket_factory_v1'
+    const data = JSON.parse(localStorage.getItem(key) ?? '{}')
+    data.buildings = [
+      { t: 'removed_machine', x: 25, y: 23, d: 1 },
+      { t: 'tank', x: 26, y: 23, fl: { fm: { gone_liquid: 5, water: 7 } } },
+    ]
+    localStorage.setItem(key, JSON.stringify(data))
+  })
+  await page.reload()
+  const inspect = async (dx: number) => {
+    const point = (await locateTiles(page))(dx, -0.5)
+    await page.mouse.click(point.x, point.y)
+    await page.locator('#params').click()
+  }
+  await inspect(2.5)
+  await expect(page.locator('#inspName')).toHaveText('占位方块')
+  await expect(page.locator('#inspControls')).toContainText('removed_machine')
+  await page.locator('#inspClose').click()
+  await inspect(3.5)
+  await expect(page.locator('#inspControls')).toContainText('gone_liquid')
+  await page.getByRole('button', { name: '清除占位标记' }).click()
+  await expect(page.locator('#inspControls')).not.toContainText('gone_liquid')
+  await page.reload()
+  const restored = await readFactory(page)
+  expect(restored.buildings).toMatchObject([
+    { t: 'placeholder', missing: ['removed_machine'] },
+    { t: 'tank', fl: { fm: { water: 7 } } },
+  ])
+  expect(restored.buildings[1]).not.toHaveProperty('missing')
   expect(errors).toEqual([])
 })

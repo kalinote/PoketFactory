@@ -66,6 +66,14 @@ export function updateInspectorStatusOnly() {
   const mLbl = element('inspMetricLabel')
   if (mLbl) mLbl.textContent = isContainer(b) ? '压力' : '效率'
 
+  if (b.type === 'placeholder') {
+    el.textContent = '旧档占位 · 可拆除'
+    effEl.textContent = '—'
+    effEl.className = 'eff-pill'
+    tagEl.textContent = '已停用'
+    rateEl.textContent = '无产出'
+    return
+  }
   const demand = getBuildingPowerDemand(b)
   const pwrText =
     demand > 0

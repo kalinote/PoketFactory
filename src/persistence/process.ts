@@ -16,8 +16,6 @@ export function needsProcessState(b: Building | null) {
   if (isTankBuilding(b)) return b.activeRuleId || b.outputQueue.length || b.solids.length > 256
   if (b.type === 'caster') return b.crafting || b.outputItem || Object.keys(b.inFluids).length
   if (b.type === 'heat_exchanger' || b.type === 'bottler') return Object.keys(b.fluids).length
-  if (b.type === 'coal_gen')
-    return (b.activeFuelId && b.activeFuelId !== 'coal') || b.fuelQueue.some((k) => k !== 'coal')
   if (b.type === 'cell')
     return (
       b.circuit !== undefined ||
@@ -66,15 +64,10 @@ export function restoreSplitFeed(
   b.pendingGas = Object.keys(gases).length ? gases : undefined
 }
 
-export function restoreBurn(
-  b: Building<'coal_gen' | 'smelter' | 'furnace'>,
-  key: string | undefined,
-  seconds: number,
-) {
+export function restoreBurn(b: Building<'smelter' | 'furnace'>, key: string | undefined, seconds: number) {
   if (!(seconds > 0)) return
   const fuel = fuelFor(key)
   if (!fuel || !key || b.type === 'smelter') throw new Error('存档燃料无效')
   b.activeFuelId = key
   b.burnTimer = Math.min(seconds, fuel.burnTime / fireboxes[b.type].airflow)
-  if (b.type === 'coal_gen') b.burning = b.burnTimer > 0
 }

@@ -148,11 +148,7 @@ function recordTransfers(
   dt: number,
 ) {
   for (const [b, n] of nodeMap) {
-    if (
-      !(isChamber(b) || isTankBuilding(b) || isConduit(b) || b.type === 'cell' || b.type === 'coal_gen') ||
-      !b.thermal ||
-      dt <= 0
-    )
+    if (!(isChamber(b) || isTankBuilding(b) || isConduit(b) || b.type === 'cell') || !b.thermal || dt <= 0)
       continue
     b.thermal.incoming = n.incoming / (n.cap * dt)
     b.thermal.outgoing = n.outgoing / (n.cap * dt)

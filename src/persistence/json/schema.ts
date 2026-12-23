@@ -146,6 +146,7 @@ const storageItem = v.union([
   v.object({ type: itemKey, c: maybeNumber, mt: v.nullish(material) }),
 ])
 export const building = v.object({
+  missing: v.optional(v.array(identifier)),
   isolated: flag,
   stage: v.optional(
     v.object({ f: fluids, t: maybeNumber, p: v.optional(amount), rotor: v.optional(amount) }),
@@ -234,15 +235,6 @@ export const building = v.object({
       pending: fluids,
     }),
   ),
-  cg: v.optional(
-    v.object({
-      t: number,
-      remaining: number,
-      queue: v.pipe(count, v.maxValue(3)),
-      fuel: key,
-      items: v.optional(v.pipe(v.array(itemKey), v.maxLength(3))),
-    }),
-  ),
   ik: v.optional(v.object({ bm: key, sp: maybeNumber, rpm: maybeNumber, actual: maybeNumber })),
   hp: v.optional(v.object({ cm: mask, c: maybeNumber })),
   hx: v.optional(v.object({ cm: mask, c: maybeNumber, fcm: mask, fm: fluids })),
@@ -295,7 +287,6 @@ export type ParsedBuilding = v.InferOutput<typeof building>
 export type ParsedSolid = v.InferOutput<typeof solid>
 export type ParsedChamber = v.InferOutput<typeof chamber>
 
-export function parseSave(raw: string) {
-  const data: unknown = JSON.parse(raw)
+export function parseSave(data: unknown) {
   return v.parse(save, data, { abortEarly: true })
 }

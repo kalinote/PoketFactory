@@ -190,7 +190,7 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
       { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
     ]
   }
-  if (b.type === 'cell' || b.type === 'coal_gen' || b.type === 'electrolyzer') {
+  if (b.type === 'cell' || b.type === 'electrolyzer') {
     const metrics: [Metric, ...Metric[]] = [
       { id: 'kw', label: '净电功率', unit: 'kW', color: '#facc15', chart: 'line' },
       { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },

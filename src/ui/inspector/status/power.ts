@@ -2,7 +2,7 @@ import { streamText } from '../heat'
 import { game } from '@/app/session'
 import { formatPower } from '@/core/format'
 import { AMBIENT_TEMP, CELL_MAX_KW, HYDRO_MAX_KW, REGULATOR_MAX_KW, TURBINE_MAX_KW } from '@/data/balance'
-import { COAL_GEN_OUTPUT, RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import { RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
 import { ELECTROCHEM_SYSTEMS } from '@/data/reactions'
 import { renderReactionBox } from '@/ui/dialogs/reactions'
 import { element } from '@/ui/dom'
@@ -23,14 +23,6 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
     rateEl.textContent = net
       ? `电网 ${formatPower(net.supply)}/${formatPower(net.demand)}`
       : `+${formatPower(SOLAR_OUTPUT)}`
-  } else if (b.type === 'coal_gen') {
-    const coalKW = b.energy?.generationKW ?? (b.burning ? COAL_GEN_OUTPUT : 0)
-    el.textContent =
-      coalKW > 0 ? `燃烧发电中 (煤 ${b.fuelQueue.length}/3)` : `等待煤炭 (${b.fuelQueue.length}/3)`
-    effEl.textContent = Math.round((100 * coalKW) / COAL_GEN_OUTPUT) + '%'
-    effEl.className = 'eff-pill ' + (coalKW > 0 ? 'eff-high' : 'eff-low')
-    tagEl.textContent = `已连接 ${linkCount} 设施`
-    rateEl.textContent = coalKW > 0 ? `+${formatPower(coalKW)}` : '0kW'
   } else if (b.type === 'relay') {
     el.textContent = `链接半径 ${RELAY_RANGE} 格 · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0

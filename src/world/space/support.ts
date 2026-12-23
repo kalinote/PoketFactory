@@ -88,7 +88,7 @@ export function unsupported(w: WorldState) {
   for (const level of [ground(w), ...w.space.levels.values()]) {
     for (const [y, row] of level.grid.entries())
       for (const [x, b] of row.entries()) {
-        if (!b) continue
+        if (!b || b.type === 'placeholder') continue
         const id = cellId(x, y, level.level)
         if (!supportedAt(w, id)) return id
       }

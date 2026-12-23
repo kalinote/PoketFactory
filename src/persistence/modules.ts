@@ -145,7 +145,7 @@ export function restoreModules(game: GameState, raw: unknown) {
     if (seen.has(r.id)) throw new Error('重复的设备配置')
     seen.add(r.id)
     const b = game.world.grid[Math.floor(r.id / COLS)]?.[r.id % COLS]
-    if (!b) continue // map generation can omit a building on a blocked tile
+    if (!b || b.type === 'placeholder') continue // map generation can omit a building on a blocked tile
     if (!isBuildable(b.type)) throw new Error('旧设备不支持新版配置')
     delete b.legacy
     if (r.purity) {

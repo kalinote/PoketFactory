@@ -23,7 +23,7 @@ export function draftFirebox(
   game: GameState,
   x: number,
   y: number,
-  box: Building<'furnace' | 'coal_gen'>,
+  box: Building<'furnace'>,
   fuel: Fuel,
   airflow: number,
   dt: number,
@@ -32,7 +32,7 @@ export function draftFirebox(
 ) {
   const air = sampleAir(game, x, y)
   const ox = fuel.oxidant
-  const duct = box.type === 'furnace' && box.ducted
+  const duct = box.ducted
   const stock = duct ? (box.fireAir ?? {}) : {}
   const volume = getFluidTotal(stock)
   const want = burnFuel(fuel, airflow, box.burnTimer, dt)
@@ -53,7 +53,7 @@ export function draftFirebox(
     supply = Math.min(1, draft, available / demand)
     const lean = CHEMICAL_REACTIONS[ox.lean],
       rich = CHEMICAL_REACTIONS[ox.rich]
-    const furnaceTemp = box.type === 'furnace' ? box.chamberTemp : box.temp
+    const furnaceTemp = box.chamberTemp
     if (
       supply < 1 &&
       lean?.gasInputs &&

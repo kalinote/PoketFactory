@@ -68,6 +68,7 @@ export interface EnergyReading {
   requestKW?: number
 }
 interface BuildingBase {
+  missing?: string[]
   legacy?: boolean
   minPurity?: Record<number, number>
   flowWarning?: string
@@ -352,15 +353,7 @@ interface Fields {
   }
   cell: CellFields
   solar: object
-  coal_gen: {
-    temp: number
-    thermal?: ThermalReport
-    fuelQueue: string[]
-    activeFuelId?: string | null
-    burnTimer: number
-    burning: boolean
-    activeReactionId?: string | null
-  }
+  placeholder: object
   relay: object
   terminal: object
 }

@@ -12,7 +12,7 @@ import { SAVE_KEY } from '@/persistence/version'
 
 it('普通与创造模式均不新建旧整机，存读档仍可保留原机和待排产物', async () => {
   const { g, x, y } = experiment()
-  const retired = ['coal_gen', 'gas_sep', 'electrolyzer'] as const
+  const retired = ['placeholder', 'gas_sep', 'electrolyzer'] as const
   const catalog = Object.values(categories).flatMap((c) => c.items)
   expect(catalog).toContain('membrane')
   for (const [i, type] of retired.entries()) {
@@ -30,7 +30,9 @@ it('普通与创造模式均不新建旧整机，存读档仍可保留原机和�
   }
   for (const w of await checkpoint(g)) {
     for (const [i, type] of retired.entries())
-      expect(getBuildingAt(w, x + i, y)).toMatchObject({ type, legacy: true })
+      expect(getBuildingAt(w, x + i, y)).toMatchObject(
+        type === 'placeholder' ? { type } : { type, legacy: true },
+      )
     expect(getBuildingAt(w, x + 2, y)).toMatchObject({ pendingGas: { h2: 9, o2: 4.5 } })
   }
 })

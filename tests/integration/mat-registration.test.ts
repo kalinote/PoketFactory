@@ -137,11 +137,13 @@ test('D1–D5 实际物质库、送液链路、相界、管口筛选、跨版本
   if (process.env.MAT_LOAD) {
     const code = readFileSync(process.env.MAT_LOAD, 'utf8')
     if (process.env.MAT_MISSING) {
-      const world = restored.world
-      const snapshot = JSON.stringify(serializeGame(restored))
-      await expect(decodeAndApplySaveString(restored, code)).rejects.toThrow(/未注册物质/)
-      expect(restored.world).toBe(world)
-      expect(JSON.stringify(serializeGame(restored))).toBe(snapshot)
+      const absent = lab()
+      await decodeAndApplySaveString(absent, code)
+      expect(buildingAt(absent.world, cell)?.type).toBe('placeholder')
+      expect(liquidAt(absent.world.space, cell)).toBe(0)
+      expect(absent.world.space.deposits.size).toBe(0)
+      const next = restoreJson(JSON.stringify(serializeGame(absent)))
+      expect(buildingAt(next.world, cell)?.missing).toEqual(buildingAt(absent.world, cell)?.missing)
     } else {
       await decodeAndApplySaveString(restored, code)
       expect(spatialBalance(restored, [cell]).moles[id]).toBeCloseTo(initial.moles[id]!, 8)

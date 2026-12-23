@@ -444,15 +444,15 @@ export function decodeBody(body: Uint8Array) {
       b.fuelInMask = br.read(4)
       readPortFiltersCompact(b)
       syncLegacyChamberDirs(b)
-    } else if (b.type === 'coal_gen') {
-      b.burning = br.read(1) === 1
-      const qCnt = br.read(2)
-      b.fuelQueue = new Array<string>(qCnt).fill('coal')
+    } else if (b.type === 'placeholder') {
+      // Retired compact slot. These records have no length prefix. Skip
+      // their versioned payload so the following record stays aligned.
+      br.read(1)
+      const count = br.read(2)
       if (energy) {
-        b.temp = readTempCompact()
-        const seconds = br.readVarUint() / 10000
-        restoreBurn(b, (rules ? readFuel() : undefined) ?? 'coal', seconds)
-        if (rules) for (let i = 0; i < qCnt; i++) b.fuelQueue[i] = readFuel() ?? 'coal'
+        readTempCompact()
+        br.readVarUint()
+        if (rules) for (let j = 0; j <= count; j++) br.readVarUint(ITEM_LIST.length)
       }
     } else if (b.type === 'miner') {
       b._hasOut = br.read(1) === 1

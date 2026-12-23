@@ -128,6 +128,7 @@ export function restoreAir(game: GameState, raw: unknown) {
     if (used.has(p.id)) throw new Error('环境接口重复')
     used.add(p.id)
     const b = getBuildingAt(game, p.id % COLS, Math.floor(p.id / COLS))
+    if (b?.type === 'placeholder') continue
     if (p.high && a.map.layers === 2 && (b?.type === 'vent' || b?.type === 'intake')) b.highPort = true
     else if (b?.type === 'furnace' && !p.high) {
       b.ducted = p.ducted

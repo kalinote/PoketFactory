@@ -517,17 +517,7 @@ export function namedSystem(pair: Couple, collector?: string) {
   return alias ? systems[alias] : undefined
 }
 
-export const CHEMICAL_REACTIONS: Record<string, Reaction> & Record<'coal_combustion', Reaction> = {
-  coal_combustion: {
-    id: 'coal_combustion',
-    name: '煤炭完全燃烧',
-    machine: 'coal_gen',
-    triggerInput: 'coal',
-    primaryOutput: null,
-    equation: 'C + O₂ === CO₂',
-    condition: '点燃 · 发电 80kW',
-  },
-}
+export const CHEMICAL_REACTIONS: Record<string, Reaction> = {}
 for (const { reaction } of splitPaths) CHEMICAL_REACTIONS[reaction.id] = reaction
 
 for (const r of EMERGENT_RULES) {

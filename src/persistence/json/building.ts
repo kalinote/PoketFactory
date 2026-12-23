@@ -162,10 +162,6 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     b.portFilters = {}
     if (s.pf) restoreFilters(b, s.pf)
     else if (isDirection(b.pureOutDir)) setPortFilterList(b, b.pureOutDir, [b.targetGas])
-  } else if (b.type === 'coal_gen' && r.cg) {
-    b.temp = clamp(r.cg.t, -40, 3200)
-    restoreBurn(b, r.cg.fuel ?? 'coal', r.cg.remaining)
-    b.fuelQueue = r.cg.items?.filter(fuelFor) ?? Array<string>(r.cg.queue).fill('coal')
   } else if (b.type === 'electrolyzer' && r.el) {
     b.waterInL = clamp(r.el.water ?? 0, 0, 3)
     b.biasV = r.el.volts === undefined ? undefined : clamp(r.el.volts, 0, splitStage.volts)
@@ -247,5 +243,6 @@ export function restoreBuilding(record: ParsedBuilding): Building {
   }
   if (b.type === 'heat_exchanger' && r.isolated && !b.volL) b.isolated = true
   if (b.type === 'regulator' && r.throttle) b.throttle = true
+  if (r.missing?.length) b.missing = r.missing
   return b
 }

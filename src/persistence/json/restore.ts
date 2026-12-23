@@ -10,11 +10,14 @@ import { originalAtmosphere } from '@/data/atmosphere'
 import { restoreModules } from '../modules'
 import { restoreAir } from '../air'
 import { restoreParcel } from '../media'
+import { migrateMissing, placeMissing } from './missing'
 import { parseSave } from './schema'
 import { restoreBuilding } from './building'
 
 export function restoreJson(raw: string) {
-  const data = parseSave(raw)
+  const snapshot: unknown = JSON.parse(raw)
+  const missing = migrateMissing(snapshot)
+  const data = parseSave(snapshot)
   const seed = data.mapSeed?.trim() || 'F-2026'
   const candidate = createGame({ random: mulberry32(hashSeed(seed)) })
   const { world, progress, economy } = candidate
@@ -54,7 +57,10 @@ export function restoreJson(raw: string) {
     if (occupied.has(key)) throw new Error('建筑坐标重复')
     occupied.add(key)
     const obstacle = getObstacle(candidate, x, y)
-    if (isHub(candidate, x, y) || (obstacle && !(t === 'pump' && obstacle === 'water'))) {
+    if (
+      isHub(candidate, x, y) ||
+      (obstacle && !((t === 'pump' || t === 'placeholder') && obstacle === 'water'))
+    ) {
       if (space) throw Error('建筑坐标冲突')
       continue
     }
@@ -64,5 +70,6 @@ export function restoreJson(raw: string) {
   if (data.atmosphere !== undefined) restoreAir(candidate, data.atmosphere)
   for (const { id, ...p } of data.media ?? []) restoreParcel(candidate, id, p)
   if (space) restoreLevels(candidate, space)
+  placeMissing(candidate, missing)
   return candidate
 }

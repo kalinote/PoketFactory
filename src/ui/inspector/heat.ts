@@ -150,8 +150,7 @@ export function updateHeatReport(b: Building) {
     b.energy?.generationKW ||
     b.energy?.drawKW ||
     b.energy?.heatKW ||
-    b.type === 'cell' ||
-    b.type === 'coal_gen'
+    b.type === 'cell'
   ) {
     const e = b.energy
     const notes: string[] = []
@@ -177,30 +176,25 @@ export function updateHeatReport(b: Building) {
         )
       }
     }
-    if (b.type === 'coal_gen' || b.type === 'cell') {
+    if (b.type === 'cell') {
       const r = b.thermal
       if (r && r.outgoing > 0.001)
         notes.push('向' + sides[r.to] + '导热 ' + rate(r.outgoing * r.capacity * HEAT_TO_KW) + ' kW')
       else if (e?.heatKW) notes.push('可接导热管')
-      if (b.type === 'cell') {
-        const label = (items: typeof b.anode) =>
-          items[0]
-            ? ITEMS[items[0].type].name + '×' + items.filter((s) => s.type === items[0]?.type).length
-            : '空'
-        if (b.cellMode === 'electrolysis') {
-          notes.unshift(
-            '介质 ' +
-              describeBlend(b.electrolyte) +
-              ' · 正面暂存 ' +
-              rate(getFluidTotal(b.gasOutBuf)) +
-              ' SL' +
-              (b.divided !== false ? ' · 右侧 ' + rate(getFluidTotal(b.splitGas ?? {})) + ' SL' : ''),
-          )
-        } else notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
-      } else {
-        notes.unshift('机温 ' + rate(b.temp) + '°C')
-        if (e && Object.keys(e.products).length) notes.push('排入空气')
-      }
+      const label = (items: typeof b.anode) =>
+        items[0]
+          ? ITEMS[items[0].type].name + '×' + items.filter((s) => s.type === items[0]?.type).length
+          : '空'
+      if (b.cellMode === 'electrolysis') {
+        notes.unshift(
+          '介质 ' +
+            describeBlend(b.electrolyte) +
+            ' · 正面暂存 ' +
+            rate(getFluidTotal(b.gasOutBuf)) +
+            ' SL' +
+            (b.divided !== false ? ' · 右侧 ' + rate(getFluidTotal(b.splitGas ?? {})) + ' SL' : ''),
+        )
+      } else notes.unshift('负极 ' + label(b.anode) + ' / 正极 ' + label(b.cathode))
     }
     panel.hidden = false
     element('heatTitle').textContent = power.join(' · ') || '待机 · 暂无能量转换'

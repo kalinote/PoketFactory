@@ -12,7 +12,6 @@ export function isThermalChamber(type: string) {
 export function isPowerFacility(type: string, legacy = false) {
   return (
     type === 'solar' ||
-    type === 'coal_gen' ||
     type === 'turbine' ||
     type === 'hydro_turbine' ||
     type === 'cell' ||

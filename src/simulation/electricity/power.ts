@@ -2,13 +2,7 @@ import { getBuildingPowerDemand, isConsumerMachine, isPowerFacility } from '@/bu
 import { requiredAt } from '@/core/collections'
 import type { GameState, PowerNetwork, PowerNode } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
-import {
-  COAL_GEN_OUTPUT,
-  RELAY_RANGE,
-  SOLAR_OUTPUT,
-  TERMINAL_LINK_RANGE,
-  TERMINAL_SUPPLY_RADIUS,
-} from '@/data/buildings'
+import { RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_LINK_RANGE, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
 import { getBuildingAt } from '@/world/grid'
 import { readyToDischarge } from './electrochem'
 
@@ -97,10 +91,6 @@ export function recomputePowerGrid(game: GameState) {
       if (n.b.type === 'solar') {
         supply += SOLAR_OUTPUT
         baseSupply += SOLAR_OUTPUT
-      } else if (n.b.type === 'coal_gen') {
-        const kw = n.b.energy?.generationKW ?? (n.b.burning ? COAL_GEN_OUTPUT : 0)
-        supply += kw
-        baseSupply += kw
       } else if (n.b.type === 'regulator' || n.b.type === 'turbine' || n.b.type === 'hydro_turbine') {
         const g = Math.round(n.b.genKW || 0)
         supply += g

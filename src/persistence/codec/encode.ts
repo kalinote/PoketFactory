@@ -91,7 +91,9 @@ export async function encodeSaveString(game: GameState) {
       row.some(
         (b) =>
           b &&
-          ((isContainer(b) && needsExactPhases(b.fluids, b.held, b.frozen)) ||
+          (b.type === 'placeholder' ||
+            b.missing?.length ||
+            (isContainer(b) && needsExactPhases(b.fluids, b.held, b.frozen)) ||
             (hasIntake(b) && needsExactPhases(b.inFluids)) ||
             (b.type === 'bottler' && needsExactPhases(b.fluids))),
       ),
@@ -121,12 +123,7 @@ export async function encodeSaveString(game: GameState) {
   const energy =
     rules ||
     game.world.grid.some((row) =>
-      row.some(
-        (b) =>
-          b?.type === 'cell' ||
-          b?.type === 'coal_gen' ||
-          (b?.type === 'electrolyzer' && (b.waterInL || b.pendingGas)),
-      ),
+      row.some((b) => b?.type === 'cell' || (b?.type === 'electrolyzer' && (b.waterInL || b.pendingGas))),
     )
   const environment =
     energy ||
@@ -551,15 +548,6 @@ export async function encodeSaveString(game: GameState) {
       bw.write(getChamberGasOutMask(b), 4)
       bw.write(getChamberFuelInMask(b), 4)
       writePortFiltersCompact(b)
-    } else if (b.type === 'coal_gen') {
-      bw.write(b.burning ? 1 : 0, 1)
-      bw.write(Math.min(3, b.fuelQueue.length), 2)
-      writeTempCompact(b.temp)
-      bw.writeVarUint(Math.round(b.burnTimer * 10000))
-      if (rules) {
-        writeFuel(b.activeFuelId)
-        for (const fuel of b.fuelQueue.slice(0, 3)) writeFuel(fuel)
-      }
     } else if (b.type === 'miner') {
       bw.write(b.outputItem ? 1 : 0, 1)
     } else if (isChamber(b)) {

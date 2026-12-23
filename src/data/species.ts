@@ -7,7 +7,6 @@ export interface Fuel {
   releaseKJ: number // calibrated heat released per item
   flueSL: Amounts
   oxidant?: { key: string; amount: number; rich: string; lean: string }
-  reaction: string
 }
 
 // K, absolute bar, g/mol, g/cm³, J/(mol·K) and J/mol. The stock keys
@@ -386,7 +385,6 @@ const substancesDefinitions = {
       releaseKJ: 760,
       flueSL: { co2: 1020 },
       oxidant: { key: 'o2', amount: 1020, rich: 'coal_complete_combustion', lean: 'coal_partial_combustion' },
-      reaction: 'coal_combustion',
     },
     electrode: { slot: 'either', hydrogen: { lossV: 0.14, wear: 14 / 18 } },
     name: '碳',

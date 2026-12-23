@@ -18,7 +18,7 @@ import {
 } from './machines/fluid'
 import {
   drawCell,
-  drawCoalGen,
+  drawPlaceholder,
   drawHydroTurbine,
   drawRelay,
   drawSolar,
@@ -162,8 +162,8 @@ export function drawMachineTile(x: number, y: number, b: Building, isPreview = f
       drawSolar(frame)
       break
 
-    case 'coal_gen':
-      drawCoalGen(b, frame)
+    case 'placeholder':
+      drawPlaceholder(frame)
       break
 
     case 'relay':
@@ -209,6 +209,18 @@ export function drawMachineTile(x: number, y: number, b: Building, isPreview = f
     ctx.restore()
   }
 
+  if (!isPreview && b.type !== 'placeholder' && b.missing?.length) {
+    ctx.save()
+    const size = Math.max(10, ui.tileSize * 0.4)
+    ctx.fillStyle = '#ffb54b'
+    ctx.fillRect(px + 1, py + 1, size, size)
+    ctx.fillStyle = '#302c29'
+    ctx.font = 'bold ' + Math.floor(size * 0.85) + 'px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('?', px + 1 + size / 2, py + 1 + size / 2)
+    ctx.restore()
+  }
   if (!isPreview && isConsumerMachine(b.type) && (!b.powered || b.powerRatio < 0.99)) {
     ctx.fillStyle = !b.powered ? 'rgba(239, 68, 68, 0.92)' : 'rgba(245, 158, 11, 0.92)'
     ctx.beginPath()

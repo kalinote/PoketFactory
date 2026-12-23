@@ -346,17 +346,7 @@ export function createBuilding(type: BuildingId, inputDir: number, recipe: Recip
   if (type === 'solar') {
     return { type: 'solar', dir: 0, ...stats }
   }
-  if (type === 'coal_gen') {
-    return {
-      type: 'coal_gen',
-      dir: 0,
-      temp: AMBIENT_TEMP,
-      fuelQueue: [],
-      burnTimer: 0,
-      burning: false,
-      ...stats,
-    }
-  }
+  if (type === 'placeholder') return { type, dir: 0, ...stats }
   if (type === 'relay') {
     return { type: 'relay', dir: 0, ...stats }
   }
@@ -383,7 +373,6 @@ export const versionedDevices = new Set<BuildingId>([
   'steam_trap',
   'assembler',
   'bottler',
-  'coal_gen',
   'gas_sep',
   'electrolyzer',
 ])

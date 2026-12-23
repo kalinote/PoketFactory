@@ -119,6 +119,23 @@ function updateInspectorImpl() {
 
   const controls = element('inspControls')
   controls.innerHTML = ''
+  if (b.missing?.length) {
+    const label = document.createElement('span')
+    label.textContent = '缺失内容 · ' + b.missing.join('、')
+    label.style.overflowWrap = 'anywhere'
+    controls.appendChild(label)
+    if (b.type !== 'placeholder') {
+      const clear = document.createElement('button')
+      clear.className = 'mini-btn'
+      clear.textContent = '清除占位标记'
+      clear.onclick = () => {
+        delete b.missing
+        saveGame(game)
+        updateInspector()
+      }
+      controls.appendChild(clear)
+    }
+  }
 
   if (canRotate(b)) {
     const rotBtn = document.createElement('button')

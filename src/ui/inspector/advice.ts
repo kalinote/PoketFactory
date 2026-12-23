@@ -10,6 +10,8 @@ import { element } from '@/ui/dom'
 import { hasPortConfig } from './tabState'
 
 function diagnose(b: Building) {
+  if (b.type === 'placeholder') return ['原内容已移除。拆除方块后可重新建造。']
+  if (b.missing?.length) return ['缺失物质已由占位方块标记，其他库存保留。']
   if ('control' in b && b.control && b.signalValue === null)
     return ['信号源失效，已停止 · 请重选监测设备', '设备参数', 'info']
   if (b.flowWarning) return [b.flowWarning, hasPortConfig(b.type) ? '检查接口' : '', 'ports']

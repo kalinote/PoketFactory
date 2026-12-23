@@ -31,7 +31,7 @@ export const COSTS = {
   heat_pipe: 28,
   heat_exchanger: 45,
   solar: 60,
-  coal_gen: 75,
+  placeholder: 0,
   turbine: 85,
   hydro_turbine: 70,
   cell: 65,
@@ -46,7 +46,7 @@ export function isBuildingId(type: string): type is BuildingId {
 }
 
 export function isBuildable(type: string): type is BuildingId {
-  return isBuildingId(type) && type !== 'coal_gen' && type !== 'gas_sep' && type !== 'electrolyzer'
+  return isBuildingId(type) && type !== 'placeholder' && type !== 'gas_sep' && type !== 'electrolyzer'
 }
 
 export const MERGER_MODES = [
@@ -72,10 +72,6 @@ const baseDemand = {
 export const POWER_DEMAND: typeof baseDemand & Partial<Record<BuildingId, number>> = baseDemand
 
 export const SOLAR_OUTPUT = 25
-
-export const COAL_GEN_OUTPUT = 80
-
-export const COAL_BURN_TIME = 4.0
 
 export const RELAY_RANGE = 8.0
 
@@ -113,7 +109,7 @@ export const BUILDING_NAMES: Record<BuildingId, string> = {
   heat_pipe: '导热管',
   heat_exchanger: '换热器',
   solar: '太阳能发电机',
-  coal_gen: '煤炭发电机（旧）',
+  placeholder: '占位方块',
   turbine: '气轮发电机',
   hydro_turbine: '水轮发电机',
   bridge: '通用运输桥',

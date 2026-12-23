@@ -67,10 +67,16 @@ test.each([
       } else {
         if (b?.type !== 'tank') throw Error('接收罐丢失')
         expect(b.fluids).toEqual(fluids)
+        if (name === '旧厂蒸馏') {
+          expect(getBuildingAt(copy, 21, 21)?.type).toBe('placeholder')
+          run(copy, 20)
+          expect(getBuildingAt(copy, 21, 21)?.energy).toBeUndefined()
+          continue
+        }
         const initial = getLiquidTotal(b.fluids)
-        run(copy, name === '旧厂蒸馏' ? 20 : 60)
+        run(copy, 60)
         const collected = getLiquidTotal(b.fluids)
-        expect(collected - initial).toBeGreaterThan(name === '旧厂蒸馏' ? 0.5 : 6)
+        expect(collected - initial).toBeGreaterThan(6)
         expect((b.fluids.ch3oh ?? 0) / collected).toBeGreaterThan(0.6)
         if (name === '蒸汽余热')
           expect(getBuildingAt(copy, 23, 19)).toMatchObject({ type: 'turbine', genKW: 120 })

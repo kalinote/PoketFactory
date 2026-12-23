@@ -48,7 +48,7 @@ export const buildingSymbols: Readonly<Partial<Record<BuildingId, string>>> = {
   bridge: 'M2 18V7H22V18M5 18A7 7 0 1 1 19 18M2 4H22',
   packer: 'M3 7L12 3L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22',
   bottler: 'M9 3H15V8L18 12V21H6V12L9 8ZM6 15H18',
-  coal_gen: 'M2 20V10L9 6V12L16 8V3H20L22 20Z',
+  placeholder: 'M3 3H21V21H3ZM8 9A4 4 0 1 1 12 13V15M12 17V19',
 }
 const images = new Map<BuildingId, string>()
 export function buildingIcon(id: BuildingId) {

@@ -20,7 +20,7 @@ export function canRotate(b: Building) {
     b.type !== 'bridge' &&
     b.type !== 'vent' &&
     b.type !== 'solar' &&
-    b.type !== 'coal_gen' &&
+    b.type !== 'placeholder' &&
     b.type !== 'relay' &&
     b.type !== 'terminal'
   )

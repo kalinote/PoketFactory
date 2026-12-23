@@ -7,7 +7,6 @@ import { initEnvTempGrid } from '@/simulation/environment/temperature'
 import { sampleMedium, stepMedia } from '@/simulation/environment/media'
 import { unloadPlate } from '@/simulation/electricity/electrodes'
 import { stepCell } from '@/simulation/electricity/cell'
-import { stepCoal } from '@/simulation/electricity/coal'
 import { stepRegulator } from '@/simulation/electricity/regulator'
 import { updateTankPressure } from '@/simulation/fluid/tank'
 import { stepCompressor } from '@/simulation/fluid/compressor'
@@ -181,26 +180,25 @@ test('压缩后储气，断开电机再膨胀回电，热损耗与电功分别�
   expect(reg.energy!.workKW).toBeCloseTo(reg.genKW + reg.energy!.heatKW)
   expect(out.fluids.n2! + (stored.fluids.n2 ?? 0)).toBeCloseTo(before)
 })
-test('煤电余热通过导热管维持无外部加热的蒸汽工序，切断导热后对照组不产汽', () => {
+test('火炉热量通过导热管维持无外部加热的蒸汽工序，切断导热后对照组不产汽', () => {
   const { g } = setup()
-  const gen = createBuilding('coal_gen', 1),
+  const furnace = createBuilding('furnace', 1),
     pipe = createBuilding('heat_pipe', 1)
   const boiler = Object.assign(createBuilding('smelter', 1), { waterInL: 3, targetTempC: 0 })
   const control = Object.assign(createBuilding('smelter', 1), { waterInL: 3, targetTempC: 0 })
-  setBuildingAt(g, 4, 4, gen)
+  setBuildingAt(g, 4, 4, furnace)
   setBuildingAt(g, 5, 4, pipe)
   setBuildingAt(g, 6, 4, boiler)
   setBuildingAt(g, 4, 6, control)
   for (let i = 0; i < 600; i++) {
-    if (!gen.fuelQueue.length) gen.fuelQueue.push('coal')
-    stepCoal(g, 4, 4, gen, 0.1)
+    if (!furnace.fuelBuf.length) furnace.fuelBuf.push({ type: 'coal', temp: 25 })
+    stepChamber(g, 4, 4, furnace, 0.1)
     stepMedia(g, 0.1) // Keep the open firebox supplied during the 60s run.
     stepChamber(g, 6, 4, boiler, 0.1)
     stepChamber(g, 4, 6, control, 0.1)
     solveConduction(g, [{ x: 5, y: 4, b: pipe }], 0.1)
   }
-  expect(gen.energy?.generationKW).toBeCloseTo(80)
-  expect(gen.thermal?.outgoing).toBeGreaterThan(0)
+  expect(furnace.thermal?.outgoing).toBeGreaterThan(0)
   expect(control.waterInL).toBe(3)
   expect(boiler.waterInL).toBeLessThan(2.8)
   expect(sampleMedium(g, 4, 4).fractions.co2).toBeGreaterThan(0)
@@ -222,7 +220,7 @@ test('空转电解槽释放电网容量，进水后重新请求电力', () => {
   stepSimulation(g, 1 / 30)
   expect(el.energy?.drawKW).toBe(25)
 })
-test('本地与 PF 保存煤电燃烧、分排口、反应进度、积压的产物和水', async () => {
+test('本地与 PF 保存分排口、反应进度、积压的产物和水', async () => {
   let raw = ''
   const game = createGame({
     storage: {
@@ -239,15 +237,8 @@ test('本地与 PF 保存煤电燃烧、分排口、反应进度、积压的产�
     liqOutBuf: { feso4: 0.04 },
     ironConsFrac: 0.625,
   })
-  const coal = Object.assign(createBuilding('coal_gen', 0), {
-    temp: 245,
-    burnTimer: 2.5,
-    burning: true,
-    fuelQueue: ['coal'],
-  })
   const el = Object.assign(createBuilding('electrolyzer', 1), { waterInL: 1.35, pendingGas: { h2: 15.2 } })
   setBuildingAt(game, 8, 8, cell)
-  setBuildingAt(game, 25, 23, coal)
   setBuildingAt(game, 21, 26, el)
   saveGame(game)
   const restored = createGame()
@@ -260,29 +251,18 @@ test('本地与 PF 保存煤电燃烧、分排口、反应进度、积压的产�
       gasOutBuf: { h2: 124.5 },
       liqOutBuf: { feso4: 0.04 },
     })
-    expect(getBuildingAt(g, 25, 23)).toMatchObject({
-      temp: 245,
-      burnTimer: 2.5,
-      burning: true,
-      fuelQueue: ['coal'],
-    })
     expect(getBuildingAt(g, 21, 26)).toMatchObject({ waterInL: 1.35, pendingGas: { h2: 15.2 } })
   }
 })
-test('同一份煤用于火炉直接加热或煤电联供，均产生烟气，只有发电机供电', () => {
+test('火炉燃煤产生烟气与热量，不能直接供电', () => {
   const { g } = setup()
   const furnace = createBuilding('furnace', 1)
-  const gen = createBuilding('coal_gen', 1)
-  gen.fuelQueue.push('coal')
   furnace.fuelBuf.push({ type: 'coal', temp: 25 })
   setBuildingAt(g, 3, 4, furnace)
-  setBuildingAt(g, 9, 4, gen)
   stepChamber(g, 3, 4, furnace, 0.1)
-  stepCoal(g, 9, 4, gen, 0.1)
   expect(furnace.thermal?.flue).toMatchObject({ collected: false, co2: 170 })
   expect(furnace.thermal?.heating).toBeGreaterThan(0)
-  expect(gen.energy?.products.co2).toBeCloseTo(255)
-  expect(g.world.powerState.totalSupply).toBeCloseTo(80)
+  expect(g.world.powerState.totalSupply).toBe(0)
 })
 test('两组新装入的铅酸电池共享余电，自动调峰时不超过余量', () => {
   const { g, cell } = setup()

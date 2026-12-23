@@ -119,8 +119,8 @@ test('终局电力须同时满足发电量与设备负载', () => {
   const game = factory(5)
   setBuildingAt(game, 5, 5, createBuilding('terminal', 0))
   for (let x = 2; x < 8; x++) {
-    const generator = createBuilding('coal_gen', 0)
-    generator.burning = true
+    const generator = createBuilding('turbine', 0)
+    generator.genKW = 80
     setBuildingAt(game, x, 4, generator)
   }
   setBuildingAt(game, 5, 6, createBuilding('assembler', 0))

@@ -18,12 +18,7 @@ export function renderReactionBox(b: Building) {
   const box = element('reactionBox')
   if (!box) return
   const supportsChem =
-    b &&
-    (isChamber(b) ||
-      isTankBuilding(b) ||
-      b.type === 'coal_gen' ||
-      b.type === 'electrolyzer' ||
-      b.type === 'cell')
+    b && (isChamber(b) || isTankBuilding(b) || b.type === 'electrolyzer' || b.type === 'cell')
   if (!supportsChem) {
     box.classList.remove('show', 'clickable')
     ui.reactionBoxLastSig = ''
@@ -45,8 +40,6 @@ export function renderReactionBox(b: Building) {
       }
   } else if (isSmelter && b.lastRuleId) {
     rxn = CHEMICAL_REACTIONS[b.lastRuleId]
-  } else if (b.type === 'coal_gen' && b.activeReactionId) {
-    rxn = CHEMICAL_REACTIONS[b.activeReactionId]
   } else if (b.type === 'electrolyzer') {
     rxn = splitPathFor(b)?.reaction
   } else if (b.type === 'cell' && b.cellMode === 'electrolysis') {
@@ -76,7 +69,7 @@ export function renderReactionBox(b: Building) {
       ? !!b.working
       : b.type === 'cell'
         ? (b.genKW || 0) > 0 || (b.chargeKW || 0) > 0 || !!b.testKW
-        : !!b.burning
+        : false
   const limit = isSmelter ? thermalStatus(b) : ''
   const sig = `${limit}:${b.type}:${rxn ? rxn.id : 'IDLE'}:${isActive ? 1 : 0}`
   if (sig === ui.reactionBoxLastSig && box.classList.contains('show')) return
@@ -105,10 +98,7 @@ export function renderReactionBox(b: Building) {
           `
   } else {
     box.classList.add('idle')
-    const hintEq =
-      b.type === 'coal_gen'
-        ? (CHEMICAL_REACTIONS.coal_combustion?.equation ?? '')
-        : '按温压与容器内物质自动触发（点此查看全部物理/化学规则）'
+    const hintEq = '按温压与容器内物质自动触发（点此查看全部物理/化学规则）'
     box.innerHTML = `
             <div class="reaction-head">
               <span>反应待机</span>

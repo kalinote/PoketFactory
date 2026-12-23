@@ -138,7 +138,6 @@ export function getEndpointTransportKinds(game: GameState, tx: number, ty: numbe
     nb.type === 'storage' ||
     nb.type === 'packer' ||
     nb.type === 'bottler' ||
-    nb.type === 'coal_gen' ||
     isChamber(nb) ||
     nb.type === 'chamber_ext' ||
     isTankBuilding(nb)

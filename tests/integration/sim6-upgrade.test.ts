@@ -16,7 +16,7 @@ import { checkpoint, experiment } from './experiment'
 import oldCode from '../fixtures/sim6/factory.txt?raw'
 import oldJSON from '../fixtures/sim6/factory.json?raw'
 
-test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七台运行中的设备，继续生产后换格式再保存', async (format) => {
+test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七个旧设备位，继续生产后换格式再保存', async (format) => {
   const game = format === 'PF' ? createGame() : restoreJson(oldJSON)
   if (format === 'PF') {
     expect(new BitReader(await decodeEnvelope(oldCode)).readVarUint()).toBe(6)
@@ -32,7 +32,7 @@ test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七台运行中的设备，继
     splitProducts: true,
   })
   expect(at(10)).toMatchObject({ type: 'cell', pbRxnProg: 0.325, cellMode: 'discharge' })
-  expect(at(12)).toMatchObject({ type: 'coal_gen', burnTimer: 2.5, fuelQueue: ['coal'] })
+  expect(at(12)).toMatchObject({ type: 'placeholder' })
   expect(at(14)).toMatchObject({ type: 'electrolyzer', waterInL: 1.35, pendingGas: { h2: 15.2 } })
   expect(at(16)).toMatchObject({
     type: 'pipe',
@@ -57,7 +57,7 @@ test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七台运行中的设备，继
   expect(cell.genKW).toBeGreaterThan(0)
   expect(battery.pbRxnProg).toBeGreaterThan(0.325)
   expect(tank.progress).toBeGreaterThan(0.25)
-  expect(new BitReader(await decodeEnvelope(await encodeSaveString(game))).readVarUint()).toBe(8)
+  expect(new BitReader(await decodeEnvelope(await encodeSaveString(game))).readVarUint()).toBe(11)
   const restored = await checkpoint(game)
   for (const copy of [game, ...restored]) stepSimulation(copy, 1 / 30)
   for (const copy of restored) {
@@ -70,6 +70,7 @@ test.each(['PF', 'JSON'])('从 SIM-6 的 %s 载入七台运行中的设备，继
     expect(lead.pbRxnProg).toBeCloseTo(battery.pbRxnProg, 5)
     expect(charge.progress).toBeCloseTo(tank.progress, 5)
     expect(charge.fluids.n2).toBe(200)
+    expect(getBuildingAt(copy, 12, 20)?.type).toBe('placeholder')
     expect(getBuildingAt(copy, 14, 20)).toMatchObject({ pendingGas: { h2: 15.2 } })
   }
 })

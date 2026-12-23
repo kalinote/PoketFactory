@@ -86,7 +86,7 @@ test('Z-7 对面重复、无容积库存、越界改造、悬空设备和板材�
       ],
     },
     { liquids: [[at(), [[{ water: -1 }, 20]]]] },
-    { liquids: [[at(), [[{ new_missing_id: 1 }, 20]]]] },
+    { liquids: [[at(), [[{ new_missing_id: -1 }, 20]]]] },
     { deposits: [[at(), { water: 1000 }, -4]] },
     {
       deposits: [

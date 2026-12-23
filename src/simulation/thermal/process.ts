@@ -60,10 +60,7 @@ export function reservedGas(b: Reactor) {
 }
 
 // All rates below are contributions to the vessel temperature in °C/s.
-export function beginThermalStep(
-  b: Reactor | Conduit | Building<'coal_gen' | 'cell'>,
-  capacity: number,
-): ThermalReport {
+export function beginThermalStep(b: Reactor | Conduit | Building<'cell'>, capacity: number): ThermalReport {
   b.thermal = {
     capacity,
     heating: 0,

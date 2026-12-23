@@ -7,7 +7,7 @@ import { getLiquidTotal } from '@/simulation/fluid/properties'
 import code from '../../docs/examples/steam-distillation.txt?raw'
 
 test.each(['正常', '无水', '无煤', '断热'])(
-  '十件式煤电蒸馏 · %s',
+  '十件式蒸汽联供蒸馏 · %s',
   async (mode) => {
     const game = createGame()
     await decodeAndApplySaveString(game, code.trim())

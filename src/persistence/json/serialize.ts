@@ -2,7 +2,6 @@ import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building
 import type { GameState } from '@/core/types/game'
 import type { Amounts, Item } from '@/core/types/material'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
-import { isItemId } from '@/data/items'
 import { hasRotor } from '../process'
 import { hasIntake, isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { storageItemKey, storageItemTemp } from '@/buildings/items'
@@ -54,6 +53,7 @@ function reactor(b: Chamber | Tank) {
 
 function serializeBuilding(b: Building, x: number, y: number, spatial = false): SavedBuilding {
   const record: SavedBuilding = { x, y, t: b.type, d: b.dir }
+  if (b.missing?.length) record.missing = b.missing
   if (hasIntake(b) && ((b.inFluids && getFluidTotal(b.inFluids)) || (hasRotor(b) && b.smoothKW)))
     record.stage = { f: b.inFluids, t: b.inTemp, p: b.inPress, rotor: hasRotor(b) ? b.smoothKW : undefined }
   const cm = b.closedMask ?? 0
@@ -119,15 +119,6 @@ function serializeBuilding(b: Building, x: number, y: number, spatial = false): 
         break
       case 'tank_ext':
         record.te = { mr: b.modRole, tm: b.topPortMask, cm, pf }
-        break
-      case 'coal_gen':
-        record.cg = {
-          t: b.temp,
-          remaining: b.burnTimer,
-          queue: b.fuelQueue.length,
-          fuel: b.activeFuelId ?? undefined,
-          items: b.fuelQueue.some((k) => k !== 'coal') ? b.fuelQueue.filter(isItemId) : undefined,
-        }
         break
       case 'cell':
         record.cl = {

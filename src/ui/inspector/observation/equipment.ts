@@ -77,7 +77,6 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
     ('genKW' in b && b.genKW > 0) ||
     (b.type === 'vent' && b.venting) ||
     (b.type === 'steam_trap' && b.draining) ||
-    (b.type === 'coal_gen' && b.burning) ||
     ('item' in b && !!b.item) ||
     (b.type === 'bridge' && (b.nsPulse > 0 || b.ewPulse > 0))
   // Inlet & outlet schematic tracks

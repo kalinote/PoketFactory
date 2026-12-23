@@ -1,7 +1,6 @@
 import { isBelt, isChamber } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
-import { stepCoal } from '@/simulation/electricity/coal'
 import { stepBelt } from '@/simulation/logistics/belt'
 import { stepBottler } from '@/simulation/logistics/bottler'
 import { stepMerger } from '@/simulation/logistics/merger'
@@ -28,8 +27,6 @@ export function updateProduction(game: GameState, dt: number) {
         stepMerger(game, x, y, b, dt)
       } else if (b.type === 'storage') {
         stepStorage(game, x, y, b, dt)
-      } else if (b.type === 'coal_gen') {
-        stepCoal(game, x, y, b, dt)
       } else if (b.type === 'miner') {
         stepMiner(game, x, y, b, dt)
       } else if (isChamber(b)) {

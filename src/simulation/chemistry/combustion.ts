@@ -7,8 +7,7 @@ export function fuelFor(key: string | undefined | null) {
   return id ? SUBSTANCES[id].fuel : undefined
 }
 
-// Burn one loaded item. Both devices count down wall-clock seconds at
-// their own airflow. No reaction means no electrical output or exhaust.
+// The local draft determines how quickly a loaded item burns.
 export function burnFuel(fuel: Fuel, airflow: number, remaining: number, dt: number) {
   const duration = fuel.burnTime / airflow
   const seconds = Math.max(0, Math.min(dt, remaining, duration))

@@ -12,7 +12,7 @@ export const BTYPE_LIST: readonly BuildingId[] = [
   'assembler',
   'splitter',
   'solar',
-  'coal_gen',
+  'placeholder', // Retired wire slot. New placeholders use named snapshots.
   'relay',
   'terminal',
   'merger',

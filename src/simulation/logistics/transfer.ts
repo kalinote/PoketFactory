@@ -23,7 +23,6 @@ import {
   PACKER_MAX_ITEMS,
   STORAGE_CAP,
 } from '@/data/balance'
-import { fireboxes } from '@/data/components'
 import { fuelFor } from '@/simulation/chemistry/combustion'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
@@ -236,12 +235,6 @@ export function tryInsertItem(
       temp: typeof temp === 'number' ? temp : AMBIENT_TEMP,
       mat: mat || null,
     })
-    return true
-  }
-  if (target.type === 'coal_gen') {
-    if (!fuelFor(itemType)) return false
-    if (target.fuelQueue.length >= fireboxes.coal_gen.queue) return false
-    target.fuelQueue.push(itemType)
     return true
   }
   if (target.type === 'assembler') {

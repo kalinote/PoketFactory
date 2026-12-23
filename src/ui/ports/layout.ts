@@ -72,7 +72,7 @@ export const PORT_NB_SHORT: Partial<Record<BuildingId, string>> = {
   bridge: '运输桥',
   caster: '铸造机',
   solar: '太阳能',
-  coal_gen: '煤电厂',
+  placeholder: '占位方块',
   relay: '中继器',
   terminal: '终端',
 }

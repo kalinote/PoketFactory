@@ -6,7 +6,7 @@ import { getTankHost } from '@/buildings/tanks'
 import type { Building, Snapshot } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { AMBIENT_TEMP, CELL_MAX_KW, COLS, HYDRO_MAX_KW, ROWS, TURBINE_MAX_KW } from '@/data/balance'
-import { COAL_GEN_OUTPUT, SOLAR_OUTPUT } from '@/data/buildings'
+import { SOLAR_OUTPUT } from '@/data/buildings'
 import { ensureFluidsMap, getFluidTotal, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
 import { getBuildingAt } from '@/world/grid'
 
@@ -129,11 +129,6 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
       kw = SOLAR_OUTPUT
       eff = 100
       work = 1
-    } else if (b.type === 'coal_gen') {
-      temp = b.temp
-      kw = b.energy?.generationKW ?? (b.burning ? COAL_GEN_OUTPUT : 0)
-      eff = b.burning ? 100 : 0
-      work = b.burning ? 1 : 0
     } else {
       kw = net ? Math.round(net.supply) : 0
       vol = net ? Math.round(net.demand) : 0

@@ -3,7 +3,6 @@ import { liquidOutlet } from '@/data/electrochem'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
-import { COAL_BURN_TIME } from '@/data/buildings'
 import { drawArrow } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
 import { ctx, drawRoundedRect } from '@/rendering/surface'
@@ -141,31 +140,22 @@ export function drawSolar({ px, py }: TileFrame) {
   ctx.drawImage(getBuildingSprite('solar'), px, py, ui.tileSize, ui.tileSize)
 }
 
-export function drawCoalGen(b: Building<'coal_gen'>, { px, py, cx, cy }: TileFrame) {
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
-  ctx.fillStyle = b.burning ? '#3f1d0b' : '#1f2937'
+export function drawPlaceholder({ px, py, cx, cy }: TileFrame) {
+  ctx.save()
+  const size = ui.tileSize
+  drawRoundedRect(px + 2, py + 2, size - 4, size - 4, 5)
+  ctx.fillStyle = '#302c29'
   ctx.fill()
-  ctx.strokeStyle = b.burning ? '#f59e0b' : '#64748b'
-  ctx.lineWidth = 1.8
+  ctx.strokeStyle = '#ffb54b'
+  ctx.lineWidth = 2
+  ctx.setLineDash([5, 3])
   ctx.stroke()
-  ctx.fillStyle = b.burning ? '#fbbf24' : '#475569'
-  ctx.beginPath()
-  ctx.arc(cx, cy, ui.tileSize * 0.22, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#0f172a'
-  ctx.font = `800 ${Math.round(ui.tileSize * 0.28)}px sans-serif`
+  ctx.fillStyle = '#ffd189'
+  ctx.font = 'bold ' + Math.round(size * 0.6) + 'px sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('ϟ', cx, cy + 0.5)
-  if (b.burning) {
-    ctx.fillStyle = '#fbbf24'
-    ctx.fillRect(
-      px + 5,
-      py + ui.tileSize - 6,
-      (ui.tileSize - 10) * Math.max(0, b.burnTimer / COAL_BURN_TIME),
-      3,
-    )
-  }
+  ctx.fillText('?', cx, cy + 1)
+  ctx.restore()
 }
 
 export function drawRelay({ px, py, cx, cy }: TileFrame) {
