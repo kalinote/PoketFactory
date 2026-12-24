@@ -9,7 +9,7 @@ import * as v from 'valibot'
 import type { Building } from '@/core/types/building'
 import type { GameState, RuntimeState, WorldState } from '@/core/types/game'
 import { AREA } from '@/data/atmosphere'
-import { COLS } from '@/data/balance'
+import { COLS, PUMP_RATE_LS } from '@/data/balance'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { atLevel } from '@/world/space/levels'
 import { panelPrice } from '@/data/structure'
@@ -291,6 +291,9 @@ export function parseSpace(game: GameState, raw: unknown) {
         Math.abs(hydraulic(b.stock).liters - b.total) > 1e-6 * Math.max(1, b.total)
       )
         throw Error('水域边界无效')
+      // Migrated surface pumps used a synthetic source capped at the old
+      // pump rating. Keep closed boundaries and natural sources unchanged.
+      if (b.kind === 'legacy' && b.limit === 40) b.limit = PUMP_RATE_LS
       outlets.add(b.xy)
     }
     s.hydrology = { ...h, beds, channel }

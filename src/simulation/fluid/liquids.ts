@@ -1,3 +1,4 @@
+import { PIPE_LIQUID_RATE_LS, PIPE_FILL_BAR, PIPE_MAX_LOSS_BAR, PUMP_RATE_LS } from '@/data/balance'
 import type { Amounts } from '@/core/types/material'
 import type { LiquidLayer } from '@/core/types/space'
 import { FLUIDS } from '@/data/fluids'
@@ -104,4 +105,12 @@ export function liquidName(map: Amounts) {
     .filter((k) => map[k]! > 0)
     .map((k) => FLUIDS[k]?.name ?? k)
     .join(' · ')
+}
+
+// Keep the passive pressure response for gravity drainage and partially
+// filled pipes. Only externally pressurised links need to carry 200 L/s
+// across the running head loss. The 300 L/s ceiling also allows a 45° link.
+export function pipeLiquidRate(dp: number, viscosity: number, gauge: number, passive: number) {
+  const conductance = gauge > PIPE_FILL_BAR ? PUMP_RATE_LS / PIPE_MAX_LOSS_BAR : passive
+  return Math.min(PIPE_LIQUID_RATE_LS, Math.max(0, dp) * conductance * mobility(viscosity))
 }

@@ -34,6 +34,11 @@ test('循环冷却，回排口移至取水口后进水升温，移回远岸后�
     const load = getBuildingAt(world, 20, 4),
       conduit = getBuildingAt(world, 19, 4)
     if (load?.type !== 'caster' || conduit?.type !== 'heat_pipe') throw new Error('冷端缺失')
+    // Pump and outlet now have different capacities. Include the change
+    // in pipe stock over each sampling window, even in steady operation.
+    const stock = () =>
+      world.world.grid.flat().reduce((n, b) => n + (b?.type === 'insulated_pipe' ? b.volL : 0), 0)
+    const initial = stock()
     const steps = seconds * 30
     let water = 0,
       returned = 0,
@@ -48,7 +53,13 @@ test('循环冷却，回排口移至取水口后进水升温，移回远岸后�
       if (conduit.thermal?.to === 3)
         cooling += (conduit.thermal.outgoing * conduit.thermal.capacity * HEAT_TO_KW) / steps
     }
-    return { water: water / seconds, returned: returned / seconds, cooling, inlet }
+    return {
+      retained: (stock() - initial) / seconds,
+      water: water / seconds,
+      returned: returned / seconds,
+      cooling,
+      inlet,
+    }
   }
   function pointOutlet(dir: 0 | 2) {
     const trap = getBuildingAt(g, 17, 5)
@@ -69,8 +80,8 @@ test('循环冷却，回排口移至取水口后进水升温，移回远岸后�
   const restored = measure(g, 15)
   expect(startup.returned).toBeGreaterThan(0)
   for (const period of [far, near, remote, restored]) {
-    expect(period.water).toBeCloseTo(25, 2)
-    expect(period.returned).toBeCloseTo(period.water, 2)
+    expect(period.water).toBeCloseTo(125, 2)
+    expect(period.returned + period.retained).toBeCloseTo(period.water, 5)
     expect(period.cooling).toBeGreaterThan(0)
   }
   expect(heating.inlet).toBeGreaterThan(far.inlet)

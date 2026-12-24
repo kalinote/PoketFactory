@@ -49,7 +49,7 @@ export const CHAMBER_BASE_VOL_L = 1200
 // L (single Thermal Chamber geometric volume)
 export const CHAMBER_EXT_VOL_L = 800
 // L per extension module
-export const PUMP_RATE_LS = 40
+export const PUMP_RATE_LS = 200
 
 export const INTAKE_RATE_LS = 600
 
@@ -57,7 +57,10 @@ export const GAS_SEP_RATE_SLS = 1100
 
 export const ELECTROLYZER_WATER_LS = 0.5
 
-export const STEAM_TRAP_RATE_LS = 25
+export const STEAM_TRAP_RATE_LS = 250
+export const PIPE_LIQUID_RATE_LS = 300
+export const PIPE_FILL_BAR = 1.5
+export const PIPE_MAX_LOSS_BAR = 0.04
 
 export const VENT_RATE_SLS = 1500
 

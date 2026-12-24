@@ -1,3 +1,4 @@
+import { PIPE_MAX_LOSS_BAR } from '@/data/balance'
 import type { Amounts } from '@/core/types/material'
 import { hydraulic, mobility, GRAVITY_BAR } from './liquids'
 
@@ -9,7 +10,7 @@ export function pumpHead(fraction: number) {
 // term. A flowing one additionally loses head with length and viscosity.
 export function lineLoss(flow: number, viscosity: number, length = 1, resistance = 1) {
   if (flow <= 0.05) return 0
-  return (Math.min(0.04, 0.0028 * flow) * length * resistance) / mobility(viscosity)
+  return (Math.min(PIPE_MAX_LOSS_BAR, 0.0028 * flow) * length * resistance) / mobility(viscosity)
 }
 export function pressureAlong(
   fluids: Amounts,

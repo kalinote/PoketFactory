@@ -11,7 +11,7 @@ import { gasMeter, portMeter } from './meter'
 import { hasIntake, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { filterTankPortFluidMap } from '@/buildings/ports'
-import { hydraulic, liquidHead, liquidName, mobility, GRAVITY_BAR } from '../fluid/liquids'
+import { pipeLiquidRate, hydraulic, liquidHead, liquidName, mobility, GRAVITY_BAR } from '../fluid/liquids'
 import { sampleLiquid, sampleSlit, type Sample, takeLiquid, recordLiquid } from './matter'
 import {
   adjacent,
@@ -135,7 +135,10 @@ function connect(
     const resistance = Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance)
     const rate = Math.min(stream.rate, b.type === 'valve' ? (b.flowRate ?? 1) : 1)
     const conductance = (rate * getPipeThermalFlowFactor(a) * (p?.opening ?? 1)) / (length * resistance)
-    const n = quantity(gas, dp, dt, gas ? 1 : hydraulic(stream.fluids).viscosity) * conductance
+    const n =
+      (gas
+        ? quantity(true, dp, dt)
+        : dt * pipeLiquidRate(dp, hydraulic(stream.fluids).viscosity, stream.pressure, 600)) * conductance
     if (n <= 0) continue
     batch.request(
       a,

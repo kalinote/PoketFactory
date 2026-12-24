@@ -161,7 +161,7 @@ test('Z-5B 空腔进混合气，微量组分、双出口与真空库存守恒', 
 })
 
 test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后只剩管内余量', { timeout: 90000 }, () => {
-  const g = lab(),
+  const g = lab(3600),
     s = g.world.space
   const link = (z: number): FaceEdit => ({ ...joint, cell: at(0, 0, z) })
   build(g, [
@@ -174,7 +174,7 @@ test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后�
     { ...link(3), dir: 1 },
     { ...joint, cell: at(1, 0, 3), dir: DOWN, fitting: 'wall' },
   ])
-  injectWater(g, at(-1), 900, 25, 10)
+  injectWater(g, at(-1), 3300, 25, 10)
   const pump = place(g, -1, 0, 0, 'pump')
   place(g, 0, 1, 0, 'terminal')
   place(g, -1, 1, 0, 'solar')
@@ -197,7 +197,7 @@ test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后�
   run(g, 3)
   expect(panelAt(s, link(1).cell, UP)?.rate).toBe(0)
   expect(pipes[0]!.pressure - pipes[1]!.pressure).toBeCloseTo(HEAD_BAR, 4)
-  expect(total()).toBeCloseTo(900, 5)
+  expect(total()).toBeCloseTo(3300, 5)
   build(g, [link(1)])
   run(g, 4)
   expect(tank.volL).toBeGreaterThan(wet + 100)
@@ -206,11 +206,11 @@ test('Z-3 三级提升，封住中段保压，重开后上罐进水，断电后�
   run(g, 10)
   expect(pump.lastWaterLS).toBe(0)
   expect(liquidAt(s, at(-1)) + evaporatedWater(g)).toBeCloseTo(left, 7)
-  expect(total()).toBeCloseTo(900, 5)
+  expect(total()).toBeCloseTo(3300, 5)
   const stopped = waterEquivalent(tank.fluids)
   run(g, 3)
   expect(waterEquivalent(tank.fluids)).toBeCloseTo(stopped, 3)
-  expect(total()).toBeCloseTo(900, 5)
+  expect(total()).toBeCloseTo(3300, 5)
 })
 
 test('Z-7 满管保护覆盖单拆、批拆与改桥，排入空间再拆不丢量', () => {

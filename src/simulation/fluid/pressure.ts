@@ -1,4 +1,4 @@
-import { pressureAlong } from './head'
+import { lineLoss, pressureAlong } from './head'
 import { joint, linkLength } from '@/world/space/lines'
 import { vessels } from '@/data/vessels'
 import { isPortClosed } from '@/buildings/masks'
@@ -63,7 +63,7 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
       getLiquidTotal(a.fluids) / (isTankBuilding(a) ? a._capL || getFluidCap(a.type) : getFluidCap(a.type))
     if (aFill < 0.7) continue
     const flowLS = a.lastFlowLS || 0
-    const dynLoss = flowLS > 0.05 ? Math.min(0.04, 0.0028 * flowLS) : 0
+    const dynLoss = lineLoss(flowLS, 1)
     const nextP = +(a.pressure - dynLoss).toFixed(3)
     if (nextP <= 0.05) continue
 

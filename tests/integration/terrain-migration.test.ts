@@ -64,9 +64,9 @@ for (const tunnel of [false, true]) {
             source: h.boundaries[0]!.total,
           })
       }
-      expect(s.ledger.pipeOut).toBeCloseTo(240, 5)
+      expect(s.ledger.pipeOut).toBeCloseTo(1200, 5)
       expect(h.boundaries[0]!.total).toBeGreaterThan(0)
-      expect(h.boundaries[0]!.total).toBeLessThanOrEqual(240 + 1e-6)
+      expect(h.boundaries[0]!.total).toBeLessThanOrEqual(1200 + 1e-6)
       expect(liquidAt(s, cellId(19, 34, -2))).toBe(0)
       expect(saveGame(g)).toBe(true)
       const next = files.get(SAVE_KEY)!
@@ -127,4 +127,15 @@ test('边界物质移除后停用进水，保留占位信息与其他库存', ()
   expect(s.hydrology!.boundaries.find((b) => b.kind === 'headwater')?.limit).toBe(0)
   expect([...g.world.grid.flat()].some((b) => b?.missing?.includes('removed_source'))).toBe(true)
   expect(s.hydrology!.initial.water).toBeGreaterThan(0)
+})
+
+test('旧版兼容取水口随泵升级，保留原有水量账本', () => {
+  const { g } = local(JSON.stringify(serializeGame(original(true))))
+  expect(loadGame(g, true)).toBe(true)
+  const boundary = g.world.space.hydrology!.boundaries[0]!
+  expect(boundary.kind).toBe('legacy')
+  boundary.limit = 40
+  const copy = restoreJson(JSON.stringify(serializeGame(g)))
+  expect(copy.world.space.hydrology!.boundaries[0]).toEqual({ ...boundary, limit: 200 })
+  expect(copy.world.space.ledger).toEqual(g.world.space.ledger)
 })

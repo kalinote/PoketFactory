@@ -229,11 +229,11 @@ test('岸边回排按实际开口、组分与库存结算，人工池能接收�
   setBuildingAt(g, 24, 30, trap)
   const wall = { cell: id, dir: 3 as const }
   build(g, [{ action: 'panel', ...wall, material: 'iron', fitting: 'wall' }])
-  stepTrap(g, 24, 30, trap, 1)
+  stepTrap(g, 24, 30, trap, 0.1)
   expect(getLiquidTotal(pipe.fluids)).toBe(70)
   expect(liquidAt(s, bed)).toBe(0)
   build(g, [{ action: 'remove', ...wall }])
-  stepTrap(g, 24, 30, trap, 1)
+  stepTrap(g, 24, 30, trap, 0.1)
   expect(getLiquidTotal(pipe.fluids)).toBeCloseTo(45)
   expect(g.world.boundaryFlow.returnL).toBeCloseTo(25)
   expect(liquidAt(s, bed)).toBeCloseTo(25)

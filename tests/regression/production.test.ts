@@ -19,7 +19,10 @@ import baseline from '../fixtures/v1/production.json'
 // Preserve array order and field names. Fractional measurements (°C, bar,
 // kW, litres, seconds) tolerate only sub-nanounit floating point drift.
 function compare(value: unknown, expected: unknown, path: string) {
-  if (typeof expected === 'number' && !Number.isInteger(expected)) {
+  if (
+    typeof expected === 'number' &&
+    (!Number.isInteger(expected) || path.includes('.pumping.') || path.endsWith('.pipeFlowLS'))
+  ) {
     expect(value, path).toBeCloseTo(expected, 9)
   } else if (expected && typeof expected === 'object') {
     expect(value, path).not.toBeNull()
@@ -64,9 +67,21 @@ test('六条产线的五个时间点沿用 v1 基准，校验热回流和电解�
     [759.2208163087358, 599.5408938098072, 599.9514410730266],
     [760.5414112290036, 598.3679899302667, 598.9299097345076],
     [763.8683903471468, 596.3531747516811, 597.2217440878165],
-    [766.1263016153363, 589.7101219283456, 592.1360466482543],
+    [766.1263016153363, 589.7101219267698, 592.13604664748],
+  ] as const
+  // Only the pumping rig changes: 200 L/s, one initially empty pipe,
+  // one closed tank. Compute tank stock independently from elapsed time.
+  const pumpFrames = [
+    [200 / 30, 0, 0, 0],
+    [18, 0.26, 0.11, 180],
+    [37.2, 0.55, 0.39, 192],
+    [63.2, 0.9, 0.81, 108],
+    [65.2, 2.8, 1.68, 300],
   ] as const
   for (const [i, frame] of expected.entries()) {
+    const [stock, pressure, tankPressure, flow] = pumpFrames[i]!
+    frame.pumping = [stock, pressure, (frame.tick * 200) / 30 - stock, tankPressure]
+    frame.pipeFlowLS = flow
     const row = temperatures[i]
     if (!row) throw new Error('缺少温度基准')
     frame.smelting[0] = row[0]

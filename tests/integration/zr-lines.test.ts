@@ -116,7 +116,7 @@ function overhang(z: number) {
   src.pressure = 0.8
   syncLegacyFluidFields(src)
   const view = atLevel(g, z)
-  const drain = () => stepTrap(view, 15, 20, out, 1)
+  const drain = () => stepTrap(view, 15, 20, out, 0.1)
   return { g, view, src, out, drain, s: g.world.space }
 }
 test('ZR-5 Z+2 悬挑排液，落水不穿过池顶，拆顶后落到底部，载气和余液保留', () => {
@@ -127,7 +127,7 @@ test('ZR-5 Z+2 悬挑排液，落水不穿过池顶，拆顶后落到底部，�
     roof.map((face) => ({ ...face, action: 'panel', material: 'iron', fitting: 'wall' })),
   )
   drain()
-  expect(out.lastDrainLS).toBeCloseTo(25)
+  expect(out.lastDrainLS).toBeCloseTo(250)
   expect(out.flowWarning).toContain('限流')
   expect(s.liquids.get(at(2, 0, 2))?.liters).toBeCloseTo(25)
   expect(src.held).toEqual({ water: 20, ch3oh: 5 })
@@ -160,10 +160,10 @@ test('ZR-5 排口背压按实际气压计算，减流、止流和复通', () => 
   expect(out.lastDrainLS).toBeGreaterThan(0)
   expect(out.lastDrainLS).toBeLessThan(25)
   const left = src.held!.water!
-  expect(left + out.lastDrainLS * 0.8).toBeCloseTo(40, 8)
+  expect(left + out.lastDrainLS * 0.1 * 0.8).toBeCloseTo(40, 8)
   press(0)
   drain()
-  expect(out.lastDrainLS).toBeCloseTo(25)
+  expect(out.lastDrainLS).toBeCloseTo(250)
 })
 test('ZR-5 淹没排口按所在高度只扣一次液柱压力，自由落差不倒吸', () => {
   const { g, view, src, drain, out } = overhang(1)
@@ -178,9 +178,9 @@ test('ZR-5 淹没排口按所在高度只扣一次液柱压力，自由落差不
   src.pressure = gauge - 0.01
   drain()
   expect(out.lastDrainLS).toBe(0)
-  src.pressure = gauge + 0.07
+  src.pressure = gauge + 0.7
   drain()
-  expect(out.lastDrainLS).toBeCloseTo(25)
+  expect(out.lastDrainLS).toBeCloseTo(250)
 })
 test('ZR-5 悬挑排气口排入当地气体，全淹无气相时保留库存', () => {
   const g = pit(3, 1)

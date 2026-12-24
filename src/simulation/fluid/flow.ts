@@ -1,4 +1,4 @@
-import { mobility, hydraulic } from './liquids'
+import { pipeLiquidRate, hydraulic } from './liquids'
 import { resolveThroughBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -127,8 +127,7 @@ export function transferFluids(game: GameState, dt: number) {
                     ? Math.min(subTot * 0.45, dP * 1600 * dt, 3600 * dt)
                     : Math.min(
                         subTot * 0.65,
-                        dP * 1200 * dt * mobility(hydraulic(subMap).viscosity),
-                        80 * dt,
+                        pipeLiquidRate(dP, hydraulic(subMap).viscosity, pA, 1200) * dt,
                       )) * vFactor
                 const moved = mixFluidMapInto(b, subMap, maxFlow, a.temp)
                 if (moved > 1e-5) {

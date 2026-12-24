@@ -1,3 +1,4 @@
+import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
 
 // Only explanatory data and drawing primitives. The handbook has no world,
@@ -74,7 +75,7 @@ const guides = [
     '在岸边或柱顶接排液口，箭头对准池内空格。悬挑最多 4 步，排口也算一步。两根支架中心最多相隔 7 步。',
     '换到旁边一排，切为「贴底铺设」。坑内同高台阶间的空隙小于 4 格时，管道会平跨过去。',
     '在剖面里点选管段看高度，再到设备参数查看浸没和热流。若要运货，液底用隧道传送带，每走一格最多升降一层。',
-    '抽水上坡每升一层约少 0.10 bar。先查供电、最高点压力和排口背压。排液口最多通过 25 L/s。',
+    `抽水上坡每升一层约少 0.10 bar。先查供电、最高点压力和排口背压。排液口最多通过 ${STEAM_TRAP_RATE_LS} L/s。`,
   ],
 ] as const
 

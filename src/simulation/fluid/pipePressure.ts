@@ -4,7 +4,7 @@ import { retainedVolume } from '@/simulation/fluid/solids'
 import type { Container, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { gasPressure } from '../thermal/physics'
-import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
+import { AMBIENT_TEMP, P_ATM_BAR, PIPE_FILL_BAR } from '@/data/balance'
 import { exchangeLine } from '../thermal/immersion'
 import { exchangePhases } from './phaseChange'
 import { pipeCapacity } from '../thermal/process'
@@ -50,7 +50,7 @@ export function updatePipePressure(
     b.pressure = +Math.min(maxBar, Math.max(0.05, pAbs - P_ATM_BAR)).toFixed(2)
   } else {
     const fill = Math.min(1, curTot / free)
-    const gauge = fill * 1.5
+    const gauge = fill * PIPE_FILL_BAR
     // A sub-centibar film still has a measurable outlet head. Rounding
     // to the display precision here would strand it behind a dry outlet.
     b.pressure = game.world.space.enabled ? gauge : +gauge.toFixed(2)

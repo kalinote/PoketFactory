@@ -99,7 +99,7 @@ test('新增溶液经排液口进入自然水域并由原有泵重新抽入，�
   setBuildingAt(g, x + 1, y, trap)
   setBuildingAt(g, x + 2, y, pump)
   setBuildingAt(g, x + 3, y, out)
-  stepTrap(g, x + 1, y, trap, 1)
+  stepTrap(g, x + 1, y, trap, 0.1)
   expect(g.world.boundaryFlow.returnL).toBe(25)
   const fraction = sampleMedium(g, x + 2, y, true).fractions.test_brine!
   expect(fraction).toBeGreaterThan(0.01)
