@@ -9,6 +9,9 @@ import { cellId, cellVolume, DOWN, terrain, adjacent, solid, liquidAt } from '@/
 import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
 import { projectDevices } from './projection'
+import { LiquidMotion, pulseOpacity } from './liquidMotion'
+
+const motion = new LiquidMotion()
 
 export function displayWorld() {
   return suspended() ? game.world : (ws.preview?.draft ?? game.world)
@@ -89,34 +92,37 @@ function recess(side: number, drop: number, wet: boolean) {
   ctx.restore()
 }
 
-function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => void) {
+function pool(
+  w: WorldState,
+  c: Column,
+  seed: number,
+  current: ReturnType<LiquidMotion['sample']>,
+  project: (c: Column) => void,
+) {
   const { space: s } = w
   const layer = s.liquids.get(c.liquid)?.layers.at(-1)
   const tint = layer ? layerColor(layer) : '#3ab6d5'
   const depth = c.depth
   // Trace films should leave the floor visible. Increase both wetted
   // footprint and opacity continuously until the whole bed is covered.
+  ctx.save()
   if (depth < 0.08) {
-    project(c)
-    ctx.save()
     ctx.beginPath()
-    const size = 2 + 27 * Math.sqrt(depth / 0.08)
+    const size = 2 + 35 * Math.sqrt(depth / 0.08)
     ctx.ellipse(17 + (seed % 5), 17 + ((seed >> 3) % 5), size, size * 0.82, (seed % 5) * 0.5, 0, Math.PI * 2)
     ctx.clip()
-    ctx.globalAlpha = 0.35 + depth * 4
-    box(0, 0, 38, 38, tint)
-    ctx.restore()
-    return
   }
   ctx.globalAlpha = Math.min(1, depth * 2)
   box(0, 0, 38, 38, '#0d373b95')
-  ctx.globalAlpha = Math.min(0.91, 0.39 + depth * 0.35)
+  ctx.globalAlpha = Math.min(0.91, 0.39 + depth * 0.35) * Math.min(1, Math.sqrt(depth / 0.012))
   box(0, 0, 38, 38, tint)
   ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105) * Math.min(1, depth * 2)
   box(0, 0, 38, 38, '#052435')
-  ctx.globalAlpha = 1
+  ctx.restore()
   project(c)
-  const t = game.runtime.beltAnimTime
+  const coverage = Math.min(1, depth / 0.12)
+  ctx.globalAlpha = coverage
+  const t = motion.time
   texture(seed, strata.length)
   if (seed % 4 === 1) {
     const x = 10 + Math.sin(t * 1.6 + seed) * 2,
@@ -124,16 +130,17 @@ function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => vo
     box(x, y, 6, 1.4, '#bcfaff77')
     box(x + 6, y - 1.4, 9, 1.4, '#bcfaff77')
   }
-  const current = s.currents.get(c.liquid)
-  if (current && current.rate > Math.max(0.01, cellVolume(w, c.liquid) * 0.00015)) {
+  ctx.globalAlpha = 1
+  if (current && current.strength > 0.18) {
+    const phase = (t * 0.77 + seed * 0.618034) % 1
     ctx.save()
     ctx.translate(19, 19)
+    ctx.globalAlpha = coverage * (current.strength - 0.18) * 0.95 * pulseOpacity(phase)
     ctx.lineWidth = 1.65
     ctx.strokeStyle = '#bafdf3d1'
     ctx.beginPath()
     if (current.dir >= 4) {
-      const pulse = (t * 1.8 + seed * 0.23) % 1
-      ctx.arc(0, 0, 4 + 5 * (current.dir === DOWN ? 1 - pulse : pulse), 0, 2 * Math.PI)
+      ctx.arc(0, 0, 4 + 5 * (current.dir === DOWN ? 1 - phase : phase), 0, 2 * Math.PI)
     } else {
       const across = current.dir % 2 ? ([0, 2] as const) : ([1, 3] as const)
       const narrow = across.every((d) => solid(w, adjacent(s, c.liquid, d)))
@@ -142,28 +149,26 @@ function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => vo
         next >= 0 &&
         !solid(w, adjacent(s, next, DOWN)) &&
         liquidAt(s, next) < liquidAt(s, c.liquid) - cellVolume(w, c.liquid) * 0.15
-      const motion =
-        (t * (0.45 + Math.min(0.85, (current.rate / cellVolume(w, c.liquid)) * 6)) + seed * 0.027) % 1
       ctx.rotate((current.dir * Math.PI) / 2)
       // Short travelling glints describe the current without turning a
       // full basin into an arrow grid. Chevrons mark constrictions.
       if (drop) {
         for (const r of [4, 10]) {
-          const radius = r + motion * 5
+          const radius = r + phase * 5
           ctx.moveTo(radius, -15)
           ctx.ellipse(0, -15, radius, radius * 0.42, 0, 0, Math.PI)
         }
       }
       if (narrow) {
         for (const y of [-6, 10]) {
-          const cy = y + 5 - 12 * motion
+          const cy = y + 5 - 12 * phase
           ctx.moveTo(-5, cy + 3)
           ctx.lineTo(0, cy)
           ctx.lineTo(5, cy + 3)
         }
       } else {
         ctx.strokeStyle = seed % 5 === 1 ? '#bafff2a8' : '#bafdf358'
-        ctx.translate((seed % 13) - 6, 7 - 14 * motion)
+        ctx.translate((seed % 13) - 6, 7 - 14 * phase)
         ctx.moveTo(0, 6)
         ctx.lineTo(0, -6)
         if (seed % 5 === 1) {
@@ -176,6 +181,7 @@ function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => vo
     ctx.stroke()
     ctx.restore()
   }
+  if (depth < 0.08) return
   if ((layer?.temp ?? 0) > 80 || (s.phaseRates.get(c.liquid) ?? 0) > 1e-4) {
     ctx.strokeStyle = '#ffe4ad'
     ctx.beginPath()
@@ -192,10 +198,18 @@ function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => vo
   }
 }
 
-export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawFloor: (c: Column) => void) {
+export function drawRelief(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  visualDt: number,
+  drawFloor: (c: Column) => void,
+) {
   const w = displayWorld(),
     level = game.world.level,
     s = w.space
+  motion.begin(w, visualDt)
   const project = projectDevices(w)
   const cols = new Map<number, Column>()
   const get = (x: number, y: number) => {
@@ -234,19 +248,20 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       ctx.scale(t / 38, t / 38)
       if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
       if (cap && c.bed <= level) drawFloor(c)
-      if (wet) pool(w, c, seed, project)
+      const flow = motion.sample(w, id, c)
+      if (wet) pool(w, c, seed, flow, project)
       else project(c)
-      if (c.drop !== undefined) {
-        const l = s.liquids.get(c.drop)?.layers.at(-1)
-        const fall = s.currents.get(c.drop)?.dir === DOWN
-        const pulse = fall ? (game.runtime.beltAnimTime * 2.1 + seed * 0.2) % 1 : 0
+      if (flow && flow.splash > 0.18) {
+        const l = s.liquids.get(flow.drop)?.layers.at(-1)
+        const pulse = (motion.time * 1.1 + seed * 0.381966) % 1
         ctx.save()
+        ctx.globalAlpha = (flow.splash - 0.18) * 0.88 * pulseOpacity(pulse)
         ctx.strokeStyle = ctx.fillStyle = l ? layerColor(l) : '#97e1eb'
         ctx.lineWidth = 1.6
         ctx.beginPath()
         ctx.ellipse(19, 23, 3 + 10 * pulse, 2 + 5 * pulse, 0, 0, Math.PI * 2)
         ctx.stroke()
-        ctx.fillRect(18, fall ? 6 + 13 * pulse : 19, 2, fall ? 5 : 2)
+        ctx.fillRect(18, 6 + 13 * pulse, 2, 5)
         ctx.restore()
       }
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
@@ -258,6 +273,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
           const fall = near.bed - c.bed
           if (fall > 0 && c.depth > 1) {
             ctx.save()
+            ctx.globalAlpha = Math.min(1, (c.depth - 1) * 10)
             ctx.translate(19, 19)
             ctx.rotate((side * Math.PI) / 2)
             ctx.translate(-19, -19)

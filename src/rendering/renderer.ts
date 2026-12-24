@@ -36,7 +36,7 @@ export function render(visualDt = 0) {
   ctx.strokeRect(-1, -1, w + 2, h + 2)
 
   drawTerrain(w, h, visX0, visY0, visX1, visY1)
-  const structure = drawGroundFeatures(visX0, visY0, visX1, visY1)
+  const structure = drawGroundFeatures(visX0, visY0, visX1, visY1, game.runtime.paused ? 0 : visualDt)
   const beltCells = drawBelts(visX0, visY0, visX1, visY1)
   drawPipes(visX0, visY0, visX1, visY1)
   for (let y = visY0; y <= visY1; y++) {

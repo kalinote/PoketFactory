@@ -51,8 +51,8 @@ function deck(panel: Panel) {
   for (const px of [-14, 12]) for (const py of [-13, 11]) ctx.fillRect(px, py, 2.5, 2.5)
 }
 
-export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: number) {
-  drawRelief(x0, y0, x1, y1, (c) => {
+export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: number, visualDt: number) {
+  drawRelief(x0, y0, x1, y1, visualDt, (c) => {
     ctx.save()
     ctx.translate(19, 19)
     deck(c.cap!)
