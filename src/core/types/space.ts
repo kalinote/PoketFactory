@@ -141,6 +141,7 @@ export interface Space {
   /** Derived diagnostics. */
   active: number
   flows: Map<number, number>
-  currents: Map<number, { dir: Face; rate: number }>
+  /** Strongest current, plus the horizontal faces that actually received liquid this tick. */
+  currents: Map<number, { dir: Face; rate: number; inlets?: number }>
   phaseRates: Map<number, number>
 }

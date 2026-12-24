@@ -1,6 +1,16 @@
 import type { WorldState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
-import { cellVolume, heightOf, liquidAt } from '@/world/space/geometry'
+import { DIRECTIONS } from '@/core/directions'
+import {
+  adjacent,
+  buildingAt,
+  cellVolume,
+  DOWN,
+  heightOf,
+  liquidAt,
+  opposite,
+  panelAt,
+} from '@/world/space/geometry'
 import type { Column } from '@/world/space/surface'
 
 interface Motion {
@@ -9,7 +19,33 @@ interface Motion {
   splash: number
   drop: number
   frame: number
+  inlets: number
+  reach: number
+  wet: boolean
 }
+
+// Free flow may be weaker than the outgoing current. Direct discharge
+// also reaches the floor from an outlet several storeys above it.
+function entryFaces(w: WorldState, id: number, c: Column) {
+  const s = w.space
+  let faces = s.currents.get(c.liquid)?.inlets ?? 0
+  for (let at = id; at >= 0; at = adjacent(s, at, DOWN)) {
+    for (const side of DIRECTIONS) {
+      const device = buildingAt(w, adjacent(s, at, side))
+      if (
+        device?.type === 'steam_trap' &&
+        device.draining &&
+        device.dir === opposite[side] &&
+        !panelAt(s, at, side)
+      )
+        faces |= 1 << side
+    }
+    if (at === c.liquid || panelAt(s, at, DOWN)) break
+  }
+  return faces
+}
+
+const filmDepth = 0.004
 
 // Keep a visual history per visible column. The top parcel can change Z
 // every tick near a full layer, even when the surface barely moves.
@@ -46,12 +82,32 @@ export class LiquidMotion {
         : Math.min(1, Math.max(0, heightOf(drop) - c.top - 0.015) * 8) *
           Math.min(1, liquidAt(s, drop) / (cellVolume(w, drop) * 0.0015))
     let state = this.columns.get(id)
+    const wet = c.liquid >= 0
     if (!state) {
-      if (!target && !splash) return
-      state = { dir: flow?.dir ?? 0, strength: 0, splash: 0, drop: -1, frame: this.frame }
+      if (!target && !splash && (!wet || c.depth >= filmDepth)) return
+      state = {
+        dir: flow?.dir ?? 0,
+        strength: 0,
+        splash: 0,
+        drop: -1,
+        frame: this.frame,
+        inlets: 0,
+        reach: 1,
+        wet: false,
+      }
       this.columns.set(id, state)
     }
     state.frame = this.frame
+    if (wet && !state.wet) {
+      state.inlets = c.depth < filmDepth && this.dt ? entryFaces(w, id, c) : 0
+      state.reach = state.inlets ? 0 : 1
+    }
+    state.wet = wet
+    if (wet && state.reach < 1 && this.dt) {
+      // Finish each front once. Reversals and receding water must never
+      // cut a hole in an already continuous film.
+      state.reach = Math.min(1, Math.max(state.reach + this.dt * 4, c.depth / filmDepth))
+    }
     if (!this.dt) return state
     // Fade the old direction before turning. Alternating ticks cancel.
     if (flow && state.strength < 0.025) state.dir = flow.dir

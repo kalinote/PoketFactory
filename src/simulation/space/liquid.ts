@@ -369,8 +369,16 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
     }
     if (moved > EPS) {
       for (const id of [f.from, f.to]) {
-        if (id >= 0 && moved / dt > (s.currents.get(id)?.rate ?? 0))
-          s.currents.set(id, { dir: f.dir, rate: moved / dt })
+        if (id < 0) continue
+        let current = s.currents.get(id)
+        if (!current) {
+          current = { dir: f.dir, rate: moved / dt }
+          s.currents.set(id, current)
+        } else if (moved / dt > current.rate) {
+          current.dir = f.dir
+          current.rate = moved / dt
+        }
+        if (id === f.to && f.dir < 4) current.inlets = (current.inlets ?? 0) | (1 << opposite[f.dir])
       }
       if (f.from >= 0) s.flows.set(f.from, (s.flows.get(f.from) ?? 0) - moved / dt)
       if (f.to >= 0) s.flows.set(f.to, (s.flows.get(f.to) ?? 0) + moved / dt)

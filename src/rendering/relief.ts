@@ -1,5 +1,6 @@
 import { game } from '@/app/session'
 import type { WorldState } from '@/core/types/game'
+import { DIRECTIONS } from '@/core/directions'
 import { COLS, ROWS } from '@/data/balance'
 import { workshop as ws, suspended } from '@/ui/space/state'
 import { ui } from '@/ui/state'
@@ -103,13 +104,25 @@ function pool(
   const layer = s.liquids.get(c.liquid)?.layers.at(-1)
   const tint = layer ? layerColor(layer) : '#3ab6d5'
   const depth = c.depth
-  // Trace films should leave the floor visible. Increase both wetted
-  // footprint and opacity continuously until the whole bed is covered.
   ctx.save()
-  if (depth < 0.08) {
+  // Equal winding makes overlapping fronts a union, with no double tint.
+  if (current && current.reach < 1) {
     ctx.beginPath()
-    const size = 2 + 35 * Math.sqrt(depth / 0.08)
-    ctx.ellipse(17 + (seed % 5), 17 + ((seed >> 3) % 5), size, size * 0.82, (seed % 5) * 0.5, 0, Math.PI * 2)
+    const front = 38 * current.reach
+    const bow = Math.min(2.5, front * 0.4, (38 - front) * 0.4)
+    for (const side of DIRECTIONS) {
+      if (!(current.inlets & (1 << side))) continue
+      ctx.save()
+      ctx.translate(19, 19)
+      ctx.rotate((side * Math.PI) / 2)
+      ctx.translate(-19, -19)
+      ctx.moveTo(0, 0)
+      ctx.lineTo(38, 0)
+      ctx.lineTo(38, front - bow)
+      ctx.quadraticCurveTo(19, front + 3 * bow, 0, front - bow)
+      ctx.closePath()
+      ctx.restore()
+    }
     ctx.clip()
   }
   ctx.globalAlpha = Math.min(1, depth * 2)
@@ -120,6 +133,7 @@ function pool(
   box(0, 0, 38, 38, '#052435')
   ctx.restore()
   project(c)
+  if (current && current.reach < 1) return
   const coverage = Math.min(1, depth / 0.12)
   ctx.globalAlpha = coverage
   const t = motion.time
@@ -268,6 +282,8 @@ export function drawRelief(
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
+        // A spreading film on a continuous floor casts no terrain shadow.
+        if (near.bed === c.bed && !near.cut && (wet || near.liquid >= 0)) return
         if (near.liquid >= 0 && wet && near.depth >= 0.08 && c.depth >= 0.08) {
           // Submerged ledge, drawn only on the deeper side.
           const fall = near.bed - c.bed

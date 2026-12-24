@@ -3,7 +3,7 @@ import { LiquidMotion, pulseOpacity } from '@/rendering/liquidMotion'
 import { stepLiquids } from '@/simulation/space/liquid'
 import { addLiquid } from '@/simulation/space/matter'
 import { columnAt } from '@/world/space/surface'
-import { at, build, lab, sumWater } from './z-helpers'
+import { at, build, lab, place, sumWater } from './z-helpers'
 
 test('六路同时灌入接近满水的池子，表面短暂分层不闪出落水圈', () => {
   const g = lab(),
@@ -72,4 +72,72 @@ test('持续落水和稳定水流可见，短暂反向不会使箭头掉头，�
   w.level++
   expect(sample(0).strength).toBe(0)
   expect([0, 0.5, 1].map(pulseOpacity)).toEqual([0, 1, 0])
+})
+
+test.each([0, 1, 2, 3] as const)('浅水从实际来水边 %i 铺入，暂停、反向和停流不重播', (side) => {
+  const g = lab(),
+    w = g.world,
+    s = w.space
+  const x = [0, 1, 0, -1][side]!,
+    y = [-1, 0, 1, 0][side]!
+  const source = at(x, y, -1),
+    floor = at(0, 0, -1)
+  build(
+    g,
+    [source, floor].map((cell) => ({ action: 'dig', cell })),
+  )
+  addLiquid(s, source, { water: 10 }, 20)
+  stepLiquids(g, 1 / 30)
+  const motion = new LiquidMotion()
+  const sample = (dt = 1 / 60) => {
+    motion.begin(w, dt)
+    return motion.sample(w, at(), columnAt(w, 14, 20, 0))!
+  }
+  const first = { ...sample() }
+  expect(first.inlets).toBe(1 << side)
+  expect(first.reach).toBeGreaterThan(0)
+  expect(first.reach).toBeLessThan(0.5)
+  expect(sample(0).reach).toBe(first.reach)
+  s.currents.set(floor, { dir: side, rate: 50, inlets: 1 << ((side + 2) % 4) })
+  expect(sample().inlets).toBe(first.inlets)
+  s.currents.clear()
+  for (let i = 0; i < 18; i++) sample()
+  expect(sample().reach).toBe(1)
+})
+
+test('东、南两股液体同时进入一格，保留两条入流边', () => {
+  const g = lab(),
+    w = g.world,
+    s = w.space
+  const sources = [at(1, 0, -1), at(0, 1, -1)]
+  build(
+    g,
+    [...sources, at(0, 0, -1)].map((cell) => ({ action: 'dig', cell })),
+  )
+  for (const id of sources) addLiquid(s, id, { water: 10 }, 20)
+  stepLiquids(g, 1 / 30)
+  const motion = new LiquidMotion()
+  motion.begin(w, 1 / 60)
+  const state = motion.sample(w, at(), columnAt(w, 14, 20, 0))!
+  expect(state.inlets).toBe(0b0110)
+  expect(state.reach).toBeLessThan(1)
+})
+
+test('岸边排液口从高处注入，按出口朝向从池壁铺开', () => {
+  const g = lab()
+  const w = g.world
+  const floor = at(0, 0, -2)
+  build(
+    g,
+    [floor, at(0, 0, -1)].map((cell) => ({ action: 'dig', cell })),
+  )
+  const outlet = place(g, 1, 0, 0, 'steam_trap', 3)
+  if (outlet.type !== 'steam_trap') throw Error()
+  outlet.draining = true
+  addLiquid(w.space, floor, { water: 1 }, 20)
+  const motion = new LiquidMotion()
+  motion.begin(w, 1 / 60)
+  const state = motion.sample(w, at(), columnAt(w, 14, 20, 0))!
+  expect(state.inlets).toBe(0b0010)
+  expect(state.reach).toBeLessThan(1)
 })
