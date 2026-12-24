@@ -1,3 +1,4 @@
+import { join, postPrice } from '@/world/space/lines'
 import { applyChannel } from '@/world/watershed'
 import { hydraulic } from '@/simulation/fluid/liquids'
 import { isFluidId, FLUIDS } from '@/data/fluids'
@@ -79,6 +80,8 @@ const waterMap = v.object({
 const format = v.object({
   version: v.picklist([1, 2, 3]),
   hydrology: v.optional(waterMap),
+  posts: v.optional(v.pipe(v.array(v.tuple([count, coord, count, v.boolean()])), v.maxLength(cells))),
+  joints: v.optional(v.pipe(v.array(v.tuple([count, count])), v.maxLength(cells * 3))),
   minZ: coord,
   maxZ: coord,
   liters: v.optional(v.pipe(finite, v.minValue(1), v.maxValue(1e6))),
@@ -219,6 +222,10 @@ export function saveSpace(
     elapsed: s.elapsed,
     ledger: s.ledger,
     changed: [...s.changed],
+    posts: s.posts.size ? Array.from(s.posts, ([head, p]) => [head, p.foot, p.paid, p.auto]) : undefined,
+    joints: s.joints.size
+      ? [...s.joints].flatMap(([key, to]) => (Math.floor(key / 6) < to ? [[Math.floor(key / 6), to]] : []))
+      : undefined,
     liquids: Array.from(s.liquids, ([id, c]) => [id, c.layers.map((l) => [l.fluids, l.temp])]),
     deposits: Array.from(s.deposits, ([id, d]) => [id, d.amounts, d.temp]),
     materials: s.materials,
@@ -299,6 +306,21 @@ export function parseSpace(game: GameState, raw: unknown) {
     )
       throw Error('受保护的地形')
     s.changed.add(id)
+  }
+  for (const [id, foot, paid, auto] of data.posts ?? []) {
+    if (
+      !validCell(s, id) ||
+      s.posts.has(id) ||
+      foot < s.minZ ||
+      foot >= heightOf(id) ||
+      paid > postPrice(heightOf(id) - foot)
+    )
+      throw Error('支架记录无效')
+    s.posts.set(id, { foot, paid, auto })
+  }
+  for (const [a, b] of data.joints ?? []) {
+    const n = s.joints.size
+    if (a >= b || !join(s, a, b) || s.joints.size !== n + 2) throw Error('跨层连接冲突')
   }
   for (const p of data.panels) {
     const key = faceKey(s, p.cell, p.dir)

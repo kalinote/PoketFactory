@@ -1,3 +1,4 @@
+import { waterMount } from '@/world/space/lines'
 import { parseSpace, restoreLevels } from '../space'
 import { createGame } from '@/core/state'
 import { hashSeed, mulberry32 } from '@/core/random'
@@ -59,7 +60,11 @@ export function restoreJson(raw: string) {
     const obstacle = getObstacle(candidate, x, y)
     if (
       isHub(candidate, x, y) ||
-      (obstacle && !((t === 'pump' || t === 'placeholder') && obstacle === 'water'))
+      (obstacle &&
+        !(
+          (t === 'pump' || t === 'placeholder' || (space?.hydrology && waterMount(t))) &&
+          obstacle === 'water'
+        ))
     ) {
       if (space) throw Error('建筑坐标冲突')
       continue

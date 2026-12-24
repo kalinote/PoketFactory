@@ -1,0 +1,209 @@
+import type { BuildingId } from '@/data/buildings'
+import type { WorldState } from '@/core/types/game'
+import type { Face, Post, Space } from '@/core/types/space'
+import { isBeltType, isPipeType } from '@/buildings/kinds'
+import { DIRECTIONS } from '@/core/directions'
+import { AREA } from '@/data/atmosphere'
+import {
+  adjacent,
+  buildingAt,
+  cellId,
+  DOWN,
+  FACES,
+  ground,
+  heightOf,
+  lakeCell,
+  liquidAt,
+  opposite,
+  panelAt,
+  siteOf,
+  solid,
+  UP,
+  validCell,
+} from './geometry'
+
+export const REACH = 4
+export const MAX_SPAN = REACH * 2 - 1
+
+export function lineFamily(t: string) {
+  if (isBeltType(t)) return 'belt'
+  if (t === 'heat_pipe') return 'thermal'
+  if (t === 'hp_pipe') return 'high'
+  if (isPipeType(t) || t === 'valve' || t === 'steam_trap' || t === 'vent') return 'low'
+  return null
+}
+export function waterMount(t: string) {
+  return !!lineFamily(t)
+}
+export function flooded(w: WorldState, id: number) {
+  return liquidAt(w.space, id) > 1e-8
+}
+export function postPrice(height: number) {
+  return 3 + height * 2
+}
+export function postAt(s: Space, id: number) {
+  if (!s.posts.size) return
+  const z = heightOf(id)
+  for (const [head, post] of s.posts)
+    if (head % AREA === id % AREA && post.foot <= z && z <= heightOf(head)) return head
+  return undefined
+}
+export function postFoot(w: WorldState, head: number) {
+  const s = w.space
+  if (!validCell(s, head) || solid(w, head)) return
+  const { x, y, z } = siteOf(head)
+  for (let h = z; h >= s.minZ; h--) {
+    const id = cellId(x, y, h)
+    const b = buildingAt(w, id)
+    if (b && (id !== head || !lineFamily(b.type))) return
+    if (!h && ground(w).hubTiles.has(x + ',' + y)) return
+    if (s.posts.size && h < z && s.posts.has(id)) return
+    const below = adjacent(s, id, DOWN)
+    if (panelAt(s, id, DOWN) || solid(w, below)) {
+      if (below >= 0 && lakeCell(w, below) && !panelAt(s, id, DOWN)) return
+      return h
+    }
+  }
+  return undefined
+}
+export function makePost(w: WorldState, id: number, auto: boolean, free: boolean): Post | undefined {
+  if (postAt(w.space, id) !== undefined) return
+  const foot = postFoot(w, id)
+  if (foot === undefined || foot >= heightOf(id)) return
+  return { foot, auto, paid: free ? 0 : postPrice(heightOf(id) - foot) }
+}
+
+export function joint(s: Space, id: number, d: Face) {
+  return s.joints.get(id * 6 + d)
+}
+export function hasJoint(s: Space, id: number) {
+  return !!s.joints.size && FACES.some((d) => joint(s, id, d) !== undefined)
+}
+export function cutJoints(s: Space, id: number) {
+  if (!s.joints.size) return
+  for (const d of FACES) {
+    const other = joint(s, id, d)
+    if (other === undefined) continue
+    s.joints.delete(id * 6 + d)
+    s.joints.delete(other * 6 + opposite[d])
+  }
+}
+export function planarPortFree(s: Space, id: number, d: Face) {
+  if (!s.joints.size) return true
+  const next = adjacent(s, id, d)
+  return joint(s, id, d) === undefined && (next < 0 || joint(s, next, opposite[d]) === undefined)
+}
+export function jointDirection(a: number, b: number): Face | undefined {
+  const u = siteOf(a),
+    v = siteOf(b)
+  if (Math.abs(u.z - v.z) !== 1 || Math.abs(v.x - u.x) + Math.abs(v.y - u.y) > 1) return
+  if (u.x === v.x && u.y === v.y) return u.z < v.z ? UP : DOWN
+  return u.y === v.y ? (u.x < v.x ? 1 : 3) : u.y < v.y ? 2 : 0
+}
+export function join(s: Space, a: number, b: number) {
+  const d = jointDirection(a, b)
+  if (d === undefined || !validCell(s, a) || !validCell(s, b)) return false
+  const from = joint(s, a, d),
+    to = joint(s, b, opposite[d])
+  if ((from !== undefined && from !== b) || (to !== undefined && to !== a)) return false
+  s.joints.set(a * 6 + d, b)
+  s.joints.set(b * 6 + opposite[d], a)
+  return true
+}
+// An uphill line runs above the riser of a step. Its high shoulder must
+// be clear of ceilings, equipment and other crossings on the low side.
+export function clearJoint(w: WorldState, a: number, b: number, d: Face) {
+  const s = w.space
+  if (panelAt(s, a, d) || panelAt(s, b, opposite[d])) return false
+  if (d >= UP) return true
+  const low = heightOf(a) < heightOf(b) ? a : b
+  const high = low === a ? b : a
+  const shoulder = adjacent(s, low, UP)
+  if (
+    panelAt(s, low, UP) ||
+    solid(w, shoulder) ||
+    buildingAt(w, shoulder) ||
+    postAt(s, shoulder) !== undefined
+  )
+    return false
+  // Opposite inclines cannot cross through the same shared corner.
+  return joint(s, shoulder, low === a ? d : opposite[d]) !== adjacent(s, high, DOWN)
+}
+export function validJoint(w: WorldState, a: number, b: number, d: Face) {
+  const left = buildingAt(w, a),
+    right = buildingAt(w, b)
+  if (!left || !right || jointDirection(a, b) !== d || joint(w.space, b, opposite[d]) !== a) return false
+  const family = lineFamily(left.type)
+  if (!family || family !== lineFamily(right.type)) return false
+  if (d >= UP && (family === 'belt' || !isRiser(left.type) || !isRiser(right.type))) return false
+  return clearJoint(w, a, b, d)
+}
+function isRiser(type: string) {
+  return type === 'heat_pipe' || isPipeType(type)
+}
+export function bearing(w: WorldState, id: number) {
+  return solid(w, adjacent(w.space, id, DOWN)) || FACES.some((d) => panelAt(w.space, id, d))
+}
+// A vertical run can clamp to the side of the bank. Never treat arbitrary
+// air ducts on an unrelated storey as a source of support.
+export function onCliff(w: WorldState, id: number) {
+  return DIRECTIONS.some((d) => {
+    const side = adjacent(w.space, id, d)
+    return side >= 0 && solid(w, side)
+  })
+}
+export function spanLimit(a: 'post' | 'bank', b: 'post' | 'bank') {
+  return a === 'post' && b === 'post' ? MAX_SPAN : REACH
+}
+
+interface Reach {
+  origin: number
+  steps: number
+  anchor: 'post' | 'bank'
+}
+/** Multi-source expansion over actual horizontal steps. A free end may
+ * overhang four tiles. When two fronts meet the whole span is checked,
+ * even when both halves would be legal as separate cantilevers. */
+export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
+  const s = w.space
+  const reach = new Map<number, Reach>()
+  const queue: number[] = []
+  for (const [id, t] of cells) {
+    const anchor = s.posts.has(id) ? 'post' : 'bank'
+    const vertical = joint(s, id, UP) !== undefined || joint(s, id, DOWN) !== undefined
+    if (anchor === 'bank' && !bearing(w, id) && !(vertical && onCliff(w, id))) continue
+    if (!lineFamily(t)) continue
+    reach.set(id, { origin: id, steps: 0, anchor })
+    queue.push(id)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!,
+      r = reach.get(id)!
+    const family = lineFamily(cells.get(id)!)
+    for (const d of DIRECTIONS) {
+      const link = joint(s, id, d)
+      if (link === undefined && (!planarPortFree(s, id, d) || panelAt(s, id, d))) continue
+      const next = link ?? adjacent(s, id, d),
+        t = cells.get(next)
+      if (!t || lineFamily(t) !== family) continue
+      const a = buildingAt(w, id),
+        b = buildingAt(w, next)
+      if (
+        link === undefined &&
+        ((family === 'belt' && a && b && a.dir !== d && b.dir !== opposite[d]) ||
+          ((a?.type === 'steam_trap' || a?.type === 'vent') && a.dir === d) ||
+          ((b?.type === 'steam_trap' || b?.type === 'vent') && b.dir === opposite[d]))
+      )
+        continue
+      const other = reach.get(next)
+      if (!other) {
+        if (r.steps >= REACH) continue
+        reach.set(next, { ...r, steps: r.steps + 1 })
+        queue.push(next)
+      } else if (other.origin !== r.origin && other.steps + 1 + r.steps > spanLimit(r.anchor, other.anchor))
+        return id
+    }
+  }
+  for (const id of cells.keys()) if (!reach.has(id)) return id
+  return null
+}

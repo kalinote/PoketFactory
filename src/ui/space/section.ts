@@ -1,3 +1,4 @@
+import { postAt } from '@/world/space/lines'
 import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
 import { readAir } from '@/simulation/environment/air'
 import { surface } from '@/simulation/space/liquid'
@@ -33,6 +34,7 @@ function slice() {
     for (let z = 1; z <= s.maxZ; z++) {
       const id = cellId(p.x, p.y, z)
       if (
+        s.posts.has(id) ||
         s.liquids.has(id) ||
         buildingAt(w, id) ||
         panelAt(s, id, UP) ||
@@ -154,6 +156,18 @@ export function drawSlice() {
         ) {
           ctx.fillRect(x + 1, h, dx - 2, 2)
         }
+      }
+      const head = postAt(s, id)
+      if (head !== undefined) {
+        const len = id === head ? dy / 2 : dy
+        const top = y + dy - len
+        ctx.fillStyle = '#202d34'
+        ctx.fillRect(x + dx / 2 - 6, top, 12, len)
+        ctx.fillStyle = '#b4c3c4'
+        ctx.fillRect(x + dx / 2 - 3, top, 5, len)
+        ctx.fillStyle = '#ffc469'
+        if (id === head) ctx.fillRect(x + 5, top - 3, dx - 10, 6)
+        if (s.posts.get(head)?.foot === z) ctx.fillRect(x + 7, y + dy - 6, dx - 14, 5)
       }
       if (buildingAt(w, id)) {
         ctx.fillStyle = '#ffc16f'

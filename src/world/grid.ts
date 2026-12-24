@@ -2,6 +2,7 @@ import type { Building, Grid } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 
+import { cutJoints } from './space/lines'
 import { cellId, solid, DOWN, panelAt } from './space/geometry'
 export function inBounds(x: number, y: number) {
   return x >= 0 && x < COLS && y >= 0 && y < ROWS && Number.isInteger(x) && Number.isInteger(y)
@@ -41,6 +42,7 @@ export function setBuildingAt(game: GameState, x: number, y: number, b: Building
   row[x] = b
   const w = game.world
   if (w.preview) return
+  if (!b) cutJoints(w.space, cellId(x, y, w.level))
   if (w.level !== 0) {
     if (b) {
       w.space.levels.set(w.level, w)

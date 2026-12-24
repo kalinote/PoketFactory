@@ -218,7 +218,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
         continue
       const c = get(x, y)
       if (c.cut) continue
-      const wet = c.depth > 0
+      const wet = c.liquid >= 0 && c.depth > 0
       const cap = c.cap
       const bed = s.deposits.get(c.floor)
       if (!level && !wet && c.drop === undefined && !cap && !bed && c.bed === 0 && !s.changed.has(id))
@@ -254,7 +254,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
-        if (near.depth >= 0.08 && c.depth >= 0.08) {
+        if (near.liquid >= 0 && wet && near.depth >= 0.08 && c.depth >= 0.08) {
           // Submerged ledge, drawn only on the deeper side.
           const fall = near.bed - c.bed
           if (fall > 0 && c.depth > 1) {
@@ -269,7 +269,8 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
           return
         }
         const dz = near.top - c.top
-        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01)) recess(side, Math.max(0, dz), c.depth >= 0.08)
+        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01))
+          recess(side, Math.max(0, dz), wet && c.depth >= 0.08)
       }
       if (!cap || c.bed <= level) {
         edge(3, x - 1, y)

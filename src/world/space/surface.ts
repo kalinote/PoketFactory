@@ -40,6 +40,7 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
     top = -Infinity,
     liquid = -1,
     depth = 0,
+    detachedDepth = 0,
     drop: number | undefined,
     device = -1
   let cap: Panel | undefined
@@ -60,7 +61,10 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
     // Only a connected column can raise the pool surface. A parcel over
     // a gas gap is still visible (and selectable) as a separate droplet.
     if (liquid >= 0 && amount + depositAt(s, id) < cellVolume(w, id) * (1 - 1e-7)) {
-      drop ??= liquid
+      if (drop === undefined) {
+        drop = liquid
+        detachedDepth = depth
+      }
       depth = 0
       top = -Infinity
       liquid = -1
@@ -86,6 +90,9 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
       break
     }
   }
+  // Immediately after dredging the entire column can be in free fall.
+  // Preserve its measured thickness without projecting it onto the new bed.
+  if (liquid < 0 && drop !== undefined) depth = detachedDepth
   return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut, drop }
 }
 

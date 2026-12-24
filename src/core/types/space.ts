@@ -110,7 +110,16 @@ export interface Watershed {
   initial: Amounts
   initialHeat: number
 }
+/** Keyed by the top cell. The foot is the elevation of the bearing surface. */
+export interface Post {
+  foot: number
+  paid: number
+  auto: boolean
+}
 export interface Space {
+  posts: Map<number, Post>
+  /** Non-planar joints, addressed by cell * 6 + face, in both directions. */
+  joints: Map<number, number>
   hydrology?: Watershed
   enabled: boolean
   minZ: number

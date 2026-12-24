@@ -1,3 +1,5 @@
+import { heightOf } from '@/world/space/geometry'
+import { game } from '@/app/session'
 import type { Face, Panel } from '@/core/types/space'
 import { columnAt } from '@/world/space/surface'
 import { selectedId } from '@/ui/space/probe'
@@ -56,12 +58,43 @@ export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: numbe
     deck(c.cap!)
     ctx.restore()
   })
+  for (const [head, post] of displayWorld().space.posts) {
+    const { x, y } = siteOf(head),
+      z = game.world.level
+    if (x < x0 || x > x1 || y < y0 || y > y1 || post.foot > z || heightOf(head) < z) continue
+    tile(x, y)
+    drawPost(z === heightOf(head))
+    ctx.restore()
+  }
   const faces = structureFaces(x0, y0, x1, y1)
   const joints = corners(faces.raised)
   castShadows(faces.raised, joints)
   return { ...faces, joints }
 }
 
+export function drawPost(head = true) {
+  ctx.fillStyle = '#101d26a8'
+  ctx.fillRect(-12, -10, 30, 28)
+  ctx.fillStyle = '#263746'
+  ctx.fillRect(-15, -14, 30, 28)
+  ctx.strokeStyle = '#89a8ae'
+  ctx.lineWidth = 2
+  ctx.strokeRect(-14, -13, 28, 26)
+  ctx.beginPath()
+  ctx.moveTo(-12, -11)
+  ctx.lineTo(12, 11)
+  ctx.moveTo(-12, 11)
+  ctx.lineTo(12, -11)
+  ctx.stroke()
+  if (head) {
+    ctx.fillStyle = '#f5b451'
+    for (const ix of [-15, 9]) for (const iy of [-14, 8]) ctx.fillRect(ix, iy, 6, 6)
+    ctx.fillStyle = '#4e6a76'
+    ctx.fillRect(-6, -6, 12, 12)
+    ctx.fillStyle = '#bdd0ce'
+    ctx.fillRect(-3, -3, 6, 6)
+  }
+}
 function fitting(p: Panel) {
   if (p.fitting === 'wall') return
   ctx.save()

@@ -1,6 +1,8 @@
 import { liquidName } from '@/simulation/fluid/liquids'
 import { cellId, liquidAt, intakePoint, depositAt } from './space/geometry'
-import { supportedAt } from './space/support'
+import { layout } from './space/layout'
+import { flooded, lineFamily, postAt, waterMount } from './space/lines'
+import { supportedAt, unsupported } from './space/support'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
 import { createBuilding } from '@/buildings/factory'
@@ -79,14 +81,39 @@ export function needsDrain(game: GameState, b: Building) {
   )
 }
 
-export function evaluatePlacement(game: GameState, x: number, y: number, type: BuildingId): Placement {
+export function evaluatePlacement(
+  game: GameState,
+  x: number,
+  y: number,
+  type: BuildingId,
+  dir: number = game.runtime.placeDir,
+): Placement {
   if (!isBuildable(type)) return { ok: false, reason: '旧版设备仅供原位保留' }
   if (!inBounds(x, y)) return { ok: false, reason: '超出地图边界' }
   if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
   const obs = getObstacle(game, x, y)
   const id = cellId(x, y, game.world.level)
-  if ((game.world.space.enabled || game.world.level !== 0) && !supportedAt(game.world, id, type === 'pump'))
-    return { ok: false, reason: '缺少支撑，先铺底板或接托架', toast: '请先铺底板或连接有支撑的墙板' }
+  const w = game.world,
+    s = w.space
+  const post = postAt(s, id)
+  if (post !== undefined && (post !== id || !lineFamily(type)))
+    return { ok: false, reason: '支架占用', toast: '支架顶只承载线路和排放口' }
+  if (type === 'belt' && flooded(w, id))
+    return { ok: false, reason: '普通带不能浸液', toast: '改用隧道带或切换自动支架' }
+  if ((s.enabled || w.level !== 0) && !w.preview) {
+    const direct = supportedAt(w, id, type === 'pump')
+    if (!direct || s.joints.size) {
+      if (
+        (!direct && !lineFamily(type)) ||
+        unsupported(layout(game, new Map([[id, createBuilding(type, dir)]])).world) !== null
+      )
+        return {
+          ok: false,
+          reason: '缺少支撑或占用坡段',
+          toast: lineFamily(type) ? '请从有支撑处拖动，或在此搭建支架' : '请先铺底板或避开立体线路',
+        }
+    }
+  }
   const existing = getBuildingAt(game, x, y)
   const canReplaceBelt =
     isBelt(existing) &&
@@ -124,7 +151,8 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
       netCost,
     }
   }
-  if (obs === 'water') return { ok: false, reason: '水域无法建造', toast: '水域无法建造（仅限液体泵）' }
+  if (obs === 'water' && !(s.hydrology && waterMount(type)))
+    return { ok: false, reason: '水域无法建造', toast: '水域无法建造（仅限液体泵）' }
   if (obs === 'rock') return { ok: false, reason: '岩石障碍', toast: '岩石障碍无法建造，请绕行铺设' }
 
   if (type === 'chamber_ext') {
@@ -369,7 +397,7 @@ export function applyPlacement(
   dir: number,
   silentCostToast = false,
 ) {
-  const ev = evaluatePlacement(game, x, y, type)
+  const ev = evaluatePlacement(game, x, y, type, dir)
   if (!ev.ok) {
     if (!silentCostToast && ev.toast) game.emit({ type: 'toast', message: ev.toast })
     return false
@@ -495,6 +523,14 @@ export function demolishAt(game: GameState, x: number, y: number) {
   if (!b) return false
   if (needsDrain(game, b)) {
     game.emit({ type: 'toast', message: '仍有流体 · 请先接管排空或在仪表中排至本格' })
+    return false
+  }
+  if (
+    game.world.space.enabled &&
+    lineFamily(b.type) &&
+    unsupported(layout(game, new Map([[cellId(x, y, game.world.level), null]])).world) !== null
+  ) {
+    game.emit({ type: 'toast', message: '邻段会失去支撑，请先补架或一并拆除' })
     return false
   }
   const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0

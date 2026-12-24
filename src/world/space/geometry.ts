@@ -16,6 +16,8 @@ export function createSpace(): Space {
     maxZ: 8,
     levels: new Map(),
     changed: new Set(),
+    posts: new Map(),
+    joints: new Map(),
     panels: new Map(),
     liquids: new Map(),
     deposits: new Map(),

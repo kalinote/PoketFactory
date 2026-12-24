@@ -210,7 +210,8 @@ function start(tool: Action) {
   const previous = ws.preview
   ws.page = 'edit'
   ws.tool = tool
-  if (tool !== 'panel' && tool !== 'remove' && game.world.level !== 0) ws.z = game.world.level
+  if (tool === 'post' || (tool !== 'panel' && tool !== 'remove' && game.world.level !== 0))
+    ws.z = game.world.level
   ws.layers = 1
   ws.target = Math.max(game.world.space.minZ, c.bed - 1)
   ws.sheet = null

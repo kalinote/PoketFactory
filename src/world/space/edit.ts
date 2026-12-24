@@ -1,3 +1,4 @@
+import { makePost } from './lines'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Face, Fitting, Panel, Plate, Space } from '@/core/types/space'
 import { panelPrice, plates } from '@/data/structure'
@@ -35,7 +36,10 @@ export type FaceEdit = {
   thickness?: number
 }
 export type Edit =
-  FaceEdit | { action: 'remove'; cell: number; dir: Face } | { action: 'dig' | 'fill'; cell: number }
+  | FaceEdit
+  | { action: 'post' | 'unpost'; cell: number }
+  | { action: 'remove'; cell: number; dir: Face }
+  | { action: 'dig' | 'fill'; cell: number }
 export type EditResult =
   | { ok: false; reason: string; cell?: number }
   | { ok: true; cost: number; count: number; undo?: () => boolean; draft?: WorldState }
@@ -150,6 +154,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     ...s,
     enabled: true,
     panels: new Map(s.panels),
+    posts: new Map(s.posts),
     changed: new Set(s.changed),
     ledger: { ...s.ledger },
   }
@@ -161,6 +166,21 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   for (const e of edits) {
     const id = e.cell
     if (!validCell(space, id)) return fail('超出地图范围', id)
+    if (e.action === 'post' || e.action === 'unpost') {
+      if (e.action === 'post') {
+        const post = makePost(world, id, false, game.runtime.creativeMode)
+        if (!post) return fail('支架需有落脚面，柱身不能穿过设备或楼板', id)
+        space.posts.set(id, post)
+        cost += post.paid
+      } else {
+        const post = space.posts.get(id)
+        if (!post) continue
+        if (!game.runtime.creativeMode) cost -= post.paid
+        space.posts.delete(id)
+      }
+      count++
+      continue
+    }
     if (e.action === 'dig' || e.action === 'fill') {
       const fill = e.action === 'fill'
       if (solid(world, id) === fill) continue
@@ -234,6 +254,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   const previous = {
     enabled: s.enabled,
     panels: s.panels,
+    posts: s.posts,
     changed: s.changed,
     ledger: { ...s.ledger },
     media: new Map(root.media),
@@ -263,6 +284,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
       return false
     s.enabled = previous.enabled
     s.panels = previous.panels
+    s.posts = previous.posts
     s.changed = previous.changed
     Object.assign(s.ledger, previous.ledger)
     root.media.clear()

@@ -15,7 +15,7 @@ import {
   panelGroup,
 } from '@/world/selection'
 
-const labels = { building: '建筑', wall: '墙体', floor: '底板', roof: '顶盖' }
+const labels = { building: '建筑', post: '支架', wall: '墙体', floor: '底板', roof: '顶盖' }
 
 export function clearBoxSelection() {
   if (ui.boxSelection) {
@@ -41,13 +41,13 @@ export function updateBatchDemolishBar() {
   }
   const { single } = box
   const all = targetsInBox(game, box, single)
-  if (!all.buildings.length && !all.panels.length) {
+  if (!all.buildings.length && !all.panels.length && !all.posts.length) {
     clearBoxSelection()
-    showToast('本层选区内没有可拆除的建筑或板件')
+    showToast('本层选区内没有可拆除的建筑、支架或板件')
     return
   }
   holdTime()
-  const counts = { building: all.buildings.length, wall: 0, floor: 0, roof: 0 }
+  const counts = { building: all.buildings.length, post: all.posts.length, wall: 0, floor: 0, roof: 0 }
   for (const panel of all.panels) counts[panelGroup(panel)]++
   const choices = groups.filter((k) => counts[k])
   const filters = element('batchGroups')

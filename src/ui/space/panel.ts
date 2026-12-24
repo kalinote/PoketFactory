@@ -10,7 +10,7 @@ import { editing } from './editor'
 
 import { isEarth } from '@/world/space/plan'
 import { columnAt } from '@/world/space/surface'
-import { heightOf, adjacent, buildingAt } from '@/world/space/geometry'
+import { heightOf, adjacent, buildingAt, cellId } from '@/world/space/geometry'
 import { levelLabel, stamp, suspended, type Action } from './state'
 import { glyph } from '../icons'
 import { FLUIDS } from '@/data/fluids'
@@ -24,6 +24,7 @@ const names: Record<Action, string> = {
   wall: '沿边建墙',
   rim: '沿矩形围墙',
   floor: '铺底板',
+  post: '搭建支架',
   roof: '铺顶盖',
   panel: '编辑面板',
   remove: '拆除板件',
@@ -57,8 +58,17 @@ function read() {
       icon: 'shape',
     }
   }
+  const post = w.space.posts.get(cellId(f.x, f.y, w.level))
+  if (post)
+    return {
+      title: '支架 · ' + formatLevel(w.level),
+      detail: '柱脚 ' + formatLevel(post.foot) + ' · 两侧各 4 格',
+      primary: 'section',
+      label: '看剖面',
+      icon: 'section',
+    }
   const pit = c.bed < 0
-  if (c.depth > 0) {
+  if (c.liquid >= 0 && c.depth > 0) {
     const current = w.space.currents.get(c.liquid)
     const dir = current && current.rate > 0.01 ? '向' + faceNames[current.dir] : '静止'
     const kind = w.space.liquids.get(c.liquid)?.layers.at(-1)
@@ -110,13 +120,13 @@ function menu() {
   const w = game.world
   const c = columnAt(w, ws.focus!.x, ws.focus!.y, w.level, ws.reveal)
   const list = (tools: Action[]) => tools.map((k) => btn(k, names[k])).join('')
-  const parts = list(['floor', 'wall', 'rim', 'roof'])
+  const parts = list(['floor', 'wall', 'rim', 'roof', 'post'])
   const earth = list(c.depth > 0 ? ['dredge'] : w.level < 0 && c.cut ? ['tunnel'] : ['dig', 'grade', 'fill'])
   return (
     (ws.hit ? btn('panel', '编辑材料与接口') + btn('remove', '拆除这一面') : '') +
     btn('section', '看剖面') +
     btn('probe', '仪表与排障') +
-    sub('铺板与围墙', parts) +
+    sub('结构 · 板、墙与支架', parts) +
     sub('改造地形', earth) +
     (game.runtime.creativeMode ? btn('pour', '投料 · 创造模式') : '') +
     (w.space.panels.size ? btn('reveal', ws.reveal ? '恢复顶盖' : '揭顶观察') : '') +
@@ -153,6 +163,11 @@ const options = (items: Record<string, { name: string }>, selected: string) =>
 function params() {
   const s = game.world.space
   const t = ws.tool
+  if (t === 'post')
+    return (
+      number('zPlane', '柱顶标高', ws.z, s.minZ, s.maxZ) +
+      '<p class="z-note">自动延伸至承重面 · 两侧各支撑 4 格 · 柱距最多 7 格</p>'
+    )
   if (t === 'pour') return materialFields()
   if (t === 'grade') return number('zGoal', '目标标高', ws.target, s.minZ, s.maxZ)
   if (isEarth(t)) {
@@ -273,6 +288,19 @@ function address() {
   const p = ws.preview!,
     t = ws.tool
   const dims = Math.abs(p.start.x - p.end.x) + 1 + ' × ' + (Math.abs(p.start.y - p.end.y) + 1)
+  if (t === 'post') {
+    const id = p.commands[0]?.cell
+    const foot = id === undefined ? undefined : p.draft?.space.posts.get(id)?.foot
+    return {
+      title: '支架 × ' + p.count,
+      params: '顶 ' + plane(),
+      detail:
+        p.count === 1 && foot !== undefined
+          ? '柱脚 ' + formatLevel(foot) + ' · ' + (ws.z - foot) + ' 层'
+          : '可在液体中搭建',
+      label: '架设',
+    }
+  }
   if (t === 'pour') return { title: '投料', params: feed().name, detail: plane(), label: '注入' }
   if (t === 'remove')
     return { title: '拆除' + faceNames[ws.dir] + '面', params: '', detail: plane(), label: '拆除' }

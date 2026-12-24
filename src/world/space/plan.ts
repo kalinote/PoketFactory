@@ -21,7 +21,7 @@ import type { WallEdge } from './stroke'
 import type { Edit } from './edit'
 
 export type EarthTool = 'dig' | 'grade' | 'fill' | 'tunnel' | 'dredge'
-export type PartTool = 'floor' | 'roof' | 'wall' | 'rim' | 'panel' | 'remove'
+export type PartTool = 'post' | 'floor' | 'roof' | 'wall' | 'rim' | 'panel' | 'remove'
 export type Construction = EarthTool | PartTool
 export interface Work {
   trace?: readonly WallEdge[]
@@ -150,6 +150,12 @@ export function plan(w: WorldState, job: Work) {
   }
   for (let y = top; y <= bottom; y++)
     for (let x = left; x <= right; x++) {
+      if (tool === 'post') {
+        const cell = cellId(x, y, level)
+        if (s.posts.has(cell)) skipped.add(cell)
+        else edits.push({ action: 'post', cell })
+        continue
+      }
       if (isEarth(tool)) {
         earth(x, y)
         continue

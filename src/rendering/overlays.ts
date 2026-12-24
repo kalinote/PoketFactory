@@ -323,11 +323,17 @@ export function drawDemolitionOverlay(w: number) {
     ctx.fill()
 
     const box = ui.boxSelection
-    const { buildings, panels } = box.selected ?? targetsInBox(game, box, box.single)
-    const count = buildings.length + panels.length
+    const { buildings, panels, posts } = box.selected ?? targetsInBox(game, box, box.single)
+    const count = buildings.length + panels.length + posts.length
     const size = ui.tileSize
     // Highlight the physical edges over the roof. Nested outlines keep
     // floors, roofs and machines distinct when they share the same cell.
+    for (const { cell } of posts) {
+      const { x, y } = siteOf(cell)
+      ctx.strokeStyle = '#ffb060'
+      ctx.lineWidth = 3
+      ctx.strokeRect((x + 0.16) * size, (y + 0.16) * size, size * 0.68, size * 0.68)
+    }
     for (const p of panels) {
       const { x, y } = siteOf(p.cell)
       ctx.save()

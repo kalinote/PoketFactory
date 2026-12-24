@@ -1,3 +1,6 @@
+import type { BuildingId } from '@/data/buildings'
+import type { Face } from '@/core/types/space'
+import { lineFamily, postFoot, unsupportedLine, validJoint } from './lines'
 import type { WorldState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
 import { adjacent, DOWN, FACES, cellId, ground, heightOf, panelAt, siteOf, solid } from './geometry'
@@ -93,13 +96,24 @@ export function unsupported(w: WorldState) {
       }
       if (below >= 0 && !solid(w, below)) return id
     }
+  const s = w.space
+  for (const [id, p] of s.posts) if (postFoot(w, id) !== p.foot || p.foot >= heightOf(id)) return id
+  for (const [key, to] of s.joints) {
+    const id = Math.floor(key / 6)
+    if (!validJoint(w, id, to, (key % 6) as Face)) return id
+  }
+  const lines = new Map<number, BuildingId>()
+  let suspended = false
   for (const level of [ground(w), ...w.space.levels.values()]) {
     for (const [y, row] of level.grid.entries())
       for (const [x, b] of row.entries()) {
         if (!b || b.type === 'placeholder') continue
         const id = cellId(x, y, level.level)
-        if (!supportedAt(w, id, b.type === 'pump')) return id
+        if (lineFamily(b.type)) {
+          lines.set(id, b.type)
+          if (!supportedAt(w, id)) suspended = true
+        } else if (!supportedAt(w, id, b.type === 'pump')) return id
       }
   }
-  return null
+  return suspended ? unsupportedLine(w, lines) : null
 }

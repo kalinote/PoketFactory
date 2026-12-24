@@ -1,3 +1,4 @@
+import { cellId } from '@/world/space/geometry'
 import { grabCut, rotateCut } from '@/ui/space/section'
 import { focusSpace, hoverSurface } from '@/ui/space/workshop'
 import { beginSelection, updateSelection, finishSelection } from '@/ui/space/gestures'
@@ -142,7 +143,10 @@ function endPointer(e: PointerEvent) {
         e.pointerType !== 'mouse',
         workshop.reveal,
       )
-      if (single) {
+      if (!single && game.world.space.posts.has(cellId(x, y, game.world.level))) {
+        ui.boxSelection = { x1: x, y1: y, x2: x, y2: y }
+        updateBatchDemolishBar()
+      } else if (single) {
         ui.boxSelection = { x1: x, y1: y, x2: x, y2: y, single }
         updateBatchDemolishBar()
       } else if (getBuildingAt(game, x, y)) {
