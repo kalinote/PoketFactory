@@ -1,6 +1,6 @@
 import { chambers, vesselSpec } from '@/data/vessels'
 import { thermalCasings } from '@/data/components'
-import type { Building } from '@/core/types/building'
+import type { Building, Pipe } from '@/core/types/building'
 import { INTAKE_BASE_RPM } from '@/data/balance'
 import type { BuildingId } from '@/data/buildings'
 import { POWER_DEMAND } from '@/data/buildings'
@@ -55,7 +55,7 @@ export function isThermalConduit(type: string) {
   return type === 'heat_pipe' || type === 'heat_exchanger'
 }
 
-export function isDragPipeTool(type: string) {
+export function isDragPipeTool(type: string): type is Pipe['type'] | 'heat_pipe' {
   return isPipeType(type) || type === 'heat_pipe'
 }
 

@@ -1,10 +1,11 @@
-import { postAt } from '@/world/space/lines'
+import { isPortClosed } from '@/buildings/masks'
+import { joint, lineFamily, planarPortFree, postAt } from '@/world/space/lines'
 import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
 import { readAir } from '@/simulation/environment/air'
 import { surface } from '@/simulation/space/liquid'
 import { aperture, clearFace, roomOpening } from '@/world/space/links'
 import { FLUIDS } from '@/data/fluids'
-import { adjacent, gasVolume, liquidAt, depositAt } from '@/world/space/geometry'
+import { adjacent, gasVolume, liquidAt, depositAt, heightOf, opposite } from '@/world/space/geometry'
 import type { Position } from '@/core/types/building'
 import { drawContents } from '@/rendering/matter'
 import { game } from '@/app/session'
@@ -120,6 +121,7 @@ export function drawSlice() {
   ctx.fillStyle = '#0d1d27'
   ctx.fillRect(0, 0, width, height)
   ctx.font = 'bold 22px monospace'
+  const tracks: { id: number; x: number; y: number }[] = []
   const sides = ws.axis === 'x' ? ([3, 1] as const) : ([0, 2] as const)
   for (let z = top; z >= bottom; z--) {
     const y = (top - z) * dy
@@ -169,10 +171,12 @@ export function drawSlice() {
         if (id === head) ctx.fillRect(x + 5, top - 3, dx - 10, 6)
         if (s.posts.get(head)?.foot === z) ctx.fillRect(x + 7, y + dy - 6, dx - 14, 5)
       }
-      if (buildingAt(w, id)) {
+      const device = buildingAt(w, id)
+      if (device && !lineFamily(device.type)) {
         ctx.fillStyle = '#ffc16f'
         ctx.fillRect(x + 9, y + 8, dx - 18, dy - 16)
       }
+      if (device && lineFamily(device.type)) tracks.push({ id, x: x + dx / 2, y: y + dy / 2 })
       for (const d of [UP, DOWN, ...sides] as const) {
         const panel = panelAt(s, id, d)
         if (!panel) continue
@@ -205,6 +209,48 @@ export function drawSlice() {
       ctx.lineWidth = 2
       ctx.strokeRect(pad, y + 1, cols * dx, dy - 2)
     }
+  }
+  // Draw real connections after all cell fills so an adjacent slope
+  // cannot be erased by the next storey. A dot is an out-of-plane turn.
+  ctx.lineCap = 'round'
+  for (const { id, x, y } of tracks) {
+    const b = buildingAt(w, id)!
+    const family = lineFamily(b.type)
+    const color =
+      family === 'belt'
+        ? '#e9b873'
+        : family === 'thermal'
+          ? '#f28551'
+          : family === 'high'
+            ? '#ffd461'
+            : '#58cff9'
+    for (const d of [sides[1], UP] as const) {
+      const link = joint(s, id, d)
+      if (link === undefined && (d === UP || !planarPortFree(s, id, d) || panelAt(s, id, d))) continue
+      const next = link ?? adjacent(s, id, d),
+        other = buildingAt(w, next)
+      if (
+        !other ||
+        family !== lineFamily(other.type) ||
+        isPortClosed(b, d) ||
+        isPortClosed(other, opposite[d])
+      )
+        continue
+      if (family === 'belt' && b.dir !== d && other.dir !== opposite[d]) continue
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + (d === UP ? 0 : dx), y - (heightOf(next) - heightOf(id)) * dy)
+      ctx.strokeStyle = '#0f202a'
+      ctx.lineWidth = 12
+      ctx.stroke()
+      ctx.strokeStyle = color
+      ctx.lineWidth = 6
+      ctx.stroke()
+    }
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, 6, 0, 2 * Math.PI)
+    ctx.fill()
   }
 }
 

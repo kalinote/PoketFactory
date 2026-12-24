@@ -1,3 +1,4 @@
+import { modeFor, review, toggleMode, refreshReview } from '@/ui/routes'
 import { cellId } from '@/world/space/geometry'
 import { grabCut, rotateCut } from '@/ui/space/section'
 import { focusSpace, hoverSurface } from '@/ui/space/workshop'
@@ -37,7 +38,14 @@ function finishRoute(route: RoutePlan) {
   const reason = route.reason(game)
   if (reason) return showToast(reason)
   const undo = route.commitWithUndo(game)
-  if (!undo) return
+  if (!undo) {
+    if (route.order) {
+      showToast('现场已变化，请核对新预览')
+      review(route)
+    }
+    return
+  }
+  review(null)
   const button = element('undoRoute')
   button.hidden = false
   const dismiss = () => {
@@ -95,7 +103,8 @@ function endPointer(e: PointerEvent) {
     const route = ui.route
     ui.route = null
     ui.buildPreview = null
-    finishRoute(route)
+    if (route.needsConfirmation) review(route)
+    else finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
       if (suspended()) return
@@ -224,6 +233,14 @@ function handleSingleTap(x: number, y: number) {
     return
   }
 
+  if ((isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) && modeFor(ui.activeTool) === 'bed') {
+    const plan = new RoutePlan(game, ui.activeTool, 'bed')
+    plan.add({ x, y }, { x, y })
+    if (plan.needsConfirmation) {
+      review(plan)
+      return
+    }
+  }
   // Empty tile -> place active tool
   ui.selectedCell = null
   updateInspector()
@@ -234,6 +251,28 @@ function handleSingleTap(x: number, y: number) {
   }
 }
 export function bindInputPointer() {
+  element('routeCancel').onclick = () => review(null)
+  element('routeConfirm').onclick = () => {
+    if (ui.pendingRoute) finishRoute(ui.pendingRoute)
+  }
+  const button = element('routeMode', 'button')
+  let press = 0,
+    held = false
+  button.onpointerdown = () => {
+    held = false
+    press = window.setTimeout(() => {
+      held = true
+      showToast(button.title)
+    }, 520)
+  }
+  button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(press)
+  button.onclick = () => {
+    if (!held) toggleMode()
+    held = false
+  }
+  window.addEventListener('resize', () => {
+    if (ui.pendingRoute) requestAnimationFrame(refreshReview)
+  })
   // The canvas owns pan, pinch and drag via pointer events. Cancel the
   // native fling here only, or Chrome may suppress the next toolbar tap.
   canvas.addEventListener(
@@ -284,7 +323,7 @@ export function bindInputPointer() {
 
     if (activePointers.size > 2 || ui.isPointerDown) return
 
-    middlePan = e.button === 1
+    middlePan = e.button === 1 || !!ui.pendingRoute
     ui.isPointerDown = true
     ui.pointerId = e.pointerId
     ui.dragMoved = false
@@ -445,7 +484,7 @@ export function bindInputPointer() {
     ui.dragMoved = true
 
     if (isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) {
-      ui.route ??= new RoutePlan(game, ui.activeTool)
+      ui.route ??= new RoutePlan(game, ui.activeTool, modeFor(ui.activeTool))
       ui.route.add(ui.lastDragTile, tile)
       ui.buildPreview = null
       ui.selectedCell = null

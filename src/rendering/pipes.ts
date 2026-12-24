@@ -1,3 +1,5 @@
+import { joint, planarPortFree } from '@/world/space/lines'
+import { cellId, buildingAt } from '@/world/space/geometry'
 import { game } from '@/app/session'
 import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
 import { getEndpointTransportKinds, resolveThroughBridge } from '@/buildings/connections'
@@ -22,6 +24,14 @@ export function drawPipes(visX0: number, visY0: number, visX1: number, visY1: nu
   const pipeConnected = (x: number, y: number, tier: 'low' | 'high', d: Direction) => {
     const selfB = getBuildingAt(game, x, y)
     if (selfB && isPortClosed(selfB, d)) return false
+    const id = cellId(x, y, game.world.level),
+      s = game.world.space
+    const link = joint(s, id, d)
+    if (link !== undefined) {
+      const target = buildingAt(game.world, link)
+      return !!target && !isPortClosed(target, rotate(d, 2))
+    }
+    if (!planarPortFree(s, id, d)) return false
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) return false
@@ -208,6 +218,13 @@ export function drawPipes(visX0: number, visY0: number, visX1: number, visY1: nu
       const dirs: Direction[] = []
       for (const d of DIRECTIONS) {
         if (isPortClosed(b, d)) continue
+        const id = cellId(x, y, game.world.level),
+          s = game.world.space
+        if (joint(s, id, d) !== undefined) {
+          dirs.push(d)
+          continue
+        }
+        if (!planarPortFree(s, id, d)) continue
         const nx = x + DX[d],
           ny = y + DY[d]
         if (!inBounds(nx, ny)) continue

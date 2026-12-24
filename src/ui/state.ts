@@ -38,6 +38,7 @@ export interface UIState {
   dragMoved: boolean
   lastDragTile: Position | null
   route: RoutePlan | null
+  pendingRoute: RoutePlan | null
   downTile: Position | null
   downClientX: number
   downClientY: number
@@ -116,6 +117,7 @@ export const ui: UIState = {
   dragMoved: false,
   lastDragTile: null,
   route: null,
+  pendingRoute: null,
   downTile: null,
   downClientX: 0,
   downClientY: 0,

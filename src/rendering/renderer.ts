@@ -10,7 +10,7 @@ import { drawOverlays, drawDemolitionOverlay } from '@/rendering/overlays'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
 import { ctx } from '@/rendering/surface'
-import { drawGroundFeatures, drawStructure } from './space'
+import { drawGroundFeatures, drawStructure, drawJoints } from './space'
 import { drawTerrain } from '@/rendering/terrain'
 import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
@@ -88,6 +88,7 @@ export function render(visualDt = 0) {
   }
 
   drawTunnelCovers(beltCells)
+  if (!ui.airView) drawJoints(visX0, visY0, visX1, visY1)
   if (ui.airView) drawAirOverlay(ui.airView, visX0, visY0, visX1, visY1, visualDt)
   else {
     drawOverlays()

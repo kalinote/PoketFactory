@@ -1,3 +1,5 @@
+import { columnAt } from '@/world/space/surface'
+import { formatLevel } from '@/data/structure'
 import { siteOf, UP } from '@/world/space/geometry'
 import { drawConstruction, constructionLabel } from './construction'
 import { column } from '@/simulation/environment/air'
@@ -18,7 +20,7 @@ import { drawMachineTile } from '@/rendering/machines'
 import { ctx, drawRoundedRect } from '@/rendering/surface'
 import { getEnvTemp, getEnvWindSpeed, getTileBaseTemp } from '@/simulation/environment/temperature'
 import { ui } from '@/ui/state'
-import { getBuildingAt, getObstacle } from '@/world/grid'
+import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 import { evaluatePlacement, hasHoverPreview } from '@/world/placement'
 import { getBoxBounds, targetsInBox } from '@/world/selection'
 
@@ -26,7 +28,7 @@ export function drawOverlays() {
   drawThermalOverlay()
   drawPowerAndSelection()
   drawConstruction()
-  if (!ui.route) drawPlacementPreview()
+  if (!ui.route && !ui.pendingRoute) drawPlacementPreview()
 }
 
 function drawThermalOverlay() {
@@ -501,7 +503,35 @@ function drawPlacementPreview() {
 
     ctx.restore()
     const turn = isBelt(existingUnder) && existingUnder.type === ui.activeTool
-    const badge = turn ? '点按转向' : ev.reason
+    let badge = turn ? '点按转向' : ev.reason
+    if (ev.ok && ui.activeTool === 'steam_trap') {
+      const d = game.runtime.placeDir
+      const nx = x + DX[d],
+        ny = y + DY[d]
+      if (inBounds(nx, ny) && !getBuildingAt(game, nx, ny)) {
+        const t = ui.tileSize,
+          tx = (nx + 0.5) * t,
+          ty = (ny + 0.5) * t
+        const col = columnAt(game.world, nx, ny)
+        const blocked = col.cut || (col.bed >= game.world.level && !col.depth)
+        ctx.save()
+        ctx.strokeStyle = blocked ? '#ff8f72' : '#83eeff'
+        ctx.lineWidth = 2
+        ctx.setLineDash([3, 3])
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.lineTo(tx, ty)
+        ctx.stroke()
+        ctx.setLineDash([])
+        ctx.beginPath()
+        ctx.ellipse(tx, ty, t * 0.29, t * 0.15, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.restore()
+        badge = blocked
+          ? '出口朝向池内或接回低压管'
+          : '排向 ' + formatLevel(col.bed) + ' · ' + (col.depth ? '已有液体' : '空坑')
+      }
+    }
     constructionLabel(badge, cx, cy, ev.ok || turn ? '#8de3bf' : '#ff9178')
   }
 }

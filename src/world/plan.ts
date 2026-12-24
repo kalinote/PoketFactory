@@ -1,3 +1,6 @@
+import { install, prepareOrder, sameOrder, type Order } from './routing/order'
+import { needsSpatial, type RouteMode } from './routing/profile'
+import { heightOf } from './space/geometry'
 import type { Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { extendPath, type DragTool, type Crossing } from './drag'
@@ -15,7 +18,19 @@ export class RoutePlan {
   private segments: { from: Position; to: Position }[] = []
   readonly tiles = new Map<string, Position>()
   readonly tool: DragTool
-  constructor(game: GameState, tool: DragTool) {
+  private readonly source: GameState
+  readonly level: number
+  private readonly revision: number
+  private path: Position[] = []
+  private spatial = false
+  private pending?: Order
+  mode: RouteMode
+  endLevel?: number
+  constructor(game: GameState, tool: DragTool, mode: RouteMode = 'auto') {
+    this.source = game
+    this.mode = mode
+    this.level = game.world.level
+    this.revision = game.world.space.revision
     this.tool = tool
     const grid = structuredClone(
       game.world.grid.map((row) => row.map((b) => (b ? { ...b, _hist: undefined } : null))),
@@ -28,7 +43,35 @@ export class RoutePlan {
       economy: { ...game.economy, coins: Number.MAX_SAFE_INTEGER },
     }
   }
+  // Pointermove may fire many times in a frame. Solve only when the
+  // renderer, the confirmation bar or the final commit reads the result.
+  get order() {
+    if (!this.spatial) return
+    return (this.pending ??= prepareOrder(
+      this.source,
+      this.path,
+      this.tool,
+      this.mode,
+      this.level,
+      this.endLevel,
+    ))
+  }
+  get needsConfirmation() {
+    const o = this.order
+    return !!o && (!!o.error || o.posts.size > 0 || o.ids.some((id) => heightOf(id) !== this.level))
+  }
+  setMode(mode: RouteMode) {
+    this.mode = mode
+    this.spatial = true
+    this.pending = undefined
+  }
+  setEndLevel(z: number) {
+    this.endLevel = z
+    this.spatial = true
+    this.pending = undefined
+  }
   get cost() {
+    if (this.order) return this.order.cost
     return Number.MAX_SAFE_INTEGER - this.draft.economy.coins
   }
   get preview() {
@@ -36,16 +79,31 @@ export class RoutePlan {
   }
   add(from: Position, to: Position) {
     this.segments.push({ from, to })
-    this.crossing = extendPath(this.draft, this.tool, from, to, this.crossing, true)
+    this.pending = undefined
     let { x, y } = from
     while (true) {
       this.tiles.set(keyOf(x, y), { x, y })
+      const last = this.path.at(-1)
+      if (!last || last.x !== x || last.y !== y) {
+        if (
+          this.path.length > 1 &&
+          last &&
+          needsSpatial(this.source.world, last, this.level, true, this.mode)
+        )
+          this.spatial = true
+        if (needsSpatial(this.source.world, { x, y }, this.level, false, this.mode)) this.spatial = true
+        const earlier = this.path.at(-2)
+        if (earlier && earlier.x === x && earlier.y === y) this.path.pop()
+        else this.path.push({ x, y })
+      }
       if (x === to.x && y === to.y) break
       if (x !== to.x) x += Math.sign(to.x - x)
       else y += Math.sign(to.y - y)
     }
+    if (!this.spatial) this.crossing = extendPath(this.draft, this.tool, from, to, this.crossing, true)
   }
   blocked({ x, y }: Position) {
+    if (this.order) return this.order.conflict?.x === x && this.order.conflict.y === y
     const b = getBuildingAt(this.draft, x, y)
     if (b && (isBeltType(b.type) || isDragPipeTool(b.type) || b.type === 'bridge')) return false
     // Dragging from a machine or ending at a sink is intentional.
@@ -55,15 +113,31 @@ export class RoutePlan {
     return !(endpoint && (b || isHub(this.draft, x, y)))
   }
   reason(game: GameState) {
-    if (game.world.level !== this.draft.world.level || game.world.space !== this.draft.world.space)
+    if (
+      (this.endLevel ?? this.level) !== game.world.level ||
+      game.world.space !== this.draft.world.space ||
+      game.world.space.revision !== this.revision
+    )
       return '施工层已改变'
+    if (this.order?.error) return this.order.error
     if (this.cost > game.economy.coins) return '金币不足'
+    if (this.order) return ''
     for (const tile of this.tiles.values()) if (this.blocked(tile)) return '路线受阻'
     return ''
+  }
+  private commitOrder(game: GameState) {
+    if (!this.order || this.reason(game)) return null
+    const verified = prepareOrder(game, this.path, this.tool, this.mode, this.level, this.endLevel)
+    if (!sameOrder(this.order, verified)) {
+      this.pending = verified
+      return null
+    }
+    return install(game, verified)
   }
   // Only remove newly built, still-empty stretches. Never rewind simulation time,
   // restore replaced machines or refund prices for items the player did not buy.
   commitWithUndo(game: GameState) {
+    if (this.spatial) return this.commitOrder(game)
     const positions = [...this.tiles.values()].filter(({ x, y }) => {
       const b = getBuildingAt(this.preview, x, y)
       return b && (isBeltType(b.type) || isDragPipeTool(b.type) || b.type === 'bridge')
@@ -87,6 +161,7 @@ export class RoutePlan {
     }
   }
   commit(game: GameState) {
+    if (this.spatial) return !!this.commitOrder(game)
     if (this.reason(game)) return false
     let crossing: Crossing | null = null
     for (const { from, to } of this.segments) crossing = extendPath(game, this.tool, from, to, crossing, true)

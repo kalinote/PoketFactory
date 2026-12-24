@@ -1,3 +1,4 @@
+import { review } from '@/ui/routes'
 import { workshopKey } from '@/ui/space/workshop'
 import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
@@ -15,6 +16,15 @@ export function bindInputKeyboard() {
 
     if (document.querySelector('dialog[open], .modal-backdrop.show')) return
     if (e.key === 'Escape' && closeMenus()) return
+    if (ui.pendingRoute && e.key === 'Escape') {
+      review(null)
+      return
+    }
+    if (ui.pendingRoute && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault()
+      document.getElementById('routeConfirm')?.click()
+      return
+    }
     if (workshopKey(e)) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key.toLowerCase() === 'a') document.getElementById('btnAirView')?.click()

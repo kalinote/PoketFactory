@@ -1,3 +1,4 @@
+import { refreshReview } from '../routes'
 import { cam, releaseInspectorOffset } from '@/rendering/camera'
 import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
@@ -157,6 +158,10 @@ export function switchLevel(z: number) {
   workshop.sheet = null
   workshop.changed = true
   game.world = atLevel(game, z).world
+  if (ui.pendingRoute) {
+    ui.pendingRoute.setEndLevel(z)
+    refreshReview()
+  }
   if (ui.airView) {
     ui.airView.layer = 0
     ui.airView = { ...ui.airView }

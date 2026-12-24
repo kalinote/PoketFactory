@@ -265,10 +265,19 @@
         <div class="plate" id="toolContext">
           <span id="dockHint"></span>
           <button id="undoRoute" hidden>撤销铺设</button>
+          <button id="routeMode" hidden>自动支架</button>
           <button id="btnQuickRotate" title="旋转放置方向 (R)">
             <span data-glyph="rotate"></span><span id="dirChip">→</span>
           </button>
           <button data-cat="pan" aria-label="取消操作" data-glyph="close"></button>
+        </div>
+        <div class="plate" id="routeReview" hidden>
+          <canvas id="routeProfile" role="img" aria-label="沿线高度与支架预览"></canvas>
+          <div class="route-actions">
+            <span id="routeSummary" aria-live="polite"></span>
+            <button id="routeCancel">取消</button>
+            <button id="routeConfirm">铺设</button>
+          </div>
         </div>
         <div class="plate" id="toolGrid">
           <div id="favorites"></div>

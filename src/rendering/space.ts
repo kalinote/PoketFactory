@@ -429,3 +429,29 @@ export function drawStructure({ faces, raised, recessed, joints }: ReturnType<ty
   }
   cursor()
 }
+
+// The small height tabs identify both ends of each transition. Their
+// position on the tile is also the port reserved for that connection.
+export function drawJoints(x0: number, y0: number, x1: number, y1: number) {
+  const w = game.world
+  for (const [key, to] of w.space.joints) {
+    const from = Math.floor(key / 6)
+    if (heightOf(from) !== w.level) continue
+    const { x, y } = siteOf(from)
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue
+    const d = key % 6,
+      rise = heightOf(to) > w.level
+    tile(x, y)
+    ctx.translate(
+      d === 1 ? 12 : d === 3 ? -12 : 0,
+      d === 0 ? -12 : d === 2 ? 12 : d === UP ? -7 : d === DOWN ? 7 : 0,
+    )
+    ctx.fillStyle = '#0c1d2c'
+    ctx.fillRect(-9, -6, 18, 12)
+    ctx.fillStyle = rise ? '#89f1cf' : '#a2cbfb'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 9px monospace'
+    ctx.fillText((rise ? '↑' : '↓') + heightOf(to), 0, 3, 17)
+    ctx.restore()
+  }
+}

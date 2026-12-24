@@ -734,3 +734,122 @@ button:focus-visible {
 #toolContext:has(#undoRoute:not([hidden])) #dockHint {
   display: none;
 }
+
+#toolContext #routeMode {
+  font-size: 13px;
+  font-weight: 700;
+  color: #96f2db;
+  background: #123a3b;
+  border: 1px solid #407a76;
+  white-space: nowrap;
+  padding-inline: 9px;
+  min-height: 44px;
+}
+#routeMode::after {
+  content: '⇄';
+  color: #d5fef0;
+  font-size: 16px;
+}
+#toolContext #routeMode[aria-pressed='true'] {
+  color: #a2e2ff;
+  background: #133957;
+  border-color: #477ca1;
+}
+#routeReview {
+  padding: 6px;
+  width: min(100%, 386px);
+  max-width: 100%;
+}
+#routeProfile {
+  width: 100%;
+  height: 74px;
+  background: #0e202a;
+  display: block;
+  border-radius: 8px;
+}
+#routeSummary {
+  font-size: 12px;
+  color: #b6e8de;
+  flex: 1;
+  line-height: 1.45;
+}
+#routeSummary.blocked {
+  color: #ffb18e;
+}
+.route-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 3px 0;
+}
+.route-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+#routeConfirm {
+  color: #102728;
+  background: #78e9ce;
+  font-weight: 700;
+}
+#routeConfirm:disabled {
+  opacity: 0.45;
+}
+.dock:has(#routeReview:not([hidden])) #toolGrid {
+  display: none;
+}
+@media (max-height: 520px) {
+  #routeProfile {
+    height: 46px;
+  }
+  #routeReview {
+    width: min(100%, 355px);
+  }
+}
+@media (max-width: 370px) {
+  #toolContext:has(#routeMode:not([hidden])) {
+    padding-left: 7px;
+    gap: 1px;
+  }
+  #toolContext #routeMode {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  #toolContext #routeMode::after {
+    display: none;
+  }
+  #dockHint {
+    margin-right: 2px;
+  }
+}
+.app:has(#routeReview:not([hidden])) :is(#pauseBanner, .mission) {
+  display: none;
+}
+@media (max-height: 520px) and (min-width: 521px) {
+  .dock:has(#routeReview:not([hidden])) {
+    width: min(595px, calc(100% - var(--left) - var(--right)));
+    grid-template-columns: 218px minmax(0, 1fr);
+    align-items: end;
+  }
+  .dock:has(#routeReview:not([hidden])) #toolContext {
+    width: 100%;
+    flex-wrap: wrap;
+    padding: 6px 4px;
+    justify-content: center;
+  }
+  .dock:has(#routeReview:not([hidden])) #dockHint {
+    width: 100%;
+    text-align: center;
+    margin: 0 0 4px;
+  }
+  .dock:has(#routeReview:not([hidden])) #routeMode {
+    padding-inline: 5px;
+  }
+}
+.dock:has(#routeReview:not([hidden])) #undoRoute {
+  display: none;
+}
+.dock:has(#routeReview:not([hidden])) #dockHint {
+  display: block;
+}

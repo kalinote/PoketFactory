@@ -1,3 +1,4 @@
+import { syncMode, review } from './routes'
 import { closeWorkshop, workshop } from './space/state'
 import { isTool } from '@/data/tools'
 import { game } from '@/app/session'
@@ -36,6 +37,7 @@ export function renderFavorites() {
 export function syncMenuUI() {
   const tool = ui.activeTool
   const dock = element('dock')
+  syncMode()
   dock.dataset.mode = tool
   element('favorites')
     .querySelectorAll('button')
@@ -47,7 +49,11 @@ export function syncMenuUI() {
   element('btnQuickRotate').hidden = tool === 'pan' || tool === 'demolish'
   if (hasHoverPreview(tool)) {
     const price = game.runtime.creativeMode ? '免费' : '$' + COSTS[tool]
-    element('dockHint').textContent = [shortNames[tool] ?? BUILDING_NAMES[tool], price, hints[tool]]
+    element('dockHint').textContent = [
+      shortNames[tool] ?? BUILDING_NAMES[tool],
+      price,
+      element('routeMode').hidden ? hints[tool] : undefined,
+    ]
       .filter(Boolean)
       .join(' · ')
   } else element('dockHint').textContent = tool === 'pan' ? '' : '点选建筑或板件 · 拖动框选本层'
@@ -103,6 +109,7 @@ export function selectTool(tool: Tool) {
   element('inspectorBar').classList.remove('show')
   ui.buildPreview = null
   ui.route = null
+  review(null)
   element('undoRoute').hidden = true
   ui.targetTile = null
   ui.activeTool = tool

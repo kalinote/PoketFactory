@@ -1,3 +1,6 @@
+import { formatLevel } from '@/data/structure'
+import { heightOf, siteOf } from '@/world/space/geometry'
+import { drawPost } from './space'
 import { game } from '@/app/session'
 import { isBelt } from '@/buildings/guards'
 import { ui } from '@/ui/state'
@@ -29,11 +32,64 @@ export function constructionLabel(text: string, x: number, y: number, color: str
 }
 export function drawConstruction() {
   const t = ui.tileSize
-  const route = ui.route
+  const route = ui.route ?? ui.pendingRoute
   ctx.save()
   if (route) {
     const reason = route.reason(game)
     const color = reason ? '#ff9178' : '#ffcc67'
+    const o = route.order
+    if (o) {
+      const points = o.ids.length
+        ? o.ids.map(siteOf)
+        : [...route.tiles.values()].map((p) => ({ ...p, z: route.level }))
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (const { x, y } of points) ctx.lineTo((x + 0.5) * t, (y + 0.5) * t)
+      ctx.lineWidth = t * 0.45
+      ctx.strokeStyle = '#081c27c9'
+      ctx.stroke()
+      ctx.lineWidth = t * 0.14
+      ctx.strokeStyle = color
+      ctx.setLineDash([t * 0.26, t * 0.2])
+      ctx.stroke()
+      ctx.setLineDash([])
+      for (const [i, p] of points.entries()) {
+        const id = o.ids[i],
+          cx = (p.x + 0.5) * t,
+          cy = (p.y + 0.5) * t
+        const bad = route.blocked(p)
+        const post = id !== undefined && o.posts.has(id)
+        const b = id === undefined ? undefined : o.changes.get(id)
+        if (post) {
+          ctx.save()
+          ctx.translate(cx, cy)
+          ctx.scale(t / 38, t / 38)
+          drawPost()
+          ctx.restore()
+        } else if (b && isBelt(b)) drawArrow(cx, cy, b.dir, t * 0.32, color)
+        const different = i > 0 && id !== undefined && heightOf(o.ids[i - 1]!) !== p.z
+        if (!bad && !post && i && i !== points.length - 1 && !different) continue
+        ctx.fillStyle = bad ? '#8e322c' : post ? '#644417' : '#122630'
+        const y = cy + (post ? -0.38 : 0) * t
+        drawRoundedRect(cx - t * 0.44, y - 9, t * 0.88, 18, 5)
+        ctx.fill()
+        ctx.fillStyle = bad ? '#ffe7df' : post ? '#ffda8e' : '#c4f6ec'
+        ctx.font = 'bold 11px monospace'
+        ctx.textAlign = 'center'
+        ctx.fillText(bad ? '×' : formatLevel(p.z), cx, y + 4, t * 0.82)
+      }
+      const last = points.at(-1)
+      if (last && !ui.pendingRoute)
+        constructionLabel(
+          reason || o.ids.length + ' 格 · 支架 ' + o.posts.size + ' · $' + route.cost,
+          (last.x + 0.5) * t,
+          (last.y + 0.5) * t,
+          color,
+        )
+      ctx.restore()
+      return
+    }
     let count = 0
     for (const at of route.tiles.values()) {
       const { x, y } = at
