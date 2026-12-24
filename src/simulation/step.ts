@@ -20,7 +20,7 @@ import { pumpWater } from '@/simulation/fluid/pump'
 import { resetMovement } from '@/simulation/logistics/reset'
 import { updateProduction } from '@/simulation/production/update'
 import { sampleAllBuildingsTelemetry } from '@/simulation/telemetry'
-import { solveConduction } from '@/simulation/thermal/conduction'
+import { solveConduction, conductInclines } from '@/simulation/thermal/conduction'
 
 export function stepSimulation(game: GameState, dt: number) {
   const viewed = game.world.level
@@ -54,6 +54,7 @@ export function stepSimulation(game: GameState, dt: number) {
   if (seeds.length) propagateSpatialPressure(game, seeds)
   for (const { plane, prev } of ready) stepMachinery(plane, dt, prev)
   if (game.world.space.enabled) {
+    if (game.world.space.joints.size) conductInclines(game, dt)
     stepPorts(game, dt)
     stepLiquids(game, dt)
     stepSpatialHeat(game, dt)
@@ -78,7 +79,7 @@ function prepareMachinery(game: GameState, dt: number, seeds: number[], arrivals
   if (sampleControls(game)) recomputePowerGrid(game)
   const pressureSeeds = pumpWater(game, dt)
   updateIntakes(game, dt)
-  if (game.world.space.panels.size) {
+  if (game.world.space.panels.size || game.world.space.joints.size) {
     for (const { x, y } of pressureSeeds) seeds.push(cellId(x, y, game.world.level))
   } else propagatePressure(game, pressureSeeds)
   return prevPressures

@@ -143,6 +143,7 @@ export const GAS_R = 8.31446
 export const AMBIENT_TEMP = 25
 
 export const HEAT_TO_KW = 0.018
+export const HEAT_PIPE_CAPACITY = 85
 export const HEAT_PIPE_CONDUCT_K = 280
 // High thermal conductance along heat pipes
 export const HEAT_PIPE_HOP_LOSS = 0.022

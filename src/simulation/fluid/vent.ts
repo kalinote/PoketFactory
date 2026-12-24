@@ -1,3 +1,4 @@
+import { portLayer, sampleAir } from '../environment/air'
 import { isContainer } from '@/buildings/guards'
 import { DIRECTIONS } from '@/core/directions'
 import type { Building } from '@/core/types/building'
@@ -16,6 +17,13 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 
 export function stepVent(game: GameState, x: number, y: number, b: Building<'vent'>, dt: number) {
+  if (game.world.space.enabled && sampleAir(game, x, y, portLayer(game, x, y)).volumeL <= 1e-8) {
+    b.venting = false
+    b.ventRate = 0
+    b.flowWarning = '出口已淹没，请将排气口接到有气相空间的高度'
+    recordBuildingWork(b, dt, false, '排气口被淹')
+    return
+  }
   let vented = 0,
     blocked = false
   for (const d of DIRECTIONS) {

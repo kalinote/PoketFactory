@@ -5,7 +5,7 @@ import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { getTankHost, getTankStats } from '@/buildings/tanks'
 import type { Building, Chamber, Conduit, Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { AMBIENT_TEMP } from '@/data/balance'
+import { AMBIENT_TEMP, HEAT_PIPE_CAPACITY } from '@/data/balance'
 import { channelCapacity } from './wall'
 import { exchangerWall } from '@/data/vessels'
 
@@ -76,7 +76,7 @@ export function createThermalNodes(game: GameState) {
     }
     switch (b.type) {
       case 'heat_pipe':
-        return register(b, x, y, 'hp', 85)
+        return register(b, x, y, 'hp', HEAT_PIPE_CAPACITY)
       case 'heat_exchanger':
         if (b.isolated) return null
         return register(b, x, y, 'hx', exchangerWall.capacity + channelCapacity(b.fluids))

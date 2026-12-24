@@ -211,3 +211,15 @@ export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
   for (const id of cells.keys()) if (!reach.has(id)) return id
   return null
 }
+
+// A bidirectional pair is a single segment. Visit it from the lower
+// cell once, independent of drag direction or which deck is visible.
+export function* inclines(s: Space) {
+  for (const [key, to] of s.joints) {
+    const from = Math.floor(key / 6)
+    if (heightOf(from) < heightOf(to)) yield { from, to, dir: (key % 6) as Face }
+  }
+}
+export function linkLength(dir: Face, delta: number) {
+  return dir < UP && delta ? Math.SQRT2 : 1
+}

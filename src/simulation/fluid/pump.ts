@@ -1,3 +1,4 @@
+import { pumpHead } from './head'
 import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, DX, DY, PUMP_RATE_LS, ROWS } from '@/data/balance'
@@ -7,7 +8,7 @@ import { pushFluidToTarget } from '@/simulation/fluid/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
-import { cellId, panelAt } from '@/world/space/geometry'
+import { cellId, panelAt, planarPortFree } from '@/world/space/geometry'
 import { externalIntake, bookBoundary, pumpSample, takeLiquid, recordLiquid } from '../space/matter'
 import { mixtureCapacity } from '../thermal/physics'
 import { mobility } from './liquids'
@@ -35,7 +36,11 @@ export function pumpWater(game: GameState, dt: number) {
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
         const socket = panelAt(game.world.space, id, b.dir)
-        if (inBounds(nx, ny) && (!socket || (socket.fitting === 'pipe' && socket.opening > 0))) {
+        if (
+          inBounds(nx, ny) &&
+          planarPortFree(game.world.space, id, b.dir) &&
+          (!socket || (socket.fitting === 'pipe' && socket.opening > 0))
+        ) {
           const target = getBuildingAt(game, nx, ny)
           if (target) {
             const source = liquid
@@ -47,7 +52,7 @@ export function pumpWater(game: GameState, dt: number) {
               ? Math.min(liquid.available, quota * Math.min(1, mobility(liquid.viscosity)))
               : quota
             const pumpOutTemp = source.temp + 0.25 * pFactor
-            const pumpHead = +(0.8 + 2.0 * pFactor).toFixed(2)
+            const gauge = pumpHead(pFactor)
             const pushed = pushFluidToTarget(
               game,
               nx,
@@ -57,7 +62,7 @@ export function pumpWater(game: GameState, dt: number) {
               requested,
               pumpOutTemp,
               'low',
-              pumpHead,
+              gauge,
               socket ? 'space' : 'deliver',
             )
             if (pushed > 0) {
@@ -83,7 +88,7 @@ export function pumpWater(game: GameState, dt: number) {
               getPressureTier(target.type) === 'low' &&
               getLiquidTotal(target.fluids) >= getFluidCap(target.type) * 0.7
             ) {
-              if (pumpHead > target.pressure) target.pressure = pumpHead
+              if (gauge > target.pressure) target.pressure = gauge
               pressureSeeds.push({ x: nx, y: ny })
             }
           }

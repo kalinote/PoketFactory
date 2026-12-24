@@ -1,3 +1,5 @@
+import { canDrainToSurface } from '@/simulation/environment/media'
+import { blocksPlanar } from '@/world/space/geometry'
 import { columnAt } from '@/world/space/surface'
 import { formatLevel } from '@/data/structure'
 import { siteOf, UP } from '@/world/space/geometry'
@@ -513,7 +515,7 @@ function drawPlacementPreview() {
           tx = (nx + 0.5) * t,
           ty = (ny + 0.5) * t
         const col = columnAt(game.world, nx, ny)
-        const blocked = col.cut || (col.bed >= game.world.level && !col.depth)
+        const blocked = blocksPlanar(game.world, nx, ny, d) || !canDrainToSurface(game, nx, ny)
         ctx.save()
         ctx.strokeStyle = blocked ? '#ff8f72' : '#83eeff'
         ctx.lineWidth = 2

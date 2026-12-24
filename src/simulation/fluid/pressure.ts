@@ -1,4 +1,6 @@
-import { liquidHead } from './liquids'
+import { pressureAlong } from './head'
+import { joint, linkLength } from '@/world/space/lines'
+import { vessels } from '@/data/vessels'
 import { isPortClosed } from '@/buildings/masks'
 import {
   adjacent,
@@ -7,7 +9,8 @@ import {
   opposite,
   panelAt,
   UP,
-  DOWN,
+  planarPortFree,
+  heightOf,
   blocksPlanar,
 } from '@/world/space/geometry'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
@@ -101,22 +104,48 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
       a = buildingAt(w, id)
     if (!isContainer(a) || fill(a) < 0.7 || visited.has(id)) continue
     visited.add(id)
-    const loss = (a.lastFlowLS ?? 0) > 0.05 ? Math.min(0.04, 0.0028 * (a.lastFlowLS ?? 0)) : 0
     for (const d of FACES) {
+      const link = joint(s, id, d)
       const face = panelAt(s, id, d)
-      if (face ? face.fitting !== 'pipe' || !face.opening : d >= UP) continue
+      if (link === undefined) {
+        if (!planarPortFree(s, id, d) || (face ? face.fitting !== 'pipe' || !face.opening : d >= UP)) continue
+      }
       if (a.type === 'valve' && (!a.open || a.dir !== d)) continue
-      const to = adjacent(s, id, d)
-      const b = buildingAt(w, to)
+      let to = link ?? adjacent(s, id, d)
+      let b = buildingAt(w, to)
+      let hops = 0
+      while (
+        !face &&
+        d < UP &&
+        b?.type === 'bridge' &&
+        hops < 7 &&
+        planarPortFree(s, to, d) &&
+        !panelAt(s, to, d)
+      ) {
+        to = adjacent(s, to, d)
+        b = buildingAt(w, to)
+        hops++
+      }
       if (!isContainer(b) || getPressureTier(a.type) !== getPressureTier(b.type)) continue
       if (b.type === 'valve' && (!b.open || b.dir !== d)) continue
       if (isPortClosed(a, d) || isPortClosed(b, opposite[d])) continue
       if (fill(b) < (isTankBuilding(b) ? 0.98 : 0.7)) continue
       if (visited.has(to)) continue
-      const pressure =
-        a.pressure - loss - (d === UP ? liquidHead(a.fluids) : d === DOWN ? -liquidHead(a.fluids) : 0)
+      const dz = heightOf(to) - heightOf(id)
+      const resistance =
+        Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance) / (face?.opening ?? 1)
+      const pressure = pressureAlong(
+        a.fluids,
+        a.pressure,
+        dz,
+        a.lastFlowLS ?? 0,
+        linkLength(d, dz) + hops,
+        resistance,
+      )
       if (pressure <= 0.05 || pressure <= b.pressure + 0.005) continue
-      b.pressure = pressure
+      const limit = vessels[b.type].maxBar
+      if (pressure > limit) b.flowWarning = '低点超过耐压，请改用耐压管或降低入口压力'
+      b.pressure = Math.min(limit, pressure)
       seeds.push(to)
     }
   }

@@ -1,10 +1,22 @@
 import type { GameState, Parcel } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { DIRECTIONS } from '@/core/directions'
-import { COLS, DX, DY } from '@/data/balance'
+import { COLS, DX, DY, P_ATM_BAR } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { cellId, intakePoint, solid } from '@/world/space/geometry'
-import { injectLiquid } from '../space/liquid'
+import {
+  cellId,
+  intakePoint,
+  solid,
+  adjacent,
+  DOWN,
+  panelAt,
+  depositAt,
+  buildingAt,
+  gasVolume,
+} from '@/world/space/geometry'
+import { clearFace, roomOpening } from '@/world/space/links'
+import { liquidHead } from '../fluid/liquids'
+import { injectLiquid, surface } from '../space/liquid'
 import { sampleLiquid } from '../space/matter'
 import { lake } from './boundaries'
 import { getBuildingAt, inBounds } from '@/world/grid'
@@ -45,23 +57,41 @@ function blendWater(game: GameState, x: number, y: number, input: Amounts, volum
   storeParcel(game.world.media, prev.id, next, 0)
 }
 
-// An exposed pit can receive a drain even before it has filled. An
-// installed deck, a closed wall or an adjacent receiver must not let a
-// discharge tunnel through to the old shoreline below it.
-export function canDrainToSurface(game: GameState, x: number, y: number) {
-  const w = game.world
-  if (!w.space.hydrology) return lake.connected(game, x, y)
-  if (!inBounds(x, y)) return false
+// A drain measures back pressure at its lip. A free jet cannot pull
+// harder on the source just because there is a deeper hole below it.
+// The old bank spout ends at the very top of the first receiving voxel.
+export function dischargePoint(game: GameState, x: number, y: number) {
+  if (!inBounds(x, y)) return
+  const w = game.world,
+    s = w.space,
+    id = cellId(x, y, w.level)
   const device = getBuildingAt(game, x, y)
-  if (device && device.type !== 'pump') return false
-  const id = cellId(x, y, w.level)
-  if (solid(w, id)) return false
-  const { cell } = intakePoint(w, id)
-  return w.space.liquids.has(cell) || (cell !== id && w.level <= 0)
+  if (solid(w, id) || (device && device.type !== 'pump')) return
+  if (!s.hydrology && !w.level && lake.connected(game, x, y) && !panelAt(s, id, DOWN))
+    return { cell: id, legacy: true, head: P_ATM_BAR }
+  if (!s.enabled || depositAt(s, id) > 0) return
+  const below = adjacent(s, id, DOWN)
+  const present = s.liquids.has(id)
+  if (
+    !present &&
+    (below < 0 ||
+      solid(w, below) ||
+      panelAt(s, id, DOWN) ||
+      !clearFace(w, id, DOWN, below, undefined) ||
+      !roomOpening(w, id, below, DOWN))
+  )
+    return
+  const bank = !present && !w.level && !buildingAt(w, below) && gasVolume(w, below) > 1e-8
+  const cell = bank ? below : id
+  const column = surface(game, cell, bank ? 1 : 0)
+  return { cell, legacy: false, head: column.head, column }
+}
+export function canDrainToSurface(game: GameState, x: number, y: number) {
+  return !!dischargePoint(game, x, y)
 }
 
-// A trap on the bank discharges into the water tile it faces. Return the
-// accepted volume so upstream storage is debited only for real transfers.
+// Keep the metered infinite boundary solely for pre-hydrology maps.
+// Actual ports always supply a gauge. A manual pour uses a local column.
 export function returnWater(
   game: GameState,
   x: number,
@@ -69,11 +99,12 @@ export function returnWater(
   map: Amounts,
   volume: number,
   temp: number,
+  gauge = liquidHead(map),
+  point = dischargePoint(game, x, y),
 ) {
-  if (!canDrainToSurface(game, x, y) || !Number.isFinite(temp) || !(volume > 0)) return 0
-  if (game.world.space.hydrology) {
-    const point = intakePoint(game.world, cellId(x, y, game.world.level))
-    const n = injectLiquid(game, point.cell, map, temp, 1.22, volume)
+  if (!point || !Number.isFinite(temp) || !(volume > 0) || !Number.isFinite(gauge)) return 0
+  if (!point.legacy) {
+    const n = injectLiquid(game, point.cell, map, temp, P_ATM_BAR + gauge, volume, point.column)
     game.world.boundaryFlow.returnL += n
     return n
   }

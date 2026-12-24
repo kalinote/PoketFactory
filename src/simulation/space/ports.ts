@@ -1,3 +1,6 @@
+import { inclines, linkLength } from '@/world/space/lines'
+import { getPipeThermalFlowFactor } from '../chemistry/remelt'
+import { vessels } from '@/data/vessels'
 import type { Container } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -100,11 +103,25 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
     p.message = '管道压力等级不同'
     return
   }
+  connect(g, p.cell, p.dir, other, here, there, dt, batch, p)
+}
+
+// Both sealed panel sockets and free ramps reserve against the same
+// stock snapshot. Each directed face can be used by only one segment.
+function connect(
+  g: GameState,
+  cell: number,
+  d: Face,
+  other: number,
+  here: Container,
+  there: Container,
+  dt: number,
+  batch: PortBatch,
+  p?: Panel,
+) {
   for (const forward of [true, false]) {
     const [a, b] = forward ? ([here, there] as const) : ([there, here] as const)
-    const [id, to, dir] = forward
-      ? ([p.cell, other, p.dir] as const)
-      : ([other, p.cell, opposite[p.dir]] as const)
+    const [id, to, dir] = forward ? ([cell, other, d] as const) : ([other, cell, opposite[d]] as const)
     if (isPortClosed(b, opposite[dir]) || (b.type === 'valve' && (!b.open || b.dir !== dir))) continue
     const stream = source(g, a, id, dir)
     if (!stream) continue
@@ -114,7 +131,11 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
     // Legacy pipe gauges are quantized to 0.01 bar. A smaller residual
     // difference can only shuttle the same water between two idle pipes.
     if (!gas && dp <= 0.01) continue
-    const n = quantity(gas, dp, dt, gas ? 1 : hydraulic(stream.fluids).viscosity) * p.opening * stream.rate
+    const length = linkLength(dir, heightOf(to) - heightOf(id))
+    const resistance = Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance)
+    const rate = Math.min(stream.rate, b.type === 'valve' ? (b.flowRate ?? 1) : 1)
+    const conductance = (rate * getPipeThermalFlowFactor(a) * (p?.opening ?? 1)) / (length * resistance)
+    const n = quantity(gas, dp, dt, gas ? 1 : hydraulic(stream.fluids).viscosity) * conductance
     if (n <= 0) continue
     batch.request(
       a,
@@ -126,10 +147,16 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
       (amount) => {
         const moved = batch.admit(b, stream.fluids, amount, stream.temp)
         if (!moved) {
-          p.message = '下游已满或相态不符'
+          if (p) p.message = '下游已满或相态不符'
+          else if (!gas && getFluidMapKind(b.fluids) === 'gas') a.flowWarning = '管内有气，请在高处接排气口'
           return
         }
         stream.debit(moved)
+        if (!p) {
+          a.lastFlowLS = (a.lastFlowLS ?? 0) + moved / dt
+          a.stateTag = gas ? '跨层送气' : '跨层送液'
+          return
+        }
         p.medium = stream.medium
         p.rate = ((forward ? 1 : -1) * moved) / dt
         portMeter(p, stream.fluids, p.rate / stream.total)
@@ -139,7 +166,13 @@ function through(g: GameState, p: Panel, other: number, dt: number, batch: PortB
     )
     return
   }
-  p.message = '检查阀门、库存与扬程'
+  if (p) p.message = '检查阀门、库存与扬程'
+  else if (
+    getLiquidTotal(here.fluids) > 0 &&
+    !getFluidTotal(there.fluids) &&
+    here.pressure <= liquidHead(here.fluids) + 0.01
+  )
+    here.flowWarning = '最高点缺压，请降低坡顶或提高入口压力'
 }
 
 function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBatch) {
@@ -315,7 +348,7 @@ export function stepPorts(g: GameState, dt: number) {
   if (!(dt > 0)) return
   const s = g.world.space
   const ports = surfaces(s).ports
-  if (!ports.length) return
+  if (!ports.length && !s.joints.size) return
   const batch = new PortBatch()
   for (const p of ports) {
     p.rate = 0
@@ -334,6 +367,12 @@ export function stepPorts(g: GameState, dt: number) {
     if (p.fitting === 'pipe') through(g, p, other, dt, batch)
     if (p.fitting === 'inlet') inlet(g, p, other, dt, batch)
     if (p.fitting === 'outlet') outlet(g, p, other, dt, batch)
+  }
+  for (const { from, to, dir } of inclines(s)) {
+    const a = buildingAt(g.world, from),
+      b = buildingAt(g.world, to)
+    if (isContainer(a) && isContainer(b) && getPressureTier(a.type) === getPressureTier(b.type))
+      connect(g, from, dir, to, a, b, dt, batch)
   }
   batch.commit()
 }

@@ -1,3 +1,5 @@
+import { buildingAt, opposite } from '@/world/space/geometry'
+import { inclines, linkLength } from '@/world/space/lines'
 import { contactHeat } from './physics'
 import { resolveThroughBridge } from '@/buildings/connections'
 import { isPortClosed } from '@/buildings/masks'
@@ -9,6 +11,7 @@ import {
   DY,
   HEAT_PIPE_AMBIENT_LOSS,
   HEAT_PIPE_CONDUCT_K,
+  HEAT_PIPE_CAPACITY,
   HEAT_PIPE_HOP_LOSS,
   HEAT_TO_KW,
 } from '@/data/balance'
@@ -175,6 +178,45 @@ function recordTransfers(
           ? `换热中 ${transferKW}kW (${Math.round(b.temp)}°C · 空气${envNow}°C)`
           : `热平衡 (空气${envNow}°C)`
       recordBuildingWork(b, dt, transferKW > 0, tag)
+    }
+  }
+}
+
+// Extend the same heat network across storeys after all planar nodes
+// have registered. Ambient losses at each endpoint are handled separately.
+export function conductInclines(game: GameState, dt: number) {
+  if (!(dt > 0)) return
+  const w = game.world
+  const k = HEAT_PIPE_CONDUCT_K * (hasPerk(game, 'hx_fins') ? 1.4 : 1)
+  const cap = HEAT_PIPE_CAPACITY
+  for (const { from, to, dir } of inclines(w.space)) {
+    const a = buildingAt(w, from),
+      b = buildingAt(w, to)
+    if (
+      a?.type !== 'heat_pipe' ||
+      b?.type !== 'heat_pipe' ||
+      isPortClosed(a, dir) ||
+      isPortClosed(b, opposite[dir])
+    )
+      continue
+    const q = contactHeat(a.temp - b.temp, cap, cap, k / linkLength(dir, 1), dt)
+    if (Math.abs(q) < 1e-7) continue
+    a.temp -= q / cap
+    b.temp += q / cap
+    const hot = q > 0 ? a : b,
+      cold = q > 0 ? b : a
+    const rate = Math.abs(q) / (cap * dt)
+    if (hot.thermal) {
+      hot.thermal.outgoing += rate
+      hot.thermal.to = q > 0 ? dir : opposite[dir]
+    }
+    if (cold.thermal) {
+      cold.thermal.incoming += rate
+      cold.thermal.from = q > 0 ? opposite[dir] : dir
+    }
+    for (const body of [a, b]) {
+      body.lastTransferKW = Math.max(body.lastTransferKW, Math.round((Math.abs(q) * HEAT_TO_KW) / dt))
+      body.stateTag = '跨层导热 ' + body.lastTransferKW + ' kW'
     }
   }
 }
