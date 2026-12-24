@@ -72,7 +72,10 @@ test('正式格容天然河岸注水，河源按有限流量记账，一块太�
   const seconds = fill(g, id, 19)
   expect(seconds).toBeGreaterThanOrEqual(18)
   expect(seconds).toBeLessThanOrEqual(18.3)
-  expect(s.ledger.lakeIn).toBeCloseTo(50.4 * seconds, 3)
+  const source = s.hydrology!.boundaries.find((b) => b.kind === 'headwater')!
+  expect(s.ledger.lakeIn).toBeCloseTo(source.total, 3)
+  expect(source.total).toBeGreaterThan(50.4 * seconds)
+  expect(source.total).toBeLessThan(source.limit * seconds)
   expect(s.ledger.pipeOut).toBeCloseTo(200 * seconds, 2)
   expect(s.ledger.lakeOut).toBeGreaterThan(0)
 }, 120000)

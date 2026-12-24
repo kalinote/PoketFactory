@@ -1,3 +1,4 @@
+import { drive, transfer, landingHead, type Momentum } from './momentum'
 import { stepChannels, detailedCells, coalesced, openColumn } from './channel'
 import { hydraulicsAtRest } from './rest'
 import { fluidEnthalpy } from '../fluid/balance'
@@ -7,7 +8,7 @@ import type { Face, Panel } from '@/core/types/space'
 import type { GameState, WorldState } from '@/core/types/game'
 import { DIRECTIONS } from '@/core/directions'
 import { AREA } from '@/data/atmosphere'
-import { P_ATM_BAR } from '@/data/balance'
+import { ROWS, P_ATM_BAR } from '@/data/balance'
 import {
   adjacent,
   cellVolume,
@@ -324,6 +325,7 @@ interface Flow {
   amount: number
   maxAbs: number
   counter: boolean
+  impulse?: { key: number; factor: number }
   sample: Sample
   panel?: Panel
   sign: number
@@ -368,6 +370,10 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
       f.panel.message = !moved ? '液位平衡' : f.sign > 0 ? '向外排液' : '向内进液'
     }
     if (moved > EPS) {
+      if (f.impulse && s.momentum) {
+        const { key, factor } = f.impulse
+        s.momentum.set(key, (s.momentum.get(key) ?? 0) + factor * moved)
+      }
       for (const id of [f.from, f.to]) {
         if (id < 0) continue
         let current = s.currents.get(id)
@@ -397,7 +403,7 @@ function swap(g: GameState, from: number, to: number, a: Sample, b: Sample, amou
   addLiquid(s, to, a.fluids, a.temp, n / a.liters)
   addLiquid(s, from, b.fluids, b.temp, n / b.liters)
 }
-function fall(g: GameState, dt: number) {
+function fall(g: GameState, dt: number, previous: Momentum) {
   const w = g.world,
     s = w.space
   const requests: Flow[] = []
@@ -422,11 +428,16 @@ function fall(g: GameState, dt: number) {
     const p = surface(g, id).head + head
     const limit = Math.max(0, Math.min(1, (p - readAir(g, below).pressure) / head))
     if (!limit) continue
+    // Falling through consecutive open layers accelerates an existing
+    // stream. A dry face, closed floor or back pressure breaks the chain.
+    const arriving = previous.get(faceKey(s, id, UP)) ?? 0
+    const falling = Math.hypot(3, Math.min(6, arriving))
     requests.push({
       dir: DOWN,
+      impulse: { key: faceKey(s, id, DOWN), factor: 1 / (cap * dt) },
       from: id,
       to: below,
-      amount: Math.min(sample.available, room, dt * 3 * open * limit * cap * speed),
+      amount: Math.min(sample.available, room, dt * falling * open * limit * cap * speed),
       sample,
       maxAbs: p,
       counter: !panel,
@@ -515,7 +526,7 @@ function relaxSurface(g: GameState, dt: number) {
     }
   }
 }
-function levelLiquids(g: GameState, dt: number) {
+function levelLiquids(g: GameState, dt: number, previous: Momentum) {
   const w = g.world,
     s = w.space,
     requests: Flow[] = []
@@ -524,6 +535,11 @@ function levelLiquids(g: GameState, dt: number) {
     let info = heads.get(id)
     if (!info) {
       info = surface(g, id)
+      const landing = s.momentum?.get(faceKey(s, id, UP))
+      if (landing && info.depth < 1) {
+        const density = s.liquids.get(id)?.layers.at(-1)?.density ?? 0
+        info.head += landingHead(landing, 1 - info.depth) * density * GRAVITY_BAR
+      }
       heads.set(id, info)
     }
     return info
@@ -561,17 +577,21 @@ function levelLiquids(g: GameState, dt: number) {
           ? level.head
           : level.head - hydro(w, base, 0) + hydro(w, base, threshold)
     let diff = atHeight(id, a) - atHeight(other, b)
-    if (Math.abs(diff) < 1e-8) return
     // An unobstructed common headspace has one free-surface pressure for
     // the slower hydraulic solve. A local vent transient moves gas first.
     // A wall, closed valve or liquid seal still transmits the full backpressure.
     if (!lake && Math.abs(a.pressure - b.pressure) > 1e-9 && ventPath(g, a.id, b.id)) {
       diff -= a.pressure - b.pressure
-      if (Math.abs(diff) < 1e-8) return
     }
-    const src = diff > 0 ? a : b,
-      dst = diff > 0 ? b : a
-    const from = diff > 0 ? id : other
+    const orientation = d === 1 || d === 2 ? 1 : -1
+    // Legacy reservoirs impose a fixed head and contain no moving donor.
+    // Carrying inertia across that boundary would pump liquid above its sill.
+    const prior = lake ? 0 : (previous.get(key) ?? 0) * orientation
+    const velocity = drive(prior, diff / GRAVITY_BAR, dt)
+    if (Math.abs(velocity) < 1e-8) return
+    const src = velocity > 0 ? a : b,
+      dst = velocity > 0 ? b : a
+    const from = velocity > 0 ? id : other
     if (src.depth <= threshold) return
     const wet = src.depth - threshold
     if (!lake && dst.depth <= EPS && wet < 1e-4 && !panel) return
@@ -605,19 +625,23 @@ function levelLiquids(g: GameState, dt: number) {
         top && top.group === part.group && !different(top, part) && Math.abs(top.temp - part.temp) < 1e-6
       const sample = useTop ? top : part
       const donor = src.source === -1 || useTop ? src.source : from
-      const available = Math.min(wet, Math.abs(diff) / (GRAVITY_BAR * sample.density))
-      const scale = Math.max(1, Math.ceil(Math.max(a.depth, b.depth)))
+      const scale = Math.max(1, Math.ceil(src.depth))
+      const speed = mobility(sample.viscosity) / sample.density
       const amount = Math.min(
         sample.available,
-        (cap * available * Math.min(0.115, dt * 1.6 * mobility(sample.viscosity)) * open * share) / scale,
+        (cap * transfer(velocity * speed, wet, dt) * open * share) / scale,
       )
+
       if (!(amount > EPS)) continue
       requests.push({
-        dir: diff > 0 ? d : opposite[d],
+        dir: velocity > 0 ? d : opposite[d],
+        impulse: lake
+          ? undefined
+          : { key, factor: (orientation * Math.sign(velocity) * scale) / (dt * cap * speed) },
         from: donor,
         to: dst.id,
         amount,
-        maxAbs: dst.pressure + Math.abs(diff),
+        maxAbs: dst.pressure + Math.max(0, Math.sign(velocity) * diff),
         counter: !lake,
         sample,
         panel,
@@ -663,6 +687,29 @@ function levelLiquids(g: GameState, dt: number) {
   }
 }
 
+// Connected mouth width across the map edge at the supply elevation.
+// Cuts, filled banks and closed gates reduce the effective section.
+function mouthWidth(w: WorldState, id: number) {
+  const s = w.space
+  const { y } = siteOf(id)
+  const sides = y === 0 || y === ROWS - 1 ? ([1, 3] as const) : ([0, 2] as const)
+  let width = 1
+  for (const d of sides) {
+    let at = id,
+      pass = 1
+    for (;;) {
+      const next = adjacent(s, at, d)
+      if (next < 0 || solid(w, next)) break
+      const p = panelAt(s, at, d)
+      pass = Math.min(pass, aperture(p) * clearFace(w, at, d, next, p) * roomOpening(w, at, next, d))
+      if (!pass) break
+      width += pass
+      at = next
+    }
+  }
+  return width
+}
+
 // A boundary is a finite-rate opening, never an attribute of a liquid
 // cell. Its sill is an absolute elevation and the head includes gas
 // pressure. Measure only accepted volume, not the prospective flux.
@@ -677,11 +724,18 @@ function exchangeBoundaries(game: GameState, dt: number) {
     const head = surface(game, id)
     const cap = cellVolume(w, id)
     const out = b.kind === 'outflow'
-    const density = hydraulic(b.fractions).density
-    const depth = head.depth + (head.pressure - P_ATM_BAR) / (density * GRAVITY_BAR)
+    const { density, viscosity } = hydraulic(b.fractions)
+    const depth = (head.head - P_ATM_BAR) / (density * GRAVITY_BAR)
     const gap = (out ? 1 : -1) * (depth - 1 - b.level)
     if (gap <= 1e-8) continue
-    const rate = out ? b.limit * Math.min(1, gap) : b.limit
+    // Finite upstream reservoir. Broad-crested discharge scales with
+    // effective mouth width and head^(3/2); no inflow under back pressure.
+    const rate =
+      b.kind === 'headwater'
+        ? b.limit * Math.min(1, (mouthWidth(w, id) / 5) * mobility(viscosity) * gap ** 1.5)
+        : out
+          ? b.limit * Math.min(1, gap)
+          : b.limit
     const volume = Math.min(rate * dt, cap * gap)
     const donor = out ? sampleLiquid(s, head.source, 0, true) : undefined
     if (out && !donor) continue
@@ -748,12 +802,13 @@ export function stepLiquids(game: GameState, dt: number) {
     }
   }
   if (resting || (!s.liquids.size && !s.changed.size)) return
-  const steps = Math.ceil(dt * 15)
+  const steps = Math.ceil(dt * 30)
   for (let i = 0; i < steps; i++) {
-    const work = stepChannels(game.world, dt / steps)
+    const previous = s.momentum ?? new Map<number, number>()
+    const work = stepChannels(game.world, dt / steps, previous)
     if (work && !work.active.length && !work.fringe.length) continue
-    fall(game, dt / steps)
+    fall(game, dt / steps, previous)
     relaxSurface(game, dt / steps)
-    levelLiquids(game, dt / steps)
+    levelLiquids(game, dt / steps, previous)
   }
 }

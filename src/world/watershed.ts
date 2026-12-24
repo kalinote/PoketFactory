@@ -31,7 +31,7 @@ export const watershedProfile = {
   tail: -0.35,
   highWater: 0.24,
   sill: -0.58,
-  inflow: 0.014,
+  inflow: 0.4, // upper limit per source, before head and mouth losses
   discharge: 0.22,
 }
 

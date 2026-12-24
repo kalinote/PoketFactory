@@ -1,5 +1,5 @@
 import { join, postPrice } from '@/world/space/lines'
-import { applyChannel } from '@/world/watershed'
+import { applyChannel, watershedProfile } from '@/world/watershed'
 import { hydraulic } from '@/simulation/fluid/liquids'
 import { isFluidId, FLUIDS } from '@/data/fluids'
 import { layer } from '@/simulation/fluid/liquids'
@@ -19,6 +19,7 @@ import {
   gasVolume,
   siteOf,
   terrain,
+  UP,
   MAX_HEIGHT,
   cellId,
   cellVolume,
@@ -80,6 +81,17 @@ const waterMap = v.object({
 const format = v.object({
   version: v.picklist([1, 2, 3]),
   hydrology: v.optional(waterMap),
+  momentum: v.optional(
+    v.pipe(
+      v.array(
+        v.tuple([
+          v.pipe(finite, v.safeInteger(), v.minValue(-2 * AREA), v.maxValue(128 * AREA * 6 - 1)),
+          finite,
+        ]),
+      ),
+      v.maxLength(cells * 3 + 2 * AREA),
+    ),
+  ),
   posts: v.optional(v.pipe(v.array(v.tuple([count, coord, count, v.boolean()])), v.maxLength(cells))),
   joints: v.optional(v.pipe(v.array(v.tuple([count, count])), v.maxLength(cells * 3))),
   minZ: coord,
@@ -213,6 +225,7 @@ export function saveSpace(
   )
   return {
     version: s.hydrology ? 3 : 2,
+    momentum: s.momentum?.size ? [...s.momentum] : undefined,
     hydrology: s.hydrology
       ? { ...s.hydrology, beds: [...s.hydrology.beds], channel: [...s.hydrology.channel] }
       : undefined,
@@ -254,8 +267,16 @@ export function parseSpace(game: GameState, raw: unknown) {
     maxZ: data.maxZ,
     liters: data.liters,
     elapsed: data.elapsed,
+    momentum: new Map(data.momentum),
     ledger: data.ledger,
   })
+  // Underground cell IDs use the high bands of the spatial address.
+  for (const [key] of data.momentum ?? []) {
+    const id = key < 0 ? Math.floor((-key - 1) / 2) : Math.floor(key / 6)
+    const dir = key < 0 ? ((-key - 1) % 2) + 1 : key % 6
+    if (!validCell(s, id) || (dir !== 1 && dir !== 2 && dir !== UP) || adjacent(s, id, dir) < 0)
+      throw Error('无效的液体流动方向')
+  }
   if ((data.version === 3) !== !!data.hydrology) throw Error('水域版本与数据不符')
   if (data.hydrology) {
     const h = data.hydrology
@@ -292,8 +313,11 @@ export function parseSpace(game: GameState, raw: unknown) {
       )
         throw Error('水域边界无效')
       // Migrated surface pumps used a synthetic source capped at the old
-      // pump rating. Keep closed boundaries and natural sources unchanged.
+      // pump rating. Preserve disabled and custom source limits.
       if (b.kind === 'legacy' && b.limit === 40) b.limit = PUMP_RATE_LS
+      const cap = cellVolume(w, b.xy)
+      if (b.kind === 'headwater' && Math.abs(b.limit - cap * 0.014) < 1e-7)
+        b.limit = cap * watershedProfile.inflow
       outlets.add(b.xy)
     }
     s.hydrology = { ...h, beds, channel }

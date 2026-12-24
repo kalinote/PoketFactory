@@ -138,6 +138,8 @@ export interface Space {
   ledger: SpaceLedger
   elapsed: number
   revision: number
+  /** Signed discharge retained between hydraulic steps. */
+  momentum?: Map<number, number>
   /** Derived diagnostics. */
   active: number
   flows: Map<number, number>

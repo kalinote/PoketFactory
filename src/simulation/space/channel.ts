@@ -15,6 +15,7 @@ import {
   UP,
 } from '@/world/space/geometry'
 import { getFluidPhasePoints } from '../fluid/properties'
+import { drive, transfer, landingHead, type Momentum } from './momentum'
 import { mobility, layer, scaled } from '../fluid/liquids'
 import { absorption } from '../fluid/solutions'
 import { addLiquid } from './matter'
@@ -41,6 +42,8 @@ interface Column {
   key: string
   fluid: LiquidLayer
   delta: number
+  impact?: number
+  inlets?: number
   flow: number
   dir: Face
   slow: boolean
@@ -185,7 +188,8 @@ function resize(s: Space, c: Column) {
 
 // Return the work set for the general face solver. The active fringe
 // includes empty banks, tunnels, other mixtures, and all non-open faces.
-export function stepChannels(w: WorldState, dt: number) {
+export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.space.momentum ?? new Map()) {
+  const next = (w.space.momentum = new Map<number, number>())
   const s = w.space
   if (
     !s.hydrology ||
@@ -330,15 +334,32 @@ export function stepChannels(w: WorldState, dt: number) {
   const contacts: number[] = []
   const r = { columns, active, fringe, contacts }
   cache.set(s, r)
+  // Project last step's waterfall onto the receiving column before
+  // evaluating any outgoing faces. This is independent of iteration order.
+  for (const [key, q] of previous) {
+    if (key >= 0) continue
+    const xy = Math.floor((-key - 1) / 2)
+    const other = adjacent(s, xy, key % 2 ? 1 : 2)
+    const src = columns[q > 0 ? xy : other],
+      dst = columns[q > 0 ? other : xy]
+    if (!src || !dst || dst.dry || src.bed <= dst.level || !matches(src, dst)) continue
+    const flux = Math.abs(q) * mobility(src.fluid.viscosity)
+    dst.impact = (dst.impact ?? 0) + landingHead(flux, src.bed - dst.level)
+  }
   function flow(a: Column, b: Column, d: 1 | 2) {
-    const diff = a.level - b.level
-    if (Math.abs(diff) < 1e-8) return
-    const src = diff > 0 ? a : b
+    const key = -(a.xy * 2 + d)
     const edge = Math.max(a.bed, b.bed)
+    // The dry fall below the lip exerts no suction or back pressure.
+    const diff =
+      (a.level >= edge ? a.level + (a.impact ?? 0) : edge) -
+      (b.level >= edge ? b.level + (b.impact ?? 0) : edge)
+    const velocity = drive(previous.get(key) ?? 0, diff, dt)
+    if (Math.abs(velocity) < 1e-8) return
+    const src = velocity > 0 ? a : b
     const wet = src.level - edge
     if (wet <= 0) return
-    const depth = Math.max(1, Math.ceil(Math.max(src.level - a.bed, src.level - b.bed)))
-    let width = Math.max(1, Math.ceil(wet))
+    const depth = Math.ceil(wet)
+    let width = depth
     // A solid partition only blocks the storeys it actually spans.
     // A stream can cross over a low wall or under a suspended one.
     let available = wet
@@ -351,17 +372,20 @@ export function stepChannels(w: WorldState, dt: number) {
       }
       if (!width) return
     }
-    const rate = Math.min(0.115, dt * 1.6 * mobility(src.fluid.viscosity))
-    const n = Math.min(0.24, (Math.min(available, Math.abs(diff)) * rate * width) / depth) * src.cap
+    const sign = velocity > 0 ? 1 : -1
+    const dst = velocity > 0 ? b : a
+    const speed = mobility(src.fluid.viscosity)
+    const n = (transfer(velocity * speed, available, dt) * src.cap * width) / depth
     if (n < 1e-8) return
-    if (a.variable || b.variable) carry(s, src, diff > 0 ? b : a, n)
-    const sign = diff > 0 ? 1 : -1
+    next.set(key, (sign * n) / (src.cap * dt * speed))
+    dst.inlets = (dst.inlets ?? 0) | (1 << (sign > 0 ? (d + 2) % 4 : d))
+    if (a.variable || b.variable) carry(s, src, dst, n)
     a.delta -= sign * n
     b.delta += sign * n
     for (const p of [a, b])
       if (p.flow < n) {
         p.flow = n
-        p.dir = diff > 0 ? d : d === 1 ? 3 : 0
+        p.dir = velocity > 0 ? d : d === 1 ? 3 : 0
       }
   }
   // Stable row-major graph, one signed flux per edge. The bounded
@@ -382,7 +406,7 @@ export function stepChannels(w: WorldState, dt: number) {
           : s.liquids.has(c.id)
             ? c.id
             : adjacent(s, c.id, DOWN)
-      s.currents.set(at, { dir: c.dir, rate: c.flow / dt })
+      s.currents.set(at, { dir: c.dir, rate: c.flow / dt, inlets: c.inlets })
       s.flows.set(at, c.delta / dt)
     }
   for (const id of s.liquids.keys()) {

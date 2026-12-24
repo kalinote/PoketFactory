@@ -315,6 +315,7 @@ for (const [width, height] of [
     })
     test('B · 手铺 66 面接河泵，密闭进水至一半、开阀泄压、拆板补漏', async ({ page }, info) => {
       test.setTimeout(610000)
+      await page.clock.install()
       const errors = await emptySite(page, false, 100, true)
       const b = site(page, touch)
       const { pan, layer, level, fit, probe, hit, mark, menu, edge, confirm, close } = b
@@ -348,10 +349,20 @@ for (const [width, height] of [
       await probe()
       await expect(gauge).toContainText('0 / 3,600 L')
       await expect(pressure).toContainText(/1\.013\d? bar/)
-      await hit('#btnSpeed')
+      // A continuously supplied inlet can pass the half-full window
+      // between two Playwright polls. Advance one rendered frame at a
+      // time. The game caps each at 100 ms (at most 8 L at this inlet),
+      // and 300 ms on the browser clock refreshes the 240 ms gauge.
+      await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000))
       await hit('#btnPause')
-      await expect(stock).toHaveText(/^1,(79[7-9]|80\d)(?:\.\d+)? \/ 3,600 L$/, { timeout: 175000 })
+      for (let i = 0; i < 600; i++) {
+        await page.clock.fastForward(300)
+        const liters = Number((await stock.innerText()).split('/')[0]!.replaceAll(',', '').trim())
+        if (liters >= 1797) break
+      }
       await hit('#btnPause')
+      await page.clock.resume()
+      await expect(stock).toHaveText(/^1,(79[7-9]|80\d)(?:\.\d+)? \/ 3,600 L$/)
       await expect(pressure).toContainText(/2\.0[12]\d.*bar/)
       await expect(gauge).toContainText(/1,(79[7-9]|80\d)(?:\.\d+)? \/ 3,600 L/)
       if (process.env.ZUX_RECORD) {
