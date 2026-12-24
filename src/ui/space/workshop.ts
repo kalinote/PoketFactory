@@ -384,6 +384,8 @@ function click(e: MouseEvent) {
     case 'zParameter':
       ws.sheet = ws.sheet === 'params' ? null : 'params'
       break
+    case 'zRemove':
+      return start('remove')
     case 'zConfirm':
       return confirmJob()
     case 'zCancel':

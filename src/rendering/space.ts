@@ -7,6 +7,7 @@ import { workshop as ws, suspended } from '@/ui/space/state'
 import { panelAt, siteOf, DOWN, UP, faceKey, cellId } from '@/world/space/geometry'
 import { displayWorld, drawRelief } from './relief'
 import { ctx } from './surface'
+import { castShadows, corners, drawCorners, roof, wall } from './cladding'
 import { cam } from './camera'
 import { visibleFaces } from '@/world/space/sections'
 
@@ -35,60 +36,30 @@ function arrow(dir: number, color: string, offset = 0) {
   ctx.restore()
 }
 
-function deck(panel: Panel, top: boolean) {
+function deck(panel: Panel) {
   const color = plates[panel.material].color
-  if (top) {
-    deck(panel, false)
-    ctx.strokeStyle = color + 'd4'
-    ctx.lineWidth = 1.5
-    ctx.strokeRect(-16, -16, 32, 32)
-    ctx.beginPath()
-    for (let d = 0; d <= 27; d += 9) {
-      ctx.moveTo(-16 + d, -16)
-      ctx.lineTo(-16, -16 + d)
-      ctx.moveTo(16 - d, 16)
-      ctx.lineTo(16, 16 - d)
-    }
-    ctx.strokeStyle = color + '83'
-    ctx.stroke()
-  } else {
-    ctx.fillStyle = '#19262a'
-    ctx.fillRect(-19, -19, 38, 38)
-    ctx.fillStyle = color + '8c'
-    ctx.fillRect(-18, -18, 36, 36)
-    ctx.fillStyle = color
-    ctx.fillRect(-18, -18, 36, 2)
-    ctx.fillStyle = '#14242cb2'
-    ctx.fillRect(-18, 15, 36, 3)
-    for (const px of [-14, 12]) for (const py of [-13, 11]) ctx.fillRect(px, py, 2.5, 2.5)
-  }
+  ctx.fillStyle = '#19262a'
+  ctx.fillRect(-19, -19, 38, 38)
+  ctx.fillStyle = color + '8c'
+  ctx.fillRect(-18, -18, 36, 36)
+  ctx.fillStyle = color
+  ctx.fillRect(-18, -18, 36, 2)
+  ctx.fillStyle = '#14242cb2'
+  ctx.fillRect(-18, 15, 36, 3)
+  for (const px of [-14, 12]) for (const py of [-13, 11]) ctx.fillRect(px, py, 2.5, 2.5)
 }
 
 export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: number) {
   drawRelief(x0, y0, x1, y1, (c) => {
     ctx.save()
     ctx.translate(19, 19)
-    deck(c.cap!, false)
+    deck(c.cap!)
     ctx.restore()
   })
-}
-function wall(p: Panel, d: Face) {
-  ctx.save()
-  ctx.rotate((d * Math.PI) / 2)
-  ctx.fillStyle = '#0b181f'
-  ctx.fillRect(-19, -22.5, 38, 7)
-  ctx.fillStyle = plates[p.material].color
-  ctx.fillRect(-18.5, -21.5, 37, 5)
-  ctx.fillStyle = '#fffbdf8a'
-  ctx.fillRect(-18.5, -21.5, 37, 1.3)
-  ctx.fillStyle = '#22323d'
-  ctx.fillRect(-15, -20, 2, 2)
-  ctx.fillRect(13, -20, 2, 2)
-  if (p.temp > 85) {
-    ctx.fillStyle = p.temp > 250 ? '#f47745' : '#f9c365'
-    ctx.fillRect(-11, -20, 22, 2)
-  }
-  ctx.restore()
+  const faces = structureFaces(x0, y0, x1, y1)
+  const joints = corners(faces.raised)
+  castShadows(faces.raised, joints)
+  return { ...faces, joints }
 }
 
 function fitting(p: Panel) {
@@ -365,41 +336,63 @@ function cursor() {
   ctx.restore()
 }
 
-export function drawStructure(x0: number, y0: number, x1: number, y1: number) {
+function structureFaces(x0: number, y0: number, x1: number, y1: number) {
   const w = displayWorld(),
     s = w.space
-  if (s.panels.size) {
-    // Draw each shared edge just once. The fitting is anchored to its
-    // owner, including its direction, even when seen from the other side.
-    const faces = visibleFaces(s, w.level, x0, y0, x1, y1)
-    // A recessed wall or socket can be seen through an open shaft. Project
-    // only the nearest segment per edge, using the same ray as hit testing.
-    const projected = new Set(faces.map((e) => faceKey(s, cellId(e.x, e.y, w.level), e.side)))
-    for (let z = w.level - 1; z >= s.minZ; z--) {
-      for (const e of visibleFaces(s, z, x0, y0, x1, y1)) {
-        if (e.side === UP) continue
-        const key = faceKey(s, cellId(e.x, e.y, w.level), e.side)
-        if (projected.has(key)) continue
-        const c = columnAt(w, e.x, e.y, w.level, ws.reveal)
-        if (z < c.bed || c.cut || c.top > z + 1.01) continue
-        projected.add(key)
-        faces.push(e)
+  const faces: ReturnType<typeof visibleFaces> = []
+  const raised: typeof faces = []
+  const recessed: typeof faces = []
+  if (!s.panels.size) return { faces, raised, recessed }
+  const layer = visibleFaces(s, w.level, x0, y0, x1, y1)
+  const covered = new Set<number>()
+  if (!ws.reveal) {
+    for (const e of layer)
+      if (e.side === UP) {
+        const id = cellId(e.x, e.y, w.level)
+        for (const d of [0, 1, 2, 3] as const) covered.add(faceKey(s, id, d))
       }
+  }
+  for (const e of layer) {
+    faces.push(e)
+    if (
+      e.side === UP
+        ? !ws.reveal
+        : e.side !== DOWN && !covered.has(faceKey(s, cellId(e.x, e.y, w.level), e.side))
+    )
+      raised.push(e)
+  }
+  // A recessed wall or socket can be seen through an open shaft. Project
+  // only the nearest segment per edge, using the same ray as hit testing.
+  const projected = new Set(faces.map((e) => faceKey(s, cellId(e.x, e.y, w.level), e.side)))
+  for (let z = w.level - 1; z >= s.minZ; z--) {
+    for (const e of visibleFaces(s, z, x0, y0, x1, y1)) {
+      if (e.side === UP) continue
+      const key = faceKey(s, cellId(e.x, e.y, w.level), e.side)
+      if (projected.has(key)) continue
+      const c = columnAt(w, e.x, e.y, w.level, ws.reveal)
+      if (z < c.bed || c.cut || c.top > z + 1.01) continue
+      projected.add(key)
+      faces.push(e)
+      if (e.side !== DOWN) recessed.push(e)
     }
-    for (const { panel: p, x, y, side } of faces) {
-      if (side === DOWN) continue
+  }
+  return { faces, raised, recessed }
+}
+
+export function drawStructure({ faces, raised, recessed, joints }: ReturnType<typeof drawGroundFeatures>) {
+  for (const list of [recessed, raised])
+    for (const { panel: p, x, y, side } of list) {
       tile(x, y)
-      if (side === UP) {
-        if (!ws.reveal) deck(p, true)
-      } else wall(p, side)
+      if (side === UP) roof(p)
+      else wall(p, side)
       ctx.restore()
     }
-    for (const { panel: p, x, y, side } of faces) {
-      if (p.fitting === 'wall' || (side === UP && ws.reveal)) continue
-      tile(x, y)
-      fitting(side === p.dir ? p : { ...p, dir: side })
-      ctx.restore()
-    }
+  drawCorners(joints)
+  for (const { panel: p, x, y, side } of faces) {
+    if (p.fitting === 'wall' || (side === UP && ws.reveal)) continue
+    tile(x, y)
+    fitting(side === p.dir ? p : { ...p, dir: side })
+    ctx.restore()
   }
   cursor()
 }

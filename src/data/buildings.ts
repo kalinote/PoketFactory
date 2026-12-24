@@ -97,7 +97,7 @@ export const BUILDING_NAMES: Record<BuildingId, string> = {
   pipe: '低压管道',
   hp_pipe: '高压管道',
   valve: '管道阀',
-  steam_trap: '疏水阀',
+  steam_trap: '排液口',
   tank: '普通储罐',
   hp_tank: '高压储罐',
   compressor: '压缩机',

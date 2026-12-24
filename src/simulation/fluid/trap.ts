@@ -58,7 +58,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
         moved = mixFluidMapInto(dst, liquids, take, temp)
     }
     if (!moved) {
-      b.flowWarning = '凝液积压，请接低压回液管、储罐或可接收的水域'
+      b.flowWarning = '积液未排出，请将箭头对准水池、普通储罐或低压管'
       return
     }
     for (const [key, amount] of Object.entries(liquids)) {
@@ -90,7 +90,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     dt,
     b.draining,
     b.draining
-      ? `${surface ? '回排水域' : '疏水中'} (${b.lastDrainLS.toFixed(1)}L/s)`
+      ? `${surface ? '回排水域' : '排液中'} (${b.lastDrainLS.toFixed(1)}L/s)`
       : (b.flowWarning ?? '待机监控'),
   )
 }

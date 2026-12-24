@@ -23,7 +23,7 @@ export function clampCamera() {
   const mapW = COLS * ui.tileSize * cam.zoom
   const mapH = ROWS * ui.tileSize * cam.zoom
   const margin = 80
-  const side = element('inspectorBar')
+  const side = element(ui.boxSelection ? 'batchDemolishBar' : 'inspectorBar')
   const shop = element('zWorkshop')
   const air = ui.airView ? element('airProbe').getBoundingClientRect() : null
   const portrait = air && air.width > ui.viewW * 0.7
@@ -74,9 +74,12 @@ export function releaseInspectorOffset() {
 }
 
 export function ensureSelectedVisibleAboveInspector() {
-  const target = ui.selectedCell || ui.selectedTerrain
+  const box = ui.boxSelection
+  const target = box
+    ? { x: Math.max(box.x1, box.x2), y: Math.max(box.y1, box.y2) }
+    : ui.selectedCell || ui.selectedTerrain
   if (!target) return
-  const bar = element('inspectorBar')
+  const bar = element(box ? 'batchDemolishBar' : 'inspectorBar')
   if (!bar.classList.contains('show')) return
   const rect = bar.getBoundingClientRect()
   const size = ui.tileSize * cam.zoom
@@ -84,8 +87,11 @@ export function ensureSelectedVisibleAboveInspector() {
   const bottom = cam.y + (target.y + 1) * size
   if (bottom > rect.top - 16 && right > rect.left - 16) {
     const from = atOffset() ? inspectorOffset!.from : { x: cam.x, y: cam.y }
-    if (rect.left > size + 48) cam.x -= right - rect.left + 20
-    else cam.y -= bottom - rect.top + 16
+    const width = box ? (Math.abs(box.x2 - box.x1) + 1) * size : size
+    const height = box ? (Math.abs(box.y2 - box.y1) + 1) * size : size
+    if (rect.left > width + 48) cam.x -= right - rect.left + 20
+    else if (!box || rect.top > height + 80) cam.y -= bottom - rect.top + 16
+    else return
     clampCamera()
     inspectorOffset = { from, to: { x: cam.x, y: cam.y, zoom: cam.zoom } }
   }

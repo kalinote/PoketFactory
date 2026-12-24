@@ -172,7 +172,7 @@ export function getStatsMetricsForBuilding(b: Building): [Metric, ...Metric[]] {
   }
   if (b.type === 'steam_trap') {
     return [
-      { id: 'flow', label: '疏水速率', unit: 'L/s', color: '#38bdf8', chart: 'line' },
+      { id: 'flow', label: '排液速率', unit: 'L/s', color: '#38bdf8', chart: 'line' },
       { id: 'work_pie', label: '运行占比', unit: 's', color: '#4ade80', chart: 'pie', source: 'duty' },
     ]
   }

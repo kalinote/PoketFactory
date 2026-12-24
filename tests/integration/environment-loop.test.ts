@@ -52,7 +52,7 @@ test('循环冷却，回排口移至取水口后进水升温，移回远岸后�
   }
   function pointOutlet(dir: 0 | 2) {
     const trap = getBuildingAt(g, 17, 5)
-    if (trap?.type !== 'steam_trap') throw new Error('疏水阀丢失')
+    if (trap?.type !== 'steam_trap') throw new Error('排液口丢失')
     trap.dir = dir
   }
   const startup = measure(g, 60)

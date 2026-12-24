@@ -28,7 +28,7 @@ import {
   isPlaceableBuildingTool,
   placeAt,
 } from '@/world/placement'
-import { getBuildingsInBox } from '@/world/selection'
+import { demolitionFace } from '@/world/space/surface'
 
 let middlePan = false
 let undoTimer: number | undefined
@@ -128,17 +128,27 @@ function endPointer(e: PointerEvent) {
   } else if (ui.activeTool === 'demolish') {
     if (ui.boxSelecting && ui.boxSelection) {
       ui.boxSelecting = false
-      const matched = getBuildingsInBox(game, ui.boxSelection)
-      if (matched.length === 0) {
-        clearBoxSelection()
-        showToast('框选范围内没有可拆除的建筑')
-      } else {
-        updateBatchDemolishBar()
-        showToast(`已选中 ${matched.length} 座建筑，点击「拆除」批量移除`)
-      }
+      updateBatchDemolishBar()
     } else if (!ui.dragMoved && tile) {
-      demolishAt(game, tile.x, tile.y)
-      updateInspector()
+      const { x, y } = tile
+      const rect = canvas.getBoundingClientRect()
+      const size = cam.zoom * ui.tileSize
+      const single = demolitionFace(
+        game.world,
+        x,
+        y,
+        (e.clientX - rect.left - cam.x) / size - x,
+        (e.clientY - rect.top - cam.y) / size - y,
+        e.pointerType !== 'mouse',
+        workshop.reveal,
+      )
+      if (single) {
+        ui.boxSelection = { x1: x, y1: y, x2: x, y2: y, single }
+        updateBatchDemolishBar()
+      } else if (getBuildingAt(game, x, y)) {
+        demolishAt(game, x, y)
+        updateInspector()
+      } else showToast('点墙边或板面，也可拖动框选本层')
     }
   } else if (isPlaceableBuildingTool(ui.activeTool)) {
     const target = tile || ui.buildPreview
@@ -252,7 +262,7 @@ export function bindInputPointer() {
         ui.longPressTimer = null
       }
       ui.longPressTile = null
-      ui.boxSelecting = false
+      if (ui.boxSelecting) clearBoxSelection()
 
       const [p0, p1] = activePointers.values()
       if (!p0 || !p1) return
@@ -293,9 +303,14 @@ export function bindInputPointer() {
       ui.buildPreview = { x: tile.x, y: tile.y }
     }
 
-    if (ui.activeTool === 'demolish' && tile) {
+    if (!middlePan && ui.activeTool === 'demolish' && tile) {
       if (ui.boxSelection && !ui.boxSelecting) {
+        // Dismiss the preview without applying the same tap to a different
+        // tile after the camera returns to its original position.
         clearBoxSelection()
+        ui.isPointerDown = false
+        ui.pointerId = null
+        return
       }
       if (e.pointerType !== 'mouse') {
         ui.longPressTile = tile
@@ -311,7 +326,7 @@ export function bindInputPointer() {
             /* Some mobile browsers disable pointer capture or vibration. */
           }
           sfxRotate()
-          showToast('拖拽框选要拆除的建筑')
+          showToast('拖动框选本层建筑和板件')
         }, 320)
       }
     }
@@ -409,27 +424,15 @@ export function bindInputPointer() {
         return
       }
       const moveDist = Math.hypot(e.clientX - ui.downClientX, e.clientY - ui.downClientY)
-      if (e.pointerType === 'mouse') {
-        if (moveDist > 6) {
-          const startT = ui.downTile || ui.lastDragTile
-          ui.boxSelecting = true
-          ui.boxSelection = { x1: startT.x, y1: startT.y, x2: tile.x, y2: tile.y }
-          ui.dragMoved = true
-          ui.lastDragTile = tile
-        }
-        return
-      }
-      if (moveDist > 12 && (tile.x !== ui.lastDragTile.x || tile.y !== ui.lastDragTile.y)) {
-        if (ui.longPressTimer) {
-          clearTimeout(ui.longPressTimer)
-          ui.longPressTimer = null
-          ui.longPressTile = null
-        }
+      if (moveDist > (e.pointerType === 'mouse' ? 6 : 12)) {
+        if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
+        ui.longPressTimer = null
+        ui.longPressTile = null
+        const start = ui.downTile || ui.lastDragTile
+        ui.boxSelecting = true
+        ui.boxSelection = { x1: start.x, y1: start.y, x2: tile.x, y2: tile.y }
         ui.dragMoved = true
-        demolishAt(game, ui.lastDragTile.x, ui.lastDragTile.y)
-        demolishAt(game, tile.x, tile.y)
         ui.lastDragTile = tile
-        updateInspector()
       }
       return
     }

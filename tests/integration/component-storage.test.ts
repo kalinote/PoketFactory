@@ -149,7 +149,7 @@ test('兼容设备与新版共存，扩散、拆分相关配置和堵塞中的�
   expect(() => restoreJson(JSON.stringify({ ...saved, modules: [{ id: 10, purity: { 1: 101 } }] }))).toThrow()
 })
 
-test('疏水阀无液体接收端时保持积液，接通低压管后恢复', () => {
+test('排液口无液体接收端时保持积液，接通低压管后恢复', () => {
   const { g, x, y } = experiment()
   const trap = createBuilding('steam_trap', 1),
     src = createBuilding('pipe', 1),

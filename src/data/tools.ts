@@ -12,10 +12,10 @@ export const categories: Record<string, { label: string; items: BuildingId[] }> 
   logistics: { label: '固体', items: ['belt', 'insulated_belt', 'splitter', 'merger', 'bridge'] },
   fluid: {
     label: '流体',
-    items: ['pipe', 'hp_pipe', 'insulated_pipe', 'valve', 'compressor', 'regulator', 'vent'],
+    items: ['pipe', 'hp_pipe', 'insulated_pipe', 'valve', 'compressor', 'regulator', 'vent', 'steam_trap'],
   },
   storage: { label: '仓储', items: ['storage', 'packer', 'bottler', 'tank', 'hp_tank', 'tank_ext'] },
-  heat: { label: '热力', items: ['heat_pipe', 'heat_exchanger', 'steam_trap'] },
+  heat: { label: '热力', items: ['heat_pipe', 'heat_exchanger'] },
   power: {
     label: '电力',
     items: ['solar', 'terminal', 'relay', 'turbine', 'hydro_turbine', 'cell'],
@@ -53,4 +53,6 @@ export const hints: Partial<Record<BuildingId, string>> = {
   assembler: '放置后选配方',
   splitter: '可覆盖传送带',
   valve: '可覆盖低压管',
+  vent: '只排气体',
+  steam_trap: '接低压管 · 箭头朝水池或储罐',
 }

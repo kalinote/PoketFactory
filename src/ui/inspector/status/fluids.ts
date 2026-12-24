@@ -174,7 +174,7 @@ export function showFluidStatus(
     const stock = Object.entries(b.held)
       .map(([key, v]) => `${FLUIDS[key]?.name} ${litres(v)}${liquid ? 'L' : 'SL'}`)
       .join(' + ')
-    rateEl.textContent = `滞留 ${stock} · ${liquid ? (b.type === 'hp_pipe' ? '排尽气体后取液' : '接疏水阀回收') : '接排气口或储罐'}`
+    rateEl.textContent = `滞留 ${stock} · ${liquid ? (b.type === 'hp_pipe' ? '排尽气体后取液' : '接排液口回收') : '接排气口或储罐'}`
   }
   const invBoxF = element('storageInvBox')
   if (invBoxF) invBoxF.classList.remove('show')

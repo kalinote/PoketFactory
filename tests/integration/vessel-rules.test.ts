@@ -87,7 +87,7 @@ test('两个密封容积与一面导热壁组成夹套容器，断开再接通�
   expect(resumed.second).toBeLessThan(b)
 })
 
-test('新增溶液经疏水阀进入自然水域并由原有泵重新抽入，补给仅计实际流量', () => {
+test('新增溶液经排液口进入自然水域并由原有泵重新抽入，补给仅计实际流量', () => {
   const { g, x, y } = experiment()
   g.world.obstacles[x + 2 + ',' + y] = 'water'
   const trap = createBuilding('steam_trap', 1)

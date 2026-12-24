@@ -1,3 +1,4 @@
+import { siteOf, UP } from '@/world/space/geometry'
 import { drawConstruction, constructionLabel } from './construction'
 import { column } from '@/simulation/environment/air'
 import { game } from '@/app/session'
@@ -19,12 +20,11 @@ import { getEnvTemp, getEnvWindSpeed, getTileBaseTemp } from '@/simulation/envir
 import { ui } from '@/ui/state'
 import { getBuildingAt, getObstacle } from '@/world/grid'
 import { evaluatePlacement, hasHoverPreview } from '@/world/placement'
-import { getBoxBounds, getBuildingsInBox } from '@/world/selection'
+import { getBoxBounds, targetsInBox } from '@/world/selection'
 
-export function drawOverlays(w: number) {
+export function drawOverlays() {
   drawThermalOverlay()
   drawPowerAndSelection()
-  drawDemolitionOverlay(w)
   drawConstruction()
   if (!ui.route) drawPlacementPreview()
 }
@@ -260,7 +260,7 @@ function drawPowerAndSelection() {
   }
 }
 
-function drawDemolitionOverlay(w: number) {
+export function drawDemolitionOverlay(w: number) {
   // Long-press progress ring (delayed 120ms so quick taps never flash the ring)
   if (ui.longPressTile && !ui.boxSelecting && ui.longPressTimer) {
     const elapsed = performance.now() - ui.longPressStartTs
@@ -322,9 +322,31 @@ function drawDemolitionOverlay(w: number) {
     drawRoundedRect(bx + 1, by + 1, bw - 2, bh - 2, 6)
     ctx.fill()
 
-    // Highlight each matched building inside the box
-    const matched = getBuildingsInBox(game, ui.boxSelection)
-    for (const { x, y } of matched) {
+    const box = ui.boxSelection
+    const { buildings, panels } = box.selected ?? targetsInBox(game, box, box.single)
+    const count = buildings.length + panels.length
+    const size = ui.tileSize
+    // Highlight the physical edges over the roof. Nested outlines keep
+    // floors, roofs and machines distinct when they share the same cell.
+    for (const p of panels) {
+      const { x, y } = siteOf(p.cell)
+      ctx.save()
+      ctx.translate((x + 0.5) * size, (y + 0.5) * size)
+      ctx.fillStyle = '#ff6556'
+      if (p.dir < UP) {
+        ctx.rotate((p.dir * Math.PI) / 2)
+        ctx.fillRect(-size / 2, -size / 2 - 2.5, size, 5)
+      } else {
+        const half = size / 2 - (p.dir === UP ? 5 : 9)
+        ctx.fillStyle = '#fa533746'
+        ctx.fillRect(-half, -half, 2 * half, 2 * half)
+        ctx.strokeStyle = p.dir === UP ? '#ff9263' : '#ffe0a7'
+        ctx.lineWidth = 2.4
+        ctx.strokeRect(-half, -half, 2 * half, 2 * half)
+      }
+      ctx.restore()
+    }
+    for (const { x, y } of buildings) {
       ctx.strokeStyle = '#f87171'
       ctx.lineWidth = 2.2
       drawRoundedRect(x * ui.tileSize + 2, y * ui.tileSize + 2, ui.tileSize - 4, ui.tileSize - 4, 6)
@@ -340,8 +362,8 @@ function drawDemolitionOverlay(w: number) {
     ctx.setLineDash([])
 
     // Live count pill on top of selection box
-    if (ui.boxSelecting || matched.length > 0) {
-      const label = `已选 ${matched.length} 座`
+    if (ui.boxSelecting || count > 0) {
+      const label = `已选 ${count} 项`
       ctx.font = '700 11px sans-serif'
       const tw = ctx.measureText(label).width + 12
       const lx = Math.max(4, Math.min(w - tw - 4, bx + bw / 2 - tw / 2))

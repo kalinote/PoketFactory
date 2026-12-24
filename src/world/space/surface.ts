@@ -84,12 +84,20 @@ export interface FaceHit {
 }
 // Work in cell fractions so that zoom and device pixel ratio never change
 // which side owns a shared panel. Only present physically hit candidates.
-export function pickFaces(w: WorldState, x: number, y: number, fx: number, fy: number, reveal = false) {
+export function pickFaces(
+  w: WorldState,
+  x: number,
+  y: number,
+  fx: number,
+  fy: number,
+  reveal = false,
+  tolerance = 0.23,
+) {
   const s = w.space
   const hits: FaceHit[] = []
   const distances = [fy, 1 - fx, 1 - fy, fx]
   const dirs = ([0, 1, 2, 3] as const)
-    .filter((d) => distances[d]! < 0.23)
+    .filter((d) => distances[d]! < tolerance)
     .sort((a, b) => distances[a]! - distances[b]!)
   const c = columnAt(w, x, y, w.level, reveal)
   const covered = c.cap && c.bed > w.level
@@ -108,4 +116,23 @@ export function pickFaces(w: WorldState, x: number, y: number, fx: number, fy: n
   }
   if (!hits.length && c.cap) hits.push({ cell: c.cap.cell, dir: c.cap.dir })
   return hits
+}
+
+// A visible cover shields the machine underneath. A machine shields its
+// footing, but a nearby wall can still be targeted from either side.
+export function demolitionFace(
+  w: WorldState,
+  x: number,
+  y: number,
+  fx: number,
+  fy: number,
+  touch: boolean,
+  reveal = false,
+) {
+  const id = cellId(x, y, w.level)
+  const cover = panelAt(w.space, id, UP)
+  if (cover && !reveal) return cover
+  const hit = pickFaces(w, x, y, fx, fy, reveal, touch ? 0.32 : 0.23)[0]
+  if (!hit || (hit.dir >= UP && buildingAt(w, id))) return
+  return panelAt(w.space, hit.cell, hit.dir)
 }

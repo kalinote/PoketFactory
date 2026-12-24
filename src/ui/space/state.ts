@@ -1,4 +1,4 @@
-import { cam } from '@/rendering/camera'
+import { cam, releaseInspectorOffset } from '@/rendering/camera'
 import { game } from '@/app/session'
 import type { Position } from '@/core/types/building'
 import type { WorldState } from '@/core/types/game'
@@ -136,6 +136,10 @@ export function switchLevel(z: number) {
     return true
   }
   if (z === level || z < space.minZ || z > space.maxZ) return false
+  if (ui.boxSelection) {
+    releaseTime()
+    releaseInspectorOffset()
+  }
   if (ui.longPressTimer) clearTimeout(ui.longPressTimer)
   if (ui.rightDemolishTimer) clearTimeout(ui.rightDemolishTimer)
   ui.longPressTimer = ui.rightDemolishTimer = null

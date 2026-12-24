@@ -1,3 +1,5 @@
+import type { Panel } from '@/core/types/space'
+import type { Group, DemolitionTargets } from '@/world/selection'
 import type { Box, Chamber, Direction, Position, Tank } from '@/core/types/building'
 import type { Tool } from '@/data/tools'
 import type { RoutePlan } from '@/world/plan'
@@ -43,7 +45,8 @@ export interface UIState {
   longPressTile: Position | null
   longPressStartTs: number
   boxSelecting: boolean
-  boxSelection: Box | null
+  boxSelection:
+    (Box & { single?: Panel; selected?: DemolitionTargets; excluded?: Set<Group>; signature?: string }) | null
   tileSize: number
   viewW: number
   viewH: number

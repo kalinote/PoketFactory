@@ -3,7 +3,7 @@ import { isBelt } from '@/buildings/guards'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Direction } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
-import type { BuildingId } from '@/data/buildings'
+import { BUILDING_NAMES, type BuildingId } from '@/data/buildings'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
 export function getMachineForcedInMask(x: number, y: number, includePipeIn = false) {
@@ -54,7 +54,7 @@ export const PORT_NB_SHORT: Partial<Record<BuildingId, string>> = {
   hp_pipe: '高压管',
   insulated_pipe: '隔热管',
   valve: '管道阀',
-  steam_trap: '疏水阀',
+  steam_trap: BUILDING_NAMES.steam_trap,
   tank: '储罐',
   hp_tank: '高压罐',
   tank_ext: '罐扩展',
@@ -63,7 +63,7 @@ export const PORT_NB_SHORT: Partial<Record<BuildingId, string>> = {
   membrane: '膜分离器',
   gas_sep: '旧分离阀',
   electrolyzer: '电解槽',
-  vent: '排气口',
+  vent: BUILDING_NAMES.vent,
   heat_pipe: '导热管',
   heat_exchanger: '换热器',
   turbine: '气轮机',

@@ -141,7 +141,7 @@ test('同一总压下仅高分压组分液化，高于临界温度或空间不�
   expect(tank.fluids).toEqual({ steam: 100 })
 })
 
-test('混气管保持单相输送，疏水阀回收滞留的甲醇，不带走载气', () => {
+test('混气管保持单相输送，排液口回收滞留的甲醇，不带走载气', () => {
   const game = world()
   const pipe = createBuilding('pipe', 0)
   pipe.temp = 20

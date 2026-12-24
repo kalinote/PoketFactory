@@ -263,7 +263,7 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
     topTxt = `运行状态：${b.stateTag || (active ? '运转中' : '待机')}`
     botTxt =
       b.type === 'steam_trap'
-        ? `排水速率 ${(b.lastDrainLS || 0).toFixed(1)} L/s`
+        ? `排液速率 ${(b.lastDrainLS || 0).toFixed(1)} L/s`
         : b.type === 'vent'
           ? `排气速率 ${(b.ventRate || 0).toFixed(1)} SL/s`
           : ''

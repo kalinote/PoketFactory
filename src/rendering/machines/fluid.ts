@@ -320,7 +320,7 @@ export function drawSteamTrap(b: Building<'steam_trap'>, { px, py, cx, cy }: Til
   ctx.font = '800 9px sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText('疏水', cx, cy)
+  ctx.fillText('排液', cx, cy)
 }
 
 export function drawVent(b: Building<'vent'>, { px, py, cx, cy, isPreview }: TileFrame) {

@@ -462,8 +462,8 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
         compressor: { bg: '#292012', bd: '#f59e0b', ch: '压', col: '#fde68a' },
         regulator: { bg: '#0f2922', bd: '#34d399', ch: '减', col: '#a7f3d0' },
         heat_pipe: { bg: '#3b150c', bd: '#f97316', ch: '导', col: '#fdba74' },
-        steam_trap: { bg: '#0f2937', bd: '#38bdf8', ch: '疏', col: '#bae6fd' },
-        vent: { bg: '#1e293b', bd: '#94a3b8', ch: '排', col: '#cbd5e1' },
+        steam_trap: { bg: '#0f2937', bd: '#38bdf8', ch: '液', col: '#bae6fd' },
+        vent: { bg: '#1e293b', bd: '#94a3b8', ch: '气', col: '#cbd5e1' },
       }
       const st = styles[t.type] || { bg: '#1e293b', bd: '#64748b', ch: t.name.slice(0, 2), col: '#e2e8f0' }
       rRect(px + 3, py + 3, ts - 6, ts - 6, 7)

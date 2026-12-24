@@ -1,11 +1,27 @@
+import { ensureSelectedVisibleAboveInspector, releaseInspectorOffset } from '@/rendering/camera'
 import { game } from '@/app/session'
-import { COSTS } from '@/data/buildings'
+import { faceNames, formatLevel, plates } from '@/data/structure'
 import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
 import { ui } from '@/ui/state'
-import { demolishBox, getBuildingsInBox } from '@/world/selection'
+import { holdTime, releaseTime } from './space/state'
+import { heightOf } from '@/world/space/geometry'
+import {
+  demolishTargets,
+  targetsInBox,
+  filterTargets,
+  previewDemolition,
+  groups,
+  panelGroup,
+} from '@/world/selection'
+
+const labels = { building: '建筑', wall: '墙体', floor: '底板', roof: '顶盖' }
 
 export function clearBoxSelection() {
+  if (ui.boxSelection) {
+    releaseTime()
+    releaseInspectorOffset()
+  }
   ui.boxSelecting = false
   ui.boxSelection = null
   ui.longPressTile = null
@@ -13,41 +29,90 @@ export function clearBoxSelection() {
     clearTimeout(ui.longPressTimer)
     ui.longPressTimer = null
   }
-  const bar = element('batchDemolishBar')
-  if (bar) bar.classList.remove('show')
+  element('batchDemolishBar').classList.remove('show')
 }
 
 export function updateBatchDemolishBar() {
   const bar = element('batchDemolishBar')
-  if (!bar) return
-  if (!ui.boxSelection || ui.boxSelecting) {
+  const box = ui.boxSelection
+  if (!box || ui.boxSelecting) {
     bar.classList.remove('show')
     return
   }
-  const items = getBuildingsInBox(game, ui.boxSelection)
-  if (items.length === 0) {
+  const { single } = box
+  const all = targetsInBox(game, box, single)
+  if (!all.buildings.length && !all.panels.length) {
     clearBoxSelection()
+    showToast('本层选区内没有可拆除的建筑或板件')
     return
   }
-  const totalRefund = game.runtime.creativeMode ? 0 : items.reduce((s, it) => s + (COSTS[it.b.type] || 0), 0)
+  holdTime()
+  const counts = { building: all.buildings.length, wall: 0, floor: 0, roof: 0 }
+  for (const panel of all.panels) counts[panelGroup(panel)]++
+  const choices = groups.filter((k) => counts[k])
+  const filters = element('batchGroups')
+  if (!box.excluded) {
+    box.excluded = new Set()
+    filters.hidden = choices.length < 2
+    filters.innerHTML = filters.hidden
+      ? ''
+      : choices
+          .map(
+            (k) =>
+              '<label><input type="checkbox" value="' +
+              k +
+              '" checked>' +
+              labels[k] +
+              ' ' +
+              counts[k] +
+              '</label>',
+          )
+          .join('')
+  }
+  for (const k of choices) {
+    const input = filters.querySelector<HTMLInputElement>('input[value="' + k + '"]')
+    if (input && !input.checked) box.excluded.add(k)
+    else box.excluded.delete(k)
+  }
+  const selected = filterTargets(all, box.excluded)
+  box.selected = selected
+  const plan = previewDemolition(game, selected)
+  box.signature = plan.signature
+  const title = single
+    ? plates[single.material].name + labels[panelGroup(single)] + ' · ' + faceNames[single.dir] + '面'
+    : choices.length === 1
+      ? labels[choices[0]!] + ' × ' + plan.count
+      : '框选拆除'
+  element('batchTitle').textContent =
+    formatLevel(single ? heightOf(single.cell) : game.world.level) + ' · ' + title
   element('batchInfo').textContent = game.runtime.creativeMode
-    ? `已选 ${items.length} 座 · 创造模式免费拆除`
-    : `已选 ${items.length} 座 · 退还 +$${totalRefund}`
-  element('btnConfirmBatchDemolish', 'button').textContent = `批量拆除 (${items.length})`
+    ? '创造模式'
+    : plan.error
+      ? ''
+      : '退还 +$' + plan.totalRefund
+  const status = element('batchRisk')
+  status.textContent = plan.error || plan.warning
+  status.hidden = !status.textContent
+  const confirm = element('btnConfirmBatchDemolish', 'button')
+  confirm.disabled = !!plan.error
+  confirm.textContent = single ? '确认拆除' : `批量拆除 (${plan.count})`
   bar.classList.add('show')
+  ensureSelectedVisibleAboveInspector()
 }
 
 export function executeBatchDemolish() {
-  if (!ui.boxSelection) return false
-  const result = demolishBox(game, ui.boxSelection)
+  const box = ui.boxSelection
+  if (!box?.signature || !box.excluded || ui.boxSelecting) return false
+  const selected = filterTargets(targetsInBox(game, box, box.single), box.excluded)
+  const result = demolishTargets(game, selected, box.signature)
+  if (!result) {
+    updateBatchDemolishBar()
+    return false
+  }
   clearBoxSelection()
-  if (!result) return false
-  const { count, totalRefund } = result
   ui.selectedCell = null
   showToast(
-    game.runtime.creativeMode
-      ? `已批量拆除 ${count} 座建筑`
-      : `已批量拆除 ${count} 座建筑，退还 +$${totalRefund}`,
+    '已拆除 ' + result.count + ' 项' + (game.runtime.creativeMode ? '' : ' · 退还 +$' + result.totalRefund),
   )
   return true
 }

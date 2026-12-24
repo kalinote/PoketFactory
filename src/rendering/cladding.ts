@@ -1,0 +1,113 @@
+import type { Face, Panel, Plate } from '@/core/types/space'
+import type { visibleFaces } from '@/world/space/sections'
+import { COLS } from '@/data/balance'
+import { DOWN, UP } from '@/world/space/geometry'
+import { ui } from '@/ui/state'
+import { ctx } from './surface'
+
+// Finish colours are visual only. Roof courses run continuously across
+// adjoining sheets. Cut walls retain the colour of their core material.
+const finishes: Record<Plate, { face: string; light: string; roof: string; lip: string; seam: string }> = {
+  iron: { face: '#d6d3c6', light: '#fff9e6', roof: '#b75e43', lip: '#e18b64', seam: '#803f32' },
+  copper: { face: '#da9466', light: '#ffc798', roof: '#c77a44', lip: '#efaa70', seam: '#89482e' },
+  insulated: { face: '#e1c893', light: '#ffebbb', roof: '#b28a50', lip: '#e0b97d', seam: '#725536' },
+}
+const half = 8
+type Faces = ReturnType<typeof visibleFaces>
+function rect(x: number, y: number, w: number, h: number, color: string) {
+  ctx.fillStyle = color
+  ctx.fillRect(x, y, w, h)
+}
+
+export function roof(p: Panel) {
+  const f = finishes[p.material]
+  rect(-19, -19, 38.5, 38.5, f.roof)
+  // One overlap per sheet, with two lighter folds between courses.
+  rect(-19, -19, 38, 1.5, f.lip)
+  rect(-19, -17.5, 38, 4, '#ffdeb02e')
+  rect(-19, -13.5, 38, 1.5, '#391a2044')
+  rect(-19, 6, 38, 1.5, '#391a2057')
+  rect(-19, 7.5, 38, 1, '#ffcf9a32')
+  rect(-19, 16, 38, 3, f.seam)
+  rect(17, -19, 2, 38, '#3816184a')
+}
+
+// Wall centres sit on shared grid lines, leaving the cell centre free
+// for inspection. Keeping the drawing axes fixed also keeps the light
+// direction identical regardless of which side owns the panel.
+export function wall(p: Panel, side: Face) {
+  const vertical = side % 2 === 1
+  const x = side === 1 ? 19 - half : side === 3 ? -19 - half : -19
+  const y = side === 0 ? -19 - half : side === 2 ? 19 - half : -19
+  const w = vertical ? 2 * half : 38,
+    h = vertical ? 38 : 2 * half
+  block(p, x, y, w, h)
+}
+
+function block(p: Panel, x: number, y: number, w: number, h: number) {
+  const f = finishes[p.material]
+  rect(x, y, w, h, '#89877d')
+  rect(x, y, w - 1, h - 1, f.light)
+  rect(x + 1.5, y + 1.5, w - 3, h - 3, f.face)
+  rect(x + 3, y + 3, w - 6, h - 6, '#50483c4a')
+  rect(x + 4, y + 4, w - 8, h - 8, '#fffbe78a')
+  if (p.temp > 85) rect(x + 5, y + 5, w - 10, h - 10, p.temp > 250 ? '#f47745' : '#f9c365')
+}
+
+// Fill only true right-angle joints. A lone wall ends at the grid line.
+export function corners(faces: Faces) {
+  const ends = new Map<number, Panel>()
+  const joints = new Map<number, Panel>()
+  const stride = COLS + 1
+  for (const { panel, x, y, side } of faces) {
+    if (side >= UP) continue
+    const first = (y + Number(side === 2)) * stride + x + Number(side === 1)
+    for (const key of [first, first + (side % 2 ? stride : 1)]) {
+      const other = ends.get(key)
+      if (other && other.dir % 2 !== side % 2) joints.set(key, side % 2 ? other : panel)
+      ends.set(key, panel)
+    }
+  }
+  return Array.from(joints, ([key, panel]) => ({
+    x: (key % stride) * 38 - half,
+    y: Math.floor(key / stride) * 38 - half,
+    panel,
+  }))
+}
+type Joints = ReturnType<typeof corners>
+
+export function drawCorners(joints: Joints) {
+  if (!joints.length) return
+  ctx.save()
+  ctx.scale(ui.tileSize / 38, ui.tileSize / 38)
+  for (const { x, y, panel } of joints) block(panel, x, y, 2 * half, 2 * half)
+  ctx.restore()
+}
+
+// Fill the union once per shadow band, before any machinery is drawn.
+// Overlapping walls and roofs must not leave a dark grid of extra shadows.
+export function castShadows(faces: Faces, joints: Joints) {
+  if (!faces.length) return
+  const t = ui.tileSize
+  ctx.save()
+  ctx.scale(t / 38, t / 38)
+  for (const [dx, dy, color] of [
+    [13, 14, '#0b191538'],
+    [9, 10, '#09151750'],
+    [3, 4, '#1011194a'],
+  ] as const) {
+    ctx.beginPath()
+    for (const { x, y, side } of faces) {
+      if (side === DOWN) continue
+      const left = x * 38 + dx,
+        top = y * 38 + dy
+      if (side === UP) ctx.rect(left, top, 38, 38)
+      else if (side % 2 === 1) ctx.rect(left + (side === 1 ? 38 : 0) - half, top, 2 * half, 38)
+      else ctx.rect(left, top + (side === 2 ? 38 : 0) - half, 38, 2 * half)
+    }
+    for (const j of joints) ctx.rect(j.x + dx, j.y + dy, 2 * half, 2 * half)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  ctx.restore()
+}

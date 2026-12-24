@@ -24,9 +24,7 @@ export function bindInputControls() {
     clearBoxSelection()
   })
 
-  element('batchCancel', 'button').addEventListener('click', () => {
-    clearBoxSelection()
-  })
+  element('batchGroups').addEventListener('change', updateBatchDemolishBar)
 
   element('btnZoomIn', 'button').addEventListener('click', () => {
     ensureAudio()
@@ -88,6 +86,7 @@ export function bindInputControls() {
 
   element('btnPause', 'button').addEventListener('click', () => {
     ensureAudio()
+    if (ui.boxSelection) return showToast('请先确认或取消拆除')
     if (workshop.preview) return showToast('请先确认或取消施工')
     workshop.held = null
     workshop.undo = null
@@ -100,6 +99,7 @@ export function bindInputControls() {
 
   element('btnSpeed', 'button').addEventListener('click', () => {
     ensureAudio()
+    if (ui.boxSelection) return showToast('请先确认或取消拆除')
     if (workshop.preview) return showToast('请先确认或取消施工')
     workshop.held = null
     game.runtime.speedMult = game.runtime.speedMult === 1 ? 2 : 1

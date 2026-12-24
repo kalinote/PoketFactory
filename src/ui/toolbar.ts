@@ -50,13 +50,7 @@ export function syncMenuUI() {
     element('dockHint').textContent = [shortNames[tool] ?? BUILDING_NAMES[tool], price, hints[tool]]
       .filter(Boolean)
       .join(' · ')
-  } else
-    element('dockHint').textContent =
-      tool === 'pan'
-        ? ''
-        : matchMedia('(pointer: coarse)').matches
-          ? '点按拆除 · 长按框选'
-          : '点击拆除 · 拖动框选'
+  } else element('dockHint').textContent = tool === 'pan' ? '' : '点选建筑或板件 · 拖动框选本层'
   if (!element('catalog').hidden) renderSubMenu(ui.activeMenuCat)
 }
 export function updateCanvasCursor(tile: Position | null = null) {

@@ -361,6 +361,7 @@ export function refreshWorkshop(time = 0) {
     ok.innerHTML = text
     ok.dataset.content = text
   }
+  element('zRemove').hidden = ws.page !== 'inspect' || !ws.hit || !!ws.sheet
   const cancel = element('zCancel')
   cancel.hidden = false
   if (cancel.textContent !== a.secondary) cancel.textContent = a.secondary

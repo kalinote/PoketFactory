@@ -34,15 +34,15 @@ function ensureTerrainCache() {
           ? biome.floorA
           : biome.floorB
       tc.fillRect(px, py, T, T)
-      const specks = ['#13251b2b', '#cdde821a', '#bfce7a18', '#17271f30']
-      for (let k = 0; k < 18; k++) {
+      const specks = ['#182e2021', '#e7ed9922', '#f1eeae1c', '#22392320']
+      for (let k = 0; k < 6; k++) {
         tc.fillStyle = specks[roll(4)]!
-        tc.fillRect(px + roll(T - 5), py + roll(T - 3), roll(4) + 2, roll(3) + 1)
+        tc.fillRect(px + roll(T - 5), py + roll(T - 3), roll(3) + 1, roll(2) + 1)
       }
-      if (!dark && !obs && !getOre(game, x, y) && !roll(4)) {
+      if (!dark && !obs && !getOre(game, x, y) && !roll(9)) {
         const a = px + roll(T - 15),
           b = py + roll(T - 15) + 7
-        for (let j = 0; j < 5; j++) {
+        for (let j = 0; j < 3; j++) {
           const m = a + roll(12),
             n = b + roll(5)
           tc.fillStyle = '#213326ac'
@@ -51,11 +51,9 @@ function ensureTerrainCache() {
           tc.fillRect(m, n - 2, 2, 3)
         }
       }
-      tc.fillStyle = '#1321203b'
+      tc.fillStyle = '#1b2e212c'
       tc.fillRect(px, py, T, 1)
-      tc.fillRect(px, py, 1, T)
-      tc.fillStyle = '#bdc69a65'
-      tc.fillRect(px, py, 2, 2)
+      tc.fillRect(px, py + 1, 1, T - 1)
       if (obs === 'water') {
         continue
       } else if (obs === 'rock' && game.world.level !== 0) {

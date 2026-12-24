@@ -1,5 +1,5 @@
 import type { Box, Direction } from '@/core/types/building'
-import type { BuildingId } from '@/data/buildings'
+import { BUILDING_NAMES, type BuildingId } from '@/data/buildings'
 export interface BlueprintTile {
   c: number
   r: number
@@ -348,7 +348,7 @@ export const BLUEPRINTS = {
       '压缩机将低压气送入高压管网，配合换热器冷却至 31°C 以下且压强超 64.3bar 时，CO₂ 在高压罐内自动液化储存。',
   },
   steam_trap_hx: {
-    title: '换热器余热汽化 + 疏水阀防液封',
+    title: '回收余热制蒸汽，用排液口防止积液',
     cols: 5,
     rows: 3,
     terrains: [{ c: 0, r: 0, kind: 'water' }],
@@ -371,13 +371,13 @@ export const BLUEPRINTS = {
         r: 1,
         type: 'steam_trap',
         dir: 2,
-        name: '疏水阀',
+        name: BUILDING_NAMES.steam_trap,
         state: '将冷凝水送入下方储罐，防止液封',
       },
       { c: 2, r: 2, type: 'tank', name: '储罐', state: '接收冷凝水，满罐时及时排空或接回水管' },
       { c: 4, r: 0, type: 'vent', name: '排气口', state: '为轮机排汽保留出口' },
     ],
-    caption: '用换热器把高温腔的余热导给水管。疏水阀后接蒸汽管，前接储罐。积液时检查储罐余量与背压。',
+    caption: '用换热器把高温腔的余热导给水管。把排液口接在蒸汽管旁，箭头朝向储罐。积液时检查储罐余量与背压。',
   },
   hydro_power: {
     title: '高压水流做功与排水',

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { BUILDING_GUIDES } from '@/data/guide/buildings'
 import { MACHINE_SPECS } from '@/data/guide/wiki'
 import { categories } from '@/data/tools'
-import { isBuildable } from '@/data/buildings'
+import { BUILDING_NAMES, isBuildable } from '@/data/buildings'
 import { ITEMS } from '@/data/items'
 import { FLUIDS } from '@/data/fluids'
 import { GUIDE_RECIPES } from '@/ui/guide/recipeCatalog'
@@ -47,4 +47,20 @@ it('百科相图能处理所有现有流体和固体，不生成无效曲线坐�
   for (const [key, def] of Object.entries(ITEMS))
     expect(renderPhaseCurveSvg('solid', key, def)).not.toMatch(/NaN|Infinity/)
   expect(renderPhaseCurveSvg('fluid', 'water', FLUIDS.water)).toContain('<svg')
+})
+
+it('排液口与排气口在流体目录中相邻，指南和百科采用同样的名称与分类', () => {
+  const fluid = categories.fluid!.items
+  expect(fluid.slice(-2)).toEqual(['vent', 'steam_trap'])
+  expect(categories.heat!.items).not.toContain('steam_trap')
+  expect(BUILDING_NAMES.steam_trap).toBe('排液口')
+  for (const k of fluid) {
+    expect(BUILDING_GUIDES.find((entry) => entry.k === k)).toMatchObject({ cat: 'fluid', catName: '流体' })
+  }
+  for (const k of ['vent', 'steam_trap'] as const) {
+    expect(MACHINE_SPECS.find((entry) => entry.k === k)).toMatchObject({
+      cat: '流体',
+      name: BUILDING_NAMES[k],
+    })
+  }
 })

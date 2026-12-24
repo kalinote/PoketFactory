@@ -96,6 +96,7 @@
               <strong id="zLocation"></strong><small id="zDetail"></small>
             </button>
             <button id="zParameter" hidden></button>
+            <button id="zRemove" hidden>拆除</button>
             <button id="zCancel" hidden>取消</button>
             <button id="zConfirm" class="z-primary"></button>
           </div>
@@ -238,23 +239,18 @@
           </div>
         </div>
 
-        <div class="inspector-bar" id="batchDemolishBar" style="border-color: rgba(248, 113, 113, 0.65)">
-          <div class="inspector-head">
-            <div class="inspector-title" style="color: #fca5a5">
-              <span>框选拆除</span>
-              <span class="inspector-sub" id="batchInfo">已选 0 座 · 退还 +$0</span>
-            </div>
-            <button class="close-btn" id="batchCancel" style="width: 26px; height: 26px; font-size: 13px">
-              ✕
-            </button>
+        <section class="inspector-bar" id="batchDemolishBar" aria-label="拆除预览">
+          <div class="demolition-summary">
+            <strong id="batchTitle"></strong>
+            <span id="batchInfo"></span>
           </div>
-          <div class="inspector-controls">
-            <button class="btn-primary" id="btnConfirmBatchDemolish" style="flex: 1; padding: 7px 12px">
-              确认批量拆除
-            </button>
-            <button class="btn-secondary" id="btnCancelBatchDemolish" style="padding: 7px 12px">取消</button>
+          <div id="batchGroups" role="group" aria-label="选择要拆除的类别" hidden></div>
+          <div id="batchRisk" role="status" hidden></div>
+          <div class="demolition-actions">
+            <button id="btnCancelBatchDemolish">取消</button>
+            <button id="btnConfirmBatchDemolish">确认拆除</button>
           </div>
-        </div>
+        </section>
       </main>
 
       <footer class="dock" id="dock">
@@ -391,6 +387,7 @@
                 <button class="filter-pill" data-gcat="prod">生产</button>
                 <button class="filter-pill" data-gcat="craft">制造</button>
                 <button class="filter-pill" data-gcat="logi">物流</button>
+                <button class="filter-pill" data-gcat="fluid">流体</button>
                 <button class="filter-pill" data-gcat="power">电力</button>
               </div>
             </div>

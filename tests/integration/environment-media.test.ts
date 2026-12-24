@@ -31,7 +31,7 @@ function fan(mode: string) {
     blowMode: mode,
   })
 }
-test('疏水阀热排水使同格水泵升温，远端取水仍冷，停止回排后水温恢复', () => {
+test('排液口热排水使同格水泵升温，远端取水仍冷，停止回排后水温恢复', () => {
   const g = factory()
   const pipe = createBuilding('pipe', 1)
   pipe.temp = 85

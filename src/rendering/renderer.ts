@@ -6,7 +6,7 @@ import { cam } from '@/rendering/camera'
 import { drawItem } from '@/rendering/items'
 import { drawMachineTile } from '@/rendering/machines'
 import { drawAirOverlay } from './air'
-import { drawOverlays } from '@/rendering/overlays'
+import { drawOverlays, drawDemolitionOverlay } from '@/rendering/overlays'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
 import { ctx } from '@/rendering/surface'
@@ -36,7 +36,7 @@ export function render(visualDt = 0) {
   ctx.strokeRect(-1, -1, w + 2, h + 2)
 
   drawTerrain(w, h, visX0, visY0, visX1, visY1)
-  drawGroundFeatures(visX0, visY0, visX1, visY1)
+  const structure = drawGroundFeatures(visX0, visY0, visX1, visY1)
   const beltCells = drawBelts()
   drawPipes(visX0, visY0, visX1, visY1)
   for (let y = visY0; y <= visY1; y++) {
@@ -90,9 +90,10 @@ export function render(visualDt = 0) {
   drawTunnelCovers(beltCells)
   if (ui.airView) drawAirOverlay(ui.airView, visX0, visY0, visX1, visY1, visualDt)
   else {
-    drawOverlays(w)
+    drawOverlays()
     drawParticles()
   }
-  drawStructure(visX0, visY0, visX1, visY1)
+  drawStructure(structure)
+  if (!ui.airView) drawDemolitionOverlay(w)
   ctx.restore()
 }

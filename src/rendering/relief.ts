@@ -19,29 +19,31 @@ function box(x: number, y: number, w: number, h: number, color: string) {
 
 // Tile grain never changes during a flood. Keep it in a small atlas and
 // composite the actual colour, waterline and current separately each frame.
+// The surface stays orthographic. Each extra storey loses more skylight,
+// even in the centre of a broad excavation, far from the contact shadow.
+const strata = ['#796250', '#52433b', '#282426', '#252024', '#221e21', '#201b1e', '#1d191b', '#1b1719']
 let grain: HTMLCanvasElement | undefined
 function texture(seed: number, row: number) {
   if (!grain) {
     grain = document.createElement('canvas')
     grain.width = 38 * 32
-    grain.height = 38 * 5
+    grain.height = 38 * (strata.length + 1)
     const g = canvasContext(grain)
-    const colors = ['#886444', '#70503a', '#543f34', '#40312e']
     for (let u = 0; u < 32; u++) {
       const k = u * 73 + 43
       g.save()
       g.translate(38 * u, 0)
-      for (const color of colors) {
+      for (const color of strata) {
         g.fillStyle = color
         g.fillRect(0, 0, 38, 38)
-        g.fillStyle = '#1e171966'
+        g.fillStyle = '#160f162e'
         g.fillRect(0, 0, 38, 1)
-        g.fillRect(0, 0, 1, 38)
-        for (let i = 0; i < 13; i++) {
-          const a = (k + i * 53) % 33,
-            b = (i * 193 + k * 11 + i * i) % 34
-          g.fillStyle = a % 3 === 0 ? '#edc08b50' : '#20141246'
-          g.fillRect(a, b, 2 + (b % 4), 1 + (a % 2))
+        g.fillRect(0, 1, 1, 37)
+        for (let i = 0; i < 5; i++) {
+          const a = 3 + ((k * 13 + i * 47 + i * i * 3) % 31)
+          const b = 2 + ((k * 7 + i * 11 + i * i) % 33)
+          g.fillStyle = i === 2 ? '#f9daa212' : '#150d1735'
+          g.fillRect(a, b, 1 + (b % 3), 1 + (a % 2))
         }
         g.translate(0, 38)
       }
@@ -54,56 +56,35 @@ function texture(seed: number, row: number) {
       g.restore()
     }
   }
+  const smoothing = ctx.imageSmoothingEnabled
+  ctx.imageSmoothingEnabled = false
   ctx.drawImage(grain, (seed % 32) * 38, row * 38, 38, 38, 0, 0, 38, 38)
+  ctx.imageSmoothingEnabled = smoothing
 }
-// A wall lives entirely inside its lower tile. Bound the widths on
-// opposing sides so even an eight-deep single shaft keeps a visible floor.
-function cliff(seed: number, side: number, drop: number, wet: boolean, cut: boolean) {
-  const height = Math.min(drop, 12)
-  const deep = side === 0 ? 28 : side === 2 ? 5 : 13
-  const h = Math.max(wet ? 2.5 : 0, (deep * height) / (height + 1.55))
-  if (h < 0.25) return
+// Only the lower surface receives shade. The north and west lips occlude
+// the sun. Opposite lips get a narrow contact shadow, never a raised rim.
+// Limit the reach so the centre of even a single cell stays legible.
+function recess(side: number, drop: number, wet: boolean) {
+  const shade = side === 0 ? 13 : side === 3 ? 9 : 3.5
+  const exposure = Math.min(1, drop)
+  const reach = Math.min(19, shade * (0.45 + 0.55 * exposure + 0.24 * Math.max(0, drop - 1)))
+  const opacity = (side === 0 ? 0.76 : side === 3 ? 0.55 : 0.32) * (wet ? 0.26 + 0.63 * exposure : 1)
   ctx.save()
   ctx.translate(19, 19)
   ctx.rotate((side * Math.PI) / 2)
   ctx.translate(-19, -19)
-  const shadow = side === 0 ? Math.min(38 - h, 8 + height * 5) : side === 3 ? 6 : 3
-  if (shadow > 0) {
-    const fade = ctx.createLinearGradient(0, h, 0, h + shadow)
-    fade.addColorStop(0, '#130e16c9')
-    fade.addColorStop(1, '#140b1200')
-    ctx.fillStyle = fade
-    ctx.fillRect(0, h, 38, shadow)
+  ctx.globalAlpha = opacity
+  const fade = ctx.createLinearGradient(0, 0, 0, reach)
+  fade.addColorStop(0, '#0a0810')
+  fade.addColorStop(0.16, '#0a0810af')
+  fade.addColorStop(0.54, '#0b0a103b')
+  fade.addColorStop(1, '#0b0a1000')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, 38, reach)
+  if (wet) {
+    ctx.globalAlpha = 1
+    box(0, 0, 38, 1.15, '#b4f5df89')
   }
-  const n = Math.max(1, Math.ceil(height))
-  const dh = h / height
-  const light = side === 1 || side === 2
-  for (let i = 0; i < n; i++) {
-    const y = height > 0 ? Math.max(0, h - (n - i) * dh) : 0
-    const end = height > 0 ? h - (n - 1 - i) * dh : h
-    const band = end - y
-    const color = cut
-      ? '#665043'
-      : light
-        ? ['#ce9355', '#b47e4b', '#8b6240']
-        : ['#a86b3e', '#815032', '#694331']
-    box(0, y, 38, band, typeof color === 'string' ? color : color[Math.min(i, 2)]!)
-    if (band > 2) {
-      for (let j = 0; j < 6; j++)
-        box(
-          (seed + i * 13 + 17 * j) % 34,
-          y + 0.6 + (((j * 3 + seed) % 5) * band) / 7,
-          2 + ((seed + i + j) % 3),
-          1.3,
-          j % 2 ? '#412a2080' : '#ffc8844e',
-        )
-      box(0, y, 38, 1, '#f5c28288')
-    }
-    box(0, end - Math.min(1.5, band / 2), 38, Math.min(1.5, band / 2), '#241820bc')
-  }
-  box(0, 0, 38, 1.6, cut ? '#b59370' : wet ? '#e2ce89' : '#ffd08b')
-  box(0, 0, 38, 0.8, '#221c13dd')
-  if (wet) box(0, h - 0.7, 38, 1.6, '#92edd8')
   ctx.restore()
 }
 
@@ -119,7 +100,7 @@ function pool(w: WorldState, c: Column, seed: number) {
   box(0, 0, 38, 38, '#052435')
   ctx.globalAlpha = 1
   const t = game.runtime.beltAnimTime
-  texture(seed, 4)
+  texture(seed, strata.length)
   if (seed % 4 === 1) {
     const x = 10 + Math.sin(t * 1.6 + seed) * 2,
       y = 7 + (seed % 18)
@@ -232,7 +213,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       ctx.save()
       ctx.translate(x * t, y * t)
       ctx.scale(t / 38, t / 38)
-      if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(3, -c.bed - 1)))
+      if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
       if (cap && c.bed <= level) drawFloor(c)
       if (wet) pool(w, c, seed)
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
@@ -260,8 +241,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
           return
         }
         const dz = near.top - c.top
-        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01))
-          cliff(seed, side, Math.max(0, dz), wet, level < 0)
+        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01)) recess(side, Math.max(0, dz), wet)
       }
       if (!cap || c.bed <= level) {
         edge(3, x - 1, y)

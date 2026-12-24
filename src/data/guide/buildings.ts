@@ -22,7 +22,13 @@ import {
   TURBINE_MAX_KW,
   VENT_RATE_SLS,
 } from '@/data/balance'
-import { POWER_DEMAND, RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import {
+  BUILDING_NAMES,
+  POWER_DEMAND,
+  RELAY_RANGE,
+  SOLAR_OUTPUT,
+  TERMINAL_SUPPLY_RADIUS,
+} from '@/data/buildings'
 
 import type { BuildingId } from '@/data/buildings'
 import { BLUEPRINTS, type Blueprint } from './blueprints'
@@ -275,8 +281,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'pipe',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '低压管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${LOW_MAX_BAR}bar`,
@@ -286,8 +292,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'insulated_pipe',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '隔热管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 散热降为 1/18`,
@@ -297,8 +303,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'hp_pipe',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '高压管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${HIGH_MAX_BAR}bar`,
@@ -308,25 +314,14 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'valve',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '管道阀',
     pwr: '0kW',
     spec: '0–100% 单向限流',
     desc: '按开度限制低压管流量。限流本身不产生额外温变或电力。',
     tip: '在设备参数中选择自动控制，监测储罐压力。设为高启低停，可在超压时打开旁通管。',
     bp: BLUEPRINTS.syngas,
-  },
-  {
-    k: 'steam_trap',
-    cat: 'logi',
-    catName: '物流',
-    name: '疏水阀',
-    pwr: '0kW',
-    spec: `${STEAM_TRAP_RATE_LS}L/s 自动排液`,
-    desc: '从相邻低压管道回收冷凝液，气体留在管内。出口接储罐可回收，朝水域回排会改变当地水温和成分。',
-    tip: '将出口指向储罐，回收甲醇或水等冷凝液。',
-    bp: BLUEPRINTS.steam_trap_hx,
   },
   {
     k: 'tank',
@@ -363,8 +358,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'compressor',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '压缩机',
     pwr: `-${formatPower(POWER_DEMAND.compressor)}`,
     spec: '液40L/s · 气520SL/s',
@@ -374,8 +369,8 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'regulator',
-    cat: 'logi',
-    catName: '物流',
+    cat: 'fluid',
+    catName: '流体',
     name: '减压阀',
     pwr: '0 kW',
     spec: '高压进 · 低压出',
@@ -407,14 +402,25 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'vent',
-    cat: 'logi',
-    catName: '物流',
-    name: '排气口',
+    cat: 'fluid',
+    catName: '流体',
+    name: BUILDING_NAMES.vent,
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 自动排气`,
     desc: '向所在格排出余气和热量。高背压会让余气滞留在上游。用空气图层追踪排放，双层厂房可切换风口高度。',
-    tip: '高温尾汽可先经过隔热管向导热管传热，再接排气口。排液请用储罐、回液管或水域。',
+    tip: '高温尾汽可先经过隔热管向导热管传热，再接排气口。要排出液体，请接排液口。',
     bp: BLUEPRINTS.copper_ext,
+  },
+  {
+    k: 'steam_trap',
+    cat: 'fluid',
+    catName: '流体',
+    name: BUILDING_NAMES.steam_trap,
+    pwr: '0kW',
+    spec: `${STEAM_TRAP_RATE_LS}L/s · 只排液体`,
+    desc: '从相邻低压管道或普通储罐抽取液体，气体留在上游。可回收冷凝液，也可向水池排液。',
+    tip: '给空池注水时，把排液口放在岸边最后一格，箭头朝向坑内。出口前要留空，避免墙体或底板挡住水流。',
+    bp: BLUEPRINTS.steam_trap_hx,
   },
   {
     k: 'solar',

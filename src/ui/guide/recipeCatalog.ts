@@ -347,7 +347,7 @@ function createRecipeList() {
       output: null,
       customFormula: `天然水域 → 液态${wDef.name} ${wDef.formula}(l)`,
       customMeta: `条件：水域采集 · 初始 ${wDef.defaultTemp}°C · ρ${wDef.density}g/cm³ · cp ${wDef.cp} J/(g·K)`,
-      customEq: '疏水阀朝水域回排后，附近水泵会抽到混合后的水。',
+      customEq: '排液口向水域排液后，附近水泵会抽到混合后的水。',
     },
     {
       id: 'fluid_air',

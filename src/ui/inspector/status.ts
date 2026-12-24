@@ -216,8 +216,8 @@ export function updateInspectorStatusOnly() {
       : `核心 ${Math.round(b.temp ?? AMBIENT_TEMP)}°C · 换热 ${Math.round(b.lastTransferKW || 0)}kW${hxFluidTxt}${windTxt}`
   } else if (b.type === 'steam_trap') {
     el.textContent = b.draining
-      ? `正在排出冷凝液 (${(b.lastDrainLS || 0).toFixed(1)}L/s)`
-      : '从相邻低压管道或储罐回收液体'
+      ? `正在排液 (${(b.lastDrainLS || 0).toFixed(1)}L/s)`
+      : '接低压管或普通储罐，只排液体'
     const nx = x + DX[b.dir],
       ny = y + DY[b.dir]
     if (canDrainToSurface(game, nx, ny)) el.textContent += ' · 回排水域 · ' + mediumText(nx, ny, true)

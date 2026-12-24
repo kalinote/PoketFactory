@@ -5,13 +5,12 @@ import { formatLevel } from '@/data/structure'
 import { gasMeter } from '@/simulation/space/meter'
 import { injectSolid } from '@/simulation/space/fusion'
 import { feed, describeFeed } from './materials'
-import { emitGas, readAir } from '@/simulation/environment/air'
-import type { Face } from '@/core/types/space'
-import { aperture, submerged } from '@/world/space/links'
-import { facePressure, injectLiquid } from '@/simulation/space/liquid'
-import { cellId, ground, solid, adjacent, opposite, panelAt, siteOf, FACES } from '@/world/space/geometry'
+import { emitGas } from '@/simulation/environment/air'
+import { exposure } from '@/world/space/exposure'
+import { injectLiquid } from '@/simulation/space/liquid'
+import { cellId, ground, solid, siteOf } from '@/world/space/geometry'
 import { plan } from '@/world/space/plan'
-import { editSpace, type Edit } from '@/world/space/edit'
+import { editSpace } from '@/world/space/edit'
 import { showToast } from '../hud'
 import { holdTime, suspended, stamp, workshop as ws, type Preview } from './state'
 
@@ -63,63 +62,6 @@ function pour(at: Position, preview: boolean) {
     game.emit({ type: 'save' })
   }
   return result
-}
-
-// Construction decisions use the same occupied cells from either side
-// of a face. These warnings are advisory; the transaction is checked again
-// at confirmation, including support, water displacement and refund rules.
-function exposure(edits: Edit[], preview: Preview) {
-  const w = game.world,
-    s = w.space
-  let pressure = 0,
-    hot = 0,
-    wet = false
-  function inspect(id: number, dir: Face, height = 0) {
-    if (solid(w, id)) return
-    const liquid = s.liquids.get(id)
-    const air = readAir(game, id)
-    const covered = !!liquid && submerged(w, id, dir, height)
-    const t = Math.max(...(liquid?.layers.map((l) => l.temp) ?? []), s.deposits.get(id)?.temp ?? 0, air.temp)
-    const absolute = facePressure(game, id, dir, height)
-    if (covered) wet = true
-    hot = Math.max(hot, t)
-    pressure = Math.max(pressure, absolute)
-    if ((ws.tool === 'remove' || ws.tool === 'panel') && (covered || t >= 80 || absolute > 1.15)) {
-      // Highlight both sides of this actual opening. Show a transfer
-      // direction only where the pressure head supports it.
-      preview.risk.add(id)
-      const other = adjacent(s, id, dir)
-      if (other >= 0 && !solid(w, other)) {
-        preview.risk.add(other)
-        if (absolute > facePressure(game, other, opposite[dir], height) + 0.001)
-          preview.arrows?.set(other, dir)
-      }
-    }
-  }
-  for (const e of edits) {
-    if (e.action === 'dig' && solid(w, e.cell)) {
-      for (const d of FACES) if (!panelAt(s, e.cell, d)) inspect(adjacent(s, e.cell, d), opposite[d])
-    }
-    if (!('dir' in e)) continue
-    const old = panelAt(s, e.cell, e.dir)
-    if (!old) continue
-    if (e.action === 'remove' || old.material !== e.material) hot = Math.max(hot, old.temp)
-    const removing = e.action === 'remove'
-    const release = !removing && (e.fitting === 'valve' || e.fitting === 'outlet')
-    const before = old.fitting === 'outlet' ? old.opening : aperture(old)
-    if (removing || (release && (e.opening ?? 1) > (old.fitting === e.fitting ? before : 0))) {
-      const height = removing ? 0 : (e.height ?? 0.05)
-      inspect(e.cell, e.dir, height)
-      if (removing || e.fitting === 'valve') inspect(adjacent(s, e.cell, e.dir), opposite[e.dir], height)
-    }
-  }
-  return [
-    pressure > 1.15 ? '泄压 ' + pressure.toFixed(2) + ' bar' : '',
-    hot >= 80 ? '高温 ' + Math.round(hot) + ' °C' : '',
-    wet ? '可能泄液' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
 }
 
 export function previewEdit(start: Position, end: Position, trace?: Preview['trace']) {
@@ -187,7 +129,7 @@ export function previewEdit(start: Position, end: Position, trace?: Preview['tra
   p.water = !!wet.size
   p.risk = new Set([...wet, ...breach])
   p.arrows = job.arrows
-  const risk = exposure(edits, p)
+  const risk = exposure(game, edits, ws.tool === 'remove' || ws.tool === 'panel' ? p : undefined)
   if (p.water)
     p.message =
       ws.tool === 'dredge' ? '挖深后液体会下沉' : job.river ? '挖通后河水会流入' : '挖通后液体会流入'
