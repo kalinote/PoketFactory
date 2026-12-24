@@ -1,3 +1,9 @@
+import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
+import { readAir } from '@/simulation/environment/air'
+import { surface } from '@/simulation/space/liquid'
+import { aperture, clearFace, roomOpening } from '@/world/space/links'
+import { FLUIDS } from '@/data/fluids'
+import { adjacent, gasVolume, liquidAt, depositAt } from '@/world/space/geometry'
 import type { Position } from '@/core/types/building'
 import { drawContents } from '@/rendering/matter'
 import { game } from '@/app/session'
@@ -16,7 +22,7 @@ function slice() {
   const w = game.world,
     s = w.space
   const length = ws.axis === 'x' ? COLS : ROWS,
-    cols = Math.min(length, 15)
+    cols = Math.min(length, 15, Math.max(1, Math.floor((c.clientWidth - 42) / 18)))
   const first = Math.max(0, Math.min(length - cols, f[ws.axis] - Math.floor(cols / 2)))
   const pos = (u: number) => (ws.axis === 'x' ? { x: first + u, y: f.y } : { x: f.x, y: first + u })
   let floor = 0,
@@ -41,9 +47,44 @@ function slice() {
   const rows = top - bottom + 1
   return { c, f, s, cols, rows, top, bottom, pos }
 }
-const pad = 77,
+const pad = 84,
   dx = 44,
-  dy = 35
+  dy = dx
+
+function liquidState(id: number) {
+  const w = game.world,
+    s = w.space,
+    below = adjacent(s, id, DOWN)
+  if (below < 0 || solid(w, below)) return '积液'
+  const panel = panelAt(s, id, DOWN)
+  if (!aperture(panel)) return '底板承托'
+  if (!clearFace(w, id, DOWN, below, panel) || !roomOpening(w, id, below, DOWN)) return '通路封闭'
+  if (gasVolume(w, below) < cellVolume(w, below) * 1e-7) return '积液'
+  if (s.currents.get(id)?.dir === DOWN) return '下落中'
+  const density = s.liquids.get(id)?.layers[0]?.density ?? 0
+  return readAir(game, below).pressure >= surface(game, id).head + density * GRAVITY_BAR
+    ? '气体背压'
+    : '下方未满'
+}
+export function sliceDetail() {
+  const w = game.world,
+    f = ws.focus!,
+    id = cellId(f.x, f.y, w.level),
+    cell = w.space.liquids.get(id)
+  if (!cell) return formatLevel(w.level) + ' · 点剖面定位高度'
+  const key = Object.keys(cell.layers.at(-1)!.fluids)[0]!
+  const amount = cell.liters < 0.01 ? '<0.01' : Number(cell.liters.toFixed(2)).toLocaleString('zh-CN')
+  const pct = (100 * cell.liters) / cellVolume(w, id)
+  return (
+    (FLUIDS[key]?.name ?? '液体') +
+    ' ' +
+    amount +
+    ' L · ' +
+    (pct < 0.1 ? '<0.1' : Number(pct.toFixed(1))) +
+    '% · ' +
+    liquidState(id)
+  )
+}
 export function pickSlice(event: MouseEvent) {
   const { c, cols, rows, top, pos } = slice()
   const rect = c.getBoundingClientRect()
@@ -56,10 +97,26 @@ export function drawSlice() {
   const { c, f, s, cols, rows, top, bottom, pos } = slice()
   const w = game.world,
     ctx = canvasContext(c)
-  c.width = pad + cols * dx
-  c.height = rows * dy
+  const width = pad + cols * dx,
+    height = rows * dy
+  const cssWidth = c.clientWidth
+  if (!cssWidth) return
+  const scale = cssWidth / width
+  const ratio = window.devicePixelRatio || 1
+  const resize =
+    c.width !== Math.round(cssWidth * ratio) ||
+    c.height !== Math.round(height * scale * ratio) ||
+    !c.style.height
+  if (resize) {
+    c.width = Math.round(cssWidth * ratio)
+    c.height = Math.round(height * scale * ratio)
+    c.style.height = height * scale + 'px'
+    const body = c.parentElement!
+    body.scrollTop = Math.max(0, (top - w.level + 0.5) * dy * scale - body.clientHeight / 2)
+  }
+  ctx.setTransform(c.width / width, 0, 0, c.height / height, 0, 0)
   ctx.fillStyle = '#0d1d27'
-  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.fillRect(0, 0, width, height)
   ctx.font = 'bold 22px monospace'
   const sides = ws.axis === 'x' ? ([3, 1] as const) : ([0, 2] as const)
   for (let z = top; z >= bottom; z--) {
@@ -77,13 +134,25 @@ export function drawSlice() {
           : '#303b39'
       ctx.fillRect(x + 1, y + 1, dx - 2, dy - 2)
       const cap = cellVolume(w, id)
-      drawContents(ctx, s, id, cap, x + 1, y + 1, dx - 2, dy - 2)
-      const amount = s.liquids.get(id)?.liters ?? 0
+      const amount = liquidAt(s, id)
+      const occupied = amount + depositAt(s, id)
+      const h = y + dy * (1 - Math.min(1, occupied / cap))
+      const trace = amount > 0 && amount * dy * scale < cap
+      drawContents(ctx, s, id, cap, x + 1, y, dx - 2, dy, true)
       if (amount > 0) {
-        const h = y + dy * (1 - Math.min(1, (amount + (s.deposits.get(id)?.liters ?? 0)) / cap))
-        if (amount < cap || !s.liquids.has(cellId(p.x, p.y, z + 1))) {
-          ctx.fillStyle = '#c3ffec'
-          ctx.fillRect(x, h, dx, 3)
+        const state = liquidState(id)
+        ctx.fillStyle = '#b1f7ff'
+        if (trace) ctx.fillRect(x + dx / 2 - 2, Math.max(y, h - 4), 4, 4)
+        if (state === '下落中') {
+          const pulse = (game.runtime.beltAnimTime * 1.8 + u * 0.13) % 1
+          ctx.fillRect(x + dx / 2 - 2, y + 3 + 28 * pulse, 4, 10)
+        } else if (state === '下方未满' || state === '气体背压') {
+          if (!trace) for (let i = 5; i < dx - 2; i += 10) ctx.fillRect(x + i, h, 5, 2)
+        } else if (
+          !trace &&
+          (occupied < cap * (1 - 1e-7) || !liquidAt(s, adjacent(s, id, UP)) || panelAt(s, id, UP))
+        ) {
+          ctx.fillRect(x + 1, h, dx - 2, 2)
         }
       }
       if (buildingAt(w, id)) {

@@ -24,6 +24,8 @@ export interface Column {
   floor: number
   liquid: number
   depth: number
+  /** Highest parcel separated from the bed by a gas gap. */
+  drop?: number
   cap: Panel | undefined
   device: number
   cut: boolean
@@ -38,6 +40,7 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
     top = -Infinity,
     liquid = -1,
     depth = 0,
+    drop: number | undefined,
     device = -1
   let cap: Panel | undefined
   if (cut) {
@@ -54,7 +57,15 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
     floor = id
     bed = z
     const amount = liquidAt(s, id)
-    if (amount > 1e-7) {
+    // Only a connected column can raise the pool surface. A parcel over
+    // a gas gap is still visible (and selectable) as a separate droplet.
+    if (liquid >= 0 && amount + depositAt(s, id) < cellVolume(w, id) * (1 - 1e-7)) {
+      drop ??= liquid
+      depth = 0
+      top = -Infinity
+      liquid = -1
+    }
+    if (amount > 0) {
       const vol = cellVolume(w, id)
       if (liquid < 0) {
         liquid = id
@@ -75,7 +86,7 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
       break
     }
   }
-  return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut }
+  return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut, drop }
 }
 
 export interface FaceHit {

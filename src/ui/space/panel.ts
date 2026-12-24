@@ -4,7 +4,7 @@ import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
 import { panelAt } from '@/world/space/geometry'
 import { element } from '../dom'
 import { workshop as ws } from './state'
-import { drawSlice } from './section'
+import { drawSlice, sliceDetail } from './section'
 import { refreshProbe, selectedId } from './probe'
 import { editing } from './editor'
 
@@ -64,13 +64,21 @@ function read() {
     const kind = w.space.liquids.get(c.liquid)?.layers.at(-1)
     const name = kind ? (FLUIDS[Object.keys(kind.fluids)[0]!]?.name ?? '液体') : '水'
     return {
-      title: name + '深 ' + Number(c.depth.toFixed(2)) + ' 层',
+      title: name + '深 ' + (c.depth < 0.01 ? '<0.01' : Number(c.depth.toFixed(2))) + ' 层',
       detail: '底 ' + formatLevel(c.bed) + ' · ' + dir,
       primary: 'section',
       label: '看剖面',
       icon: 'section',
     }
   }
+  if (c.drop !== undefined)
+    return {
+      title: '悬空液滴',
+      detail: formatLevel(heightOf(c.drop)) + ' · 查看流向',
+      primary: 'section',
+      label: '看剖面',
+      icon: 'section',
+    }
   if (c.cut && w.level < 0)
     return {
       title: '地下岩壁',
@@ -309,8 +317,8 @@ function dock() {
     }
   if (ws.page === 'section')
     return {
-      title: '剖面 · ' + (ws.axis === 'x' ? '东西' : '南北'),
-      detail: '点剖面定位高度',
+      title: '剖面 · ' + (ws.axis === 'x' ? '东西' : '南北') + ' · ' + formatLevel(game.world.level),
+      detail: sliceDetail(),
       label: '收起',
       secondary: '转向',
     }

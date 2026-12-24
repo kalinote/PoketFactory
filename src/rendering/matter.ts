@@ -44,6 +44,7 @@ export function drawContents(
   y: number,
   width: number,
   height: number,
+  precise = false,
 ) {
   const cell = s.liquids.get(id),
     bed = s.deposits.get(id)
@@ -74,8 +75,8 @@ export function drawContents(
       const thickness = layer.liters * dy
       end -= thickness
       ctx.fillStyle = layerColor(layer)
-      ctx.fillRect(x, end, width, Math.max(1, thickness))
-      if (thickness >= 2) {
+      ctx.fillRect(x, end, width, precise ? thickness : Math.max(1, thickness))
+      if (thickness >= 2 && !precise) {
         ctx.fillStyle = '#ffffff99'
         ctx.fillRect(x, end, width, 1)
       }

@@ -93,10 +93,24 @@ function pool(w: WorldState, c: Column, seed: number) {
   const layer = s.liquids.get(c.liquid)?.layers.at(-1)
   const tint = layer ? layerColor(layer) : '#3ab6d5'
   const depth = c.depth
+  // Trace films should leave the floor visible. Increase both wetted
+  // footprint and opacity continuously until the whole bed is covered.
+  if (depth < 0.08) {
+    ctx.save()
+    ctx.beginPath()
+    const size = 2 + 27 * Math.sqrt(depth / 0.08)
+    ctx.ellipse(17 + (seed % 5), 17 + ((seed >> 3) % 5), size, size * 0.82, (seed % 5) * 0.5, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.globalAlpha = 0.35 + depth * 4
+    box(0, 0, 38, 38, tint)
+    ctx.restore()
+    return
+  }
+  ctx.globalAlpha = Math.min(1, depth * 2)
   box(0, 0, 38, 38, '#0d373b95')
   ctx.globalAlpha = Math.min(0.91, 0.39 + depth * 0.35)
   box(0, 0, 38, 38, tint)
-  ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105)
+  ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105) * Math.min(1, depth * 2)
   box(0, 0, 38, 38, '#052435')
   ctx.globalAlpha = 1
   const t = game.runtime.beltAnimTime
@@ -207,7 +221,8 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       const wet = c.depth > 0
       const cap = c.cap
       const bed = s.deposits.get(c.floor)
-      if (!level && !wet && !cap && !bed && c.bed === 0 && !s.changed.has(id)) continue
+      if (!level && !wet && c.drop === undefined && !cap && !bed && c.bed === 0 && !s.changed.has(id))
+        continue
       const t = ui.tileSize
       const seed = x * 1873 + y * 2137 + x * y * 101
       ctx.save()
@@ -216,6 +231,19 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
       if (cap && c.bed <= level) drawFloor(c)
       if (wet) pool(w, c, seed)
+      if (c.drop !== undefined) {
+        const l = s.liquids.get(c.drop)?.layers.at(-1)
+        const fall = s.currents.get(c.drop)?.dir === DOWN
+        const pulse = fall ? (game.runtime.beltAnimTime * 2.1 + seed * 0.2) % 1 : 0
+        ctx.save()
+        ctx.strokeStyle = ctx.fillStyle = l ? layerColor(l) : '#97e1eb'
+        ctx.lineWidth = 1.6
+        ctx.beginPath()
+        ctx.ellipse(19, 23, 3 + 10 * pulse, 2 + 5 * pulse, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.fillRect(18, fall ? 6 + 13 * pulse : 19, 2, fall ? 5 : 2)
+        ctx.restore()
+      }
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
       if (c.device >= 0 && c.device !== id && (!cap || c.bed <= level)) {
         ctx.strokeStyle = '#87c8cacc'
@@ -226,7 +254,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
-        if (near.depth > 0 && wet) {
+        if (near.depth >= 0.08 && c.depth >= 0.08) {
           // Submerged ledge, drawn only on the deeper side.
           const fall = near.bed - c.bed
           if (fall > 0 && c.depth > 1) {
@@ -241,7 +269,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
           return
         }
         const dz = near.top - c.top
-        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01)) recess(side, Math.max(0, dz), wet)
+        if (dz > 0.001 || (wet && !near.depth && dz >= -0.01)) recess(side, Math.max(0, dz), c.depth >= 0.08)
       }
       if (!cap || c.bed <= level) {
         edge(3, x - 1, y)

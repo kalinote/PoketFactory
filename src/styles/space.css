@@ -204,16 +204,36 @@
 #zBody[data-sheet='menu'] {
   max-height: min(42dvh, 340px);
 }
+#zWorkshop:has(#zBody[data-sheet='section']) {
+  width: min(384px, calc(100% - var(--left) - var(--right) - 16px));
+}
+@media (max-width: 680px), (max-height: 520px) {
+  #zWorkshop:has(#zBody[data-sheet='section']) {
+    width: min(344px, calc(100% - var(--left) - var(--right) - 16px));
+  }
+}
 #zBody[data-sheet='section'] {
   padding: 6px;
+  max-height: min(38dvh, 288px);
+  overflow-x: hidden;
+  scrollbar-width: none;
 }
+#zWorkshop:has(#zSlice) #zDetail {
+  white-space: normal;
+  line-height: 1.17;
+}
+#zWorkshop:has(#zSlice) #zBar button {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+
 #zSlice {
   display: block;
   width: 100%;
-  max-height: min(38dvh, 288px);
+  height: auto;
   border-radius: 9px;
   cursor: crosshair;
-  touch-action: none;
+  touch-action: pan-y;
 }
 #zBody :is(input, select) {
   font: inherit;
