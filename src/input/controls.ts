@@ -1,5 +1,5 @@
 import { rotate } from '@/core/directions'
-import { switchLevel } from '@/ui/space/state'
+import { switchLevel, workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { saveGame } from '@/persistence/local'
@@ -88,12 +88,20 @@ export function bindInputControls() {
 
   element('btnPause', 'button').addEventListener('click', () => {
     ensureAudio()
+    if (workshop.preview) return showToast('请先确认或取消施工')
+    workshop.held = null
+    workshop.undo = null
     game.runtime.paused = !game.runtime.paused
+    // Pausing is a natural checkpoint, including continued river motion
+    // after the last construction command.
+    if (game.runtime.paused && game.world.space.hydrology) saveGame(game)
     updateHUD()
   })
 
   element('btnSpeed', 'button').addEventListener('click', () => {
     ensureAudio()
+    if (workshop.preview) return showToast('请先确认或取消施工')
+    workshop.held = null
     game.runtime.speedMult = game.runtime.speedMult === 1 ? 2 : 1
     updateHUD()
     updateInspectorStatusOnly()

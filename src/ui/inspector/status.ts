@@ -42,7 +42,8 @@ import { hasPortConfig } from '@/ui/inspector/tabState'
 import { renderPortsTabView } from '@/ui/ports/diagram'
 import { renderTankPortBar } from '@/ui/ports/tank'
 import { ui } from '@/ui/state'
-import { getBuildingAt, getObstacle, inBounds, getOre } from '@/world/grid'
+import { canDrainToSurface } from '@/simulation/environment/media'
+import { getBuildingAt, getOre } from '@/world/grid'
 import { showFluidStatus, showPumpStatus, showTankStatus } from './status/fluids'
 import { showPowerStatus } from './status/power'
 
@@ -219,8 +220,7 @@ export function updateInspectorStatusOnly() {
       : '从相邻低压管道或储罐回收液体'
     const nx = x + DX[b.dir],
       ny = y + DY[b.dir]
-    if (inBounds(nx, ny) && getObstacle(game, nx, ny) === 'water')
-      el.textContent += ' · 回排水域 · ' + mediumText(nx, ny, true)
+    if (canDrainToSurface(game, nx, ny)) el.textContent += ' · 回排水域 · ' + mediumText(nx, ny, true)
   } else if (b.type === 'caster') {
     const mold = CAST_MOLDS.find((m) => m.id === (b.mold || 'gear')) || requiredAt(CAST_MOLDS, 0)
     const fMap = b.inFluids || {}

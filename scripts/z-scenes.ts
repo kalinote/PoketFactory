@@ -1,5 +1,11 @@
 // Real simulation scenes for scripts/benchmark-z.ts. No timing hooks in the game.
 import { game } from '@/app/session'
+import { initializeWatershed } from '@/world/watershed'
+import { columnAt } from '@/world/space/surface'
+import { stepLiquids } from '@/simulation/space/liquid'
+import { cam, clampCamera } from '@/rendering/camera'
+import { ui } from '@/ui/state'
+import { dam, river, earthworks } from './watershed-sites'
 import { stepSimulation } from '@/simulation/step'
 import { readAir, setAirStock } from '@/simulation/environment/air'
 import { applyCandidate } from '@/persistence/apply'
@@ -15,7 +21,7 @@ import tank from '../docs/examples/z-tank.txt?raw'
 export async function scene(name: string) {
   let breach: (() => void) | undefined
   let settled: (() => boolean) | undefined
-  if (['empty', 'starter', 'spatial', 'starter3', 'starter17'].includes(name)) {
+  if (['empty', 'starter', 'valley', 'spatial', 'starter3', 'starter17'].includes(name)) {
     const s = game.world.space
     if (name !== 'starter' && name !== 'empty') s.enabled = true
     if (name === 'starter3') {
@@ -24,6 +30,23 @@ export async function scene(name: string) {
     }
     for (let z = s.minZ; z <= s.maxZ; z++) atLevel(game, z)
     if (game.world.space.levels.size) throw Error('观察空层产生了设备层')
+  } else if (['river', 'dam', 'surge'].includes(name)) {
+    const g = river()
+    if (name === 'river') earthworks(g)
+    else {
+      const walls = dam(g)
+      if (name === 'surge') {
+        for (let i = 0; i < 210 * 30; i++) stepLiquids(g, 1 / 30)
+        breach = () =>
+          build(
+            game,
+            walls.map(({ cell, dir }) => ({ action: 'remove', cell, dir })),
+          )
+        // Water crosses the broken dam until the local step is < 0.02.
+        settled = () => Math.abs(columnAt(game.world, 42, 42).top - columnAt(game.world, 41, 42).top) < 0.02
+      }
+    }
+    applyCandidate(game, g)
   } else if (name === 'stack' || name === 'all') {
     const g = boilerLab()
     if (name === 'all') {
@@ -48,6 +71,7 @@ export async function scene(name: string) {
     }
     // Start with the turbine already under load.
     for (let i = 0; i < 77 * 30; i++) stepSimulation(g, 1 / 30)
+    if (name === 'all') initializeWatershed(g, 'new')
     applyCandidate(game, g)
   } else if (name === 'mixed') {
     const { g, ids, holes } = mixedLab()
@@ -80,5 +104,12 @@ export async function scene(name: string) {
     settled = () => ids.every((id) => Math.abs(readAir(game, id).pressure / 1.01325 - 1) < 0.02)
   } else throw Error('未知场景 ' + name)
   game.emit({ type: 'restored' })
+  if (['river', 'dam', 'surge', 'all'].includes(name)) {
+    const focus = name === 'all' ? [19, 20] : name === 'river' ? [26, 36] : [41, 42]
+    cam.zoom = name === 'river' ? 0.65 : 1
+    cam.x = ui.viewW / 2 - (focus[0]! + 0.5) * ui.tileSize * cam.zoom
+    cam.y = ui.viewH / 2 - (focus[1]! + 0.5) * ui.tileSize * cam.zoom
+    clampCamera()
+  }
   return { breach, settled }
 }

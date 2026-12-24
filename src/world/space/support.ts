@@ -4,8 +4,16 @@ import { adjacent, DOWN, FACES, cellId, ground, heightOf, panelAt, siteOf, solid
 
 /** A machine needs an underlying block, a floor or a bracket on a supported
  * wall. Brackets let the same panels carry a vertical pipe or exchanger. */
-export function supportedAt(w: WorldState, id: number) {
+export function supportedAt(w: WorldState, id: number, pump = false) {
   const s = w.space
+  // A pump has a mounting frame and a one-cell dip tube. It stays
+  // mounted when the intake runs dry. A floor still blocks the tube.
+  if (
+    pump &&
+    (s.hydrology?.beds.has(id) ||
+      (heightOf(id) === 0 && FACES.some((d) => d < 4 && solid(w, adjacent(s, adjacent(s, id, DOWN), d)))))
+  )
+    return true
   const foot = adjacent(s, id, DOWN)
   if (foot === -1 || solid(w, foot)) return true
   for (const d of FACES) if (panelAt(s, id, d)) return true
@@ -90,7 +98,7 @@ export function unsupported(w: WorldState) {
       for (const [x, b] of row.entries()) {
         if (!b || b.type === 'placeholder') continue
         const id = cellId(x, y, level.level)
-        if (!supportedAt(w, id)) return id
+        if (!supportedAt(w, id, b.type === 'pump')) return id
       }
   }
   return null

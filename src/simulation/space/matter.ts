@@ -1,7 +1,7 @@
-import type { GameState } from '@/core/types/game'
+import type { GameState, WorldState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
-import type { LiquidLayer, Space } from '@/core/types/space'
-import { depositAt } from '@/world/space/geometry'
+import type { LiquidLayer, Space, WaterBoundary } from '@/core/types/space'
+import { depositAt, intakePoint } from '@/world/space/geometry'
 import { fluidEnthalpy } from '../fluid/balance'
 import { readAir, storeAir } from '../environment/air'
 import { addAmounts, byDensity, layer, liquidLayers, scaled } from '../fluid/liquids'
@@ -74,6 +74,42 @@ export function sampleLiquid(s: Space, id: number, height = 0, top = false): Sam
     bottom = high
   }
   return undefined
+}
+
+// A legacy intake may sit on the *roof* of an existing tunnel. Leave
+// the roof solid. Only that historic connection may draw directly from
+// the metered external supply, and only after downstream acceptance.
+export function externalIntake(s: Space, id: number) {
+  const h = s.hydrology
+  if (h?.origin !== 'legacy' || h.beds.get(id) !== 0) return
+  return h.boundaries.find((b) => b.xy === id && b.kind === 'legacy' && b.limit > 0)
+}
+export function bookBoundary(
+  s: Space,
+  b: WaterBoundary,
+  fluids: Amounts,
+  total: number,
+  temp: number,
+  n: number,
+) {
+  if (!(n > 0)) return
+  const out = b.kind === 'outflow'
+  b.total += n
+  const energy = (fluidEnthalpy(fluids, temp) * n) / total
+  b.heat += energy
+  addAmounts(b.stock, fluids, n / total)
+  addAmounts(s.materials[out ? 'out' : 'in'], fluids, n / total)
+  s.ledger[out ? 'lakeOut' : 'lakeIn'] += n
+  s.ledger[out ? 'carriedOut' : 'carriedIn'] += energy
+}
+export function pumpSample(w: WorldState, id: number) {
+  const { cell, height, lip } = intakePoint(w, id)
+  const sample = sampleLiquid(w.space, cell, height)
+  if (sample && height > lip) {
+    const low = sampleLiquid(w.space, cell, lip)
+    if (low?.group === sample.group) sample.available = low.available
+  }
+  return { cell, sample }
 }
 
 // Debit a particular snapshot, even when other requests on this cell have

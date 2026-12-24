@@ -1,7 +1,7 @@
 import { createGame } from '@/core/state'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
-import { makeEmptyGrid } from '../grid'
-import { setupStarterFactory } from '../starter'
+import { makeEmptyGrid } from '@/world/grid'
+import { setupStarterFactory } from '@/world/starter'
 
 /** The player and regression scenarios start with the same scale,
  * deposits and terrain. No facility definitions live in this world. */

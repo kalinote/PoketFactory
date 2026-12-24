@@ -2,6 +2,7 @@ import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
 import { reverseCell } from './electrolysis'
+import { releaseFeedGas } from '../fluid/feedSolutions'
 import { fillCellFeed } from '../fluid/feed'
 import { addStock } from '../chemistry/inventory'
 import { isTankPortFluidAllowed, filterTankPortFluidMap, describeBlend } from '@/buildings/ports'
@@ -147,6 +148,22 @@ export function stepCell(game: GameState, x: number, y: number, b: Building<'cel
     reading.generationKW = 0
   }
   settleEnergy(game, x, y, b, dt, reading)
+  // Settle against the front hood after product collection. A closed
+  // outlet retains both residual gas and the unstripped feed.
+  if (b.thermal && dt > 0) {
+    const room = cellLimits.gasProduct - getFluidTotal(b.gasOutBuf)
+    const q = releaseFeedGas(
+      b.electrolyte,
+      b.gasOutBuf,
+      cellLimits.gasProduct,
+      room,
+      b.temp,
+      dt,
+      b.thermal.capacity,
+    )
+    b.temp += q / b.thermal.capacity
+    b.thermal.phase += q / b.thermal.capacity / dt
+  }
   b.activeSystemId = system?.id ?? null
   b.voltageV = reading.electrical?.terminalV ?? 0
   b.reactionLabel = system?.name

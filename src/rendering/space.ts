@@ -1,20 +1,11 @@
-import { drawContents, layerColor } from './matter'
-import { game } from '@/app/session'
 import type { Face, Panel } from '@/core/types/space'
-import { plates } from '@/data/structure'
+import { columnAt } from '@/world/space/surface'
+import { selectedId } from '@/ui/space/probe'
+import { faceNames, formatLevel, plates } from '@/data/structure'
 import { ui } from '@/ui/state'
-import { workshop as ws } from '@/ui/space/state'
-import {
-  adjacent,
-  buildingAt,
-  cellId,
-  cellVolume,
-  DOWN,
-  FACES,
-  panelAt,
-  solid,
-  UP,
-} from '@/world/space/geometry'
+import { workshop as ws, suspended } from '@/ui/space/state'
+import { panelAt, siteOf, DOWN, UP, faceKey, cellId } from '@/world/space/geometry'
+import { displayWorld, drawRelief } from './relief'
 import { ctx } from './surface'
 import { cam } from './camera'
 import { visibleFaces } from '@/world/space/sections'
@@ -44,41 +35,10 @@ function arrow(dir: number, color: string, offset = 0) {
   ctx.restore()
 }
 
-function projection(id: number) {
-  const w = game.world,
-    s = w.space
-  const below = adjacent(s, id, DOWN)
-  if (below < 0 || solid(w, below)) return
-  const hole = w.level <= 0 && !panelAt(s, id, DOWN)
-  if (hole) {
-    ctx.fillStyle = '#0c1820'
-    ctx.fillRect(-19, -19, 38, 38)
-    ctx.fillStyle = '#463d36'
-    ctx.fillRect(-18, -18, 36, 6)
-    ctx.fillStyle = '#89674a'
-    ctx.fillRect(-18, -18, 36, 2)
-  }
-  if (!ws.ghost || ui.airView) return
-  const upper = s.liquids.get(below)?.layers.at(-1)
-  const wet = !!upper || s.deposits.has(below)
-  const machine = buildingAt(w, below)
-  const built = s.panels.size && FACES.some((d) => panelAt(s, below, d))
-  if (!wet && !machine && !built) return
-  ctx.fillStyle = upper ? layerColor(upper) + '6b' : '#78cbc719'
-  ctx.fillRect(-17, -17, 34, 34)
-  ctx.save()
-  ctx.setLineDash([4, 3])
-  ctx.strokeStyle = wet ? '#76dfed98' : '#b1e6e388'
-  ctx.lineWidth = 1.4
-  ctx.strokeRect(-16, -16, 32, 32)
-  if (machine) ctx.strokeRect(-10, -10, 20, 20)
-  ctx.restore()
-  if (wet || machine) arrow(2, '#bcf0e993')
-}
-
 function deck(panel: Panel, top: boolean) {
   const color = plates[panel.material].color
   if (top) {
+    deck(panel, false)
     ctx.strokeStyle = color + 'd4'
     ctx.lineWidth = 1.5
     ctx.strokeRect(-16, -16, 32, 32)
@@ -104,86 +64,14 @@ function deck(panel: Panel, top: boolean) {
   }
 }
 
-function liquid(id: number, liters: number, temp: number, color: string) {
-  const w = game.world,
-    s = w.space
-  const v = liters / cellVolume(w, id)
-  const t = game.runtime.beltAnimTime
-  const pulse = Math.sin(id + t * 2.7)
-  ctx.fillStyle = '#0b1d26a6'
-  ctx.fillRect(-19, -19, 38, 38)
-  ctx.fillStyle = color + (v > 0.92 ? 'c4' : v > 0.22 ? '9d' : '72')
-  ctx.fillRect(-19, -19, 38, 38)
-  ctx.fillStyle = '#77defd23'
-  ctx.fillRect(-18, -17, 36, 7)
-  ctx.fillStyle = '#081d2fbd'
-  ctx.fillRect(-17, -13, 6, 26)
-  drawContents(ctx, s, id, cellVolume(w, id), -16, -12, 4, 24)
-  ctx.strokeStyle = '#b4f9ffad'
-  ctx.lineWidth = 1.3
-  ctx.beginPath()
-  for (const y of [-7, 8]) {
-    ctx.moveTo(-6 + pulse * 3, y)
-    ctx.quadraticCurveTo(-2 + pulse * 3, y - 2, 3 + pulse * 3, y)
-    ctx.lineTo(8 + pulse * 3, y)
-  }
-  ctx.stroke()
-  const current = s.currents.get(id)
-  if (current && current.rate > 0.05) {
-    if (current.dir === DOWN) {
-      ctx.beginPath()
-      ctx.arc(1, 0, 7 + pulse, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    arrow((current.dir % 4) + (current.dir === DOWN ? 1 : 0), '#e0faff', pulse * 2)
-  }
-  if (temp >= 80 || (s.phaseRates.get(id) ?? 0) > 0.0001) {
-    for (let i = 0; i < 3; i++) {
-      const phase = (t * 1.3 + i * 0.4) % 1
-      ctx.beginPath()
-      ctx.arc(8 + i * 3 + 2 * Math.sin(i + t), 10 - 21 * phase, 1 + 1.5 * phase, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-  }
-}
-
 export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: number) {
-  const w = game.world,
-    s = w.space
-  if (!s.enabled && !w.level) return
-  for (let y = y0; y <= y1; y++)
-    for (let x = x0; x <= x1; x++) {
-      const id = cellId(x, y, w.level)
-      if (solid(w, id)) continue
-      const floor = panelAt(s, id, DOWN)
-      const cell = s.liquids.get(id),
-        bed = s.deposits.get(id)
-      if (!floor && !cell && !bed && w.level === 0 && !s.changed.has(cellId(x, y, -1))) continue
-      tile(x, y)
-      if (floor) deck(floor, false)
-      else projection(id)
-      if (cell) {
-        const upper = cell.layers.at(-1)!
-        liquid(id, cell.liters, upper.temp, layerColor(upper))
-      }
-      if (bed) {
-        // Distinct crystalline facets remain visible underneath a liquid film.
-        ctx.fillStyle = '#e1eef6c9'
-        ctx.beginPath()
-        ctx.moveTo(-8, 15)
-        ctx.lineTo(-3, 7)
-        ctx.lineTo(0, 10)
-        ctx.lineTo(5, 4)
-        ctx.lineTo(10, 9)
-        ctx.lineTo(14, 7)
-        ctx.lineTo(17, 15)
-        ctx.fill()
-        if (!cell) drawContents(ctx, s, id, cellVolume(w, id), -17, -16, 34, 32)
-      }
-      ctx.restore()
-    }
+  drawRelief(x0, y0, x1, y1, (c) => {
+    ctx.save()
+    ctx.translate(19, 19)
+    deck(c.cap!, false)
+    ctx.restore()
+  })
 }
-
 function wall(p: Panel, d: Face) {
   ctx.save()
   ctx.rotate((d * Math.PI) / 2)
@@ -249,52 +137,265 @@ function face(d: Face, color: string) {
   }
 }
 
-function cursor() {
-  if (!ws.open || !ws.focus) return
-  const t = ui.tileSize
-  const pv = ws.preview,
-    a = pv?.start ?? ws.focus,
-    b = pv?.end ?? a
-  const x = Math.min(a.x, b.x),
-    y = Math.min(a.y, b.y)
-  const cols = Math.abs(a.x - b.x) + 1,
-    rows = Math.abs(a.y - b.y) + 1
-  const color = pv?.error ? '#ff8179' : pv ? '#6bf6c8' : '#ffe296'
+// Text is sized in CSS pixels, the anchor always remains in world coordinates.
+function tag(x: number, y: number, text: string, color: string) {
   ctx.save()
-  ctx.lineWidth = 2.5 / Math.max(0.55, cam.zoom)
-  ctx.strokeStyle = '#14232f'
-  ctx.strokeRect(t * x, t * y, t * cols, t * rows)
-  ctx.fillStyle = color + (pv ? '36' : '15')
-  ctx.fillRect(t * x, t * y, t * cols, t * rows)
-  ctx.strokeStyle = color
-  ctx.strokeRect(t * x + 1, t * y + 1, t * cols - 2, t * rows - 2)
-  if (ws.page === 'inspect' || (ws.page === 'parts' && ws.tool !== 'shell')) {
-    for (let j = y; j < y + rows; j++)
-      for (let i = x; i < x + cols; i++) {
-        tile(i, j)
-        face(ws.dir, color)
+  ctx.translate(x, y)
+  ctx.scale(1 / cam.zoom, 1 / cam.zoom)
+  ctx.font = 'bold 13px system-ui'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const width = ctx.measureText(text).width + 18
+  ctx.fillStyle = '#0b202bf2'
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = color + 'bd'
+  ctx.beginPath()
+  ctx.roundRect(-width / 2, -14, width, 28, 6)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.fillText(text, 0, 0)
+  ctx.restore()
+}
+
+function hatch(x: number, y: number, w: number, h: number, c: string) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, y, w, h)
+  ctx.clip()
+  ctx.fillStyle = c + '23'
+  ctx.fillRect(x, y, w, h)
+  ctx.strokeStyle = c + '8a'
+  ctx.lineWidth = 1.55 / cam.zoom
+  ctx.beginPath()
+  for (let i = -h; i < w; i += 11 / cam.zoom) {
+    ctx.moveTo(x + i, y)
+    ctx.lineTo(x + i + h, y + h)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+function cursor() {
+  if (suspended() || ui.airView) return
+  const t = ui.tileSize
+  const f = ws.focus
+  if (
+    ui.hoverTile &&
+    ui.activeTool === 'pan' &&
+    !ui.selectedCell &&
+    !ui.isPointerDown &&
+    !ws.preview &&
+    ws.page !== 'section'
+  ) {
+    if (ws.hover && panelAt(displayWorld().space, ws.hover.cell, ws.hover.dir)) {
+      const pos = siteOf(ws.hover.cell)
+      tile(pos.x, pos.y)
+      face(ws.hover.dir, '#e4ffdbac')
+      ctx.restore()
+    } else if (!ws.open || !f) {
+      ctx.strokeStyle = '#e4ffdb72'
+      ctx.lineWidth = 1.5 / cam.zoom
+      ctx.strokeRect(ui.hoverTile.x * t + 1, ui.hoverTile.y * t + 1, t - 2, t - 2)
+    }
+  }
+  if (!ws.open || !f) return
+  const midX = (f.x + 0.5) * t,
+    midY = (f.y + 0.5) * t
+  if (ws.page === 'section') {
+    ctx.save()
+    ctx.translate(midX, midY)
+    if (ws.axis === 'y') ctx.rotate(Math.PI / 2)
+    ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom])
+    ctx.strokeStyle = '#ffe394'
+    ctx.lineWidth = 2 / cam.zoom
+    ctx.beginPath()
+    ctx.moveTo(-8 * t, 0)
+    ctx.lineTo(8 * t, 0)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = '#fff0bd'
+    for (const x of [-3 * t, 3 * t]) {
+      ctx.beginPath()
+      ctx.arc(x, 0, 7 / cam.zoom, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.strokeStyle = '#433a28'
+      ctx.stroke()
+    }
+    ctx.restore()
+    return
+  }
+  const w = displayWorld(),
+    s = w.space
+  const pv = ws.preview
+  const tint = pv?.error ? '#ff9c86' : pv?.warning ? '#ffc066' : pv ? '#79f9dc' : '#a6ffd4'
+  const faceOnly = pv ? ['remove', 'panel', 'wall', 'rim'].includes(ws.tool) : ws.hit
+  ctx.save()
+  if (faceOnly) {
+    const mark = (x: number, y: number, d: Face) => {
+      tile(x, y)
+      face(d, tint)
+      ctx.restore()
+    }
+    if (pv) {
+      for (const e of pv.commands)
+        if ('dir' in e) {
+          const p = siteOf(e.cell)
+          mark(p.x, p.y, e.dir)
+        }
+    } else mark(f.x, f.y, ws.dir)
+    if (!pv || ws.tool === 'panel' || ws.tool === 'remove') {
+      const panel = panelAt(s, selectedId(), ws.dir)
+      const d = ws.dir
+      const dx = d === 1 ? 1 : d === 3 ? -1 : 0,
+        dy = d === 0 ? -1 : d === 2 ? 1 : 0
+      if (d < 4 && panel && panel.fitting !== 'wall') {
+        tile(f.x, f.y)
+        arrow(d, tint, -31)
         ctx.restore()
       }
+      const text = faceNames[d] + '面 · ' + formatLevel(ws.z)
+      tag(midX + dx * 0.5 * t, midY + (dy === 1 ? 1 : -1) * (t + 13 / cam.zoom), text, tint)
+    }
+  } else {
+    const last = ws.footprint
+    const a = pv?.start ?? last?.start ?? f,
+      b = pv?.end ?? last?.end ?? a
+    const left = Math.min(a.x, b.x) * t,
+      top = Math.min(a.y, b.y) * t
+    const cols = Math.abs(a.x - b.x) + 1,
+      rows = Math.abs(a.y - b.y) + 1,
+      width = cols * t,
+      height = rows * t
+    const edge = 2 / cam.zoom
+    ctx.lineWidth = edge
+    ctx.strokeStyle = '#172524'
+    ctx.strokeRect(left, top, width, height)
+    if (pv) hatch(left, top, width, height, tint)
+    else if (!last) {
+      ctx.fillStyle = tint + '18'
+      ctx.fillRect(left, top, width, height)
+    }
+    if (pv || !last) {
+      ctx.strokeStyle = tint
+      ctx.strokeRect(left + edge / 2, top + edge / 2, width - edge, height - edge)
+    }
+    if (pv) {
+      const d = 6 / cam.zoom
+      ctx.fillStyle = '#fcfaf0'
+      for (const x of [left, left + width])
+        for (const y of [top, top + height]) ctx.fillRect(x - d / 2, y - d / 2, d, d)
+      if (!pv.error) {
+        const datum = pv.water && pv.draft ? columnAt(pv.draft, b.x, b.y, pv.level).bed : null
+        const note = datum === null ? cols + ' × ' + rows + ' 格' : '底面 ' + formatLevel(datum)
+        tag(left + width / 2, top - 23 / cam.zoom, note, tint)
+      }
+      if (pv.count && rows * t * cam.zoom > 66 && cols * t * cam.zoom > 82 && ws.tool === 'dig')
+        tag(left + width / 2, top + height / 2, '下挖 ' + ws.layers + ' 层', '#f6f8e8')
+    } else {
+      const c = columnAt(w, f.x, f.y, w.level, ws.reveal)
+      const label = c.depth
+        ? '液深 ' + Number(c.depth.toFixed(2)) + ' 层'
+        : c.cut
+          ? w.level < 0
+            ? '岩壁'
+            : '土丘'
+          : c.bed < 0
+            ? '坑底 ' + formatLevel(c.bed)
+            : w.level === 0
+              ? '平地'
+              : formatLevel(w.level)
+      const under = cam.y + (top + height) * cam.zoom < ui.viewH - 125
+      tag(
+        left + width / 2,
+        under && (c.depth || c.bed < 0) ? top + height + 22 / cam.zoom : top - 23 / cam.zoom,
+        label,
+        c.depth ? '#99eafa' : c.bed < 0 ? '#ffcf80' : tint,
+      )
+      if (last && c.bed < 0 && cam.x + (left + width) * cam.zoom < ui.viewW - 78) {
+        const x = left + width + 7 / cam.zoom
+        const dy = Math.min(29, -c.bed * 9)
+        ctx.strokeStyle = '#ffe198'
+        ctx.beginPath()
+        ctx.moveTo(x, top)
+        ctx.lineTo(x + 4, top)
+        ctx.lineTo(x + 4, top + dy)
+        ctx.lineTo(x, top + dy)
+        ctx.stroke()
+        tag(x + 37 / cam.zoom, top + dy / 2, -c.bed + ' 层', '#ffd67e')
+      }
+    }
+  }
+  if (pv) {
+    for (const id of pv.skipped) {
+      const p = siteOf(id)
+      hatch(p.x * t, p.y * t, t, t, '#a8b3b5')
+    }
+    for (const id of pv.risk) {
+      const p = siteOf(id)
+      tile(p.x, p.y)
+      const dir = pv.arrows?.get(id)
+      if (dir !== undefined && dir < 4) arrow(dir, '#ffd074')
+      else {
+        // An air connection is a warning, not a guessed flow direction.
+        ctx.strokeStyle = '#ffd074'
+        ctx.lineWidth = 2
+        ctx.rotate(Math.PI / 4)
+        ctx.strokeRect(-4, -4, 8, 8)
+      }
+      ctx.restore()
+    }
+    for (const id of pv.blocked) {
+      if (id < 0) continue
+      const p = siteOf(id)
+      tile(p.x, p.y)
+      ctx.fillStyle = '#64282be6'
+      ctx.fillRect(-18, -18, 36, 36)
+      hatch(-18, -18, 36, 36, '#fa6954')
+      ctx.strokeStyle = '#fff2db'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(-8, -8)
+      ctx.lineTo(8, 8)
+      ctx.moveTo(8, -8)
+      ctx.lineTo(-8, 8)
+      ctx.stroke()
+      ctx.restore()
+    }
   }
   ctx.restore()
 }
 
 export function drawStructure(x0: number, y0: number, x1: number, y1: number) {
-  const w = game.world,
+  const w = displayWorld(),
     s = w.space
   if (s.panels.size) {
     // Draw each shared edge just once. The fitting is anchored to its
     // owner, including its direction, even when seen from the other side.
     const faces = visibleFaces(s, w.level, x0, y0, x1, y1)
+    // A recessed wall or socket can be seen through an open shaft. Project
+    // only the nearest segment per edge, using the same ray as hit testing.
+    const projected = new Set(faces.map((e) => faceKey(s, cellId(e.x, e.y, w.level), e.side)))
+    for (let z = w.level - 1; z >= s.minZ; z--) {
+      for (const e of visibleFaces(s, z, x0, y0, x1, y1)) {
+        if (e.side === UP) continue
+        const key = faceKey(s, cellId(e.x, e.y, w.level), e.side)
+        if (projected.has(key)) continue
+        const c = columnAt(w, e.x, e.y, w.level, ws.reveal)
+        if (z < c.bed || c.cut || c.top > z + 1.01) continue
+        projected.add(key)
+        faces.push(e)
+      }
+    }
     for (const { panel: p, x, y, side } of faces) {
       if (side === DOWN) continue
       tile(x, y)
-      if (side === UP) deck(p, true)
-      else wall(p, side)
+      if (side === UP) {
+        if (!ws.reveal) deck(p, true)
+      } else wall(p, side)
       ctx.restore()
     }
     for (const { panel: p, x, y, side } of faces) {
-      if (p.fitting === 'wall') continue
+      if (p.fitting === 'wall' || (side === UP && ws.reveal)) continue
       tile(x, y)
       fitting(side === p.dir ? p : { ...p, dir: side })
       ctx.restore()

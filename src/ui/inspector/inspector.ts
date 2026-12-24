@@ -4,7 +4,7 @@ import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { canRotate, rotateBuilding } from '@/buildings/rotation'
 import { BUILDING_NAMES, COSTS } from '@/data/buildings'
 import { saveGame } from '@/persistence/local'
-import { clampCamera, ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
+import { clampCamera, releaseInspectorOffset, ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
 import { element } from '@/ui/dom'
 import { updateHUD } from '@/ui/hud'
 import { renderBuildingStatsChart } from '@/ui/inspector/chart'
@@ -58,6 +58,7 @@ function updateInspectorImpl() {
   bar.classList.toggle('machine', !!ui.selectedCell)
   bar.classList.remove('membrane-detail')
   if (!ui.selectedCell) {
+    releaseInspectorOffset()
     bar.classList.remove('compact')
     ui.lastVisibleSelection = ''
   }

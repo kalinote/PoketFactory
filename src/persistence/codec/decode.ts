@@ -23,7 +23,7 @@ import {
 import { restoreJson } from '../json/restore'
 import { occupiedLevels } from '@/world/space/levels'
 import { BitReader } from '@/persistence/codec/bits'
-import { saveGame } from '@/persistence/local'
+import { saveGame, upgradeTerrain } from '@/persistence/local'
 import { ensureFreeContracts } from '@/progression/contracts'
 import { getOrderSpec } from '@/progression/stages'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
@@ -61,9 +61,10 @@ import { MAX_SEED_BYTES, validateSeed } from '@/world/seed'
 import { applyCandidate } from '../apply'
 import { decodeEnvelope } from './envelope'
 
-export async function decodeAndApplySaveString(game: GameState, rawInput: string) {
+export async function decodeAndApplySaveString(game: GameState, rawInput: string, playable = false) {
   const body = await decodeEnvelope(rawInput)
   const { candidate, count } = decodeBody(body)
+  if (playable) upgradeTerrain(game, candidate)
   // Spatial imports may be substantially larger than old saves. Reserve
   // storage for the full validated candidate before changing the live state.
   const spatial =

@@ -38,8 +38,28 @@ export function mobility(viscosity: number) {
 }
 
 export function layer(fluids: Amounts, temp: number): LiquidLayer {
-  const keys = Object.keys(fluids).sort()
+  const keys = Object.keys(fluids)
   if (!keys.length || !Number.isFinite(temp)) throw Error('空液层或温度无效')
+  // Surface parcels move every step. A pure phase needs no grouping or
+  // independent property scans. Use the same arithmetic as a mixture so
+  // resuming a save and mixing an extra species give consistent results.
+  if (keys.length === 1) {
+    const key = keys[0]!,
+      f = FLUIDS[key],
+      liters = fluids[key]!
+    if (f?.kind !== 'liquid' || !(liters > 0 && Number.isFinite(liters))) throw Error('液层组分无效 ' + key)
+    return {
+      group: groupOf(key),
+      fluids,
+      temp,
+      liters,
+      density: (f.density * liters) / liters,
+      viscosity: (f.viscosity * liters) / liters,
+      conductivity: (f.conductivity * liters) / liters,
+      capacity: mixtureCapacity(fluids),
+    }
+  }
+  keys.sort()
   const group = groupOf(keys[0]!)
   for (const key of keys) {
     const n = fluids[key]!

@@ -23,9 +23,9 @@ function resize() {
 }
 
 export function startGame() {
-  const fresh = !loadGame(game)
+  const fresh = !loadGame(game, true)
   if (fresh) {
-    setupStarterFactory(game, randomSeedString(game))
+    setupStarterFactory(game, randomSeedString(game), undefined, true)
     saveGame(game)
   }
   selectTool('pan')

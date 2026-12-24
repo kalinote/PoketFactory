@@ -137,7 +137,7 @@ export function bindUiDialogsSave() {
     importButton.disabled = true
     importError.textContent = ''
     try {
-      const info = await decodeAndApplySaveString(game, raw)
+      const info = await decodeAndApplySaveString(game, raw, true)
       saveModal.classList.remove('show')
       sfxOrder()
       showToast(
@@ -171,7 +171,7 @@ export function bindUiDialogsSave() {
   })
 
   element('confirmReset', 'button').addEventListener('click', () => {
-    setupStarterFactory(game, randomSeedString(game))
+    setupStarterFactory(game, randomSeedString(game), undefined, true)
     centerCamera(1)
     saveGame(game, true)
     updateHUD()

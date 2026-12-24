@@ -1,5 +1,5 @@
 import { liquidName } from '@/simulation/fluid/liquids'
-import { cellId, liquidAt } from './space/geometry'
+import { cellId, liquidAt, intakePoint, depositAt } from './space/geometry'
 import { supportedAt } from './space/support'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
@@ -85,7 +85,7 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
   if (isHub(game, x, y)) return { ok: false, reason: '交易中心不可覆盖' }
   const obs = getObstacle(game, x, y)
   const id = cellId(x, y, game.world.level)
-  if ((game.world.space.enabled || game.world.level !== 0) && !supportedAt(game.world, id))
+  if ((game.world.space.enabled || game.world.level !== 0) && !supportedAt(game.world, id, type === 'pump'))
     return { ok: false, reason: '缺少支撑，先铺底板或接托架', toast: '请先铺底板或连接有支撑的墙板' }
   const existing = getBuildingAt(game, x, y)
   const canReplaceBelt =
@@ -102,9 +102,14 @@ export function evaluatePlacement(game: GameState, x: number, y: number, type: B
   if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
     return { ok: false, reason: '已有建筑' }
   if (type === 'pump') {
-    if (obs !== 'water' && !liquidAt(game.world.space, id))
+    const point = intakePoint(game.world, id)
+    const bed = depositAt(game.world.space, point.cell)
+    if (
+      (obs !== 'water' || game.world.space.hydrology) &&
+      (bed > point.height || liquidAt(game.world.space, point.cell) + bed <= point.height)
+    )
       return { ok: false, reason: '需要液体', toast: '将泵放在天然水域或有液体的格子上' }
-    const intake = game.world.space.liquids.get(id)?.layers[0]
+    const intake = game.world.space.liquids.get(point.cell)?.layers[0]
     const netCost = game.runtime.creativeMode ? 0 : COSTS[type] || 0
     if (!game.runtime.creativeMode && game.economy.coins < netCost)
       return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
@@ -489,7 +494,7 @@ export function demolishAt(game: GameState, x: number, y: number) {
   const b = getBuildingAt(game, x, y)
   if (!b) return false
   if (needsDrain(game, b)) {
-    game.emit({ type: 'toast', message: '仍有流体 · 请先接管排空或在结构工坊排至本格' })
+    game.emit({ type: 'toast', message: '仍有流体 · 请先接管排空或在仪表中排至本格' })
     return false
   }
   const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0

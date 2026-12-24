@@ -1,8 +1,8 @@
 import type { GameState } from '@/core/types/game'
 import type { Building } from '@/core/types/building'
 import { COLS, DX, DY } from '@/data/balance'
-import { cellId } from '@/world/space/geometry'
-import { sampleLiquid } from '@/simulation/space/matter'
+import { cellId, intakePoint } from '@/world/space/geometry'
+import { externalIntake, sampleLiquid } from '@/simulation/space/matter'
 import { getObstacle, inBounds } from '@/world/grid'
 import { game } from '@/app/session'
 import { FLUIDS } from '@/data/fluids'
@@ -10,9 +10,10 @@ import { portLayer, sampleAir } from '@/simulation/environment/air'
 import { sampleMedium } from '@/simulation/environment/media'
 
 export function mediumText(x: number, y: number, water = false) {
-  if (water && getObstacle(game, x, y) !== 'water') {
-    const id = cellId(x, y, game.world.level)
-    const l = sampleLiquid(game.world.space, id)
+  if (water && (game.world.space.hydrology || getObstacle(game, x, y) !== 'water')) {
+    const { cell: id, height } = intakePoint(game.world, cellId(x, y, game.world.level))
+    const l = sampleLiquid(game.world.space, id, height)
+    if (!l && externalIntake(game.world.space, cellId(x, y, game.world.level))) return '旧厂取液口 · 计量供水'
     if (!l) return game.world.space.deposits.has(id) ? '取液口被固体封堵' : '取液口缺液'
     return (
       Object.entries(l.fluids)

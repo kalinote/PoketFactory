@@ -1,6 +1,6 @@
 // Reproducible saves. These use the same edit, pressure, placement and
 // inventory calls as play. The simulation has no dependency on this file.
-import { sandbox as lab } from '@/world/space/sandbox'
+import { sandbox as lab } from './empty-site'
 export { lab }
 import type { GameState } from '@/core/types/game'
 import { setAirStock } from '@/simulation/environment/air'

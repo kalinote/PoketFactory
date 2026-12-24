@@ -1,3 +1,4 @@
+import { AREA } from '@/data/atmosphere'
 import { game } from '@/app/session'
 import { occupiedLevels } from '@/world/space/levels'
 import { needsDrain } from '@/world/placement'
@@ -29,7 +30,7 @@ import { element } from '../dom'
 import { workshop as ws } from './state'
 
 export function selectedId() {
-  return ws.focus ? cellId(ws.focus.x, ws.focus.y, game.world.level) : -1
+  return ws.focus ? cellId(ws.focus.x, ws.focus.y, ws.z) : -1
 }
 
 function geometry(id: number) {
@@ -84,7 +85,17 @@ function diagnose(id: number) {
   const w = game.world,
     s = w.space
   const survey = region(id)
+  // Read the free surface beneath a hatch, even when there are several
+  // empty storeys of headspace. Never look through a plate or a solid.
   let base = id
+  for (let at = id; at >= 0; at = adjacent(s, at, DOWN)) {
+    if (solid(w, at)) break
+    if (liquidAt(s, at) > 1e-7) {
+      base = at
+      break
+    }
+    if (panelAt(s, at, DOWN) || s.deposits.has(at)) break
+  }
   while (base >= 0) {
     const lower = adjacent(s, base, DOWN)
     if (
@@ -100,7 +111,7 @@ function diagnose(id: number) {
   const a = readAir(game, pocket)
   const p = panelAt(s, id, ws.dir)
   const building = buildingAt(w, id)
-  const upper = s.liquids.get(id)?.layers.at(-1)
+  const upper = s.liquids.get(column.source)?.layers.at(-1)
   const current = s.currents.get(id)
   let total = 0,
     phase = 0,
@@ -254,7 +265,7 @@ export function refreshProbe() {
     num(ledger.pipeIn) +
     ' L · 出液 ' +
     num(ledger.pipeOut) +
-    ' L · 湖岸净补水 ' +
+    ' L · 水域净输入 ' +
     num(ledger.lakeIn - ledger.lakeOut) +
     ' L<br>汽化 ' +
     num(ledger.vaporized, 3) +
@@ -264,6 +275,38 @@ export function refreshProbe() {
     num(ledger.gasOut, 0) +
     ' SL</div>' +
     accounting(id >= 0 && !solid(w, id) ? id : -1)
+  if (s.hydrology && id >= 0) {
+    const h = s.hydrology,
+      xy = id % AREA
+    const depth = h.beds.get(xy)
+    const b = h.boundaries.find((b) => b.xy === xy)
+    if (depth !== undefined) {
+      const source = b
+        ? { legacy: '旧厂兼容供水', spring: '泉眼', outflow: '下游', headwater: '上游' }[b.kind] +
+          ' · 限流 ' +
+          num(b.limit) +
+          ' L/s · 累计 ' +
+          num(b.total) +
+          ' L'
+        : h.channel.has(xy)
+          ? '河道'
+          : '天然湖盆'
+      html +=
+        '<div class="z-note">' +
+        source +
+        (depth ? ' · 初始河床 ' + formatLevel(-depth) : ' · 保留原有地下工程') +
+        '</div>'
+    }
+    const initial = Object.values(h.initial).reduce((n, v) => n + v, 0)
+    html +=
+      '<div class="z-note">天然水域初始库存 ' +
+      num(initial) +
+      ' L · 来水 ' +
+      num(ledger.lakeIn) +
+      ' L · 出流 ' +
+      num(ledger.lakeOut) +
+      ' L</div>'
+  }
   if (s.levels.size) {
     const power = occupiedLevels(w)
       .sort((a, b) => b.level - a.level)

@@ -5,8 +5,7 @@ import type { GameState } from '@/core/types/game'
 import { generators, pressureStages } from '@/data/components'
 import { hasPerk } from '@/progression/contracts'
 import { recordBuildingWork } from '../telemetry'
-import { returnWater, isAqueous } from '../environment/media'
-import { getObstacle, inBounds } from '@/world/grid'
+import { canDrainToSurface, returnWater, isAqueous } from '../environment/media'
 import { stagePorts } from '../fluid/stage'
 import { pushFluidToTarget } from '../fluid/transfer'
 import { expansion } from '../thermal/physics'
@@ -30,8 +29,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
     const driving = drop >= stage.minDrop
     const { unitWork } = expansion(input, back, !driving, -40)
     let moved = 0
-    if (!front && inBounds(ox, oy) && getObstacle(game, ox, oy) === 'water')
-      moved = returnWater(game, ox, oy, map, take, temp)
+    if (!front && canDrainToSurface(game, ox, oy)) moved = returnWater(game, ox, oy, map, take, temp)
     else if (!front || front.type === 'vent') {
       // Preserve the open drain for aqueous streams. Other fluids require a receiver.
       if (b.legacy && Object.keys(map).every(isAqueous)) moved = take

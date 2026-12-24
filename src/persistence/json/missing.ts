@@ -228,6 +228,23 @@ export function migrateMissing(value: unknown) {
     ...Object.values(row(space.materials)),
   ])
     prune(totals, remember)
+  const h = row(space.hydrology)
+  prune(h.initial, remember)
+  for (const entry of list(h.boundaries)) {
+    const b = row(entry)
+    if (prune(b.stock, remember))
+      b.total = Object.values(row(b.stock)).reduce<number>((s, n) => s + Number(n), 0)
+    if (prune(b.fractions, mark(Number(b.xy)))) {
+      const left = row(b.fractions)
+      const sum = fractionTotal(left)
+      if (!sum) {
+        // Keep a disabled source at the original position. No replacement
+        // material is manufactured after a source definition disappears.
+        b.limit = 0
+        b.fractions = { ...lakeBoundary.background.fractions }
+      } else for (const key of Object.keys(left)) left[key] = Number(left[key]) / sum
+    }
+  }
   for (const key of ['liquids', 'deposits']) {
     const cells = space[key]
     if (!Array.isArray(cells)) continue

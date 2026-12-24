@@ -1,0 +1,417 @@
+import type { WorldState } from '@/core/types/game'
+import type { Face, LiquidLayer, Space } from '@/core/types/space'
+import { AREA } from '@/data/atmosphere'
+import { AMBIENT_TEMP } from '@/data/balance'
+import { liquidRules } from '@/data/phase'
+import {
+  adjacent,
+  cellVolume,
+  cellId,
+  faceKey,
+  panelAt,
+  heightOf,
+  solid,
+  DOWN,
+  UP,
+} from '@/world/space/geometry'
+import { getFluidPhasePoints } from '../fluid/properties'
+import { mobility, layer, scaled } from '../fluid/liquids'
+import { absorption } from '../fluid/solutions'
+import { addLiquid } from './matter'
+import { fluidEnthalpy } from '../fluid/balance'
+import { saturationBar, surfaceRate } from '../thermal/phase'
+
+// For an exposed, isothermal column of a uniform liquid the hydrostatic
+// head difference reduces to rho*g*(levelA-levelB). Summing the submerged
+// faces before moving the surface parcels avoids moving the same fluid
+// through the entire depth. Level, inventories and currents still belong
+// to the regular MAT cells. A single disturbed face rejoins the full solve.
+interface Column {
+  dry?: boolean
+  // Trace dissolved gases and small temperature gradients move with
+  // their parcels. A pure, isothermal pair only needs the net volume.
+  variable?: boolean
+  sent?: number
+  incoming?: { fluid: LiquidLayer; liters: number }[]
+  id: number
+  xy: number
+  bed: number
+  cap: number
+  level: number
+  key: string
+  fluid: LiquidLayer
+  delta: number
+  flow: number
+  dir: Face
+  slow: boolean
+}
+interface Reach {
+  columns: (Column | undefined)[]
+  active: number[]
+  fringe: number[]
+  contacts: number[]
+}
+
+const cache = new WeakMap<Space, Reach>()
+const dissolved = new Map(absorption.map((rule) => [rule.key, rule.solvent]))
+const stable = new Map<string, boolean>()
+function quiet(key: string) {
+  let ok = stable.get(key)
+  if (ok === undefined) {
+    const rule = liquidRules.get(key)
+    const phases = getFluidPhasePoints(key)
+    const vapor = rule ? saturationBar(rule, AMBIENT_TEMP) : 0
+    // Quiescent open-air exchanges below one microlitre per second
+    // can sleep. Hot, volatile and supercooled liquids cannot.
+    ok = !(phases.meltC >= AMBIENT_TEMP || phases.boilC <= AMBIENT_TEMP) && surfaceRate(vapor, vapor) < 1e-6
+    stable.set(key, ok)
+  }
+  return ok
+}
+
+interface Terrain {
+  revision: number
+  panels: Space['panels']
+  changed: Space['changed']
+  beds: Int16Array
+  blocked: Uint8Array
+  walls: Set<number>
+}
+const terrainCache = new WeakMap<Space, Terrain>()
+function topology(w: WorldState) {
+  const s = w.space
+  const old = terrainCache.get(s)
+  if (old && old.revision === s.revision && old.panels === s.panels && old.changed === s.changed) return old
+  const beds = new Int16Array(AREA)
+  const blocked = new Uint8Array(AREA)
+  const walls = new Set<number>()
+  for (const p of s.panels.values()) {
+    if (p.dir < 4 && p.fitting === 'wall') {
+      walls.add(faceKey(s, p.cell % AREA, p.dir))
+      continue
+    }
+    blocked[p.cell % AREA] = 1
+    const other = adjacent(s, p.cell, p.dir)
+    if (other >= 0) blocked[other % AREA] = 1
+  }
+  for (const id of s.changed) if (heightOf(id) > 0 && solid(w, id)) blocked[id % AREA] = 1
+  for (let xy = 0; xy < AREA; xy++) {
+    if (solid(w, xy)) {
+      blocked[xy] = 1
+      continue
+    }
+    let bed = 0
+    while (bed > s.minZ && !solid(w, cellId(0, 0, bed - 1) + xy)) bed--
+    beds[xy] = bed
+  }
+  const value = { revision: s.revision, panels: s.panels, changed: s.changed, blocked, beds, walls }
+  terrainCache.set(s, value)
+  return value
+}
+
+export function openColumn(w: WorldState, id: number) {
+  const xy = id % AREA
+  const a = w.atmosphere
+  if (!a.map.base.opening || a.spaces.has(xy) || w.media.has(id) || topology(w).blocked[xy]) return false
+  return heightOf(id) >= topology(w).beds[xy]!
+}
+function matches(a: Column | undefined, b: Column | undefined) {
+  return !!(a && b && !a.slow && !b.slow && a.key === b.key && a.cap === b.cap)
+}
+export function coalesced(s: Space, id: number, other: number) {
+  const r = cache.get(s)
+  return r && matches(r.columns[id % AREA], r.columns[other % AREA])
+}
+
+// Record transfers from one immutable snapshot. At most 4 × 0.24
+// cell volumes can leave in a step, so even a nearly empty top layer
+// never needs to draw from more than one full layer below it.
+function carry(s: Space, from: Column, to: Column, n: number) {
+  const incoming = (to.incoming ??= [])
+  const sent = from.sent ?? 0
+  const top = Math.min(n, Math.max(0, from.fluid.liters - sent))
+  if (top > 0) incoming.push({ fluid: from.fluid, liters: top })
+  if (n > top) {
+    const below = s.liquids.get(adjacent(s, from.id, DOWN))!
+    incoming.push({ fluid: below.layers[0]!, liters: n - top })
+  }
+  from.sent = sent + n
+}
+
+function resize(s: Space, c: Column) {
+  const { cap, fluid, key } = c
+  let id = c.id
+  // All faces of a variable donor were sampled above. Only the pure
+  // flows of the same carrier can be netted before receiving parcels.
+  let delta = c.delta
+  if (c.variable) delta = -(c.sent ?? 0)
+  else if (c.incoming) for (const parcel of c.incoming) delta -= parcel.liters
+  let n = (c.dry ? 0 : fluid.liters) + delta
+  if (delta) {
+    if (n <= 0) {
+      s.liquids.delete(id)
+      if (n < -1e-10) {
+        id = adjacent(s, id, DOWN)
+        n += s.liquids.get(id)!.liters
+        set(id, n)
+      } else n = 0
+    } else if (n > cap) {
+      set(id, cap)
+      n -= cap
+      id = adjacent(s, id, UP)
+      set(id, n)
+    } else set(id, n)
+  }
+  if (c.incoming) {
+    for (const { fluid: part, liters } of c.incoming) {
+      const first = Math.min(liters, Math.max(0, cap - n))
+      if (first > 0) addLiquid(s, id, part.fluids, part.temp, first / part.liters)
+      n += first
+      if (first < liters) {
+        id = adjacent(s, id, UP)
+        n = liters - first
+        addLiquid(s, id, part.fluids, part.temp, n / part.liters)
+      }
+    }
+  }
+  function set(at: number, liters: number) {
+    const old = c.variable ? s.liquids.get(at)?.layers[0] : undefined
+    const next = old
+      ? layer(scaled(old.fluids, liters / old.liters), old.temp)
+      : layer({ [key]: liters }, AMBIENT_TEMP)
+    s.liquids.set(at, { liters: next.liters, layers: [next] })
+  }
+}
+
+// Return the work set for the general face solver. The active fringe
+// includes empty banks, tunnels, other mixtures, and all non-open faces.
+export function stepChannels(w: WorldState, dt: number) {
+  const s = w.space
+  if (
+    !s.hydrology ||
+    !s.liquids.size ||
+    !w.atmosphere.map.base.opening ||
+    w.atmosphere.map.base.tempC !== AMBIENT_TEMP
+  ) {
+    cache.delete(s)
+    return
+  }
+  const { blocked, beds, walls } = topology(w)
+  const columns: (Column | undefined)[] = new Array(AREA)
+  const active: number[] = [],
+    fringe: number[] = []
+  const dirty = blocked.slice()
+  for (const id of s.deposits.keys()) dirty[id % AREA] = 1
+  // An open column has a free path to ambient air. Use the same
+  // residual tolerances as the sky solver. Even a trace component is
+  // accounted for at the boundary, rather than silently replaced.
+  const atm = w.atmosphere
+  const a = atm.map.base
+  const background = Object.keys(a.fractions)
+  const heat = fluidEnthalpy(a.fractions, a.tempC)
+  for (const [id, gas] of w.media) {
+    const xy = id % AREA
+    if (
+      heightOf(id) > 0 ||
+      heightOf(id) < beds[xy]! ||
+      dirty[xy] ||
+      atm.spaces.has(xy) ||
+      (!s.liquids.has(id) && !s.changed.has(id))
+    )
+      continue
+    const stored = gas.amountSL ?? 0
+    const temp = gas.tempC ?? a.tempC
+    const excess = (key: string) =>
+      Math.abs((gas.fractions[key] ?? 0) - (a.fractions[key] ?? 0)) * stored >= 0.05
+    if (
+      stored > 0 &&
+      (Math.abs(temp - a.tempC) >= 0.02 || background.some(excess) || Object.keys(gas.fractions).some(excess))
+    ) {
+      dirty[xy] = 1
+      continue
+    }
+    const free = cellVolume(w, id) - (s.liquids.get(id)?.liters ?? 0)
+    const nominal = (free * a.amountSL) / a.volumeL
+    for (const key of background) {
+      const diff = nominal * a.fractions[key]! - stored * (gas.fractions[key] ?? 0)
+      const amounts = diff > 0 ? atm.imported : atm.exported
+      if (diff) amounts[key] = (amounts[key] ?? 0) + Math.abs(diff)
+    }
+    for (const key in gas.fractions)
+      if (!(key in a.fractions) && stored) {
+        atm.exported[key] = (atm.exported[key] ?? 0) + stored * gas.fractions[key]!
+      }
+    s.ledger.atmosphericHeat += nominal * heat - stored * fluidEnthalpy(gas.fractions, temp)
+    w.media.delete(id)
+  }
+  for (const xy of w.atmosphere.spaces.keys()) dirty[xy % AREA] = 1
+  for (const [id, cell] of s.liquids) {
+    const xy = id % AREA
+    if (dirty[xy]) continue
+    const z = heightOf(id),
+      l = cell.layers[0]!
+    if (z > 0 || z < beds[xy]! || cell.layers.length !== 1 || Math.abs(l.temp - AMBIENT_TEMP) >= 0.02) {
+      dirty[xy] = 1
+      continue
+    }
+    const keys = Object.keys(l.fluids)
+    // At most 0.5% dissolved gas product can share the carrier's
+    // hydrostatic head. Immiscible layers, salts, other solvents and
+    // concentrated solutions still need the full interfacial solver.
+    const key = keys.length === 1 ? keys[0] : keys.find((k) => l.fluids[k]! >= 0.995 * l.liters)
+    let c = columns[xy]
+    if (
+      !key ||
+      dissolved.has(key) ||
+      !quiet(key) ||
+      (c && c.key !== key) ||
+      (keys.length > 1 && keys.some((k) => k !== key && dissolved.get(k) !== key))
+    ) {
+      dirty[xy] = 1
+      continue
+    }
+    const cap = cellVolume(w, id)
+    if (!c) {
+      c = {
+        xy,
+        id,
+        cap,
+        bed: beds[xy]!,
+        level: z + l.liters / cap,
+        fluid: l,
+        key,
+        delta: 0,
+        flow: 0,
+        dir: 0,
+        slow: false,
+      }
+      columns[xy] = c
+    } else if (z > heightOf(c.id)) {
+      if (c.cap !== cap || Math.abs(c.fluid.liters - cap) > 1e-8) dirty[xy] = 1
+      c.id = id
+      c.level = z + l.liters / cap
+      c.fluid = l
+    } else if (Math.abs(l.liters - cap) > 1e-8) dirty[xy] = 1
+    if (keys.length > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
+    if (z !== beds[xy] && !s.liquids.has(adjacent(s, id, DOWN))) dirty[xy] = 1
+  }
+  for (const c of columns) if (c) c.slow = !!dirty[c.xy] || c.level > 0.5
+  // At an empty unobstructed bank material falls to the actual bed. If
+  // unlike substances compete for it the regular allocator owns that face.
+  for (const c of columns)
+    if (c && !c.slow && !c.dry) {
+      for (let d = 0; d < 4; d++) {
+        const xy = adjacent(s, c.xy, d as Face)
+        if (xy < 0 || dirty[xy] || beds[xy]! >= c.level - 1e-6) continue
+        const dest = columns[xy]
+        if (dest) {
+          if (dest.dry && dest.key !== c.key) dest.slow = true
+          continue
+        }
+        const bed = beds[xy]!,
+          id = cellId(0, 0, bed) + xy
+        if (w.media.has(id)) continue
+        columns[xy] = {
+          dry: true,
+          xy,
+          id,
+          cap: cellVolume(w, id),
+          bed,
+          level: bed,
+          fluid: c.fluid,
+          key: c.key,
+          delta: 0,
+          flow: 0,
+          dir: 0,
+          slow: false,
+        }
+      }
+    }
+  const contacts: number[] = []
+  const r = { columns, active, fringe, contacts }
+  cache.set(s, r)
+  function flow(a: Column, b: Column, d: 1 | 2) {
+    const diff = a.level - b.level
+    if (Math.abs(diff) < 1e-8) return
+    const src = diff > 0 ? a : b
+    const edge = Math.max(a.bed, b.bed)
+    const wet = src.level - edge
+    if (wet <= 0) return
+    const depth = Math.max(1, Math.ceil(Math.max(src.level - a.bed, src.level - b.bed)))
+    let width = Math.max(1, Math.ceil(wet))
+    // A solid partition only blocks the storeys it actually spans.
+    // A stream can cross over a low wall or under a suspended one.
+    let available = wet
+    if (walls.size && walls.has(faceKey(s, a.xy, d))) {
+      width = 0
+      for (let z = edge; z < src.level; z++) {
+        if (panelAt(s, cellId(0, 0, z) + a.xy, d)) continue
+        if (!width) available = src.level - z
+        width++
+      }
+      if (!width) return
+    }
+    const rate = Math.min(0.115, dt * 1.6 * mobility(src.fluid.viscosity))
+    const n = Math.min(0.24, (Math.min(available, Math.abs(diff)) * rate * width) / depth) * src.cap
+    if (n < 1e-8) return
+    if (a.variable || b.variable) carry(s, src, diff > 0 ? b : a, n)
+    const sign = diff > 0 ? 1 : -1
+    a.delta -= sign * n
+    b.delta += sign * n
+    for (const p of [a, b])
+      if (p.flow < n) {
+        p.flow = n
+        p.dir = diff > 0 ? d : d === 1 ? 3 : 0
+      }
+  }
+  // Stable row-major graph, one signed flux per edge. The bounded
+  // coefficient shares capacity between all four simultaneous neighbours.
+  for (const c of columns)
+    if (c && !c.slow) {
+      for (const d of [1, 2] as const) {
+        const near = columns[adjacent(s, c.xy, d)]
+        if (near && matches(c, near)) flow(c, near, d)
+      }
+    }
+  for (const c of columns)
+    if (c && !c.slow && c.flow) {
+      if (c.delta || c.incoming) resize(s, c)
+      const at =
+        c.fluid.liters + c.delta > c.cap && !c.dry
+          ? adjacent(s, c.id, UP)
+          : s.liquids.has(c.id)
+            ? c.id
+            : adjacent(s, c.id, DOWN)
+      s.currents.set(at, { dir: c.dir, rate: c.flow / dt })
+      s.flows.set(at, c.delta / dt)
+    }
+  for (const id of s.liquids.keys()) {
+    const c = columns[id % AREA]
+    if (!c || c.slow) {
+      active.push(id)
+      continue
+    }
+    // Merging the pressure solve does not suspend desorption, heat
+    // exchange or phase changes on a non-uniform exposed surface.
+    if ((c.variable || c.incoming) && !s.liquids.has(adjacent(s, id, UP))) contacts.push(id)
+    for (let d = 0; d < 4; d++) {
+      const other = adjacent(s, id, d as Face)
+      if (other >= 0 && !matches(c, columns[other % AREA]) && !solid(w, other)) {
+        fringe.push(id)
+        break
+      }
+    }
+  }
+  return r
+}
+
+export function surfaceContacts(s: Space) {
+  return cache.get(s)?.contacts ?? []
+}
+
+export function detailedCells(s: Space, fringe = true) {
+  const r = cache.get(s)
+  return r
+    ? (fringe ? [...r.active, ...r.fringe] : r.active).filter((id) => s.liquids.has(id))
+    : [...s.liquids.keys()]
+}

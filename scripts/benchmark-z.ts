@@ -1,4 +1,4 @@
-// node scripts/benchmark-z.ts  [empty spatial starter starter3 starter17 stack all mixed breach]
+// node scripts/benchmark-z.ts  [empty spatial starter starter3 starter17 stack all mixed breach river dam surge]
 // Compare with a clean pre-Z checkout via BASELINE=/absolute/path.
 // To focus a session set SCREEN=desktop or SCREEN=phone.
 import { chromium } from '@playwright/test'
@@ -83,7 +83,11 @@ try {
             const { decodeEnvelope } = await moduleAt('src/persistence/codec/envelope')
             const { serializeGame } = await moduleAt('src/persistence/json/serialize')
             const { restoreJson } = await moduleAt('src/persistence/json/restore')
-            setupStarterFactory(game, 'F-2026')
+            const windy = name === 'valley'
+            const climate = windy
+              ? (await moduleAt('src/data/atmosphere')).atmospherePreset('valley')
+              : undefined
+            setupStarterFactory(game, 'F-2026', climate, !baseline && (name === 'starter' || windy))
             if (name === 'empty' || name === 'spatial') {
               game.world.grid = makeEmptyGrid()
               recomputePowerGrid(game)
@@ -110,6 +114,7 @@ try {
               frames = 0,
               peak = heap(),
               maxActive = 0,
+              maxCurrents = 0,
               recovery: number | undefined
             const active = () => game.world.space?.active || game.world.media.size
             let prev = start,
@@ -122,6 +127,7 @@ try {
               frames++
               peak = Math.max(peak, heap())
               maxActive = Math.max(maxActive, active())
+              maxCurrents = Math.max(maxCurrents, game.world.space?.currents?.size ?? 0)
               if (recovery === undefined && hooks.settled?.()) recovery = elapsed
             }
             timing.__times = undefined
@@ -148,7 +154,9 @@ try {
               max: round(steps.at(-1)!),
               active: active(),
               maxActive,
+              maxCurrents,
               liquids: game.world.space?.liquids?.size ?? 0,
+              riverCells: game.world.space?.hydrology?.channel.size ?? 0,
               deposits: game.world.space?.deposits?.size ?? 0,
               maxGap: round(maxGap),
               heapMiB: round(peak / 1048576),
@@ -170,7 +178,7 @@ try {
             (report.fps < 30 || report.simulated < 59 || report.p95 >= 20)
           )
             process.exitCode = 1
-          if (['mixed', 'breach'].includes(name) && !report.recovery) process.exitCode = 1
+          if (['mixed', 'breach', 'surge'].includes(name) && !report.recovery) process.exitCode = 1
           if (name === 'starter3') fewLayers = report.mean
           if (name === 'starter17' && fewLayers > 0) {
             const overhead = report.mean / fewLayers - 1

@@ -38,7 +38,7 @@ export type Edit =
   FaceEdit | { action: 'remove'; cell: number; dir: Face } | { action: 'dig' | 'fill'; cell: number }
 export type EditResult =
   | { ok: false; reason: string; cell?: number }
-  | { ok: true; cost: number; count: number; undo?: () => boolean }
+  | { ok: true; cost: number; count: number; undo?: () => boolean; draft?: WorldState }
 
 export function shell(
   from: number,
@@ -91,7 +91,8 @@ function blockReason(g: GameState, id: number) {
   const w = g.world
   const { x, y, z } = siteOf(id)
   if (buildingAt(w, id) || (!z && (isHub(g, x, y) || getOre(g, x, y)))) return '已有设备、矿脉或交易中心'
-  if (lakeCell(w, id) || (!z && terrain(w, id) === 'water')) return '天然水域受保护，可在岸边挖渠'
+  if (lakeCell(w, id) || (!w.space.hydrology && !z && terrain(w, id) === 'water'))
+    return '天然水域受保护，可在岸边挖渠'
   if (z === -1 && (isHub(g, x, y) || getOre(g, x, y))) return '请保留交易中心与矿脉的基础'
   return ''
 }
@@ -223,10 +224,15 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   if (!count) return { ok: true, cost: 0, count }
   if (cost > game.economy.coins) return fail('资金不足，需要 $' + cost)
   const floating = unsupported(world)
-  if (floating !== null) return fail('结构缺少支撑，请接地或连接已有板材', floating)
-  if (preview) return { ok: true, cost, count }
+  if (floating !== null)
+    return fail(
+      buildingAt(world, floating) ? '这里支撑着设备，请先架设支撑' : '结构缺少支撑，请接地或连接已有板材',
+      floating,
+    )
+  if (preview) return { ok: true, cost, count, draft: world }
   // Preserve identity for all machinery projections.
   const previous = {
+    enabled: s.enabled,
     panels: s.panels,
     changed: s.changed,
     ledger: { ...s.ledger },
@@ -239,6 +245,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   root.media.clear()
   for (const [id, p] of world.media) root.media.set(id, p)
   game.economy.coins -= cost
+  const balance = game.economy.coins
   const revision = s.revision,
     time = s.elapsed,
     creative = game.runtime.creativeMode
@@ -250,9 +257,11 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
       game.world.space !== s ||
       s.revision !== revision ||
       s.elapsed !== time ||
+      game.economy.coins !== balance ||
       creative !== game.runtime.creativeMode
     )
       return false
+    s.enabled = previous.enabled
     s.panels = previous.panels
     s.changed = previous.changed
     Object.assign(s.ledger, previous.ledger)

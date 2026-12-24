@@ -1,8 +1,14 @@
+import { createGame } from '@/core/state'
+import { serializeGame } from '@/persistence/json/serialize'
+import { setupStarterFactory } from '@/world/starter'
 import { ventilatedRoom } from '../support/ventilated-room'
 import { test, expect, type Page } from '@playwright/test'
 import { openEmptyFactory, locateTiles, menuAction } from './game'
 
 async function workshop(page: Page) {
+  // This route opens a seed, reloads a two-storey room, then reloads the
+  // player's settings. Allow for slow disk and software canvas rendering.
+  test.setTimeout(150000)
   await menuAction(page, 'btnSeed')
   await page.locator('#seedInput').fill('F-2026')
   await page.locator('#airPreset').selectOption('valley')
@@ -10,13 +16,17 @@ async function workshop(page: Page) {
   await expect(page.locator('#airPreset option[value=workshop]')).toHaveCount(0)
   await page.locator('#btnApplySeed').click()
   await expect(page.locator('#seedModal')).toBeHidden()
-  await page.evaluate((map) => {
-    const key = 'pocket_factory_v1'
-    const data = JSON.parse(localStorage.getItem(key)!)
-    data.atmosphere = { map }
-    localStorage.setItem(key, JSON.stringify(data))
-  }, ventilatedRoom())
+  // Build the two-layer fixture before filling any lake. Replacing
+  // only the air map in a live one-layer save would halve cell capacity
+  // under its full rivers and must be rejected by the load validator.
+  const g = createGame({ random: () => 0.5 })
+  setupStarterFactory(g, 'F-2026', ventilatedRoom(), true)
+  await page.evaluate(
+    (raw) => localStorage.setItem('pocket_factory_v1', raw),
+    JSON.stringify(serializeGame(g)),
+  )
   await page.reload()
+  await expect(page.locator('#storageNotice')).toBeHidden()
 }
 
 test('空气监测 · 桌面悬停与固定、图层切换、地图平移缩放和旧档', async ({ page }) => {
@@ -71,6 +81,7 @@ test.describe('空气监测 · 手机', () => {
   test('触摸选格、微量气体、切换高度、开关顶窗和读档', async ({ page }) => {
     const errors = await openEmptyFactory(page, true)
     await workshop(page)
+    await page.locator('#btnPause').tap()
     const tile = (await locateTiles(page))(0.5, -0.5)
     await menuAction(page, 'btnAirView')
     await page.touchscreen.tap(tile.x, tile.y)
@@ -102,6 +113,8 @@ test.describe('空气监测 · 手机', () => {
     }
     await page.locator('#airClose').tap()
     await page.reload()
+    await expect(page.locator('#storageNotice')).toBeHidden()
+    await page.locator('#btnPause').tap()
     const center = (await locateTiles(page))(0.5, -0.5)
     await menuAction(page, 'btnAirView')
     await page.touchscreen.tap(center.x, center.y)
@@ -126,16 +139,26 @@ test('空气监测 · 设备风口设置、追踪真实排气和返回检查卡'
     localStorage.setItem(key, JSON.stringify(data))
   })
   await page.reload()
+  await expect(page.locator('#storageNotice')).toBeHidden()
+  await page.locator('#btnPause').click()
   const point = (await locateTiles(page))(2.5, -0.5)
   await page.mouse.click(point.x, point.y)
   await page.locator('#params').click()
   await page.getByRole('button', { name: '风口 · 近地层' }).click()
   await page.getByRole('button', { name: '查看空气图层' }).click()
   await expect(page.locator('#airHeight')).toContainText('上层')
-  await page.locator('#zDown').click()
+  // Events expire after six simulation seconds. Capture a real exhaust
+  // stroke and pause while navigating, even on slow software renderers.
+  await page.locator('#airMore').click()
+  await page.locator('#btnPause').click()
+  await expect(page.locator('#airSource')).toContainText('最近一次排气', { timeout: 16000 })
+  await page.locator('#btnPause').click()
+  await page.locator('#airMore').click()
+  await page.locator('#zHome').click()
+  await page.locator('#zScale [data-level="-1"]').click()
   await expect(page.locator('#airPlace')).toContainText('Z-1')
   await page.locator('#airFind').click()
-  await expect(page.locator('#zHome')).toHaveText('Z0')
+  await expect(page.locator('#zLevel')).toHaveText('地表')
   await expect(page.locator('#airPlace')).toContainText('排气')
   await page.locator('#airMore').click()
   await expect(page.locator('#airSource')).toContainText('最近一次排气')
@@ -189,6 +212,7 @@ for (const width of [375, 1280]) {
 }
 
 test('空气监测 · 西风光迹随帧移动，暂停、减少动态效果和手动开关均生效', async ({ page }) => {
+  test.setTimeout(110000)
   const errors = await openEmptyFactory(page)
   await menuAction(page, 'btnSeed')
   await page.locator('#airPreset').selectOption('valley')

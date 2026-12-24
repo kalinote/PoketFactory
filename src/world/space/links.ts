@@ -74,6 +74,7 @@ export function obstruction(w: WorldState, id: number) {
 // Legacy room boundaries and the adjustable upper damper remain actual
 // apertures. A new panel can further restrict but never bypass one.
 export function roomOpening(w: WorldState, id: number, other: number, d: Face) {
+  if (other >= 0 && !w.atmosphere.spaces.size) return 1
   const a = boundary(w, id)
   if (other < 0) return d === DOWN ? 0 : a.opening
   const b = boundary(w, other)
@@ -84,7 +85,13 @@ export function roomOpening(w: WorldState, id: number, other: number, d: Face) {
   return 0
 }
 export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.space, id, d)) {
-  const p = panelAt(w.space, id, d)
+  const s = w.space
+  const p = panelAt(s, id, d)
+  // A bare, dry face needs just two terrain checks. Empty equipment
+  // space has positive volume and no aperture or liquid seal to sample.
+  if (!p && other >= 0 && !s.deposits.size && !s.liquids.has(id) && !s.liquids.has(other)) {
+    return solid(w, id) || solid(w, other) ? 0 : roomOpening(w, id, other, d)
+  }
   const open = aperture(p) * clearFace(w, id, d, other, p)
   if (!open || gasVolume(w, id) < 1e-7 || (other >= 0 && gasVolume(w, other) < 1e-7)) return 0
   // Condensate falling through an open shaft does not span the whole

@@ -133,12 +133,13 @@ export function terrain(w: WorldState, id: number) {
   return ground(w).obstacles[terrainKeys[id % AREA]!]
 }
 export function lakeCell(w: WorldState, id: number) {
-  return heightOf(id) === -1 && terrain(w, id) === 'water'
+  return !w.space.hydrology && heightOf(id) === -1 && terrain(w, id) === 'water'
 }
 export function solid(w: WorldState, id: number) {
   if (id < 0) return true
   const z = heightOf(id)
-  const original = z < 0 || (z === 0 && terrain(w, id) === 'rock')
+  const original =
+    z < 0 ? z < -(w.space.hydrology?.beds.get(id % AREA) ?? 0) : z === 0 && terrain(w, id) === 'rock'
   return original !== w.space.changed.has(id)
 }
 export function cellVolume(w: WorldState, id: number) {
@@ -155,8 +156,26 @@ export function depositAt(s: Space, id: number) {
 export function liquidAt(s: Space, id: number) {
   return s.liquids.get(id)?.liters ?? 0
 }
+// A floor-mounted intake samples the occupied voxel at its foot. From
+// a bank it dips one level below the housing, 10% above the lower floor.
+export function intakePoint(w: WorldState, id: number) {
+  const s = w.space
+  if (s.deposits.has(id) || panelAt(s, id, DOWN)) return { cell: id, height: 0, lip: 0 }
+  const below = adjacent(s, id, DOWN)
+  if (below < 0 || solid(w, below) || (!s.hydrology && s.liquids.has(id)))
+    return { cell: id, height: 0, lip: 0 }
+  // The intake spans the bottom tenth of the lower cell. Flow begins
+  // only with the crown submerged, the last stroke may reach its lip.
+  const height = cellVolume(w, below) * 0.1
+  return { cell: below, height, lip: height * 0.9 }
+}
 export function gasVolume(w: WorldState, id: number) {
-  return solid(w, id) ? 0 : Math.max(0, cellVolume(w, id) - liquidAt(w.space, id) - depositAt(w.space, id))
+  if (solid(w, id)) return 0
+  const cap = cellVolume(w, id)
+  const remaining = cap - liquidAt(w.space, id) - depositAt(w.space, id)
+  // A full column can differ by a few ULPs after splitting a mixed parcel.
+  // Do not allocate background air in that rounding residue.
+  return remaining > 4 * Number.EPSILON * cap ? remaining : 0
 }
 export function buildingAt(w: WorldState, id: number) {
   if (id < 0) return null

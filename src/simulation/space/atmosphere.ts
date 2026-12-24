@@ -1,3 +1,4 @@
+import { detailedCells } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { AirFlow } from '@/core/types/air'
 import type { Amounts } from '@/core/types/material'
@@ -154,11 +155,19 @@ function skyLimits(g: GameState) {
   }
   return heights
 }
-function commit(game: GameState, node: Node, ceilings: Int16Array) {
+function nearBackground(stock: Amounts, fractions: Amounts, amount: number, tolerance: number) {
+  for (const key in stock)
+    if (Math.abs(stock[key]! - (fractions[key] ?? 0) * amount) >= tolerance) return false
+  return true
+}
+function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity: number) {
   const { air, flow } = node
   const id = air.id
   const w = game.world
   const active = air.temp >= airActivation - 0.5
+  // The unmodified atmosphere above the terrain has no thermal contact
+  // with the ground. A passive neighbour needn't allocate a stock map.
+  if (id >= AREA && !flow.incoming && !flow.outgoing && !active && !w.media.has(id)) return
   const ground =
     id < AREA && !panelAt(w.space, id, DOWN) && !w.space.liquids.has(id) && !w.space.deposits.has(id)
   const x = id % COLS,
@@ -172,6 +181,7 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
   for (const k in node.incoming) stock[k] = (stock[k] ?? 0) + (node.incoming[k] ?? 0)
   let amount = left + flow.incoming
   let heat = (air.amountSL ? (air.temp * air.capacity * left) / air.amountSL : 0) + node.receivedHeat
+  let capacity: number | undefined
   const vent = air.space.opening * node.pass
   if (vent && air.volumeL > 0 && heightOf(id) > ceilings[id % AREA]!) {
     const exchanged = 1 - Math.exp(-vent * MIX_STEP)
@@ -180,7 +190,8 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
     const incoming = nominal * exchanged
     const outgoing = amount * exchanged
     const atm = w.atmosphere
-    const incomingHeat = incoming * mixtureCapacity(ambient.fractions) * ambient.tempC
+    const ambientCapacity = ambient === atm.map.base ? baseCapacity : mixtureCapacity(ambient.fractions)
+    const incomingHeat = incoming * ambientCapacity * ambient.tempC
     let boundaryHeat = incomingHeat - heat * exchanged
     for (const k in stock) {
       const n = stock[k]! * exchanged
@@ -201,6 +212,7 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
     amount += incoming - outgoing
     heat = heat * (1 - exchanged) + incomingHeat
     w.space.ledger.atmosphericHeat += boundaryHeat
+    capacity = mixtureCapacity(stock)
     // Merge only tiny outdoor residuals, balancing each species through
     // the same sky opening. A sealed or fully flooded cell is never reset.
     if (
@@ -209,10 +221,10 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
       !w.space.liquids.has(id) &&
       !w.space.deposits.has(id) &&
       Math.abs(amount - nominal) < 0.05 &&
-      Object.keys(stock).every((k) => Math.abs(stock[k]! - (ambient.fractions[k] ?? 0) * nominal) < 0.05) &&
-      Math.abs(heat / Math.max(1e-9, mixtureCapacity(stock)) - ambient.tempC) < 0.02
+      nearBackground(stock, ambient.fractions, nominal, 0.05) &&
+      Math.abs(heat / Math.max(1e-9, capacity) - ambient.tempC) < 0.02
     ) {
-      w.space.ledger.atmosphericHeat += nominal * mixtureCapacity(ambient.fractions) * ambient.tempC - heat
+      w.space.ledger.atmosphericHeat += nominal * ambientCapacity * ambient.tempC - heat
       for (const k in stock) {
         const diff = stock[k]! - (ambient.fractions[k] ?? 0) * nominal
         w.space.ledger.atmosphericHeat -= diff * vaporOffset(k)
@@ -231,7 +243,7 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
       return
     }
   }
-  const capacity = mixtureCapacity(stock)
+  capacity ??= mixtureCapacity(stock)
   let temp = capacity ? heat / capacity : air.space.tempC
   if (exchange && capacity > 0) {
     const q = contactHeat(excess - (temp - air.space.tempC), capacity, 120, 4, MIX_STEP)
@@ -245,13 +257,23 @@ function commit(game: GameState, node: Node, ceilings: Int16Array) {
     !w.media.has(id) &&
     Math.abs(amount - air.amountSL) < 1e-10 &&
     Math.abs(temp - air.temp) < 1e-10 &&
-    Object.keys(stock).every((k) => Math.abs(stock[k]! - (air.fractions[k] ?? 0) * amount) < 1e-10)
+    nearBackground(stock, air.fractions, amount, 1e-10)
   ) {
     w.atmosphere.flows.set(id, flow)
     if (active) reactAir(game, id, MIX_STEP, flow)
     return
   }
-  storeAir(game, id, amount, scaleMixture(stock, amount ? 1 / amount : 0), temp)
+  // stock is the private, post-transfer inventory of this node. Reuse it
+  // for the resulting fractions. The air samples for other nodes and the
+  // map's background composition are still immutable for the whole pass.
+  if (amount > 0) {
+    const fraction = 1 / amount
+    for (const key in stock) {
+      if (stock[key]! > 0) stock[key] = stock[key]! * fraction
+      else delete stock[key]
+    }
+  }
+  storeAir(game, id, amount, stock, temp)
   w.atmosphere.flows.set(id, flow)
   if (temp >= airActivation - 0.5) reactAir(game, id, MIX_STEP, flow)
 }
@@ -280,7 +302,7 @@ export function mixSpatialAir(game: GameState) {
   for (const id of atm.jets.keys()) active.add(id)
   for (const id of atm.interfaces) active.add(id)
   for (const [id, spec] of atm.spaces) if (spec.tempC >= airActivation - 0.5) active.add(id)
-  for (const id of s.liquids.keys()) active.add(id)
+  for (const id of detailedCells(s, false)) active.add(id)
   for (const id of s.deposits.keys()) active.add(id)
   for (const p of surfaces(s).vents) {
     if (p.medium !== 'liquid') {
@@ -333,7 +355,8 @@ export function mixSpatialAir(game: GameState) {
         forward * fluidEnthalpy(a.air.fractions, a.air.temp)
     }
   }
-  for (const n of nodes.values()) commit(game, n, ceilings)
+  const baseCapacity = mixtureCapacity(atm.map.base.fractions)
+  for (const n of nodes.values()) commit(game, n, ceilings, baseCapacity)
   s.active = nodes.size
   atm.jets.clear()
 }

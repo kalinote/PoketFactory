@@ -5,7 +5,15 @@ import { EMERGENT_RULES } from '@/data/reactions'
 import { getFluidPhasePoints, getFluidTotal } from '@/simulation/fluid/properties'
 
 import { SUBSTANCES } from '@/data/substances'
-import { addStock, liquidAmount, setLiquid, surfaceRemainder } from '../../chemistry/inventory'
+import { absorption } from '../../fluid/solutions'
+import { releaseFeedGas } from '../../fluid/feedSolutions'
+import {
+  addStock,
+  liquidInventory,
+  liquidAmount,
+  setLiquid,
+  surfaceRemainder,
+} from '../../chemistry/inventory'
 import { contact, gasInventory } from '../../chemistry/kinetics'
 import { reactSurface, surfaceInventory } from './coal'
 import type { ChamberStep, GasOutlets } from './context'
@@ -27,6 +35,18 @@ export function runContinuousReactions(
   b.boilingNow = false
   b.boilingLiquid = undefined
   if (room > 0 && dt > 0 && (b.waterInL || b.ch3ohInL || b.liquidFeed)) {
+    if (b.liquidFeed && absorption.some((a) => b.liquidFeed?.[a.key])) {
+      const stock = liquidInventory(b)
+      const heat = releaseFeedGas(stock, b.gasOutBuf, cStats.geoVolL, room, b.chamberTemp, dt, effHeatCap)
+      for (const a of absorption) {
+        setLiquid(b, a.key, stock[a.key] ?? 0)
+        setLiquid(b, a.solvent, stock[a.solvent] ?? 0)
+      }
+      const left = cStats.gasOutBlock - getFluidTotal(b.gasOutBuf)
+      if (left < room) b.gasOutTemp = b.chamberTemp
+      room = left
+      if (heat) applyProcessHeat(b, heat, dt, 'phase')
+    }
     for (const phase of liquidRules.values()) {
       const { liquid, gas: vapor, slPerL, vaporization } = phase
       const n = liquidAmount(b, liquid)

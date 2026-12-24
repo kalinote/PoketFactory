@@ -1,0 +1,111 @@
+import type { WorldState } from '@/core/types/game'
+import type { Face, Panel } from '@/core/types/space'
+import {
+  adjacent,
+  buildingAt,
+  cellId,
+  cellVolume,
+  depositAt,
+  DOWN,
+  faceKey,
+  heightOf,
+  lakeCell,
+  liquidAt,
+  panelAt,
+  solid,
+  UP,
+} from './geometry'
+
+/** Floor heights, in cells, use the bottom of a voxel as datum. A surface
+ * is a vertical ray, not a request to change the current machinery plane. */
+export interface Column {
+  bed: number
+  top: number
+  floor: number
+  liquid: number
+  depth: number
+  cap: Panel | undefined
+  device: number
+  cut: boolean
+}
+
+export function columnAt(w: WorldState, x: number, y: number, level = w.level, reveal = false): Column {
+  const s = w.space
+  const first = cellId(x, y, level)
+  const cut = solid(w, first)
+  let floor = first,
+    bed = level,
+    top = -Infinity,
+    liquid = -1,
+    depth = 0,
+    device = -1
+  let cap: Panel | undefined
+  if (cut) {
+    // At the surface a boulder is a raised block. A negative cut exposes
+    // rock for horizontal tunnelling, not the roof of an unobserved cave.
+    return { floor, bed: level + 1, top: level + 1, liquid, depth, cap, device, cut }
+  }
+  for (let id = first; id >= 0; id = adjacent(s, id, DOWN)) {
+    const z = heightOf(id)
+    if (s.panels.size && !reveal && id === first && (cap = panelAt(s, id, UP))) {
+      return { floor: id, bed: z + 1, top: z + 1, liquid, depth, cap, device, cut }
+    }
+    if (device < 0 && buildingAt(w, id)) device = id
+    floor = id
+    bed = z
+    const amount = liquidAt(s, id)
+    if (amount > 1e-7) {
+      const vol = cellVolume(w, id)
+      if (liquid < 0) {
+        liquid = id
+        top = z + Math.min(1, (amount + depositAt(s, id)) / vol)
+      }
+      depth += amount / vol
+    }
+    if (s.panels.size && (cap = panelAt(s, id, DOWN))) break
+    const below = adjacent(s, id, DOWN)
+    if (below < 0 || solid(w, below)) {
+      if (lakeCell(w, below)) {
+        // Old saves have a boundary at the bank, not a drawable parcel.
+        bed = z - 1
+        top = z
+        floor = liquid = below
+        depth = 1
+      }
+      break
+    }
+  }
+  return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut }
+}
+
+export interface FaceHit {
+  cell: number
+  dir: Face
+}
+// Work in cell fractions so that zoom and device pixel ratio never change
+// which side owns a shared panel. Only present physically hit candidates.
+export function pickFaces(w: WorldState, x: number, y: number, fx: number, fy: number, reveal = false) {
+  const s = w.space
+  const hits: FaceHit[] = []
+  const distances = [fy, 1 - fx, 1 - fy, fx]
+  const dirs = ([0, 1, 2, 3] as const)
+    .filter((d) => distances[d]! < 0.23)
+    .sort((a, b) => distances[a]! - distances[b]!)
+  const c = columnAt(w, x, y, w.level, reveal)
+  const covered = c.cap && c.bed > w.level
+  const seen = new Set<number>()
+  for (let z = w.level; z >= Math.min(w.level, c.bed); z--) {
+    const cell = cellId(x, y, z)
+    for (const dir of dirs) {
+      const k = faceKey(s, cell, dir)
+      const p = s.panels.get(k)
+      if (p && !seen.has(k)) {
+        hits.push({ cell: p.cell, dir: p.dir })
+        seen.add(k)
+      }
+    }
+    if (covered) break
+  }
+  if (!hits.length && c.cap) hits.push({ cell: c.cap.cell, dir: c.cap.dir })
+  return hits
+}

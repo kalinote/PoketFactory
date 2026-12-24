@@ -1,3 +1,4 @@
+import { back } from '@/ui/space/workshop'
 import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
@@ -90,8 +91,7 @@ export function bindInputSecondary() {
     if (e.button !== 2 || document.querySelector('dialog[open]')) return
     e.preventDefault()
     if (workshop.open) {
-      workshop.preview = null
-      workshop.changed = true
+      back()
       return
     }
     ui.rightDemolishDone = false

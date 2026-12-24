@@ -1,194 +1,405 @@
-/* A shared elevation ruler and a separate work surface keep the map usable
-   while inspecting or drawing a vessel. */
+/* Keep a single layer affordance on the map. Inspection and construction
+   share a contextual bar. All parameter sheets are transient. */
 #zRail {
   position: absolute;
+  top: calc(var(--top) + 67px);
   left: var(--left);
-  top: clamp(calc(var(--top) + 86px), 36%, calc(100% - 338px));
-  display: grid;
-  width: 52px;
-  padding: 3px;
-  gap: 1px;
-  z-index: 9;
+  z-index: 10;
 }
 #zRail button,
 #zWorkshop button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
-  min-width: 0;
-  min-height: 39px;
-  gap: 4px;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 9px;
   color: var(--text);
 }
-#zRail button {
-  min-height: 41px;
+#zHome {
+  font-size: 15px;
 }
-#zRail #zHome {
-  background: #101e21;
-  color: #8cf2ec;
-  font:
-    800 15px ui-monospace,
-    monospace;
-  letter-spacing: -0.5px;
-  box-shadow: inset 0 1px 3px #060d11ad;
+#zHome [data-glyph] {
+  color: #87e7d9;
 }
-#zRail #zOpen {
-  border-top: 1px solid #617476;
-  color: var(--accent-2);
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 1px;
+#zScale {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 100%;
+  min-width: 102px;
+  max-height: min(272px, calc(100dvh - var(--top) - var(--btm) - 190px));
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y;
 }
-#zRail #zGhost {
-  color: #acbcbb;
+#zScale button {
+  width: 100%;
+  font-size: 15px;
+  scroll-snap-align: center;
 }
-#zRail #zGhost[aria-pressed='true'] {
-  color: var(--accent);
+#zScale [aria-pressed='true'],
+#zParameter[aria-expanded='true'] {
+  background: #24534f;
+  color: #91ffe4;
+  box-shadow: inset 0 0 0 1px #80e7d7;
 }
-#zRail #zOpen[aria-expanded='true'] {
-  background: #594329;
-  box-shadow: inset 0 0 0 1px #e9b966;
+#zRail:has(#zScale:not([hidden])) {
+  z-index: 25;
 }
-#zRail button:disabled,
-#zWorkshop button:disabled {
-  opacity: 0.37;
-  cursor: default;
-}
-/* Dock the same ruler in the instrument header so a tall reading or a
-   landscape scroll can never cover either height button. */
 #airTools #zRail {
-  position: static;
-  display: flex;
-  width: auto;
-  padding: 0;
-  gap: 2px;
+  position: relative;
+  top: auto;
+  left: auto;
   margin-left: auto;
-  background: none;
-  border: none;
   box-shadow: none;
+  border: 0;
+  background: none;
 }
-#airTools #zRail button {
-  width: 37px;
-  min-height: 36px;
-  padding: 0;
+#airTools #zHome {
+  padding-inline: 6px;
 }
-#airTools #zRail #zHome {
-  width: 44px;
+#airTools #zScale {
+  left: auto;
+  right: 0;
 }
-#airTools #zRail :is(#zGhost, #zOpen),
+#airTools #zHome [data-glyph],
 .air-head:has(#airHeight:not([hidden])) :is(strong, .air-mark) {
   display: none;
 }
 .z-active :is(.dock, .mission, #pauseBanner) {
   display: none;
 }
+.z-active #gameCanvas {
+  cursor: crosshair !important;
+}
 #zWorkshop {
   position: absolute;
-  top: calc(var(--top) + 64px);
-  right: var(--right);
-  width: min(355px, 48vw);
-  max-height: calc(100dvh - 64px - var(--top) - var(--btm));
-  z-index: 10;
+  bottom: var(--btm);
+  left: var(--left);
+  width: min(478px, calc(100% - var(--left) - var(--right)));
+  z-index: 12;
   display: flex;
   flex-direction: column;
-  padding: 10px;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.35;
+  gap: 7px;
+  pointer-events: none;
 }
-#zWorkshop button {
-  background: #172629;
-  box-shadow: inset 0 0 0 1px #50656b;
-  padding: 4px 7px;
+#zWorkshop > * {
+  pointer-events: auto;
 }
-#zWorkshop button:active,
-#zRail button:active {
-  transform: translateY(1px);
+#zBar,
+#zBody,
+#zWorkshop #zStatus,
+#zScale {
+  border: 1px solid #607782;
+  border-bottom: 3px solid #0d1920;
+  background: linear-gradient(150deg, #263b47, #13232f 88%);
+  box-shadow:
+    0 6px 14px #040c1166,
+    inset 0 1px #ffffff13;
 }
-#zWorkshop button[aria-pressed='true'] {
-  color: #9df4ef;
-  background: #214449;
-  box-shadow: inset 0 0 0 1px #77d2d5;
-}
-.z-head,
-.z-tabs,
-.z-row,
-#zActions,
-.z-faces {
+#zBar {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
+  padding: 9px;
+  border-radius: 16px;
+  min-width: 0;
 }
-.z-head strong {
+#zBar button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 50px;
   font-size: 15px;
-  color: #ffd493;
-  margin-right: auto;
 }
-#zWorkshop #zClose {
-  background: transparent;
-  box-shadow: none;
-  min-width: 36px;
-}
-#zWorkshop #zClose {
-  color: var(--muted);
-}
-.z-tabs button,
-.z-faces button,
-.z-row > *,
-#zActions button {
+#zBar #zTarget {
+  display: flex;
+  position: relative;
   flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-block: 0;
+  line-height: 1.15;
+  padding-inline: 6px;
+  gap: 3px;
+  min-width: 44px;
+  overflow: hidden;
+  text-align: left;
 }
-.z-tabs button svg {
-  width: 17px;
-  height: 17px;
+#zLocation,
+#zDetail {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#zLocation {
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+#zTarget:not(:disabled) #zLocation::after,
+#zBar #zParameter::after {
+  content: '⌄';
+  color: #95cae0;
+  margin-left: 5px;
+  font-weight: 700;
+}
+#zDetail {
+  font-weight: 500;
+  color: #b9ced4;
+  font-size: 12px;
+}
+#zBar #zParameter,
+#zBar #zCancel {
+  border: 1px solid #566979;
+  background: #192d38;
+}
+#zBar #zParameter {
+  color: #86f3da;
+  gap: 0;
+}
+#zBar #zCancel.is-close {
+  font-size: 0;
+  gap: 0;
+  border: none;
+  background: none;
+}
+#zCancel.is-close::after {
+  content: '×';
+  font-size: 23px;
+  font-weight: 400;
+}
+#zWorkshop .z-primary {
+  background: linear-gradient(#a6f9dd, #5ec9af);
+  color: #0a322c;
+  padding-inline: 18px;
+  font-weight: 800;
+  border-bottom: 3px solid #27776a;
+  box-shadow: inset 0 1px 1px #fff9;
+}
+#zWorkshop .z-primary.z-risk {
+  background: linear-gradient(#ffd477, #f8a447);
+  color: #382309;
+  border-color: #a66625;
+}
+#zWorkshop .z-primary:disabled {
+  opacity: 0.54;
+  filter: saturate(0.4);
+  cursor: default;
 }
 #zBody {
-  display: grid;
-  gap: 8px;
+  border-radius: 14px;
+  max-height: calc(100dvh - var(--top) - var(--btm) - 200px);
+  padding: 10px;
   overflow-y: auto;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
-  min-height: 0;
-  padding: 1px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
-.z-faces button {
-  position: relative;
+#zBody[data-sheet='menu'] {
+  max-height: min(42dvh, 340px);
 }
-.z-faces i {
-  position: absolute;
-  bottom: 4px;
-  width: 12px;
-  height: 3px;
-  border-radius: 2px;
+#zBody[data-sheet='section'] {
+  padding: 6px;
 }
-.z-fields label {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-  color: var(--muted);
-  gap: 3px;
-}
-.z-fields :is(input, select) {
-  width: 100%;
+#zSlice {
   display: block;
-  height: 37px;
-  min-width: 0;
-  padding: 3px 7px;
-  color: var(--text);
-  background: #102023;
-  border-radius: 7px;
-  border: 1px solid #627376;
-  font-size: 15px;
+  width: 100%;
+  max-height: min(38dvh, 288px);
+  border-radius: 9px;
+  cursor: crosshair;
+  touch-action: none;
+}
+#zBody :is(input, select) {
+  font: inherit;
+  font-size: 16px;
   user-select: text;
   -webkit-user-select: text;
+  color: var(--text);
+  background: #102028;
+  border: 1px solid #56747c;
+  border-radius: 8px;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 5px 9px;
 }
-#zWorkshop .z-fields button {
-  flex: 0 0 52px;
-  align-self: end;
-  min-height: 37px;
+#zBody #zRange {
+  flex: 1;
+  accent-color: #7ae8cc;
+  touch-action: none;
+  cursor: ew-resize;
+}
+#zBody label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #b4ccd6;
+  font-size: 13px;
+}
+#zBody summary {
+  line-height: 44px;
+  min-height: 44px;
+  cursor: pointer;
+  padding-inline: 9px;
+  font-weight: 650;
+}
+#zBody details .z-link {
+  padding-left: 24px;
+}
+.z-fields,
+.z-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  align-items: end;
+}
+#zBody .z-row:has(#zRange) {
+  grid-template-columns: minmax(80px, 1fr) 2.6fr;
+  gap: 20px;
+}
+#zWorkshop #zStatus {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  width: fit-content;
+  max-width: 100%;
+  align-self: center;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+#zStatus::before {
+  content: '◇ ';
+  font-weight: bold;
+}
+#zStatus.z-error::before {
+  content: '⚠ ';
+}
+.z-mini {
+  display: inline-block;
+  width: 29px;
+  height: 29px;
+  background: #141f27;
+  border: 1px solid #557181;
+}
+.z-mini[data-side='0'] {
+  border-top: 5px solid var(--accent-2);
+}
+.z-mini[data-side='1'] {
+  border-right: 5px solid var(--accent-2);
+}
+.z-mini[data-side='2'] {
+  border-bottom: 5px solid var(--accent-2);
+}
+.z-mini[data-side='3'] {
+  border-left: 5px solid var(--accent-2);
+}
+.z-active #toast {
+  top: 23%;
+}
+@media (max-width: 1000px) {
+  body:not(.z-active) #zRail {
+    top: calc(var(--top) + 132px);
+  }
+  #zWorkshop {
+    width: min(480px, calc(100% - var(--left) - var(--right)));
+  }
+}
+@media (max-width: 520px) {
+  #zBar {
+    padding: 7px;
+    gap: 5px;
+  }
+  #zBar button,
+  #zWorkshop .z-primary {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  #zLocation {
+    font-size: 15px;
+  }
+  #zBody {
+    border-radius: 12px;
+  }
+  #zWorkshop {
+    right: var(--right);
+  }
+}
+@media (max-width: 370px) {
+  #zBar {
+    padding: 5px;
+    gap: 4px;
+  }
+  #zBar button,
+  #zWorkshop .z-primary {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  #zBar #zTarget {
+    padding-inline: 3px;
+  }
+  #zDetail {
+    font-size: 11px;
+  }
+  #zLocation {
+    font-size: 14px;
+  }
+}
+@media (max-height: 520px) {
+  #zRail,
+  body:not(.z-active) #zRail {
+    top: calc(var(--top) + 54px);
+  }
+  #zWorkshop {
+    width: min(440px, calc(100% - var(--left) - var(--right)));
+  }
+  #zBar {
+    padding: 5px;
+  }
+  #zBar button {
+    height: 44px;
+  }
+  #zBody {
+    max-height: calc(100dvh - var(--top) - var(--btm) - 148px);
+  }
+  /* Keep the depth control beside a 4 × 3 plot on short landscape
+     screens. The input and slider keep their full touch height. */
+  #zBody:has(#zRange) {
+    width: min(330px, 100%);
+    padding: 6px 10px;
+  }
+  #zBody .z-row:has(#zRange) {
+    grid-template-columns: 124px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  #zBody label:has(#zLayers) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  #zBody #zLayers {
+    width: 62px;
+  }
+  #zBody[data-sheet='menu'] {
+    max-height: 46dvh;
+  }
+}
+@media (max-width: 369px) {
+  .z-active #structureHelp {
+    display: flex;
+    left: auto;
+    right: var(--right);
+    top: calc(var(--top) + 67px);
+  }
 }
 #zWorkshop .z-link {
   width: 100%;
@@ -256,147 +467,6 @@
   height: 5px;
   display: block;
   background: linear-gradient(90deg, #3199cf, #85e5ec);
-}
-#zWorkshop .z-primary {
-  background: linear-gradient(#ffda87, #ecad51);
-  color: #352308;
-  box-shadow:
-    inset 0 1px #ffe4ac,
-    0 2px #895423;
-  flex: 1.6;
-}
-#zSlice {
-  display: block;
-  cursor: crosshair;
-  width: 100%;
-  border-radius: 7px;
-  touch-action: manipulation;
-}
-.z-active #gameCanvas {
-  cursor: crosshair !important;
-}
-@media (max-width: 650px) and (orientation: portrait), (max-width: 520px) {
-  #zRail {
-    top: calc(var(--top) + 132px);
-    width: 47px;
-  }
-  .z-active #zRail {
-    top: calc(var(--top) + 60px);
-  }
-  #zWorkshop {
-    inset: auto var(--right) var(--btm) var(--left);
-    width: auto;
-    height: min(48dvh, 359px);
-    max-height: calc(100dvh - 265px);
-    padding: 7px;
-    gap: 5px;
-    border-radius: 13px;
-  }
-  .z-tabs button svg {
-    display: none;
-  }
-  #zWorkshop .z-head button {
-    min-height: 31px;
-  }
-  #zWorkshop .z-head svg {
-    width: 18px;
-    height: 18px;
-  }
-  #zBody {
-    flex: 1;
-    align-content: start;
-    gap: 6px;
-  }
-  .z-fields :is(input, select) {
-    font-size: 16px;
-  }
-  #zWorkshop button {
-    min-height: 36px;
-  }
-  #zStatus {
-    padding: 4px 6px;
-  }
-  #zRail button {
-    min-height: 37px;
-  }
-  .z-stats strong {
-    font-size: 12px;
-  }
-  .z-stats div {
-    padding: 4px;
-  }
-  .z-note {
-    padding: 4px;
-  }
-  .z-active #toast {
-    top: 24%;
-    max-width: 70vw;
-  }
-}
-@media (max-height: 520px) and (min-width: 521px) {
-  #zRail,
-  .z-active #zRail {
-    top: calc(var(--top) + 55px);
-    width: 46px;
-  }
-  #zRail button {
-    min-height: 34px;
-  }
-  #zRail #zOpen {
-    padding: 3px 0;
-  }
-  #zRail #zOpen small {
-    display: none;
-  }
-  #zWorkshop {
-    top: calc(var(--top) + 55px);
-    padding: 6px;
-    gap: 5px;
-    max-height: calc(100dvh - 55px - var(--top) - var(--btm));
-    width: min(324px, 48vw);
-  }
-  .z-tabs button svg {
-    display: none;
-  }
-  #zWorkshop button,
-  #zWorkshop .z-head button {
-    min-height: 32px;
-  }
-  #zStatus {
-    padding: 4px;
-  }
-  #zBody {
-    gap: 6px;
-  }
-}
-@media (max-height: 550px) {
-  .app:not(:has(.z-active)) #zRail #zGhost {
-    min-height: 30px;
-  }
-}
-@media (min-width: 651px) {
-  .z-active #toast {
-    left: 36%;
-  }
-}
-@media (max-width: 374px) {
-  #zWorkshop .z-fields button {
-    flex-basis: 42px;
-    padding: 2px;
-  }
-  #zRail button {
-    min-height: 35px;
-  }
-  #zRail #zOpen {
-    padding: 4px 0;
-  }
-}
-.z-feed {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.z-feed .z-row {
   min-width: 0;
 }
 .z-chip {
@@ -443,14 +513,4 @@
 #zBody {
   overflow-wrap: anywhere;
   min-width: 0;
-}
-@media (max-height: 680px), (max-width: 420px) {
-  .z-fields.z-feed {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.8fr);
-    align-items: end;
-    gap: 5px;
-  }
-  .z-feed :is(input, select) {
-    padding-inline: 3px;
-  }
 }

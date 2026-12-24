@@ -13,9 +13,12 @@ import { setChamberPortRole } from '@/buildings/ports'
 import { getMissionPower } from '@/progression/power'
 import { stepSimulation } from '@/simulation/step'
 
-it('从示范铁矿线起步，不选强化、不额外发放资金，完整通过六个主线阶段', () => {
+// Keep the pre-watershed route reproducible, and exercise the same
+// production goals against real finite intakes on a fresh map.
+function campaign(rivers: boolean) {
   const g = createGame()
-  setupStarterFactory(g, 'F-2026')
+  setupStarterFactory(g, 'F-2026', undefined, rivers)
+  expect(!!g.world.space.hydrology).toBe(rivers)
   expect(g.economy.coins).toBe(120)
 
   function add<K extends BuildingId>(x: number, y: number, type: K, d = 1, props: Partial<Building<K>> = {}) {
@@ -43,6 +46,19 @@ it('从示范铁矿线起步，不选强化、不额外发放资金，完整通�
       }
     }
     expect(g.economy.coins).toBeGreaterThanOrEqual(0)
+    if (process.env.Z_METRICS === '1')
+      console.info(
+        'CAMPAIGN',
+        JSON.stringify({
+          rivers,
+          seconds,
+          stage: g.progress.stageIndex,
+          coins: g.economy.coins,
+          delivered: g.economy.deliveredCounts,
+          liquids: g.economy.deliveredFluids,
+          goals: g.progress.stageProg,
+        }),
+      )
     return longest / 30
   }
   function plant(
@@ -208,4 +224,6 @@ it('从示范铁矿线起步，不选强化、不额外发放资金，完整通�
     expect((g.economy.deliveredFluids[key] ?? 0) - (before[key] ?? 0)).toBeGreaterThanOrEqual(6000)
   expect(g.economy.deliveredCounts.core).toBeGreaterThanOrEqual(10)
   expect(g.progress.stageIndex).toBe(6)
-}, 900000)
+}
+it('从示范铁矿线起步，不选强化、不额外发放资金，完整通过六个主线阶段', () => campaign(false), 900000)
+it('新水域 · 多层河床和有限取水下，按正式开局完成六阶段生产', () => campaign(true), 1800000)

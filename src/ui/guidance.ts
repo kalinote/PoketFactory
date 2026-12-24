@@ -1,3 +1,4 @@
+import { AREA } from '@/data/atmosphere'
 import { siteOf } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 import { game } from '@/app/session'
@@ -43,7 +44,7 @@ export function frameStructures() {
   }
   for (const p of s.panels.values()) add(p.cell)
   for (const id of s.changed) add(id)
-  for (const id of s.liquids.keys()) add(id)
+  for (const id of s.liquids.keys()) if (!s.hydrology?.beds.has(id % AREA)) add(id)
   if (!points.size) return false
   frameSite([...points.values()], 1.4)
   return true

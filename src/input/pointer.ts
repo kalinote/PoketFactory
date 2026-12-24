@@ -1,6 +1,8 @@
-import { focusSpace } from '@/ui/space/workshop'
-import { workshop } from '@/ui/space/state'
-import { editing, previewEdit } from '@/ui/space/editor'
+import { grabCut, rotateCut } from '@/ui/space/section'
+import { focusSpace, hoverSurface } from '@/ui/space/workshop'
+import { beginSelection, updateSelection, finishSelection } from '@/ui/space/gestures'
+import { workshop, closeWorkshop, suspended } from '@/ui/space/state'
+import { editing } from '@/ui/space/editor'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { isBelt } from '@/buildings/guards'
@@ -18,7 +20,7 @@ import { updateInspector } from '@/ui/inspector/inspector'
 import { ui } from '@/ui/state'
 import { updateCanvasCursor } from '@/ui/toolbar'
 import { RoutePlan } from '@/world/plan'
-import { getBuildingAt, inBounds, isHub } from '@/world/grid'
+import { getBuildingAt, getOre, inBounds, isHub } from '@/world/grid'
 import {
   demolishAt,
   evaluatePlacement,
@@ -76,8 +78,9 @@ function endPointer(e: PointerEvent) {
   }
   ui.longPressTile = null
 
+  if (rotateCut(e.type === 'pointercancel' ? null : tile, true)) return
   if (e.type === 'pointercancel' || middlePan) {
-    if (editing()) workshop.preview = null
+    if (editing()) finishSelection()
     ui.buildPreview = null
     ui.route = null
     ui.pointerId = null
@@ -86,7 +89,7 @@ function endPointer(e: PointerEvent) {
     return
   }
   if (editing() && ui.downTile && tile) {
-    previewEdit(ui.downTile, tile)
+    finishSelection(tile, e)
   } else if (ui.route) {
     const route = ui.route
     ui.route = null
@@ -94,22 +97,28 @@ function endPointer(e: PointerEvent) {
     finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
-      if (workshop.open) focusSpace(tile)
+      if (suspended()) return
+      if (workshop.open && workshop.page === 'section') focusSpace(tile, e)
       else if (ui.airView) {
         ui.airView.pinned = { x: tile.x, y: tile.y }
         sfxRotate()
       } else if (isHub(game, tile.x, tile.y)) {
+        if (workshop.open) closeWorkshop()
         ui.selectedCell = null
         ui.selectedTerrain = null
         updateInspector()
         sfxRotate()
         openHubStatsModal()
       } else if (getBuildingAt(game, tile.x, tile.y)) {
+        if (workshop.open) closeWorkshop()
         ui.selectedTerrain = null
         ui.selectedCell = { x: tile.x, y: tile.y }
         sfxRotate()
         updateInspector()
+      } else if (!getOre(game, tile.x, tile.y) && !ui.showThermalOverlay && !ui.showPowerOverlay) {
+        focusSpace(tile, e)
       } else {
+        if (workshop.open) closeWorkshop()
         ui.selectedCell = null
         ui.selectedTerrain = { x: tile.x, y: tile.y }
         sfxRotate()
@@ -148,6 +157,7 @@ function endPointer(e: PointerEvent) {
         sfxRotate()
         updateInspector()
       } else if (!ui.dragMoved && isHub(game, target.x, target.y)) {
+        if (workshop.open) closeWorkshop()
         ui.selectedCell = null
         ui.selectedTerrain = null
         updateInspector()
@@ -210,6 +220,15 @@ function handleSingleTap(x: number, y: number) {
   }
 }
 export function bindInputPointer() {
+  // The canvas owns pan, pinch and drag via pointer events. Cancel the
+  // native fling here only, or Chrome may suppress the next toolbar tap.
+  canvas.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.cancelable) e.preventDefault()
+    },
+    { passive: false },
+  )
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button === 2) return
     ensureAudio()
@@ -222,7 +241,8 @@ export function bindInputPointer() {
     }
 
     if (activePointers.size === 2) {
-      if (editing()) workshop.preview = null
+      if (editing()) finishSelection()
+      rotateCut(null, true)
       ui.route = null
       ui.isPointerDown = false
       ui.pointerId = null
@@ -264,8 +284,9 @@ export function bindInputPointer() {
     ui.downTile = tile
     ui.route = null
 
+    if (!middlePan && grabCut(tile)) return
     if (editing() && tile && !middlePan) {
-      previewEdit(tile, tile)
+      beginSelection(e, tile)
       return
     }
     if (isPlaceableBuildingTool(ui.activeTool) && tile) {
@@ -323,6 +344,7 @@ export function bindInputPointer() {
 
     const hoverTile = getTileFromEvent(e)
     ui.hoverTile = hoverTile
+    hoverSurface(hoverTile, e)
     updateCanvasCursor(hoverTile)
 
     // Desktop mouse hover preview (without holding mouse button) for belts, pipes, and all buildings
@@ -338,10 +360,14 @@ export function bindInputPointer() {
 
     if (!ui.isPointerDown || e.pointerId !== ui.pointerId) return
 
+    if (rotateCut(hoverTile)) return
     if (editing() && !middlePan && ui.downTile) {
-      if (hoverTile && (hoverTile.x !== ui.lastDragTile?.x || hoverTile.y !== ui.lastDragTile?.y)) {
+      if (
+        hoverTile &&
+        (workshop.tool === 'wall' || hoverTile.x !== ui.lastDragTile?.x || hoverTile.y !== ui.lastDragTile?.y)
+      ) {
         ui.lastDragTile = hoverTile
-        previewEdit(ui.downTile, hoverTile)
+        updateSelection(hoverTile, e)
       }
       return
     }

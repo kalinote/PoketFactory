@@ -21,7 +21,8 @@ export function restoreParcel(game: GameState, id: number, parcel: Parcel) {
     game.world.media.has(id) ||
     modern !== (parcel.tempC !== undefined) ||
     (!modern && (parcel.excess === undefined || Math.abs(parcel.excess) > 1240 || id >= UPPER_AIR)) ||
-    (water && (modern || parcel.excess !== 0 || getObstacle(game, x, y) !== 'water'))
+    (water &&
+      (game.world.space.hydrology || modern || parcel.excess !== 0 || getObstacle(game, x, y) !== 'water'))
   )
     throw new Error('环境区域无效')
   const f = parcel.fractions

@@ -1,3 +1,4 @@
+import { hashSeed, mulberry32 } from '@/core/random'
 import { drawDeposit } from './deposits'
 import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
@@ -8,57 +9,54 @@ import { getObstacle, getOre } from '@/world/grid'
 
 function ensureTerrainCache() {
   if (!ui.terrainCacheDirty && ui.terrainCacheCanvas) return ui.terrainCacheCanvas
-  const T = 48
+  const T = ui.tileSize
   if (!ui.terrainCacheCanvas) ui.terrainCacheCanvas = document.createElement('canvas')
   ui.terrainCacheCanvas.width = COLS * T
   ui.terrainCacheCanvas.height = ROWS * T
   const tc = canvasContext(ui.terrainCacheCanvas)
   tc.clearRect(0, 0, COLS * T, ROWS * T)
 
-  ui.cachedWaterTiles = []
+  const seed = hashSeed(game.world.mapSeed)
   // 1. Floor tiles, rocks & ore veins baked once per map seed
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const px = x * T,
         py = y * T
-      tc.fillStyle =
-        game.world.level > 0
-          ? (x + y) % 2
-            ? '#243b44'
-            : '#223840'
-          : game.world.level < 0
-            ? (x + y) % 2
-              ? '#423a30'
-              : '#39352e'
-            : (x + y) % 2 === 0
-              ? game.world.currentBiome.floorA
-              : game.world.currentBiome.floorB
-      tc.fillRect(px, py, T, T)
-      // Recessed panels with scattered rivets and soft variation across the floor.
-      tc.fillStyle = '#73969713'
-      tc.fillRect(px, py, T, T)
-      tc.fillStyle = '#020d1914'
-      if ((x * 7 + y * 17 + x * y) % 5 === 1) tc.fillRect(px, py, T, T)
-      tc.fillStyle = '#a4b2bd42'
-      tc.fillRect(px + 2, py + 2, 2, 2)
-      if (x % 4 === 0 && y % 4 === 0) {
-        tc.fillRect(px, py, 8, 1)
-        tc.fillRect(px, py, 1, 8)
-      }
-      tc.strokeStyle = 'rgba(148, 163, 184, 0.045)'
-      tc.lineWidth = 1
-      tc.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1)
-
+      const w = game.world
+      const rng = mulberry32(seed ^ ((y * COLS + x + 1) * 7919))
+      const roll = (n: number) => Math.floor(rng() * n)
+      const dark = w.level < 0
       const obs = getObstacle(game, x, y)
+      const biome = w.currentBiome
+      tc.fillStyle = dark
+        ? ['#504137', '#4b4036', '#493c33'][roll(3)]!
+        : roll(2)
+          ? biome.floorA
+          : biome.floorB
+      tc.fillRect(px, py, T, T)
+      const specks = ['#13251b2b', '#cdde821a', '#bfce7a18', '#17271f30']
+      for (let k = 0; k < 18; k++) {
+        tc.fillStyle = specks[roll(4)]!
+        tc.fillRect(px + roll(T - 5), py + roll(T - 3), roll(4) + 2, roll(3) + 1)
+      }
+      if (!dark && !obs && !getOre(game, x, y) && !roll(4)) {
+        const a = px + roll(T - 15),
+          b = py + roll(T - 15) + 7
+        for (let j = 0; j < 5; j++) {
+          const m = a + roll(12),
+            n = b + roll(5)
+          tc.fillStyle = '#213326ac'
+          tc.fillRect(m, n + 1, 2, 2 + roll(4))
+          tc.fillStyle = ['#88965c', '#b8b669', '#87a463'][roll(3)]!
+          tc.fillRect(m, n - 2, 2, 3)
+        }
+      }
+      tc.fillStyle = '#1321203b'
+      tc.fillRect(px, py, T, 1)
+      tc.fillRect(px, py, 1, T)
+      tc.fillStyle = '#bdc69a65'
+      tc.fillRect(px, py, 2, 2)
       if (obs === 'water') {
-        ui.cachedWaterTiles.push({
-          x,
-          y,
-          wT: getObstacle(game, x, y - 1) === 'water',
-          wR: getObstacle(game, x + 1, y) === 'water',
-          wB: getObstacle(game, x, y + 1) === 'water',
-          wL: getObstacle(game, x - 1, y) === 'water',
-        })
         continue
       } else if (obs === 'rock' && game.world.level !== 0) {
         const shift = (17 * x + 13 * y) % 9
@@ -122,139 +120,6 @@ function ensureTerrainCache() {
     }
   }
 
-  // 2. Bake static water shore halo, unified water fill & outer shoreline rim
-  if (ui.cachedWaterTiles.length > 0) {
-    const inset = 2
-    const cr = T * 0.28
-    const traceW = (
-      x0: number,
-      y0: number,
-      x1: number,
-      y1: number,
-      rTL: number,
-      rTR: number,
-      rBR: number,
-      rBL: number,
-    ) => {
-      tc.beginPath()
-      tc.moveTo(x0 + rTL, y0)
-      tc.lineTo(x1 - rTR, y0)
-      if (rTR > 0) tc.quadraticCurveTo(x1, y0, x1, y0 + rTR)
-      tc.lineTo(x1, y1 - rBR)
-      if (rBR > 0) tc.quadraticCurveTo(x1, y1, x1 - rBR, y1)
-      tc.lineTo(x0 + rBL, y1)
-      if (rBL > 0) tc.quadraticCurveTo(x0, y1, x0, y1 - rBL)
-      tc.lineTo(x0, y0 + rTL)
-      if (rTL > 0) tc.quadraticCurveTo(x0, y0, x0 + rTL, y0)
-      tc.closePath()
-    }
-    tc.fillStyle = 'rgba(56, 189, 248, 0.12)'
-    for (const wt of ui.cachedWaterTiles) {
-      const x0 = wt.x * T + (wt.wL ? 0 : -1),
-        y0 = wt.y * T + (wt.wT ? 0 : -1)
-      const x1 = (wt.x + 1) * T + (wt.wR ? 0 : 1),
-        y1 = (wt.y + 1) * T + (wt.wB ? 0 : 1)
-      traceW(
-        x0,
-        y0,
-        x1,
-        y1,
-        !wt.wT && !wt.wL ? cr + 2 : 0,
-        !wt.wT && !wt.wR ? cr + 2 : 0,
-        !wt.wB && !wt.wR ? cr + 2 : 0,
-        !wt.wB && !wt.wL ? cr + 2 : 0,
-      )
-      tc.fill()
-    }
-    for (const wt of ui.cachedWaterTiles) {
-      const water = tc.createRadialGradient(
-        (wt.x + 0.5) * T,
-        (wt.y + 0.5) * T,
-        0,
-        (wt.x + 0.5) * T,
-        (wt.y + 0.5) * T,
-        T * 0.7,
-      )
-      water.addColorStop(0, '#0f4a64')
-      water.addColorStop(1, '#0d425a')
-      tc.fillStyle = water
-      const x0 = wt.x * T + (wt.wL ? 0 : inset),
-        y0 = wt.y * T + (wt.wT ? 0 : inset)
-      const x1 = (wt.x + 1) * T - (wt.wR ? 0 : inset),
-        y1 = (wt.y + 1) * T - (wt.wB ? 0 : inset)
-      traceW(
-        x0,
-        y0,
-        x1,
-        y1,
-        !wt.wT && !wt.wL ? cr : 0,
-        !wt.wT && !wt.wR ? cr : 0,
-        !wt.wB && !wt.wR ? cr : 0,
-        !wt.wB && !wt.wL ? cr : 0,
-      )
-      tc.fill()
-    }
-    tc.strokeStyle = 'rgba(125, 211, 252, 0.45)'
-    tc.lineWidth = 1.5
-    for (const wt of ui.cachedWaterTiles) {
-      const x0 = wt.x * T + (wt.wL ? 0 : inset),
-        y0 = wt.y * T + (wt.wT ? 0 : inset)
-      const x1 = (wt.x + 1) * T - (wt.wR ? 0 : inset),
-        y1 = (wt.y + 1) * T - (wt.wB ? 0 : inset)
-      const rTL = !wt.wT && !wt.wL ? cr : 0,
-        rTR = !wt.wT && !wt.wR ? cr : 0,
-        rBR = !wt.wB && !wt.wR ? cr : 0,
-        rBL = !wt.wB && !wt.wL ? cr : 0
-      if (!wt.wT) {
-        tc.beginPath()
-        tc.moveTo(x0 + rTL, y0)
-        tc.lineTo(x1 - rTR, y0)
-        tc.stroke()
-      }
-      if (!wt.wR) {
-        tc.beginPath()
-        tc.moveTo(x1, y0 + rTR)
-        tc.lineTo(x1, y1 - rBR)
-        tc.stroke()
-      }
-      if (!wt.wB) {
-        tc.beginPath()
-        tc.moveTo(x1 - rBR, y1)
-        tc.lineTo(x0 + rBL, y1)
-        tc.stroke()
-      }
-      if (!wt.wL) {
-        tc.beginPath()
-        tc.moveTo(x0, y1 - rBL)
-        tc.lineTo(x0, y0 + rTL)
-        tc.stroke()
-      }
-      if (rTL > 0) {
-        tc.beginPath()
-        tc.moveTo(x0, y0 + rTL)
-        tc.quadraticCurveTo(x0, y0, x0 + rTL, y0)
-        tc.stroke()
-      }
-      if (rTR > 0) {
-        tc.beginPath()
-        tc.moveTo(x1 - rTR, y0)
-        tc.quadraticCurveTo(x1, y0, x1, y0 + rTR)
-        tc.stroke()
-      }
-      if (rBR > 0) {
-        tc.beginPath()
-        tc.moveTo(x1, y1 - rBR)
-        tc.quadraticCurveTo(x1, y1, x1 - rBR, y1)
-        tc.stroke()
-      }
-      if (rBL > 0) {
-        tc.beginPath()
-        tc.moveTo(x0 + rBL, y1)
-        tc.quadraticCurveTo(x0, y1, x0, y1 - rBL)
-        tc.stroke()
-      }
-    }
-  }
   ui.terrainCacheDirty = false
   return ui.terrainCacheCanvas
 }
@@ -267,9 +132,11 @@ export function drawTerrain(
   visX1: number,
   visY1: number,
 ) {
-  // 1. Blit pre-baked static terrain chunk (floor, grid, rocks, ore veins, water ponds) in 1 drawImage call!
+  // Water and cut faces are dynamic and rendered separately.
   const terrain = ensureTerrainCache()
+  ctx.imageSmoothingEnabled = false
   ctx.drawImage(terrain, 0, 0, w, h)
+  ctx.imageSmoothingEnabled = true
 
   if (ui.activeTool !== 'pan') {
     ctx.save()
@@ -287,29 +154,6 @@ export function drawTerrain(
     ctx.stroke()
     ctx.restore()
   }
-  // 1b. Lightweight animated water shimmer only on water tiles
-  if (ui.cachedWaterTiles.length > 0) {
-    ctx.save()
-    ctx.strokeStyle = '#7dd3fc'
-    ctx.globalAlpha = 0.28
-    ctx.lineWidth = 1.2
-    for (const wt of ui.cachedWaterTiles) {
-      if (wt.x < visX0 || wt.x > visX1 || wt.y < visY0 || wt.y > visY1) continue
-      const px = wt.x * ui.tileSize
-      const py = wt.y * ui.tileSize
-      const wave = Math.sin(game.runtime.beltAnimTime * 2.0 + wt.x * 0.85 + wt.y * 0.65) * 2.2
-      const wy = py + ui.tileSize * (0.32 + ((wt.x * 11 + wt.y * 7) % 8) * 0.045) + wave * 0.45
-      ctx.globalAlpha = 0.28 + wave * 0.06
-      ctx.beginPath()
-      ctx.moveTo(px + ui.tileSize * 0.44 + wave, wy + 5)
-      ctx.lineTo(px + ui.tileSize * 0.67 + wave, wy + 5)
-      ctx.moveTo(px + ui.tileSize * 0.24, wy)
-      ctx.quadraticCurveTo(px + ui.tileSize * 0.5, wy - 2.6, px + ui.tileSize * 0.76, wy)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-
   if (game.world.level !== 0) return
   // 2. Central 4x4 Hub
   const hx = game.world.hubOrigin.x * ui.tileSize

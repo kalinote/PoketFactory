@@ -19,6 +19,7 @@
     "test:campaign": "vitest run --mode campaign",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "verify:watershed": "vitest run --mode watershed",
     "verify:matter": "node scripts/verify-matter.ts",
     "verify:v1": "node scripts/verify-v1.ts",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",

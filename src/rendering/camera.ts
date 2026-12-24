@@ -25,11 +25,7 @@ export function clampCamera() {
   const margin = 80
   const side = element('inspectorBar')
   const shop = element('zWorkshop')
-  const air = ui.airView
-    ? element('airProbe').getBoundingClientRect()
-    : !shop.hidden
-      ? shop.getBoundingClientRect()
-      : null
+  const air = ui.airView ? element('airProbe').getBoundingClientRect() : null
   const portrait = air && air.width > ui.viewW * 0.7
   const inset = air
     ? portrait
@@ -40,9 +36,12 @@ export function clampCamera() {
       : 0
   const bottomMargin = portrait
     ? ui.viewH - air.top + 20
-    : Math.max(110, getActiveInspectorBottomOcclusion() + 44)
+    : Math.max(
+        !shop.hidden ? ui.viewH - shop.getBoundingClientRect().top + 22 : 110,
+        getActiveInspectorBottomOcclusion() + 44,
+      )
   const topMargin = !shop.hidden
-    ? 78
+    ? 124
     : portrait
       ? element('airTools').getBoundingClientRect().bottom + 16
       : 148
@@ -61,6 +60,19 @@ export function clampCamera() {
   }
 }
 
+// Camera shifts made to clear the inspector are temporary. A manual pan,
+// resize or zoom always wins, including while switching between tabs.
+let inspectorOffset: { from: { x: number; y: number }; to: { x: number; y: number; zoom: number } } | null =
+  null
+function atOffset() {
+  const to = inspectorOffset?.to
+  return to && cam.x === to.x && cam.y === to.y && cam.zoom === to.zoom
+}
+export function releaseInspectorOffset() {
+  if (atOffset()) Object.assign(cam, inspectorOffset!.from)
+  inspectorOffset = null
+}
+
 export function ensureSelectedVisibleAboveInspector() {
   const target = ui.selectedCell || ui.selectedTerrain
   if (!target) return
@@ -71,9 +83,11 @@ export function ensureSelectedVisibleAboveInspector() {
   const right = cam.x + (target.x + 1) * size
   const bottom = cam.y + (target.y + 1) * size
   if (bottom > rect.top - 16 && right > rect.left - 16) {
+    const from = atOffset() ? inspectorOffset!.from : { x: cam.x, y: cam.y }
     if (rect.left > size + 48) cam.x -= right - rect.left + 20
     else cam.y -= bottom - rect.top + 16
     clampCamera()
+    inspectorOffset = { from, to: { x: cam.x, y: cam.y, zoom: cam.zoom } }
   }
 }
 

@@ -13,7 +13,8 @@ import {
   filterTankPortFluidMap,
   describeBlend,
 } from '@/buildings/ports'
-import { addStock, liquidAmount } from '../../chemistry/inventory'
+import { chargeLevel } from '../../fluid/feedSolutions'
+import { addStock } from '../../chemistry/inventory'
 import { getFluidMapKind, getFluidTotal } from '../../fluid/properties'
 import { drawCharge, fillChamber } from '../../fluid/feed'
 import { requiredAt } from '@/core/collections'
@@ -70,8 +71,7 @@ export function pullReactants({ game, b, chamberTiles, cStats, dt }: ChamberStep
           syncLegacyFluidFields(nb)
         } else if (
           !b.flowWarning &&
-          (kind === 'gas' ||
-            !Object.keys(stream).some((k) => liquidAmount(b, k) >= cStats.liquidInCap - 1e-6))
+          (kind === 'gas' || !Object.keys(stream).some((k) => chargeLevel(b, k) >= cStats.liquidInCap - 1e-6))
         ) {
           b.flowWarning = describeBlend(stream) + '。进料受阻，检查相态、压力等级、余量与尾气去向'
         }

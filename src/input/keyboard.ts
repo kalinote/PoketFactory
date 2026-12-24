@@ -34,8 +34,7 @@ export function bindInputKeyboard() {
       handleRightClickCancel()
     } else if (e.key === ' ') {
       e.preventDefault()
-      game.runtime.paused = !game.runtime.paused
-      updateHUD()
+      document.getElementById('btnPause')?.click()
     } else if (e.key === '1' || e.key === 'v' || e.key === 'V') openPrimaryMenuCat('pan')
     else if (e.key === '2') openPrimaryMenuCat('prod')
     else if (e.key === '3') openPrimaryMenuCat('craft')

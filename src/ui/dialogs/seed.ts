@@ -85,7 +85,7 @@ export function bindUiDialogsSeed() {
       return
     }
     const profile = preset.value === 'valley' ? preset.value : 'plain'
-    setupStarterFactory(game, chosen, atmospherePreset(profile))
+    setupStarterFactory(game, chosen, atmospherePreset(profile), true)
     frameStarter()
     saveGame(game, true)
     updateHUD()

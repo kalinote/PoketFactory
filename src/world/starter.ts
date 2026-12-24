@@ -24,8 +24,9 @@ export function setupStarterFactory(
   game: GameState,
   seedOverride: string | null = null,
   atmosphere?: AirMap,
+  rivers = false,
 ) {
-  generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed, atmosphere)
+  generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed, atmosphere, rivers)
   game.world.grid = makeEmptyGrid()
   game.economy.coins = 120
   game.progress.orderIndex = 0

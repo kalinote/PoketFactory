@@ -8,23 +8,113 @@ import { drawSlice } from './section'
 import { refreshProbe, selectedId } from './probe'
 import { editing } from './editor'
 
-const choice = (k: string, val: string, label: string, active: boolean) =>
-  '<button data-' + k + '="' + val + '" aria-pressed="' + active + '">' + label + '</button>'
-const faces = () =>
-  '<div class="z-faces">' +
-  faceNames
-    .map((label, i) => {
-      const id = selectedId(),
-        p = id < 0 ? null : panelAt(game.world.space, id, i as typeof ws.dir)
-      return choice(
-        'face',
-        String(i),
-        label + (p ? '<i style="background:' + plates[p.material].color + '"></i>' : ''),
-        i === ws.dir,
-      )
-    })
-    .join('') +
-  '</div>'
+import { isEarth } from '@/world/space/plan'
+import { columnAt } from '@/world/space/surface'
+import { heightOf, adjacent, buildingAt } from '@/world/space/geometry'
+import { levelLabel, stamp, suspended, type Action } from './state'
+import { glyph } from '../icons'
+import { FLUIDS } from '@/data/fluids'
+
+const names: Record<Action, string> = {
+  dig: '向下挖掘',
+  grade: '挖到标高',
+  tunnel: '掘进本层',
+  dredge: '疏浚',
+  fill: '回填',
+  wall: '沿边建墙',
+  rim: '沿矩形围墙',
+  floor: '铺底板',
+  roof: '铺顶盖',
+  panel: '编辑面板',
+  remove: '拆除板件',
+  pour: '投料',
+}
+const btn = (key: string, text: string) =>
+  '<button class="z-link" data-act="' + key + '">' + text + '</button>'
+const sub = (label: string, items: string) =>
+  '<details><summary>' + label + '</summary>' + items + '</details>'
+const plane = () => formatLevel(ws.z)
+function read() {
+  const w = game.world
+  const f = ws.focus!
+  const c = columnAt(w, f.x, f.y, w.level, ws.reveal)
+  const panel = ws.hit && panelAt(w.space, selectedId(), ws.dir)
+  if (panel) {
+    const wall = panel.fitting === 'wall'
+    const title = wall
+      ? plates[panel.material].name + (panel.dir < 4 ? '墙' : panel.dir === 4 ? '顶盖' : '底板')
+      : fittings[panel.fitting].name
+    const d = faceNames[panel.dir] + '面'
+    const port = buildingAt(w, adjacent(w.space, panel.cell, panel.dir))
+    const info = wall
+      ? '从内向外'
+      : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + '% · ' : '') + (port ? '已接' : '未接')
+    return {
+      title,
+      detail: plane() + ' · ' + d + ' · ' + info,
+      primary: 'panel',
+      label: wall ? '开孔' : '调节',
+      icon: 'shape',
+    }
+  }
+  const pit = c.bed < 0
+  if (c.depth > 0) {
+    const current = w.space.currents.get(c.liquid)
+    const dir = current && current.rate > 0.01 ? '向' + faceNames[current.dir] : '静止'
+    const kind = w.space.liquids.get(c.liquid)?.layers.at(-1)
+    const name = kind ? (FLUIDS[Object.keys(kind.fluids)[0]!]?.name ?? '液体') : '水'
+    return {
+      title: name + '深 ' + Number(c.depth.toFixed(2)) + ' 层',
+      detail: '底 ' + formatLevel(c.bed) + ' · ' + dir,
+      primary: 'section',
+      label: '看剖面',
+      icon: 'section',
+    }
+  }
+  if (c.cut && w.level < 0)
+    return {
+      title: '地下岩壁',
+      detail: plane() + ' · 保留上层',
+      primary: 'tunnel',
+      label: names.tunnel,
+      icon: 'dig',
+    }
+  if (w.level > 0 && !c.cut)
+    return {
+      title: levelLabel(w.level),
+      detail: '当前层 · ' + plane(),
+      primary: 'floor',
+      label: '铺底板',
+      icon: 'shape',
+    }
+  return {
+    title: c.cut ? '土丘' : pit ? '坑深 ' + -c.bed + ' 层' : '平地',
+    detail: pit ? '坑底 ' + formatLevel(c.bed) + ' · 干燥' : '地表 · 可施工',
+    primary: 'dig',
+    label: pit ? '挖深' : '挖掘',
+    icon: 'dig',
+  }
+}
+export function primary() {
+  return read().primary
+}
+function menu() {
+  const w = game.world
+  const c = columnAt(w, ws.focus!.x, ws.focus!.y, w.level, ws.reveal)
+  const list = (tools: Action[]) => tools.map((k) => btn(k, names[k])).join('')
+  const parts = list(['floor', 'wall', 'rim', 'roof'])
+  const earth = list(c.depth > 0 ? ['dredge'] : w.level < 0 && c.cut ? ['tunnel'] : ['dig', 'grade', 'fill'])
+  return (
+    (ws.hit ? btn('panel', '编辑材料与接口') + btn('remove', '拆除这一面') : '') +
+    btn('section', '看剖面') +
+    btn('probe', '仪表与排障') +
+    sub('铺板与围墙', parts) +
+    sub('改造地形', earth) +
+    (game.runtime.creativeMode ? btn('pour', '投料 · 创造模式') : '') +
+    (w.space.panels.size ? btn('reveal', ws.reveal ? '恢复顶盖' : '揭顶观察') : '') +
+    (ws.undo ? btn('close', '收起操作条') : '')
+  )
+}
 function number(name: string, label: string, value: number, min: number, max: number, step = 1) {
   return (
     '<label>' +
@@ -44,11 +134,6 @@ function number(name: string, label: string, value: number, min: number, max: nu
     '"></label>'
   )
 }
-const layers = () => number('zLayers', ws.tool === 'dig' ? '向下层数' : '向上层数', ws.layers, 1, 17)
-const tools = (entries: string[][]) =>
-  '<div class="z-row">' +
-  entries.map(([key, label]) => choice('tool', key!, label!, ws.tool === key)).join('') +
-  '</div>'
 const options = (items: Record<string, { name: string }>, selected: string) =>
   Object.entries(items)
     .map(
@@ -57,55 +142,55 @@ const options = (items: Record<string, { name: string }>, selected: string) =>
     )
     .join('')
 
-function parts() {
-  const plate = ws.tool === 'panel'
-  const fit = plate && ws.fitting !== 'wall'
-  const fields = plate || ws.tool === 'shell'
-  const height = fit && ws.dir < 4 && ['valve', 'outlet', 'inlet'].includes(ws.fitting)
-  const selected = selectedId()
-  const prior = selected >= 0 && panelAt(game.world.space, selected, ws.dir)
+function params() {
+  const s = game.world.space
+  const t = ws.tool
+  if (t === 'pour') return materialFields()
+  if (t === 'grade') return number('zGoal', '目标标高', ws.target, s.minZ, s.maxZ)
+  if (isEarth(t)) {
+    const max = t === 'fill' ? s.maxZ - s.minZ + 1 : 1 - s.minZ + Math.max(game.world.level, 0)
+    return (
+      '<div class="z-row">' +
+      number('zLayers', t === 'fill' ? '回填层数' : '下挖深度', ws.layers, 1, max) +
+      '<input aria-label="层数刻度" id="zRange" type="range" value="' +
+      ws.layers +
+      '" min="1" max="' +
+      max +
+      '" step="1"></div>'
+    )
+  }
+  const plate = t === 'panel',
+    side = ws.dir < 4,
+    fit = plate && ws.fitting !== 'wall'
+  const connection = fit && ['inlet', 'outlet', 'valve'].includes(ws.fitting)
+  const choice = (id: string, label: string, items: string) =>
+    '<label>' + label + '<select id="' + id + '">' + items + '</select></label>'
+  const material =
+    choice('zMaterial', '板材', options(plates, ws.material)) +
+    number('zThickness', '厚度', ws.thickness, 0.25, 4, 0.25)
+  const z = number('zPlane', '所在层', ws.z, s.minZ, s.maxZ)
+  const prop = number('zLayers', '墙高', ws.layers, 1, s.maxZ - s.minZ + 1)
+  if (!plate)
+    return '<div class="z-fields">' + material + z + (['wall', 'rim'].includes(t) ? prop : '') + '</div>'
+  const pct = (x: number) => Number((x * 100).toFixed(3))
   return (
-    tools([
-      ['panel', '铺板 / 接口'],
-      ['shell', '围合'],
-      ['remove', '拆面'],
-    ]) +
-    (ws.tool === 'shell' ? '' : faces()) +
-    (fields
-      ? '<div class="z-row z-fields"><label>材料<select id="zMaterial">' +
-        options(plates, ws.material) +
-        '</select></label>' +
-        (plate
-          ? '<label>部件<select id="zFitting">' + options(fittings, ws.fitting) + '</select></label>'
-          : layers()) +
+    choice('zFitting', '面板用途', options(fittings, ws.fitting)) +
+    '<p class="z-note">' +
+    fittings[ws.fitting].hint +
+    '</p>' +
+    (connection
+      ? '<div class="z-fields">' +
+        number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01) +
+        (side
+          ? number('zHeight', '孔高 %', pct(ws.height), 0, 100, 0.1) +
+            number('zSpan', '孔径 %', pct(ws.span), 0, 100, 0.1)
+          : '') +
         '</div>'
       : '') +
-    (fit
-      ? '<div class="z-row z-fields">' +
-        number('zOpening', '开度 %', Number((ws.opening * 100).toFixed(3)), 0, 100, 0.01) +
-        (height ? number('zHeight', '孔高 %', Number((ws.height * 100).toFixed(3)), 0, 100, 0.1) : '') +
-        '<button data-open="0">关</button><button data-open="1">全开</button></div>'
-      : '') +
-    (plate || ws.tool === 'remove'
-      ? '<div class="z-row z-fields">' +
-        layers() +
-        (height ? number('zSpan', '孔径 %', Number((ws.span * 100).toFixed(3)), 0, 100, 0.1) : '') +
-        (plate ? number('zThickness', '厚度', ws.thickness, 0.25, 4, 0.25) : '') +
-        '</div>'
-      : '') +
-    (prior && plate
-      ? '<button class="z-link" id="zCopy">读取此面 · ' + fittings[prior.fitting].name + '　›</button>'
-      : '') +
-    '<div class="z-note">' +
-    (plate
-      ? fittings[ws.fitting].hint + (height ? '。孔径 0 为单点，宽孔按各层接触面积取液。' : '')
-      : ws.tool === 'remove'
-        ? '只拆选定的面，保留设备和库存。'
-        : '拖选矩形生成底板、四壁和顶板。层数决定内高。') +
-    '</div>'
+    (fit && side ? btn('flip', '反向 · 改从另一侧接管') : '') +
+    sub('板材与厚度', '<div class="z-fields">' + material + '</div>')
   )
 }
-
 function materialFields() {
   const f = feed()
   const groups = [
@@ -148,72 +233,142 @@ function materialFields() {
   )
 }
 function content() {
-  if (ws.page === 'ground')
+  if (ws.page === 'section') return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas>'
+  if (ws.sheet === 'probe') return '<div id="zReading"></div>'
+  if (ws.sheet === 'faces')
     return (
-      tools([['dig', '挖掘'], ['fill', '回填'], ...(game.runtime.creativeMode ? [['pour', '物质']] : [])]) +
-      (ws.tool === 'pour'
-        ? '<div class="z-fields z-feed">' + materialFields()
-        : '<div class="z-row z-fields">' + layers()) +
-      '</div>' +
-      '<div class="z-note">' +
-      (ws.tool === 'dig'
-        ? '从地表下一层开挖。点按一格或拖出长方形。'
-        : ws.tool === 'fill'
-          ? '清空物质后回填，气体需要出口。'
-          : game.runtime.creativeMode
-            ? '点选空腔或池面，确认前可调整温度与投料量。'
-            : '投料需创造模式。普通模式可接泵和进料口。') +
-      '</div>'
+      '<h3>选择交会的墙面</h3>' +
+      ws.candidates
+        .map(({ cell, dir }, i) => {
+          const p = panelAt(game.world.space, cell, dir)!
+          return btn(
+            'face' + i,
+            '<i class="z-mini" data-side="' +
+              dir +
+              '"></i>' +
+              formatLevel(heightOf(cell)) +
+              ' · ' +
+              faceNames[dir] +
+              '面 · ' +
+              plates[p.material].name +
+              ' ' +
+              fittings[p.fitting].name,
+          )
+        })
+        .join('')
     )
-  if (ws.page === 'section')
-    return (
-      '<div class="z-row">' +
-      choice('axis', 'x', '沿行 · X', ws.axis === 'x') +
-      choice('axis', 'y', '沿列 · Y', ws.axis === 'y') +
-      '</div><canvas id="zSlice" role="img" aria-label="只读剖面，点击切换至相应高度"></canvas><div class="z-note">点击剖面定位 · 色带为液层，斜纹为固体，金色为设备</div>'
-    )
-  if (ws.page === 'parts') return parts()
-  return faces() + '<button id="zAdjust" class="z-link">编辑选中面　›</button><div id="zReading"></div>'
+  if (ws.sheet === 'menu') return menu()
+  if (ws.sheet === 'params') return params()
+  return ''
 }
-
+function address() {
+  const p = ws.preview!,
+    t = ws.tool
+  const dims = Math.abs(p.start.x - p.end.x) + 1 + ' × ' + (Math.abs(p.start.y - p.end.y) + 1)
+  if (t === 'pour') return { title: '投料', params: feed().name, detail: plane(), label: '注入' }
+  if (t === 'remove')
+    return { title: '拆除' + faceNames[ws.dir] + '面', params: '', detail: plane(), label: '拆除' }
+  if (isEarth(t))
+    return {
+      title: dims + ' 格',
+      params: t === 'tunnel' ? '' : t === 'grade' ? formatLevel(ws.target) : ws.layers + ' 层',
+      detail: names[t] + ' · ' + p.count + ' 格',
+      label:
+        t === 'dredge'
+          ? '疏浚'
+          : p.water
+            ? '确认引水'
+            : t === 'fill'
+              ? '回填'
+              : t === 'tunnel'
+                ? '掘进'
+                : '开挖',
+    }
+  const fitting = t === 'panel'
+  return {
+    title: fitting ? fittings[ws.fitting].name : t === 'wall' && p.count <= 1 ? '贴边拖动可转角' : names[t],
+    params: fitting ? '参数' : plates[ws.material].name,
+    detail:
+      plane() +
+      ' · ' +
+      (fitting
+        ? faceNames[ws.dir] +
+          '面' +
+          (ws.dir < 4 && ws.fitting !== 'wall' ? ' · 孔高 ' + Number((ws.height * 100).toFixed(2)) + '%' : '')
+        : p.count + ' 块'),
+    label: fitting ? '安装' : '铺设',
+  }
+}
+function dock() {
+  if (suspended())
+    return {
+      title: '选区已保留',
+      detail: '施工层 · ' + formatLevel(ws.preview!.level),
+      label: '回到选区',
+      secondary: '取消',
+    }
+  if (ws.page === 'section')
+    return {
+      title: '剖面 · ' + (ws.axis === 'x' ? '东西' : '南北'),
+      detail: '点剖面定位高度',
+      label: '收起',
+      secondary: '转向',
+    }
+  if (editing() && ws.preview) {
+    const { cost } = ws.preview
+    const a = address()
+    return {
+      ...a,
+      label: a.label + (cost === 0 ? '' : cost > 0 ? ' $' + cost : ' +$' + -cost),
+      secondary: '取消',
+    }
+  }
+  const a = read()
+  return { ...a, secondary: ws.undo ? '撤销' : '关闭' }
+}
 let next = 0
 export function refreshWorkshop(time = 0) {
-  if (!ws.open) return
-  const s = game.world.space
-  if (ws.undo && ws.undo.elapsed !== s.elapsed) ws.undo = null
+  if (!ws.open || !ws.focus) return
+  if (ws.undo && ws.undo.stamp !== stamp()) ws.undo = null
   if (!ws.changed && time && time < next) return
-  next = time + 250
-  const f = ws.focus
-  element('zLocation').textContent =
-    formatLevel(game.world.level) + (f ? '　' + (f.x + 1) + ' , ' + (f.y + 1) : ' · 结构工坊')
+  next = time + 240
+  const body = element('zBody')
   if (ws.changed) {
-    for (const btn of document.querySelectorAll<HTMLElement>('#zTabs button'))
-      btn.setAttribute('aria-pressed', String(btn.dataset.tab === ws.page))
-    const body = element('zBody')
-    const old = body.scrollTop
-    body.innerHTML = content()
-    body.scrollTop = old
+    body.hidden = suspended() || (!ws.sheet && ws.page !== 'section')
+    body.dataset.sheet = ws.page === 'section' ? 'section' : (ws.sheet ?? '')
+    body.innerHTML = body.hidden ? '' : content()
+    body.scrollTop = 0
     ws.changed = false
   }
-  const pv = ws.preview
+  const a = dock()
+  const pv = suspended() ? null : ws.preview
+  const target = element('zTarget', 'button')
+  target.setAttribute('aria-expanded', String(!body.hidden))
+  target.disabled = !!suspended() || ws.page === 'section'
+  element('zLocation').textContent = a.title
+  element('zDetail').textContent = a.detail
+  const parameter = element('zParameter')
+  const param = 'params' in a && a.params
+  parameter.hidden = !param
+  if (parameter.textContent !== (param || '')) parameter.textContent = param || ''
+  parameter.setAttribute('aria-expanded', String(ws.sheet === 'params'))
+  const ok = element('zConfirm', 'button')
+  ok.disabled = !!pv?.error
+  ok.classList.toggle('z-risk', !!pv?.warning)
+  const icon = 'icon' in a && a.icon
+  const text = (icon ? glyph(icon, 19) : '') + a.label
+  if (ok.dataset.content !== text) {
+    ok.innerHTML = text
+    ok.dataset.content = text
+  }
+  const cancel = element('zCancel')
+  cancel.hidden = false
+  if (cancel.textContent !== a.secondary) cancel.textContent = a.secondary
+  cancel.classList.toggle('is-close', a.secondary === '关闭')
   const status = element('zStatus')
-  const edit = editing()
-  status.classList.toggle('z-error', !!pv?.error || !!pv?.warning)
-  status.hidden = !edit
-  status.textContent =
-    pv?.message ??
-    (!s.enabled ? '首次施工将备份旧档并启用三维模拟' : null) ??
-    (ws.undo
-      ? '已施工 · 运行前可撤销'
-      : game.runtime.paused
-        ? '点按或拖选 · 暂停中可撤销'
-        : '点按或拖选 · 暂停施工可撤销')
-  element('zActions').hidden = !edit
-  element('zUndo').hidden = !ws.undo
-  element('zCancel', 'button').textContent = pv ? '取消' : '观察'
-  const button = element('zConfirm', 'button')
-  button.disabled = !pv?.count || pv.error
-  button.textContent = ws.tool === 'pour' ? '确认投料' : '确认施工'
-  if (ws.page === 'inspect') refreshProbe()
-  if (ws.page === 'section' && ws.focus) drawSlice()
+  status.hidden = !pv?.message
+  status.classList.toggle('z-error', !!pv?.error)
+  status.textContent = pv?.message ?? ''
+  if (!body.hidden && ws.sheet === 'probe') refreshProbe()
+  if (!body.hidden && ws.page === 'section') drawSlice()
 }

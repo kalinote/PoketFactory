@@ -4,6 +4,8 @@ import { solidColor } from '@/data/phase'
 
 const colors = new WeakMap<LiquidLayer, string>()
 export function layerColor(l: LiquidLayer) {
+  const keys = Object.keys(l.fluids)
+  if (keys.length === 1) return FLUIDS[keys[0]!]!.color
   const known = colors.get(l)
   if (known) return known
   const mixed = mixtureColor(l.fluids, l.liters)

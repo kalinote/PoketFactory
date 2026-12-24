@@ -3,8 +3,11 @@ import type { Amounts } from '@/core/types/material'
 import { DIRECTIONS } from '@/core/directions'
 import { COLS, DX, DY } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
+import { cellId, intakePoint, solid } from '@/world/space/geometry'
+import { injectLiquid } from '../space/liquid'
+import { sampleLiquid } from '../space/matter'
 import { lake } from './boundaries'
-import { inBounds } from '@/world/grid'
+import { getBuildingAt, inBounds } from '@/world/grid'
 import { addEnvHeat, getEnvTemp, getTileThermalCap } from './temperature'
 
 import { WATER_LAYER, UPPER_AIR, MIX_STEP } from '@/data/atmosphere'
@@ -18,6 +21,15 @@ export function isAqueous(key: string) {
 }
 export function sampleMedium(game: GameState, x: number, y: number, water = false) {
   if (!water) return sampleAir(game, x, y)
+  if (game.world.space.hydrology) {
+    const { cell, height } = intakePoint(game.world, cellId(x, y, game.world.level))
+    const l = sampleLiquid(game.world.space, cell, height)
+    return {
+      id: cell,
+      temp: l?.temp ?? getEnvTemp(game, x, y),
+      fractions: l ? scaleMixture(l.fluids, 1 / l.liters) : ({} as Amounts),
+    }
+  }
   const id = y * COLS + x + WATER_LAYER
   const parcel = game.world.media.get(id) ?? lake.background
   return { id, temp: getEnvTemp(game, x, y), fractions: parcel.fractions }
@@ -33,6 +45,21 @@ function blendWater(game: GameState, x: number, y: number, input: Amounts, volum
   storeParcel(game.world.media, prev.id, next, 0)
 }
 
+// An exposed pit can receive a drain even before it has filled. An
+// installed deck, a closed wall or an adjacent receiver must not let a
+// discharge tunnel through to the old shoreline below it.
+export function canDrainToSurface(game: GameState, x: number, y: number) {
+  const w = game.world
+  if (!w.space.hydrology) return lake.connected(game, x, y)
+  if (!inBounds(x, y)) return false
+  const device = getBuildingAt(game, x, y)
+  if (device && device.type !== 'pump') return false
+  const id = cellId(x, y, w.level)
+  if (solid(w, id)) return false
+  const { cell } = intakePoint(w, id)
+  return w.space.liquids.has(cell) || (cell !== id && w.level <= 0)
+}
+
 // A trap on the bank discharges into the water tile it faces. Return the
 // accepted volume so upstream storage is debited only for real transfers.
 export function returnWater(
@@ -43,7 +70,13 @@ export function returnWater(
   volume: number,
   temp: number,
 ) {
-  if (!lake.connected(game, x, y) || !Number.isFinite(temp)) return 0
+  if (!canDrainToSurface(game, x, y) || !Number.isFinite(temp) || !(volume > 0)) return 0
+  if (game.world.space.hydrology) {
+    const point = intakePoint(game.world, cellId(x, y, game.world.level))
+    const n = injectLiquid(game, point.cell, map, temp, 1.22, volume)
+    game.world.boundaryFlow.returnL += n
+    return n
+  }
   let total = 0
   for (const [key, v] of Object.entries(map)) {
     if (v <= 0) continue
@@ -65,7 +98,7 @@ export function replenish(game: GameState, x: number, y: number, volume: number,
     withdrawAir(game, sampleAir(game, x, y), volume)
     return
   }
-  if (!lake.connected(game, x, y)) return
+  if (game.world.space.hydrology || !lake.connected(game, x, y)) return
   game.world.boundaryFlow.waterL += volume
   blendWater(game, x, y, lake.background.fractions, volume, lake.refillC ?? getEnvTemp(game, x, y))
 }
@@ -128,7 +161,7 @@ export function stepMedia(game: GameState, dt: number) {
   while (w.mixingTime + 1e-9 >= MIX_STEP) {
     w.mixingTime = Math.max(0, w.mixingTime - MIX_STEP)
     w.atmosphere.clock += MIX_STEP
-    mixWater(game)
+    if (!game.world.space.hydrology) mixWater(game)
     mixAir(game)
   }
 }

@@ -109,15 +109,6 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   return terrain
 }
 
-function valueAt(field: Field, x: number, y: number) {
-  return requiredAt(requiredAt(field, y), x)
-}
-
-function addTemperature(field: Field, x: number, y: number, delta: number) {
-  const row = requiredAt(field, y)
-  row[x] = requiredAt(row, x) + delta
-}
-
 // Read both endpoints from the previous frame. Accumulation order is right,
 // then down, once for each shared edge of two adjacent tiles.
 function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerrain) {
@@ -125,19 +116,25 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   const airFactor = transfer(0.42)
   const waterFactor = transfer(0.42 * 1.25)
   const current = game.world.envTempGrid
+  const boost = game.world.envWindBoost
+  const globalWind = game.world.atmosphere.map.wind
   const next = current.map((row) => row.slice())
 
   function exchange(x: number, y: number, nx: number, ny: number) {
     const delta = current[ny]![nx]! - current[y]![x]!
     if (delta === 0) return
-    const capA = valueAt(capacities, x, y)
-    const capB = valueAt(capacities, nx, ny)
-    const wet = water[y]?.[x] || water[ny]?.[nx]
-    const wind = Math.max(getEnvWindSpeed(game, x, y), getEnvWindSpeed(game, nx, ny))
+    // This stencil only visits bounded edges of the dense temperature
+    // grid. Without a wind field the two blower magnitudes suffice.
+    const capA = capacities[y]![x]!
+    const capB = capacities[ny]![nx]!
+    const wet = water[y]![x] || water[ny]![nx]
+    const wind = globalWind
+      ? Math.max(getEnvWindSpeed(game, x, y), getEnvWindSpeed(game, nx, ny))
+      : Math.max(boost[y]![x]!, boost[ny]![nx]!)
     const factor = wind ? transfer(0.42 * (wet ? 1.25 : 1) * (1 + 1.6 * wind)) : wet ? waterFactor : airFactor
     const q = factor * delta * Math.min(capA, capB)
-    addTemperature(next, x, y, q / capA)
-    addTemperature(next, nx, ny, -q / capB)
+    next[y]![x]! += q / capA
+    next[ny]![nx]! -= q / capB
   }
 
   for (let y = 0; y < ROWS; y++) {

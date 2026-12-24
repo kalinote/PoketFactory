@@ -88,7 +88,30 @@ export interface SpaceLedger {
   excavated: number
   filled: number
 }
+export interface WaterBoundary {
+  kind: 'headwater' | 'outflow' | 'spring' | 'legacy'
+  /** Map coordinate. Heights are absolute, rates are in L/s. */
+  xy: number
+  level: number
+  limit: number
+  fractions: Amounts
+  temp: number
+  total: number
+  heat: number
+  stock: Amounts
+}
+export interface Watershed {
+  version: 1
+  origin: 'new' | 'legacy'
+  /** Original bed depth, independent of excavation and current fill. */
+  beds: Map<number, number>
+  channel: Set<number>
+  boundaries: WaterBoundary[]
+  initial: Amounts
+  initialHeat: number
+}
 export interface Space {
+  hydrology?: Watershed
   enabled: boolean
   minZ: number
   maxZ: number

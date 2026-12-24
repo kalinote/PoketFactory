@@ -1,0 +1,90 @@
+// npm run verify:watershed. Independently balance the actual parcels and
+// the source/sink meters of an open river, a channel, a pool and closed lakes.
+import { AREA } from '@/data/atmosphere'
+import { expect, test } from 'vitest'
+import type { Amounts } from '@/core/types/material'
+import { stepSimulation } from '@/simulation/step'
+import { fluidEnthalpy } from '@/simulation/fluid/balance'
+import { addAmounts } from '@/simulation/fluid/liquids'
+import { columnAt } from '@/world/space/surface'
+import { siteOf } from '@/world/space/geometry'
+import { river, earthworks } from '../../scripts/watershed-sites'
+
+function simulate(hz: number, reverse = false) {
+  const g = river()
+  earthworks(g)
+  const w = g.world,
+    s = w.space,
+    h = s.hydrology!
+  if (reverse) {
+    s.liquids = new Map([...s.liquids].reverse())
+    s.changed = new Set([...s.changed].reverse())
+    h.beds = new Map([...h.beds].reverse())
+    h.boundaries.reverse()
+  }
+  let max = 0
+  const started = performance.now()
+  for (let i = 0; i < 600 * hz; i++) {
+    stepSimulation(g, 1 / hz)
+    if ((i + 1) % (hz * 60)) continue
+    const stock: Amounts = {}
+    let energy = 0
+    for (const cell of s.liquids.values())
+      for (const l of cell.layers) {
+        addAmounts(stock, l.fluids)
+        energy += fluidEnthalpy(l.fluids, l.temp)
+      }
+    const source = { ...h.initial }
+    const drained: Amounts = {}
+    let expected = h.initialHeat
+    for (const b of h.boundaries) {
+      const out = b.kind === 'outflow'
+      addAmounts(out ? drained : source, b.stock)
+      expected += out ? -b.heat : b.heat
+    }
+    for (const key of new Set([...Object.keys(stock), ...Object.keys(source), ...Object.keys(drained)])) {
+      const residual = Math.abs((stock[key] ?? 0) + (drained[key] ?? 0) - (source[key] ?? 0))
+      max = Math.max(max, residual)
+      expect(residual).toBeLessThanOrEqual(Math.max(0.001, (source[key] ?? 0) * 0.0001))
+    }
+    expect(Math.abs(energy - expected)).toBeLessThanOrEqual(Math.max(0.001, Math.abs(expected) * 1e-6))
+    expect(s.deposits.size).toBe(0)
+    expect(s.ledger.vaporized + s.ledger.condensed).toBe(0)
+    expect(s.materials.in).toEqual(h.boundaries.find((b) => b.kind === 'headwater')!.stock)
+    expect(s.materials.out).toEqual(h.boundaries.find((b) => b.kind === 'outflow')!.stock)
+  }
+  const depths = Array.from(new Set([...h.beds.keys(), ...[...s.changed].map((id) => id % AREA)]))
+    .sort((a, b) => a - b)
+    .map((xy) => {
+      const { x, y } = siteOf(xy)
+      return columnAt(w, x, y).depth
+    })
+  const ms = performance.now() - started
+  console.log(
+    JSON.stringify({
+      hz,
+      reverse,
+      seconds: 600,
+      elapsedMs: Math.round(ms),
+      liquidCells: s.liquids.size,
+      initial: h.initial,
+      maxResidualLiters: max,
+      pondDepth: columnAt(w, 26, 31).depth,
+      inputs: s.materials.in,
+      outputs: s.materials.out,
+      importedHeat: s.ledger.carriedIn,
+      exportedHeat: s.ledger.carriedOut,
+    }),
+  )
+  return depths
+}
+
+test('ZUX-5 河湖及人工水池 · 600 秒收支、热量、步长和遍历次序', { timeout: 1800000 }, () => {
+  const a = simulate(30)
+  for (const b of [simulate(60), simulate(30, true)]) {
+    expect(b.length).toBe(a.length)
+    const diff = Math.max(...b.map((v, i) => Math.abs(v - a[i]!)))
+    console.log('最大液位差', diff)
+    expect(diff).toBeLessThanOrEqual(0.02)
+  }
+})

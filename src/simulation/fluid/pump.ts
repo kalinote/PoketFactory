@@ -8,7 +8,7 @@ import { recordBuildingWork } from '@/simulation/telemetry'
 import { getBuildingAt, getObstacle, inBounds } from '@/world/grid'
 
 import { cellId, panelAt } from '@/world/space/geometry'
-import { sampleLiquid, takeLiquid, recordLiquid } from '../space/matter'
+import { externalIntake, bookBoundary, pumpSample, takeLiquid, recordLiquid } from '../space/matter'
 import { mixtureCapacity } from '../thermal/physics'
 import { mobility } from './liquids'
 
@@ -28,8 +28,9 @@ export function pumpWater(game: GameState, dt: number) {
       const pFactor = b.powered ? b.powerRatio : 0
       let working = false
       const id = cellId(x, y, game.world.level)
-      const liquid = sampleLiquid(game.world.space, id)
-      const natural = getObstacle(game, x, y) === 'water'
+      const { cell, sample: liquid } = pumpSample(game.world, id)
+      const legacy = liquid ? undefined : externalIntake(game.world.space, id)
+      const natural = !!legacy || (!game.world.space.hydrology && getObstacle(game, x, y) === 'water')
       if (pFactor > 0 && (natural || liquid)) {
         const nx = x + DX[b.dir]
         const ny = y + DY[b.dir]
@@ -39,8 +40,9 @@ export function pumpWater(game: GameState, dt: number) {
           if (target) {
             const source = liquid
               ? { temp: liquid.temp, fractions: scaleMixture(liquid.fluids, 1 / liquid.liters) }
-              : sampleMedium(game, x, y, true)
-            const quota = PUMP_RATE_LS * dt * pFactor * (socket?.opening ?? 1)
+              : (legacy ?? sampleMedium(game, x, y, true))
+            const quota =
+              Math.min(legacy?.limit ?? PUMP_RATE_LS, PUMP_RATE_LS) * dt * pFactor * (socket?.opening ?? 1)
             const requested = liquid
               ? Math.min(liquid.available, quota * Math.min(1, mobility(liquid.viscosity)))
               : quota
@@ -63,10 +65,17 @@ export function pumpWater(game: GameState, dt: number) {
               b.lastWaterLS = pushed / dt
               b.lastFractions = source.fractions
               if (liquid) {
-                const n = takeLiquid(game, id, liquid, pushed)
+                const n = takeLiquid(game, cell, liquid, pushed)
+                game.world.boundaryFlow.waterL += n
                 recordLiquid(game.world.space, 'out', liquid.fluids, n, liquid.liters, liquid.temp)
                 game.world.space.ledger.pumpHeat +=
                   (pumpOutTemp - liquid.temp) * mixtureCapacity(source.fractions) * n
+              } else if (legacy) {
+                game.world.boundaryFlow.waterL += pushed
+                bookBoundary(game.world.space, legacy, source.fractions, 1, source.temp, pushed)
+                recordLiquid(game.world.space, 'out', source.fractions, pushed, 1, source.temp)
+                game.world.space.ledger.pumpHeat +=
+                  (pumpOutTemp - source.temp) * mixtureCapacity(source.fractions) * pushed
               } else replenish(game, x, y, pushed, true)
             }
             if (
@@ -89,7 +98,7 @@ export function pumpWater(game: GameState, dt: number) {
               ? '电力不足'
               : '泵送中'
             : !natural && !liquid
-              ? game.world.space.deposits.has(id)
+              ? game.world.space.deposits.has(cell)
                 ? '取液口被固体封堵'
                 : '取液口缺液'
               : '出口已满/未接管'

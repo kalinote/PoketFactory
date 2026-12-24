@@ -1,3 +1,4 @@
+import { initializeWatershed } from './watershed'
 import { createSpace, ground } from './space/geometry'
 import { atmospherePreset, createAtmosphere } from '@/data/atmosphere'
 import type { ItemId } from '@/data/items'
@@ -13,7 +14,12 @@ import { inBounds, keyOf, parseKey } from '@/world/grid'
 
 import { validateSeed } from './seed'
 
-export function generateMapFromSeed(game: GameState, seedStr: string, atmosphere = atmospherePreset()) {
+export function generateMapFromSeed(
+  game: GameState,
+  seedStr: string,
+  atmosphere = atmospherePreset(),
+  rivers = false,
+) {
   game.world = ground(game.world)
   game.world.space = createSpace()
   game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
@@ -347,4 +353,5 @@ export function generateMapFromSeed(game: GameState, seedStr: string, atmosphere
   game.world.atmosphere = createAtmosphere(atmosphere)
   game.world.mixingTime = 0
   initEnvTempGrid(game)
+  if (rivers) initializeWatershed(game, 'new')
 }

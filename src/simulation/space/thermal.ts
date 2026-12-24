@@ -1,3 +1,4 @@
+import { detailedCells, surfaceContacts } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { Face, Panel } from '@/core/types/space'
 import { isPortClosed } from '@/buildings/masks'
@@ -149,7 +150,7 @@ function exchange(a: ThermalStock, b: ThermalStock, mixing: number, dt: number) 
 function convection(g: GameState, dt: number) {
   const w = g.world,
     s = w.space
-  for (const id of [...s.liquids.keys()].sort((a, b) => a - b)) {
+  for (const id of detailedCells(s).sort((a, b) => a - b)) {
     const layers = s.liquids.get(id)!.layers
     const bed = s.deposits.get(id)
     if (bed) exchange(bed, layers[0]!, 0.35, dt)
@@ -190,10 +191,16 @@ export function stepSpatialHeat(g: GameState, dt: number) {
   // Deterministic contact order, also after importing or editing in reverse.
   const idle = (id: number) => {
     if (id < 0) return true
-    if (s.liquids.has(id) || s.deposits.has(id)) return false
-    const gas = g.world.media.get(id)
-    const local = gas ?? boundary(g.world, id)
-    return local.tempC === AMBIENT_TEMP && !Object.keys(local.fractions).some((k) => vaporRules.has(k))
+    // Ambient liquid and sediment have no temperature gradient across
+    // an ambient wall. Still wake for a condensible gas, even at 25 °C.
+    const liquid = s.liquids.get(id),
+      bed = s.deposits.get(id)
+    if (bed && bed.temp !== AMBIENT_TEMP) return false
+    if (liquid) for (const layer of liquid.layers) if (layer.temp !== AMBIENT_TEMP) return false
+    const local = g.world.media.get(id) ?? boundary(g.world, id)
+    if (local.tempC !== AMBIENT_TEMP) return false
+    for (const key in local.fractions) if (vaporRules.has(key)) return false
+    return true
   }
   for (const p of surfaces(s).faces) {
     if (p.fitting === 'wall' && p.temp === AMBIENT_TEMP && idle(p.cell) && idle(adjacent(s, p.cell, p.dir))) {
@@ -203,9 +210,10 @@ export function stepSpatialHeat(g: GameState, dt: number) {
     wall(g, p, dt)
   }
   convection(g, dt)
-  for (const id of new Set([...s.liquids.keys(), ...s.deposits.keys()])) {
+  for (const id of new Set([...detailedCells(s, false), ...s.deposits.keys()])) {
     dissolveSolids(g, id)
     exchangeSolids(g, id, dt)
     phaseContact(g, id, dt)
   }
+  for (const id of surfaceContacts(s)) phaseContact(g, id, dt)
 }

@@ -1,3 +1,4 @@
+import { chargeLevel, feedCarrier, feedLoads } from './feedSolutions'
 import { mixedTemperature } from '../thermal/physics'
 import type { Chamber, Building, IntakeMachine } from '@/core/types/building'
 import type { Amounts, FluidKind } from '@/core/types/material'
@@ -18,12 +19,13 @@ function transferBlend(
   requested: number,
   room: (key: string) => number,
   credit?: (key: string, n: number) => void,
+  loads = src,
 ) {
   const total = getFluidTotal(src)
   if (!(total > 0 && requested > 0)) return 0
   let moved = Math.min(total, requested)
-  for (const k in src) {
-    const n = src[k] ?? 0
+  for (const k in loads) {
+    const n = loads[k] ?? 0
     if (!(n > 0)) continue
     moved = Math.min(moved, (room(k) * total) / n)
     if (!(moved > 1e-6)) return 0
@@ -52,7 +54,12 @@ export function fillCellFeed(
   return transferBlend(
     src,
     gas ? requested : Math.min(requested, space),
-    (k) => (!allowed.includes(k) ? 0 : gas ? cellLimits.gas - (to[k] ?? 0) : space),
+    (k) =>
+      !allowed.includes(k) && (gas || !allowed.includes(feedCarrier(k)))
+        ? 0
+        : gas
+          ? cellLimits.gas - (to[k] ?? 0)
+          : space,
     preview
       ? undefined
       : (k, n) => {
@@ -65,6 +72,7 @@ type ChamberLimits = ReturnType<typeof getChamberStats>
 const reagents = new Set(EMERGENT_RULES.flatMap((r) => Object.keys(r.liquidInputs ?? {})))
 
 function chargeRoom(b: Chamber, limits: ChamberLimits, key: string, tier: string) {
+  key = feedCarrier(key)
   const f = FLUIDS[key]
   if (!f) return 0
   // A gas can also be heated and returned unchanged. A liquid must be a
@@ -76,7 +84,7 @@ function chargeRoom(b: Chamber, limits: ChamberLimits, key: string, tier: string
         : Infinity
       : 0
   if (!reagents.has(key) && !(liquidRules.has(key) && f.boilC <= limits.spec.maxTemp)) return 0
-  return limits.liquidInCap - liquidAmount(b, key)
+  return limits.liquidInCap - chargeLevel(b, key)
 }
 function creditCharge(b: Chamber, key: string, n: number) {
   if (FLUIDS[key]?.kind === 'gas') b.gasesIn[key] = (b.gasesIn[key] ?? 0) + n
@@ -119,6 +127,7 @@ export function fillChamber(
     requested,
     (k) => chargeRoom(b, limits, k, tier),
     preview ? undefined : (k, n) => creditCharge(b, k, n),
+    kind === 'liquid' ? feedLoads(src) : src,
   )
   if (!preview && kind === 'gas') warmCharge(b, moved, temp)
   return moved

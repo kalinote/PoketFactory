@@ -53,7 +53,7 @@ export function updateHUD() {
     const network = element('btnPowerView')
     network.setAttribute('aria-label', `${label}，供电 ${supply}，需求 ${demand}`)
     network.title = game.world.space.levels.size
-      ? '显示本层供电范围 (P) · 结构工坊中查看各层用电'
+      ? '显示本层供电范围 (P) · 在仪表中查看各层用电'
       : '显示供电范围 (P)'
     pEl.className =
       'power-pill' +

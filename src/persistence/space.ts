@@ -1,4 +1,6 @@
-import { isFluidId } from '@/data/fluids'
+import { applyChannel } from '@/world/watershed'
+import { hydraulic } from '@/simulation/fluid/liquids'
+import { isFluidId, FLUIDS } from '@/data/fluids'
 import { layer } from '@/simulation/fluid/liquids'
 import { setLayers } from '@/simulation/space/matter'
 import { solidStock } from '@/simulation/fluid/solids'
@@ -45,8 +47,38 @@ const stock = v.record(
   ),
   positive,
 )
+const xy = v.pipe(count, v.maxValue(AREA - 1))
+const waterStock = v.pipe(
+  stock,
+  v.check((m) => Object.keys(m).every((k) => FLUIDS[k]?.kind === 'liquid'), '水域记录中混入了非液态物质'),
+)
+const waterMap = v.object({
+  version: v.literal(1),
+  origin: v.picklist(['new', 'legacy']),
+  beds: v.pipe(v.array(v.tuple([xy, v.pipe(count, v.maxValue(MAX_HEIGHT))])), v.maxLength(AREA)),
+  channel: v.pipe(v.array(xy), v.maxLength(AREA)),
+  initial: waterStock,
+  initialHeat: finite,
+  boundaries: v.pipe(
+    v.array(
+      v.object({
+        kind: v.picklist(['headwater', 'outflow', 'spring', 'legacy']),
+        xy,
+        level: finite,
+        limit: v.pipe(positive, v.maxValue(1e8)),
+        fractions: waterStock,
+        temp,
+        total: positive,
+        heat: finite,
+        stock: waterStock,
+      }),
+    ),
+    v.maxLength(AREA),
+  ),
+})
 const format = v.object({
-  version: v.picklist([1, 2]),
+  version: v.picklist([1, 2, 3]),
+  hydrology: v.optional(waterMap),
   minZ: coord,
   maxZ: coord,
   liters: v.optional(v.pipe(finite, v.minValue(1), v.maxValue(1e6))),
@@ -177,7 +209,10 @@ export function saveSpace(
     }),
   )
   return {
-    version: 2,
+    version: s.hydrology ? 3 : 2,
+    hydrology: s.hydrology
+      ? { ...s.hydrology, beds: [...s.hydrology.beds], channel: [...s.hydrology.channel] }
+      : undefined,
     minZ: s.minZ,
     maxZ: s.maxZ,
     liters: s.liters,
@@ -199,7 +234,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 2
+    raw.version > 3
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
@@ -214,12 +249,54 @@ export function parseSpace(game: GameState, raw: unknown) {
     elapsed: data.elapsed,
     ledger: data.ledger,
   })
+  if ((data.version === 3) !== !!data.hydrology) throw Error('水域版本与数据不符')
+  if (data.hydrology) {
+    const h = data.hydrology
+    const beds = new Map(h.beds),
+      channel = new Set(h.channel)
+    if (
+      beds.size !== h.beds.length ||
+      channel.size !== h.channel.length ||
+      (h.origin === 'legacy' && channel.size)
+    )
+      throw Error('水域地形无效')
+    for (const id of channel) if (!beds.has(id)) throw Error('缺少河床')
+    applyChannel(w, channel)
+    for (let id = 0; id < AREA; id++) {
+      const depth = beds.get(id) ?? 0
+      if (
+        (terrain(w, id) === 'water') !== beds.has(id) ||
+        depth > -s.minZ ||
+        (h.origin === 'new' && beds.has(id) && depth === 0)
+      )
+        throw Error('岸线与河床不符')
+    }
+    const outlets = new Set<number>()
+    for (const b of h.boundaries) {
+      if (
+        !beds.has(b.xy) ||
+        outlets.has(b.xy) ||
+        b.level < s.minZ ||
+        b.level > s.maxZ + 1 ||
+        (beds.get(b.xy) === 0 && b.kind !== 'legacy') ||
+        (b.kind === 'legacy' && h.origin !== 'legacy') ||
+        Math.abs(hydraulic(b.fractions).liters - 1) > 1e-8 ||
+        Math.abs(hydraulic(b.stock).liters - b.total) > 1e-6 * Math.max(1, b.total)
+      )
+        throw Error('水域边界无效')
+      outlets.add(b.xy)
+    }
+    s.hydrology = { ...h, beds, channel }
+  }
   game.runtime.placeDir = data.placeDir
   game.runtime.speedMult = data.speed
   for (const id of data.changed) {
     if (!validCell(s, id) || s.changed.has(id) || lakeCell(w, id)) throw Error('地形记录无效')
     const { x, y, z } = siteOf(id)
-    if ((z === 0 || z === -1) && (getOre(game, x, y) || isHub(game, x, y) || terrain(w, id) === 'water'))
+    if (
+      (z === 0 || z === -1) &&
+      (getOre(game, x, y) || isHub(game, x, y) || (!s.hydrology && terrain(w, id) === 'water'))
+    )
       throw Error('受保护的地形')
     s.changed.add(id)
   }
@@ -242,8 +319,8 @@ export function restoreLevels(game: GameState, data: Snapshot) {
     s = w.space
   if (data.version === 1 && (!data.water || data.liquids || data.deposits || data.materials))
     throw Error('旧版空间库存格式无效')
-  if (data.version === 2 && data.water) throw Error('新版空间不能混入旧水格')
-  if (data.version === 2 && (!data.liquids || !data.deposits || !data.materials))
+  if (data.version >= 2 && data.water) throw Error('新版空间不能混入旧水格')
+  if (data.version >= 2 && (!data.liquids || !data.deposits || !data.materials))
     throw Error('空间物质库存缺失')
   if (data.materials) s.materials = data.materials
   else {
@@ -304,7 +381,13 @@ export function restoreLevels(game: GameState, data: Snapshot) {
   for (const [id, parcel] of w.media) {
     // Old surface rocks can carry original, pre-excavation air records.
     const originalRock = heightOf(id) === 0 && !s.changed.has(id) && terrain(w, id) === 'rock'
-    if (parcel.amountSL && !originalRock && gasVolume(w, id) === 0) throw Error('没有可用气相容积')
+    if (parcel.amountSL && !originalRock && gasVolume(w, id) === 0) {
+      // Earlier calculations could pin ambient gas in a rounding gap
+      // (e.g. 2.27e-13 SL in a 1800 L cell). Never accept real overfill.
+      if (!s.liquids.has(id) || parcel.amountSL > 4 * Number.EPSILON * cellVolume(w, id))
+        throw Error('没有可用气相容积')
+      w.media.delete(id)
+    }
   }
   if (unsupported(w) !== null) throw Error('存在未支撑的构件或设备')
 }
