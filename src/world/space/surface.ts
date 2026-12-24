@@ -96,6 +96,19 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
   return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut, drop }
 }
 
+// columnAt has already stopped at rock, a closed cover or the first
+// device. Only liquid above the line attenuates it, including on spans
+// over a much deeper bed. The active plane is drawn separately.
+export function deviceOpacity(w: WorldState, c: Column) {
+  const id = c.device
+  if (id < 0 || c.cut || c.bed > heightOf(id)) return 0
+  const z = heightOf(id)
+  if (z >= w.level) return 1
+  if (depositAt(w.space, id) >= cellVolume(w, id) / 4) return 0
+  const cover = Math.max(0, Math.min(c.depth, c.top - z))
+  return Math.pow(0.93, w.level - z) * Math.pow(0.66, cover)
+}
+
 export interface FaceHit {
   cell: number
   dir: Face

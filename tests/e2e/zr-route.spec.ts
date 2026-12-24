@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { serializeGame } from '@/persistence/json/serialize'
+import { addLiquid } from '@/simulation/space/matter'
 import { injectLiquid } from '@/simulation/space/liquid'
 import { at, build, lab, place } from '../../scripts/z-labs'
 import { openEmptyFactory } from './game'
@@ -114,6 +115,43 @@ for (const [width, height] of [
       else await page.mouse.click(target.x, target.y)
       await expect(page.locator('#zHome')).toHaveAttribute('data-level', '-2')
       expect(await snapshot(page)).toEqual(saved)
+      expect(errors).toEqual([])
+    })
+    test('贴底预览和施工在同一层跨过两条短沟', async ({ page }) => {
+      test.setTimeout(70000)
+      const g = lab()
+      const trench = [1, 2, 1, 3, 1].flatMap((depth, i) =>
+        Array.from({ length: depth }, (_, j) => at(i + 1, 0, -1 - j)),
+      )
+      build(
+        g,
+        trench.map((cell) => ({ action: 'dig' as const, cell })),
+      )
+      for (const cell of trench) addLiquid(g.world.space, cell, { water: 1000 }, 20)
+      g.runtime.creativeMode = false
+      g.economy.coins = 300
+      await page.addInitScript(
+        (raw) => localStorage.setItem('pocket_factory_v1', raw),
+        JSON.stringify(serializeGame(g)),
+      )
+      const errors = await openEmptyFactory(page)
+      const { pan, hit, drag, mark, menu } = site(page, touch)
+      await pan(17, 20)
+      await hit('#allTools')
+      await hit('[data-cat=fluid]')
+      await hit('[data-tool=pipe]:visible')
+      await hit('#routeMode')
+      await drag(-4, 0, 8, 0)
+      await expect(page.locator('#routeSummary')).toContainText('Z0 → Z0 · 9 格 · 新增 0 根支架')
+      await expect(page.locator('#routeConfirm')).toHaveText('铺设 $36')
+      if (process.env.ZR_RECORD) await page.screenshot({ path: '/tmp/zr-' + width + '-terrace.png' })
+      await hit('#routeConfirm')
+      expect(await snapshot(page)).toMatchObject({ coins: 264, posts: 0, joints: 2, under: 5, buildings: 4 })
+      await hit('#toolContext [data-cat=pan]')
+      await mark()
+      await menu('section')
+      await expect(page.locator('#zSlice')).toBeVisible()
+      if (process.env.ZR_RECORD) await page.screenshot({ path: '/tmp/zr-' + width + '-terrace-built.png' })
       expect(errors).toEqual([])
     })
     test('水中手动立柱、切换终点层、余压与水下管壁读数', async ({ page }) => {

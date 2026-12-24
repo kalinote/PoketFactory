@@ -1,6 +1,6 @@
 import { joint } from '@/world/space/lines'
 import { cellId, buildingAt, planarPortFree } from '@/world/space/geometry'
-import { game } from '@/app/session'
+import { game as activeGame } from '@/app/session'
 import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
 import { getEndpointTransportKinds, resolveThroughBridge } from '@/buildings/connections'
 import { isChamber } from '@/buildings/guards'
@@ -12,14 +12,21 @@ import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building, Direction, Located, Pipe } from '@/core/types/building'
 import { AMBIENT_TEMP, DX, DY, PIPE_CAP_L } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
-import { ctx } from '@/rendering/surface'
+import { ctx as stage } from '@/rendering/surface'
 import { getFluidMapKind, getGasCapSL, getPressureTier } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 type PipeCell = Located<Pipe> & { dirs: Direction[] }
 type HeatCell = Located<Building<'heat_pipe'>> & { dirs: Direction[] }
 
-export function drawPipes(visX0: number, visY0: number, visX1: number, visY1: number) {
+export function drawPipes(
+  visX0: number,
+  visY0: number,
+  visX1: number,
+  visY1: number,
+  game = activeGame,
+  ctx = stage,
+) {
   // Seamless Low-Pressure & High-Pressure fluid/gas pipes pass
   const pipeConnected = (x: number, y: number, tier: 'low' | 'high', d: Direction) => {
     const selfB = getBuildingAt(game, x, y)

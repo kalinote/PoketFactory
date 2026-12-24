@@ -106,7 +106,8 @@ export function closeWorkshop() {
   releaseTime()
   hideScale()
   restoreOffset()
-  ws.open = ws.reveal = ws.hit = false
+  ws.open = ws.hit = false
+  if (game.world.level >= 0) ws.reveal = false
   ws.sheet = ws.origin = ws.preview = ws.undo = null
   ws.page = 'inspect'
   element('zWorkshop').hidden = true
@@ -158,6 +159,8 @@ export function switchLevel(z: number) {
   workshop.sheet = null
   workshop.changed = true
   game.world = atLevel(game, z).world
+  // An underground slice cuts away the ceiling as well as the rock above it.
+  workshop.reveal = z < 0
   if (ui.pendingRoute) {
     ui.pendingRoute.setEndLevel(z)
     refreshReview()

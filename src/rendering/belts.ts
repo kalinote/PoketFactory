@@ -7,8 +7,8 @@ import { getBeltInputs } from '@/buildings/routing'
 import { requiredAt } from '@/core/collections'
 import { rotate } from '@/core/directions'
 import type { Belt, Direction } from '@/core/types/building'
-import { COLS, DX, DY, ROWS } from '@/data/balance'
-import { ctx } from '@/rendering/surface'
+import { DX, DY } from '@/data/balance'
+import { ctx as stage } from '@/rendering/surface'
 import { ui } from '@/ui/state'
 import { getBuildingAt } from '@/world/grid'
 
@@ -20,6 +20,7 @@ export function strokeBeltGeometry(
   lineWidth: number,
   color: string,
   capStyle: CanvasLineCap = 'butt',
+  ctx = stage,
 ) {
   const px = x * ui.tileSize
   const py = y * ui.tileSize
@@ -72,20 +73,27 @@ export function strokeBeltGeometry(
   }
 }
 
-export function drawBeltChevrons(x: number, y: number, b: Belt, inputs: Direction[]) {
+export function drawBeltChevrons(
+  x: number,
+  y: number,
+  b: Belt,
+  inputs: Direction[],
+  view = game,
+  ctx = stage,
+) {
   const px = x * ui.tileSize
   const py = y * ui.tileSize
   const cx = px + ui.tileSize / 2
   const cy = py + ui.tileSize / 2
   const half = ui.tileSize / 2
-  const slope = joint(game.world.space, cellId(x, y, game.world.level), b.dir) !== undefined
+  const slope = joint(view.world.space, cellId(x, y, view.world.level), b.dir) !== undefined
   if (b.stateTag === '轨面浸液') {
     ctx.fillStyle = '#77d1fb'
     ctx.fillRect(cx - 5, cy - 6, 3, 12)
     ctx.fillRect(cx + 2, cy - 6, 3, 12)
     return
   }
-  const phase = ((game.runtime.beltAnimTime * BELT_SPEED) / (slope ? Math.SQRT2 : 1)) % 1
+  const phase = ((view.runtime.beltAnimTime * BELT_SPEED) / (slope ? Math.SQRT2 : 1)) % 1
   const ox = cx + DX[b.dir] * half
   const oy = cy + DY[b.dir] * half
 
@@ -141,14 +149,14 @@ export function drawBeltChevrons(x: number, y: number, b: Belt, inputs: Directio
   }
 }
 
-export function drawBelts() {
+export function drawBelts(x0: number, y0: number, x1: number, y1: number, view = game, ctx = stage) {
   // 3. Buildings (layer 1: continuous seamless belts, then machines)
   const beltCells = []
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const b = getBuildingAt(game, x, y)
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const b = getBuildingAt(view, x, y)
       if (b && isBelt(b)) {
-        beltCells.push({ x, y, b, inputs: getBeltInputs(game, x, y) })
+        beltCells.push({ x, y, b, inputs: getBeltInputs(view, x, y) })
       }
     }
   }
@@ -162,8 +170,8 @@ export function drawBelts() {
     for (const c of beltCells) {
       if (c.b.type !== 'insulated_belt') continue
       const cap = c.inputs.length === 0 ? 'round' : 'butt'
-      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelOuterW, '#784918', cap)
-      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelBodyW, '#b47d3a', cap)
+      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelOuterW, '#784918', cap, ctx)
+      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelBodyW, '#b47d3a', cap, ctx)
     }
     // Pass A: continuous metallic outer rails
     for (const c of beltCells) {
@@ -175,25 +183,44 @@ export function drawBelts() {
         railW,
         c.b.type === 'insulated_belt' ? '#64523a' : '#4b5e7e',
         c.inputs.length === 0 ? 'round' : 'butt',
+        ctx,
       )
     }
     // Pass B: continuous dark rubber belt body (merges seamlessly across tiles)
     for (const c of beltCells) {
-      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, beltW, '#222d42', c.inputs.length === 0 ? 'round' : 'butt')
+      strokeBeltGeometry(
+        c.x,
+        c.y,
+        c.b,
+        c.inputs,
+        beltW,
+        '#222d42',
+        c.inputs.length === 0 ? 'round' : 'butt',
+        ctx,
+      )
     }
     // Pass C: inner track groove & moving chevrons
     for (const c of beltCells) {
-      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, treadW, '#1b2436', c.inputs.length === 0 ? 'round' : 'butt')
+      strokeBeltGeometry(
+        c.x,
+        c.y,
+        c.b,
+        c.inputs,
+        treadW,
+        '#1b2436',
+        c.inputs.length === 0 ? 'round' : 'butt',
+        ctx,
+      )
     }
     for (const c of beltCells) {
-      drawBeltChevrons(c.x, c.y, c.b, c.inputs)
+      drawBeltChevrons(c.x, c.y, c.b, c.inputs, view, ctx)
     }
   }
 
   return beltCells
 }
 
-export function drawTunnelCovers(beltCells: ReturnType<typeof drawBelts>) {
+export function drawTunnelCovers(beltCells: ReturnType<typeof drawBelts>, ctx = stage) {
   // 4a. Insulated Tunnel Belt Glass Canopy & Geometry-Aware Ceramic Collar Ribs
   if (beltCells.length > 0) {
     const hoodW = ui.tileSize * 0.76
@@ -213,7 +240,7 @@ export function drawTunnelCovers(beltCells: ReturnType<typeof drawBelts>) {
       const cap = c.inputs.length === 0 ? 'round' : 'butt'
       ctx.save()
       // Subtle translucent glass sheen over center channel (preserves bright cyan chevrons & items)
-      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, glassW, 'rgba(186, 230, 253, 0.14)', cap)
+      strokeBeltGeometry(c.x, c.y, c.b, c.inputs, glassW, 'rgba(186, 230, 253, 0.14)', cap, ctx)
       // Draw ceramic reinforcing ribs strictly along actual entry/exit belt spans (never floating on corners)
       const cx = (c.x + 0.5) * ui.tileSize
       const cy = (c.y + 0.5) * ui.tileSize

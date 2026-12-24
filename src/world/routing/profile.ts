@@ -136,6 +136,36 @@ function clearStep(w: WorldState, a: number, b: number, tool: DragTool) {
     (tool === 'heat_pipe' ? panel.fitting === 'heat' : !isBeltType(tool) && panel.fitting === 'pipe')
   )
 }
+
+// Stay in the excavation, but bridge short cuts between shelves inside it.
+// Only actual landing surfaces can start another span. Skipping the filled
+// indices also gives an outer, shallower span priority over nested cuts.
+function bridgeBedGaps(w: WorldState, points: Position[], heights: number[], tool: DragTool, level: number) {
+  const s = w.space
+  const rim = heights.reduce((top, z) => (z <= s.maxZ ? Math.max(top, z) : top), level)
+  const supported = (id: number) => solid(w, adjacent(s, id, DOWN)) || panelAt(s, id, DOWN)
+  for (let i = 0; i + 2 < points.length; i++) {
+    const z = heights[i]!
+    if (z >= rim || heights[i + 1]! >= z) continue
+    let prev = column(points[i]!, z)
+    if (!supported(prev)) continue
+    for (let j = i + 1; j < points.length && j - i <= REACH; j++) {
+      if (heights[j]! > z) break
+      const id = column(points[j]!, z)
+      if (!clearStep(w, prev, id, tool)) break
+      if (heights[j] === z) {
+        if (supported(id)) {
+          heights.fill(z, i + 1, j)
+          i = j - 1
+        }
+        break
+      }
+      if (!passable(w, id, tool, false)) break
+      prev = id
+    }
+  }
+}
+
 function followBed(w: WorldState, points: Position[], level: number, tool: DragTool): Profile {
   const ids: number[] = []
   const heights = points.map((p, i) => {
@@ -149,6 +179,7 @@ function followBed(w: WorldState, points: Position[], level: number, tool: DragT
   // Choose a world-coordinate tie break so retracing uses the same sockets.
   const returns = new Set<number>()
   if (!isBeltType(tool)) {
+    bridgeBedGaps(w, points, heights, tool, level)
     for (let i = 1; i + 1 < points.length; i++) {
       const left = heights[i - 1]!,
         right = heights[i + 1]!

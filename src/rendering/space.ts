@@ -441,6 +441,8 @@ export function drawJoints(x0: number, y0: number, x1: number, y1: number) {
     if (x < x0 || x > x1 || y < y0 || y > y1) continue
     const d = key % 6,
       rise = heightOf(to) > w.level
+    // Keep the bank continuous. Inspect a ramp or enter its layer to read the port.
+    if (!rise && d < 4 && w.level === 0 && !(ui.selectedCell?.x === x && ui.selectedCell.y === y)) continue
     tile(x, y)
     ctx.translate(
       d === 1 ? 12 : d === 3 ? -12 : 0,

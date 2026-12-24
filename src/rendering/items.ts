@@ -1,11 +1,14 @@
 import type { Material } from '@/core/types/material'
-import { AMBIENT_TEMP } from '@/data/balance'
+import type { Belt, Building } from '@/core/types/building'
+import { direction } from '@/core/directions'
+import { AMBIENT_TEMP, DX, DY } from '@/data/balance'
 import { ITEMS } from '@/data/items'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { ctx as stage, drawRoundedRect } from '@/rendering/surface'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { ui } from '@/ui/state'
 
 export function drawArrow(cx: number, cy: number, dir: number, size: number, color: string) {
+  const ctx = stage
   ctx.save()
   ctx.translate(cx, cy)
   ctx.rotate(((dir - 1) * Math.PI) / 2)
@@ -20,6 +23,23 @@ export function drawArrow(cx: number, cy: number, dir: number, size: number, col
   ctx.restore()
 }
 
+export function drawCargo(x: number, y: number, b: Belt | Building<'splitter'>, ctx = stage) {
+  if (!b.item) return
+  const { progress, fromDir, type, temp, mat } = b.item
+  // Travel from the entering edge to the centre, then towards the output.
+  const d = progress < 0.5 ? direction(fromDir) : b.dir
+  const offset = Math.abs(progress - 0.5)
+  drawItem(
+    (x + 0.5 + DX[d] * offset) * ui.tileSize,
+    (y + 0.5 + DY[d] * offset) * ui.tileSize,
+    type,
+    1,
+    temp,
+    mat ?? null,
+    ctx,
+  )
+}
+
 export function drawItem(
   cx: number,
   cy: number,
@@ -27,6 +47,7 @@ export function drawItem(
   scale = 1,
   tempC = AMBIENT_TEMP,
   mat: Material | null = null,
+  ctx = stage,
 ) {
   const def = ITEMS[itemType]
   if (!def) return
@@ -75,7 +96,7 @@ export function drawItem(
       ctx.fill()
     }
   } else if (def.shape === 'ingot') {
-    drawRoundedRect(-r * 1.05, -r * 0.65, r * 2.1, r * 1.3, 3)
+    drawRoundedRect(-r * 1.05, -r * 0.65, r * 2.1, r * 1.3, 3, ctx)
     ctx.fill()
     ctx.stroke()
     ctx.fillStyle = 'rgba(255,255,255,0.35)'
@@ -95,7 +116,7 @@ export function drawItem(
     ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2)
     ctx.fill()
   } else if (def.shape === 'circuit') {
-    drawRoundedRect(-r * 0.95, -r * 0.95, r * 1.9, r * 1.9, 3)
+    drawRoundedRect(-r * 0.95, -r * 0.95, r * 1.9, r * 1.9, 3, ctx)
     ctx.fill()
     ctx.stroke()
     ctx.strokeStyle = '#fde047'
@@ -124,7 +145,7 @@ export function drawItem(
     ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2)
     ctx.fill()
   } else if (def.shape === 'package') {
-    drawRoundedRect(-r * 1.05, -r * 0.95, r * 2.1, r * 1.9, 3)
+    drawRoundedRect(-r * 1.05, -r * 0.95, r * 2.1, r * 1.9, 3, ctx)
     ctx.fill()
     ctx.stroke()
     // Cross strapping bands
@@ -150,7 +171,7 @@ export function drawItem(
     const evC = mat && mat.kind === 'canister' ? evalSolidEntity({ type: 'canister', mat }) : null
     ctx.fillStyle = evC && evC.color ? evC.color : def.color
     // Cylindrical pressurized bottle body
-    drawRoundedRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.62, r * 0.36)
+    drawRoundedRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.62, r * 0.36, ctx)
     ctx.fill()
     ctx.stroke()
     // Metallic neck/cap

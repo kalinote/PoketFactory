@@ -8,6 +8,20 @@ import { RoutePlan } from '@/world/plan'
 import { unsupported } from '@/world/space/support'
 import { wallReading } from '@/simulation/thermal/immersion'
 import { checkpoint } from './experiment'
+
+// Scan each underwater layer independently. A deeper column can be
+// skipped only inside a gap bounded by two real shelves on that layer.
+function pipeDepth(beds: number[], i: number) {
+  for (let depth = 1; depth < beds[i]!; depth++) {
+    let left = i,
+      right = i
+    while (beds[left]! > depth) left--
+    while (beds[right]! > depth) right++
+    if (beds[left] === depth && beds[right] === depth && right - left <= 4) return depth
+  }
+  return beds[i]!
+}
+
 test('ZR-7 普通开局的天然河流，沿河床贴底与水上跨越均保持河水库存', async () => {
   // Select real transects across shallow banks and the deepest channel.
   // This also covers a bed with just one voxel between two steep banks.
@@ -55,10 +69,11 @@ test('ZR-7 普通开局的天然河流，沿河床贴底与水上跨越均保持
           expect(p.cost).toBe(q.cost)
           if (mode === 'bed') {
             expect(p.posts.size).toBe(0)
-            expect(Math.min(...p.ids.map(heightOf))).toBe(-depth(span))
-            for (const c of span.slice(1, -1)) {
-              const { x, y } = siteOf(c)
-              expect(p.ids).toContain(cellId(x, y, -h.beds.get(c)!))
+            const beds = span.map((c) => h.beds.get(c) ?? 0)
+            const placed = p.ids.map(siteOf)
+            for (const [i, { x, y }] of path.entries()) {
+              const levels = placed.filter((v) => v.x === x && v.y === y).map((v) => v.z)
+              expect(Math.min(...levels)).toBe(0 - pipeDepth(beds, i))
             }
           } else expect(p.ids.every((id) => heightOf(id) === 0)).toBe(true)
         }

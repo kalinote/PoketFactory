@@ -8,6 +8,7 @@ import { columnAt, type Column } from '@/world/space/surface'
 import { cellId, cellVolume, DOWN, terrain, adjacent, solid, liquidAt } from '@/world/space/geometry'
 import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
+import { projectDevices } from './projection'
 
 export function displayWorld() {
   return suspended() ? game.world : (ws.preview?.draft ?? game.world)
@@ -88,7 +89,7 @@ function recess(side: number, drop: number, wet: boolean) {
   ctx.restore()
 }
 
-function pool(w: WorldState, c: Column, seed: number) {
+function pool(w: WorldState, c: Column, seed: number, project: (c: Column) => void) {
   const { space: s } = w
   const layer = s.liquids.get(c.liquid)?.layers.at(-1)
   const tint = layer ? layerColor(layer) : '#3ab6d5'
@@ -96,6 +97,7 @@ function pool(w: WorldState, c: Column, seed: number) {
   // Trace films should leave the floor visible. Increase both wetted
   // footprint and opacity continuously until the whole bed is covered.
   if (depth < 0.08) {
+    project(c)
     ctx.save()
     ctx.beginPath()
     const size = 2 + 27 * Math.sqrt(depth / 0.08)
@@ -113,6 +115,7 @@ function pool(w: WorldState, c: Column, seed: number) {
   ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105) * Math.min(1, depth * 2)
   box(0, 0, 38, 38, '#052435')
   ctx.globalAlpha = 1
+  project(c)
   const t = game.runtime.beltAnimTime
   texture(seed, strata.length)
   if (seed % 4 === 1) {
@@ -193,6 +196,7 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
   const w = displayWorld(),
     level = game.world.level,
     s = w.space
+  const project = projectDevices(w)
   const cols = new Map<number, Column>()
   const get = (x: number, y: number) => {
     const key = y * COLS + x
@@ -230,7 +234,8 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
       ctx.scale(t / 38, t / 38)
       if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
       if (cap && c.bed <= level) drawFloor(c)
-      if (wet) pool(w, c, seed)
+      if (wet) pool(w, c, seed, project)
+      else project(c)
       if (c.drop !== undefined) {
         const l = s.liquids.get(c.drop)?.layers.at(-1)
         const fall = s.currents.get(c.drop)?.dir === DOWN
@@ -245,12 +250,6 @@ export function drawRelief(x0: number, y0: number, x1: number, y1: number, drawF
         ctx.restore()
       }
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
-      if (c.device >= 0 && c.device !== id && (!cap || c.bed <= level)) {
-        ctx.strokeStyle = '#87c8cacc'
-        ctx.setLineDash([4, 2])
-        ctx.strokeRect(7, 6, 24, 24)
-        ctx.setLineDash([])
-      }
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
