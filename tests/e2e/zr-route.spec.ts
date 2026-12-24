@@ -162,8 +162,9 @@ for (const [width, height] of [
         ...[1, 2, 3, 4].flatMap((x) => [-1, -2].map((z) => ({ action: 'dig' as const, cell: at(x, 0, z) }))),
       ])
       injectLiquid(g, at(-1, 0, -1), { water: 900 }, 30, 10)
-      injectLiquid(g, at(3, 0, -2), { water: 600 }, 17, 10)
-      injectLiquid(g, at(2, 0, -2), { water: 600 }, 17, 10)
+      // Start at equilibrium. A pulse in the middle two cells can briefly
+      // expose the pipe before the browser pauses the simulation.
+      for (const x of [1, 2, 3, 4]) injectLiquid(g, at(x, 0, -2), { water: 300 }, 17, 10)
       place(g, -1, 0, 0, 'pump', 1)
       place(g, -1, 1, 0, 'terminal')
       place(g, -2, 1, 0, 'solar')
