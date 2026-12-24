@@ -1,3 +1,6 @@
+import { buildingAt, cellId, opposite, planarPortFree, panelAt } from '@/world/space/geometry'
+import { joint } from '@/world/space/lines'
+import { isBelt } from './guards'
 import { canBuildingOutputSolidToDir, resolveThroughBridge } from '@/buildings/connections'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building, Direction } from '@/core/types/building'
@@ -22,6 +25,8 @@ export function getConnectedMergerSides(game: GameState, x: number, y: number, m
     canBuildingOutputSolidToDir(game, sx, sy, src, intoMe)
   const connected = []
   for (const { side, d } of sides) {
+    const id = cellId(x, y, game.world.level)
+    if (!planarPortFree(game.world.space, id, d) || panelAt(game.world.space, id, d)) continue
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) continue
@@ -42,7 +47,17 @@ export function getConnectedMergerSides(game: GameState, x: number, y: number, m
 
 export function getBeltInputs(game: GameState, x: number, y: number) {
   const inputs: Direction[] = []
+  const w = game.world,
+    s = w.space,
+    id = cellId(x, y, w.level)
   for (const d of DIRECTIONS) {
+    const link = joint(s, id, d)
+    if (link !== undefined) {
+      const src = buildingAt(w, link)
+      if (isBelt(src) && src.dir === opposite[d]) inputs.push(d)
+      continue
+    }
+    if (!planarPortFree(s, id, d) || panelAt(s, id, d)) continue
     const nx = x + DX[d]
     const ny = y + DY[d]
     if (!inBounds(nx, ny)) continue

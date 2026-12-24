@@ -8,7 +8,7 @@ import {
   panelAt,
   UP,
   DOWN,
-  crossesPanel,
+  blocksPlanar,
 } from '@/world/space/geometry'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
 import { requiredAt } from '@/core/collections'
@@ -68,7 +68,7 @@ export function propagatePressure(game: GameState, pressureSeeds: Position[]) {
       if (a.type === 'valve' && (!a.open || d !== a.dir)) continue
       const nx = cur.x + DX[d]
       const ny = cur.y + DY[d]
-      if (!inBounds(nx, ny) || crossesPanel(game.world, nx, ny, d)) continue
+      if (!inBounds(nx, ny) || blocksPlanar(game.world, nx, ny, d)) continue
       const nb = getBuildingAt(game, nx, ny)
       if (!nb || !isContainer(nb) || !getLiquidTotal(nb.fluids)) continue
       if (!canFluidConnect(a, nb, d)) continue

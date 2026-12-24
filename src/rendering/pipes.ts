@@ -1,5 +1,5 @@
-import { joint, planarPortFree } from '@/world/space/lines'
-import { cellId, buildingAt } from '@/world/space/geometry'
+import { joint } from '@/world/space/lines'
+import { cellId, buildingAt, planarPortFree } from '@/world/space/geometry'
 import { game } from '@/app/session'
 import { isChamberDirFuelIn, isChamberDirSolidOut } from '@/buildings/chambers'
 import { getEndpointTransportKinds, resolveThroughBridge } from '@/buildings/connections'

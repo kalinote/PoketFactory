@@ -1,11 +1,19 @@
 import { isPortClosed } from '@/buildings/masks'
-import { joint, lineFamily, planarPortFree, postAt } from '@/world/space/lines'
+import { joint, lineFamily, postAt } from '@/world/space/lines'
 import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
 import { readAir } from '@/simulation/environment/air'
 import { surface } from '@/simulation/space/liquid'
 import { aperture, clearFace, roomOpening } from '@/world/space/links'
 import { FLUIDS } from '@/data/fluids'
-import { adjacent, gasVolume, liquidAt, depositAt, heightOf, opposite } from '@/world/space/geometry'
+import {
+  adjacent,
+  planarPortFree,
+  gasVolume,
+  liquidAt,
+  depositAt,
+  heightOf,
+  opposite,
+} from '@/world/space/geometry'
 import type { Position } from '@/core/types/building'
 import { drawContents } from '@/rendering/matter'
 import { game } from '@/app/session'

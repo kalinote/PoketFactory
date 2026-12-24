@@ -28,7 +28,8 @@ import { FLUIDS } from '@/data/fluids'
 import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
 import { deliverItem } from '@/progression/delivery'
-import { crossesPanel } from '@/world/space/geometry'
+import { wetTrack } from '@/world/space/lines'
+import { cellId, blocksPlanar } from '@/world/space/geometry'
 import { cloneSolidMat, evalSolidEntity } from '@/simulation/chemistry/materials'
 import {
   ensureFluidsMap,
@@ -49,7 +50,7 @@ export function tryInsertItem(
   mat: Material | null = null,
   meltProg = 0,
 ): boolean {
-  if (!inBounds(nx, ny) || crossesPanel(game.world, nx, ny, moveDir)) return false
+  if (!inBounds(nx, ny) || blocksPlanar(game.world, nx, ny, moveDir)) return false
   if (isHub(game, nx, ny)) {
     deliverItem(game, itemType, nx, ny, mat)
     return true
@@ -77,6 +78,7 @@ export function tryInsertItem(
   const fromDir = (moveDir + 2) % 4
 
   if (isBelt(target)) {
+    if (target.type === 'belt' && wetTrack(game.world, cellId(nx, ny, game.world.level))) return false
     if (target.item !== null) return false
     target.item = { type: itemType, temp, mat, meltProg: meltProg || 0, progress: 0, fromDir, moved: true }
     return true

@@ -1,4 +1,4 @@
-import { crossesPanel } from '@/world/space/geometry'
+import { blocksPlanar } from '@/world/space/geometry'
 import { castingDie } from '@/data/components'
 import { channelTemperature } from '../thermal/wall'
 import { mixedTemperature } from '../thermal/physics'
@@ -53,7 +53,7 @@ export function pushFluidToTarget(
   // the first delivery. Preview follows exactly the same admission rules.
   const preview = mode === 'preview'
   if (totalSend <= 1e-6 || !inBounds(tx, ty)) return 0
-  if (mode !== 'space' && crossesPanel(game.world, tx, ty, outDir)) return 0
+  if (mode !== 'space' && blocksPlanar(game.world, tx, ty, outDir)) return 0
   const srcKind = getFluidMapKind(srcMap)
   if (!srcKind) return 0
   const srcTot = getFluidTotal(srcMap)

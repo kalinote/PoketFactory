@@ -76,7 +76,8 @@ export function restoreBuilding(record: ParsedBuilding): Building {
   const r = record
   const b = createLegacyBuilding(r.t, r.d ?? 0, r.r)
   if (isBelt(b) || b.type === 'splitter') {
-    if (r.bi) b.item = { ...item(r.bi), progress: 0.5, fromDir: (b.dir + 2) % 4, moved: false }
+    if (r.bi)
+      b.item = { ...item(r.bi), progress: r.bi.p ?? 0.5, fromDir: r.bi.from ?? (b.dir + 2) % 4, moved: false }
   } else if (isChamber(b) && r.sm) {
     const s = r.sm
     restoreChamberPorts(b, s)

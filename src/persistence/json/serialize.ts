@@ -61,7 +61,11 @@ function serializeBuilding(b: Building, x: number, y: number, spatial = false): 
 
   if (isBelt(b) || b.type === 'splitter') {
     if (b.item)
-      record.bi = { ...solid(b.item), mp: spatial ? b.item.meltProg : nonzero(b.item.meltProg, 0.005, 3) }
+      record.bi = {
+        ...solid(b.item),
+        ...(spatial && isBelt(b) ? { p: b.item.progress, from: b.item.fromDir } : {}),
+        mp: spatial ? b.item.meltProg : nonzero(b.item.meltProg, 0.005, 3),
+      }
   } else if (isChamber(b)) {
     record.sm = {
       ...chamberPorts(b),

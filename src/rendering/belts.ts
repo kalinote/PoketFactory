@@ -1,3 +1,6 @@
+import { joint } from '@/world/space/lines'
+import { cellId } from '@/world/space/geometry'
+import { BELT_SPEED } from '@/data/balance'
 import { game } from '@/app/session'
 import { isBelt } from '@/buildings/guards'
 import { getBeltInputs } from '@/buildings/routing'
@@ -75,7 +78,14 @@ export function drawBeltChevrons(x: number, y: number, b: Belt, inputs: Directio
   const cx = px + ui.tileSize / 2
   const cy = py + ui.tileSize / 2
   const half = ui.tileSize / 2
-  const phase = (game.runtime.beltAnimTime * 1.85) % 1
+  const slope = joint(game.world.space, cellId(x, y, game.world.level), b.dir) !== undefined
+  if (b.stateTag === '轨面浸液') {
+    ctx.fillStyle = '#77d1fb'
+    ctx.fillRect(cx - 5, cy - 6, 3, 12)
+    ctx.fillRect(cx + 2, cy - 6, 3, 12)
+    return
+  }
+  const phase = ((game.runtime.beltAnimTime * BELT_SPEED) / (slope ? Math.SQRT2 : 1)) % 1
   const ox = cx + DX[b.dir] * half
   const oy = cy + DY[b.dir] * half
 

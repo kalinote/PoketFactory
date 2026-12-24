@@ -1,4 +1,4 @@
-import { crossesPanel } from '@/world/space/geometry'
+import { blocksPlanar } from '@/world/space/geometry'
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { getTankHost } from '@/buildings/tanks'
 import { intakeTier } from './feed'
@@ -31,7 +31,7 @@ export function outletState(
   const front = inBounds(ox, oy) ? getBuildingAt(game, ox, oy) : null
   const exit = front?.type === 'bridge' ? resolveThroughBridge(game, ox, oy, dir) : { b: front, x: ox, y: oy }
   const destination = exit.b?.type === 'tank_ext' ? (getTankHost(game, exit.x, exit.y)?.b ?? null) : exit.b
-  const back = crossesPanel(game.world, ox, oy, dir)
+  const back = blocksPlanar(game.world, ox, oy, dir)
     ? Infinity
     : isTankBuilding(destination)
       ? getTankPortPressure(destination, inlet, exit.b)

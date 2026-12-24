@@ -8,6 +8,9 @@ import {
   adjacent,
   buildingAt,
   cellId,
+  cellVolume,
+  depositAt,
+  planarPortFree,
   DOWN,
   FACES,
   ground,
@@ -37,6 +40,12 @@ export function waterMount(t: string) {
 }
 export function flooded(w: WorldState, id: number) {
   return liquidAt(w.space, id) > 1e-8
+}
+// The upper run sits 1/16 of a storey above the base. A passing
+// film below it can wet the housing without flooding the cargo.
+export function wetTrack(w: WorldState, id: number) {
+  const n = liquidAt(w.space, id)
+  return n > 1e-8 && n + depositAt(w.space, id) >= cellVolume(w, id) / 16
 }
 export function postPrice(height: number) {
   return 3 + height * 2
@@ -87,11 +96,6 @@ export function cutJoints(s: Space, id: number) {
     s.joints.delete(id * 6 + d)
     s.joints.delete(other * 6 + opposite[d])
   }
-}
-export function planarPortFree(s: Space, id: number, d: Face) {
-  if (!s.joints.size) return true
-  const next = adjacent(s, id, d)
-  return joint(s, id, d) === undefined && (next < 0 || joint(s, next, opposite[d]) === undefined)
 }
 export function jointDirection(a: number, b: number): Face | undefined {
   const u = siteOf(a),

@@ -1,3 +1,4 @@
+import { finishInclines, type BeltArrival } from './logistics/belt'
 import { propagateSpatialPressure } from './fluid/pressure'
 import { cellId } from '@/world/space/geometry'
 import { stepSpatialHeat } from './space/thermal'
@@ -33,6 +34,7 @@ export function stepSimulation(game: GameState, dt: number) {
   const worlds = occupiedLevels(game.world)
   const ready = []
   const seeds: number[] = []
+  const arrivals: BeltArrival[] = []
   for (const world of worlds) {
     const local = atLevel(game, world.level)
     // Suppress positional effects belonging to a hidden slice.
@@ -45,9 +47,10 @@ export function stepSimulation(game: GameState, dt: number) {
               if (!('x' in event)) source.emit(event)
             },
           }
-    const prev = prepareMachinery(plane, dt, seeds)
+    const prev = prepareMachinery(plane, dt, seeds, arrivals)
     ready.push({ plane, prev })
   }
+  if (arrivals.length) finishInclines(game, arrivals, dt)
   if (seeds.length) propagateSpatialPressure(game, seeds)
   for (const { plane, prev } of ready) stepMachinery(plane, dt, prev)
   if (game.world.space.enabled) {
@@ -67,10 +70,10 @@ export function stepSimulation(game: GameState, dt: number) {
   game.emit({ type: 'tick' })
 }
 
-function prepareMachinery(game: GameState, dt: number, seeds: number[]) {
+function prepareMachinery(game: GameState, dt: number, seeds: number[], arrivals: BeltArrival[]) {
   resetMovement(game, dt)
   // One row-major pass per stage. A cell can observe a neighbour changed earlier this tick.
-  updateProduction(game, dt)
+  updateProduction(game, dt, arrivals)
   const prevPressures = updatePressure(game, dt)
   if (sampleControls(game)) recomputePowerGrid(game)
   const pressureSeeds = pumpWater(game, dt)

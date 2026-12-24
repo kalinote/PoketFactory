@@ -1,7 +1,7 @@
 import { isBelt, isChamber } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
-import { stepBelt } from '@/simulation/logistics/belt'
+import { stepBelt, type BeltArrival } from '@/simulation/logistics/belt'
 import { stepBottler } from '@/simulation/logistics/bottler'
 import { stepMerger } from '@/simulation/logistics/merger'
 import { stepPacker } from '@/simulation/logistics/packer'
@@ -13,14 +13,14 @@ import { stepMiner } from '@/simulation/production/miner'
 import { stepChamber } from '@/simulation/thermal/chamber'
 import { getBuildingAt } from '@/world/grid'
 
-export function updateProduction(game: GameState, dt: number) {
+export function updateProduction(game: GameState, dt: number, arrivals: BeltArrival[]) {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b) continue
 
       if (isBelt(b)) {
-        stepBelt(game, x, y, b, dt)
+        stepBelt(game, x, y, b, dt, arrivals)
       } else if (b.type === 'splitter') {
         stepSplitter(game, x, y, b, dt)
       } else if (b.type === 'merger') {

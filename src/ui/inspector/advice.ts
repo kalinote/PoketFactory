@@ -14,6 +14,8 @@ function diagnose(b: Building) {
   if (b.missing?.length) return ['缺失物质已由占位方块标记，其他库存保留。']
   if ('control' in b && b.control && b.signalValue === null)
     return ['信号源失效，已停止 · 请重选监测设备', '设备参数', 'info']
+  if (b.type === 'belt' && b.stateTag === '轨面浸液')
+    return ['退水后自动恢复，也可换用隧道带', '隧道带', 'insulated_belt']
   if (b.flowWarning) return [b.flowWarning, hasPortConfig(b.type) ? '检查接口' : '', 'ports']
   if (b.type === 'membrane' && !b.flux) return [b.stateTag + '。背面接有压气管，正面和右侧分别接管']
   if (b.type === 'cell' && b.cellMode === 'electrolysis' && /出口|积压/.test(b.stateTag))

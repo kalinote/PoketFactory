@@ -186,9 +186,18 @@ export function buildingAt(w: WorldState, id: number) {
   return plane?.grid[y]?.[x] ?? null
 }
 
-// A wall interrupts the automatic planar connection. A sealed feedthrough
-// is serviced exactly once by the port solver, also for horizontal faces.
-export function crossesPanel(w: WorldState, x: number, y: number, dir: number) {
-  if (!w.space.panels.size || dir < 0 || dir > 3) return false
-  return !!panelAt(w.space, cellId(x, y, w.level), ((dir + 2) % 4) as Face)
+// Each face belongs to one physical link. Reserving a ramp on either
+// endpoint also blocks the ordinary neighbour at the previous height.
+export function planarPortFree(s: Space, id: number, d: Face) {
+  if (!s.joints.size) return true
+  const next = adjacent(s, id, d)
+  return !s.joints.has(id * 6 + d) && (next < 0 || !s.joints.has(next * 6 + opposite[d]))
+}
+// A sealed feedthrough is serviced exactly once by the port solver.
+export function blocksPlanar(w: WorldState, x: number, y: number, dir: number) {
+  const s = w.space
+  if ((!s.panels.size && !s.joints.size) || dir < 0 || dir > 3) return false
+  const id = cellId(x, y, w.level),
+    incoming = ((dir + 2) % 4) as Face
+  return !!panelAt(s, id, incoming) || !planarPortFree(s, id, incoming)
 }

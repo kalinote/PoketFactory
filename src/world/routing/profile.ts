@@ -5,6 +5,7 @@ import { isBeltType } from '@/buildings/kinds'
 import type { DragTool } from '../drag'
 import {
   adjacent,
+  planarPortFree,
   buildingAt,
   cellId,
   DOWN,
@@ -26,7 +27,6 @@ import {
   lineFamily,
   makePost,
   MAX_SPAN,
-  planarPortFree,
   postAt,
   REACH,
   spanLimit,

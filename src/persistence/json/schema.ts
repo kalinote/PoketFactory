@@ -169,7 +169,13 @@ export const building = v.object({
   d: v.optional(v.pipe(count, v.maxValue(3))),
   r: v.optional(v.pipe(identifier, v.guard(isRecipeId))),
   m: key,
-  bi: v.optional(solid),
+  bi: v.optional(
+    v.object({
+      ...solidFields,
+      p: v.optional(v.pipe(amount, v.maxValue(1))),
+      from: v.optional(v.pipe(count, v.maxValue(3))),
+    }),
+  ),
   mi: v.optional(v.array(v.object({ ...solidFields, s: v.picklist(['L', 'C', 'R']) }))),
   mq: queue,
   st: v.optional(
