@@ -1,3 +1,4 @@
+import { profileSegment } from '@/rendering/route-section'
 import { isPortClosed } from '@/buildings/masks'
 import { joint, lineFamily, postAt } from '@/world/space/lines'
 import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
@@ -247,7 +248,7 @@ export function drawSlice() {
       if (family === 'belt' && b.dir !== d && other.dir !== opposite[d]) continue
       ctx.beginPath()
       ctx.moveTo(x, y)
-      ctx.lineTo(x + (d === UP ? 0 : dx), y - (heightOf(next) - heightOf(id)) * dy)
+      profileSegment(ctx, x, y, x + (d === UP ? 0 : dx), y - (heightOf(next) - heightOf(id)) * dy, dy)
       ctx.strokeStyle = '#0f202a'
       ctx.lineWidth = 12
       ctx.stroke()

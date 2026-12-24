@@ -1,5 +1,6 @@
 import { formatLevel } from '@/data/structure'
-import { heightOf, siteOf } from '@/world/space/geometry'
+import { profileLabels } from './route-section'
+import { siteOf } from '@/world/space/geometry'
 import { drawPost } from './space'
 import { game } from '@/app/session'
 import { isBelt } from '@/buildings/guards'
@@ -54,12 +55,13 @@ export function drawConstruction() {
       ctx.setLineDash([t * 0.26, t * 0.2])
       ctx.stroke()
       ctx.setLineDash([])
+      const labels = profileLabels(points)
       for (const [i, p] of points.entries()) {
         const id = o.ids[i],
           cx = (p.x + 0.5) * t,
           cy = (p.y + 0.5) * t
         const bad = route.blocked(p)
-        const post = id !== undefined && o.posts.has(id)
+        const post = id !== undefined && (o.posts.has(id) || game.world.space.posts.has(id))
         const b = id === undefined ? undefined : o.changes.get(id)
         if (post) {
           ctx.save()
@@ -68,8 +70,7 @@ export function drawConstruction() {
           drawPost()
           ctx.restore()
         } else if (b && isBelt(b)) drawArrow(cx, cy, b.dir, t * 0.32, color)
-        const different = i > 0 && id !== undefined && heightOf(o.ids[i - 1]!) !== p.z
-        if (!bad && !post && i && i !== points.length - 1 && !different) continue
+        if (!bad && !post && !labels.has(i)) continue
         ctx.fillStyle = bad ? '#8e322c' : post ? '#644417' : '#122630'
         const y = cy + (post ? -0.38 : 0) * t
         drawRoundedRect(cx - t * 0.44, y - 9, t * 0.88, 18, 5)

@@ -17,6 +17,10 @@ import { exchangeLine, wallContacts, wallReading, lineCapacity } from '@/simulat
 import { buildingAt, heightOf, siteOf } from '@/world/space/geometry'
 import { atLevel } from '@/world/space/levels'
 import { at, place } from './z-helpers'
+import { checkpoint } from './experiment'
+import { layout } from '@/world/space/layout'
+import { cutJoints, joint, linkLength, join } from '@/world/space/lines'
+import { unsupported } from '@/world/space/support'
 import { pit, route } from './zr-helpers'
 
 function charged(g: ReturnType<typeof pit>, ids: number[], key = 'water', flow = 0) {
@@ -202,4 +206,67 @@ test('ZR-7 空管在液底仅以管壁热容换热，封闭管壁不吸入外液
   expect(water.temp).toBeGreaterThan(20)
   expect(line.fluids).toEqual({})
   expect(balance()).toBeCloseTo(before, 6)
+})
+
+test('ZR-6 单格深槽双侧贴壁，必须过底，折返不短接，拆中段断两路', async () => {
+  const g = pit(1, 5)
+  const plan = route(g, 2, 'pipe', 'bed')
+  expect(plan.reason(g)).toBe('')
+  const ids = plan.order!.ids
+  expect(ids.map(heightOf)).toEqual([0, -1, -2, -3, -4, -5, 0])
+  expect(route(g, 2, 'pipe', 'bed', true).order!.ids.reverse()).toEqual(ids)
+  expect(plan.commit(g)).toBe(true)
+  const middle = ids[3]!,
+    low = ids[5]!,
+    last = ids.at(-1)!
+  for (const copy of [g, ...(await checkpoint(g))]) {
+    const s = copy.world.space
+    expect(joint(s, low, 1)).toBe(last)
+    expect(joint(s, last, 3)).toBe(low)
+    expect(unsupported(copy.world)).toBeNull()
+    const hollow = layout(copy, new Map([[middle, null]]))
+    expect(joint(hollow.world.space, low, 1)).toBeUndefined()
+    expect(joint(hollow.world.space, last, 3)).toBeUndefined()
+    // A forged long edge cannot span the missing shaft section.
+    expect(join(hollow.world.space, low, last)).toBe(true)
+    expect(unsupported(hollow.world)).not.toBeNull()
+  }
+  const length = 4 + Math.SQRT2
+  expect(linkLength(1, 5)).toBeCloseTo(length, 9)
+  const full = charged(g, ids)
+  expect(full[5]!.pressure).toBeCloseTo(2.8 + 5 * 0.0981, 8)
+  expect(full[6]!.pressure).toBeCloseTo(2.8, 8)
+  stepPorts(g, 1 / 30)
+  for (const b of full) expect(b.volL).toBeCloseTo(80)
+  for (const seq of [ids, [...ids].reverse()]) {
+    const cells = charged(g, seq, 'water', 4)
+    expect(cells.at(-1)!.pressure).toBeCloseTo(2.8 - lineLoss(4, FLUIDS.water!.viscosity, 2 * length), 7)
+  }
+  const pipes = charged(g, ids)
+  pipes[5]!.closedMask = 2
+  for (const b of pipes) b.pressure = 0
+  pipes[0]!.pressure = 2.8
+  propagateSpatialPressure(g, [ids[0]!])
+  expect(pipes[6]!.pressure).toBe(0)
+  // Both halves of the long return see the water in the middle of the
+  // shaft. Neither end may double count that wall as exposed to air.
+  injectLiquid(g, middle, { water: 1000 }, 12, 10)
+  for (const id of [low, last]) {
+    const parts = wallContacts(g.world, id)
+    expect(parts.reduce((v, p) => v + p.area, 0)).toBeCloseTo(1, 10)
+    expect(parts.some((p) => p.body && p.id === middle)).toBe(true)
+    expect(wallReading(g.world, id).wet).toBeGreaterThan(0)
+  }
+  cutJoints(g.world.space, middle)
+  expect(joint(g.world.space, low, 1)).toBeUndefined()
+})
+
+test('ZR-6 禁止传送带或没有管身的跨层捷径', () => {
+  for (const t of ['belt', 'insulated_belt', 'pipe', 'heat_pipe'] as const) {
+    const g = pit(1, 3)
+    place(g, 1, 0, -3, t)
+    place(g, 2, 0, 0, t)
+    expect(join(g.world.space, at(1, 0, -3), at(2))).toBe(true)
+    expect(unsupported(g.world)).not.toBeNull()
+  }
 })

@@ -86,6 +86,18 @@ export function hasJoint(s: Space, id: number) {
 }
 export function cutJoints(s: Space, id: number) {
   if (!s.joints.size) return
+  // A paired riser shares the shaft occupancy, not the liquid channel.
+  // Removing a shaft segment also detaches the return crossing that height.
+  let below = joint(s, id, DOWN)
+  while (below !== undefined) {
+    for (const side of DIRECTIONS) {
+      const end = joint(s, below, side)
+      if (end === undefined || heightOf(end) <= heightOf(id)) continue
+      s.joints.delete(below * 6 + side)
+      s.joints.delete(end * 6 + opposite[side])
+    }
+    below = joint(s, below, DOWN)
+  }
   for (const d of FACES) {
     const other = joint(s, id, d)
     if (other === undefined) continue
@@ -96,8 +108,9 @@ export function cutJoints(s: Space, id: number) {
 export function jointDirection(a: number, b: number): Face | undefined {
   const u = siteOf(a),
     v = siteOf(b)
-  if (Math.abs(u.z - v.z) !== 1 || Math.abs(v.x - u.x) + Math.abs(v.y - u.y) > 1) return
-  if (u.x === v.x && u.y === v.y) return u.z < v.z ? UP : DOWN
+  const dz = Math.abs(u.z - v.z)
+  if (!dz || Math.abs(v.x - u.x) + Math.abs(v.y - u.y) > 1) return
+  if (u.x === v.x && u.y === v.y) return dz === 1 ? (u.z < v.z ? UP : DOWN) : undefined
   return u.y === v.y ? (u.x < v.x ? 1 : 3) : u.y < v.y ? 2 : 0
 }
 export function join(s: Space, a: number, b: number) {
@@ -112,22 +125,53 @@ export function join(s: Space, a: number, b: number) {
 }
 // An uphill line runs above the riser of a step. Its high shoulder must
 // be clear of ceilings, equipment and other crossings on the low side.
-export function clearJoint(w: WorldState, a: number, b: number, d: Face) {
+export function clearJoint(w: WorldState, a: number, b: number, d: Face, planned?: BuildingId) {
   const s = w.space
   if (panelAt(s, a, d) || panelAt(s, b, opposite[d])) return false
-  if (d >= UP) return true
+  if (d >= UP) return Math.abs(heightOf(a) - heightOf(b)) === 1
   const low = heightOf(a) < heightOf(b) ? a : b
   const high = low === a ? b : a
-  const shoulder = adjacent(s, low, UP)
+  const side = low === a ? d : opposite[d]
+  const dz = heightOf(high) - heightOf(low)
+  // A longer turn can ONLY follow an existing vertical pipe on the
+  // inside of a solid bank. Recheck the complete shaft on the finished
+  // draft, on edits and on load. No long free jumps or belt shortcuts.
+  const kind = planned ?? buildingAt(w, low)?.type
+  let cursor = low
+  if (dz > 1) {
+    if (!kind || !isRiser(kind) || (!planned && buildingAt(w, high)?.type !== kind)) return false
+    for (let step = 1; step < dz; step++) {
+      const above = adjacent(s, cursor, UP)
+      if (
+        above < 0 ||
+        panelAt(s, cursor, UP) ||
+        solid(w, above) ||
+        postAt(s, above) !== undefined ||
+        !solid(w, adjacent(s, cursor, side)) ||
+        joint(s, above, side) !== undefined
+      )
+        return false
+      const owner = buildingAt(w, above)
+      if (owner && owner.type !== kind) return false
+      if (!planned && (!owner || joint(s, cursor, UP) !== above)) return false
+      cursor = above
+    }
+    if (!solid(w, adjacent(s, cursor, side))) return false
+  }
+  const shoulder = adjacent(s, cursor, UP)
+  if (panelAt(s, cursor, UP) || solid(w, shoulder) || postAt(s, shoulder) !== undefined) return false
+  const obstacle = buildingAt(w, shoulder)
   if (
-    panelAt(s, low, UP) ||
-    solid(w, shoulder) ||
-    buildingAt(w, shoulder) ||
-    postAt(s, shoulder) !== undefined
+    obstacle &&
+    (!kind ||
+      !isRiser(kind) ||
+      obstacle.type !== kind ||
+      joint(s, cursor, UP) !== shoulder ||
+      !solid(w, adjacent(s, cursor, side)))
   )
     return false
   // Opposite inclines cannot cross through the same shared corner.
-  return joint(s, shoulder, low === a ? d : opposite[d]) !== adjacent(s, high, DOWN)
+  return joint(s, shoulder, side) !== adjacent(s, high, DOWN)
 }
 export function validJoint(w: WorldState, a: number, b: number, d: Face) {
   const left = buildingAt(w, a),
@@ -279,6 +323,9 @@ export function* inclines(s: Space) {
     if (heightOf(from) < heightOf(to)) yield { from, to, dir: (key % 6) as Face }
   }
 }
+export function slopeLength(delta: number) {
+  return Math.SQRT2 + (Math.abs(delta) - 1)
+}
 export function linkLength(dir: Face, delta: number) {
-  return dir < UP && delta ? Math.SQRT2 : 1
+  return dir < UP && delta ? slopeLength(delta) : 1
 }

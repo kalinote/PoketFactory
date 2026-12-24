@@ -1,3 +1,4 @@
+import { profileSegment } from '@/rendering/route-section'
 import { estimatePressure } from '@/world/routing/estimate'
 import { game } from '@/app/session'
 import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
@@ -56,7 +57,7 @@ function plot(route: RoutePlan) {
   c.hidden = !o.ids.length
   if (c.hidden) return
   const points = o.ids.map(siteOf),
-    grades = points.map((p) => columnAt(game.world, p.x, p.y, p.z))
+    grades = points.map((p) => columnAt(game.world, p.x, p.y, Math.max(route.level, p.z)))
   const low = Math.min(...grades.map((p) => p.bed), ...points.map((p) => p.z)) - 1
   const high = Math.max(...points.map((p) => p.z)) + 1
   let steps = 0
@@ -89,12 +90,18 @@ function plot(route: RoutePlan) {
       ctx.fillRect(x(i) - 4, top, 8, 2)
     }
   }
-  ctx.lineWidth = 2.4
-  ctx.strokeStyle = '#79f7de'
   ctx.lineJoin = 'round'
-  ctx.setLineDash([5, 3])
+  ctx.lineCap = 'round'
   ctx.beginPath()
-  for (const [i, p] of points.entries()) ctx.lineTo(x(i), y(p.z + 0.25))
+  ctx.moveTo(x(0), y(points[0]!.z + 0.25))
+  for (let i = 1; i < points.length; i++)
+    profileSegment(ctx, x(i - 1), y(points[i - 1]!.z + 0.25), x(i), y(points[i]!.z + 0.25), unit)
+  ctx.strokeStyle = '#092131'
+  ctx.lineWidth = 3.5
+  ctx.stroke()
+  ctx.strokeStyle = '#79f7de'
+  ctx.lineWidth = 2
+  ctx.setLineDash([4, 4])
   ctx.stroke()
   for (const i of [0, points.length - 1]) {
     ctx.beginPath()

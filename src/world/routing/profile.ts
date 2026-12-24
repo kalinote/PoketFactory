@@ -125,7 +125,7 @@ function clearStep(w: WorldState, a: number, b: number, tool: DragTool) {
       return false
     if ((left && left.type !== tool) || (right && right.type !== tool)) return false
     if ((joint(s, a, d) ?? b) !== b || (joint(s, b, opposite[d]) ?? a) !== a) return false
-    return clearJoint(w, a, b, d)
+    return clearJoint(w, a, b, d, tool)
   }
   if (heightOf(a) !== heightOf(b)) return false
   const dir = direction(siteOf(a), siteOf(b))
@@ -143,6 +143,21 @@ function followBed(w: WorldState, points: Position[], level: number, tool: DragT
     if (endpoint && buildingAt(w, column(p, level))) return level
     return levelAt(w, p, level, true)
   })
+  // In a one-column gully a descent and an ascent would try to install
+  // the same pipe twice. The longer leg owns the shaft. The shorter one
+  // returns up its other wall, joining only at the bottom and the rim.
+  // Choose a world-coordinate tie break so retracing uses the same sockets.
+  const returns = new Set<number>()
+  if (!isBeltType(tool)) {
+    for (let i = 1; i + 1 < points.length; i++) {
+      const left = heights[i - 1]!,
+        right = heights[i + 1]!
+      if (Math.min(left, right) - heights[i]! <= 1) continue
+      const keepLeft =
+        left > right || (left === right && column(points[i - 1]!, 0) < column(points[i + 1]!, 0))
+      returns.add(keepLeft ? i + 1 : i)
+    }
+  }
   const blocked = '垂直段受阻，请沿外侧绕开或延长路线'
   const append = (id: number, end = false) => {
     const prev = ids.at(-1)
@@ -164,7 +179,7 @@ function followBed(w: WorldState, points: Position[], level: number, tool: DragT
     if (tool === 'belt' && flooded(w, id)) return failed(WET_BELT, p)
     if (i > 0) {
       const from = heights[i - 1]!
-      if (Math.abs(z - from) > 1) {
+      if (Math.abs(z - from) > 1 && !returns.has(i)) {
         if (isBeltType(tool))
           return failed('坡度超过 45°，需延长 ' + (Math.abs(z - from) - 1) + ' 格或改用自动支架', p)
         // Connect across the lip at 45 degrees. The remainder is a

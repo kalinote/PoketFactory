@@ -5,8 +5,8 @@ import { HEAT_PIPE_CAPACITY, HEAT_TO_KW, HEAT_PIPE_AMBIENT_LOSS } from '@/data/b
 import { FLUIDS } from '@/data/fluids'
 import { vessels } from '@/data/vessels'
 import { hasPerk } from '@/progression/contracts'
-import { cellId, cellVolume, FACES, heightOf, gasVolume } from '@/world/space/geometry'
-import { joint } from '@/world/space/lines'
+import { cellId, cellVolume, FACES, heightOf, gasVolume, siteOf } from '@/world/space/geometry'
+import { joint, slopeLength } from '@/world/space/lines'
 import { readAir, storeAir } from '../environment/air'
 import { coolAndEmitEnvHeat, getEnvWindSpeed } from '../environment/temperature'
 import { retainedHeat } from '../fluid/solids'
@@ -76,7 +76,30 @@ export function wallContacts(w: WorldState, id: number) {
     z = heightOf(id)
   if (links.length < n) sample(id, 0, 0, 1 - links.length / n)
   for (const to of links) {
-    if (heightOf(to) > z) sample(id, 0, 0.5, 1 / n)
+    const dz = heightOf(to) - z
+    if (Math.abs(dz) > 1) {
+      // Split the return at half its actual length, then integrate each
+      // storey of the vertical run and its final 45-degree shoulder. A
+      // thin film can straddle a storey boundary on either side.
+      const low = siteOf(dz > 0 ? id : to),
+        high = dz > 0 ? to : id
+      const rise = Math.abs(dz)
+      const half = slopeLength(rise) / 2
+      const start = dz > 0 ? 0 : half,
+        end = start + half
+      for (let layer = 0; layer < rise; layer++) {
+        const len = layer + 1 === rise ? Math.SQRT2 : 1
+        const a = Math.max(start, layer),
+          b = Math.min(end, layer + len)
+        if (a >= b) continue
+        const lo = (a - layer) / len,
+          hi = (b - layer) / len
+        const area = (b - a) / half / n
+        sample(cellId(low.x, low.y, low.z + layer), lo, hi, area)
+        if (hi + diameter > 1)
+          sample(layer + 1 === rise ? high : cellId(low.x, low.y, low.z + layer + 1), lo - 1, hi - 1, area)
+      }
+    } else if (dz > 0) sample(id, 0, 0.5, 1 / n)
     else {
       sample(to, 0.5, 1, 1 / n)
       sample(id, -0.5, 0, 1 / n)

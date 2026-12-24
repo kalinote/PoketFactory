@@ -1,5 +1,5 @@
 import { exchangeLine } from './immersion'
-import { buildingAt, opposite } from '@/world/space/geometry'
+import { buildingAt, heightOf, opposite } from '@/world/space/geometry'
 import { inclines, linkLength } from '@/world/space/lines'
 import { contactHeat } from './physics'
 import { resolveThroughBridge } from '@/buildings/connections'
@@ -199,7 +199,7 @@ export function conductInclines(game: GameState, dt: number) {
       isPortClosed(b, opposite[dir])
     )
       continue
-    const q = contactHeat(a.temp - b.temp, cap, cap, k / linkLength(dir, 1), dt)
+    const q = contactHeat(a.temp - b.temp, cap, cap, k / linkLength(dir, heightOf(to) - heightOf(from)), dt)
     if (Math.abs(q) < 1e-7) continue
     a.temp -= q / cap
     b.temp += q / cap
