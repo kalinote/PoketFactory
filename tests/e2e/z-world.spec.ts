@@ -15,7 +15,7 @@ const total = (cells: Liquids) =>
     0,
   )
 test.use({ actionTimeout: 9000 })
-if (process.env.ZUX_RECORD)
+if (process.env.ZUX_RECORD) {
   test.use({
     video: {
       mode: 'on',
@@ -23,6 +23,11 @@ if (process.env.ZUX_RECORD)
     },
     trace: 'off',
   })
+} else {
+  // Trace settings change the Playwright worker and must be file-scoped.
+  // Keep action snapshots without a second capture of long-running flow.
+  test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } })
+}
 
 test('三个独立工序建造 66 面容器，按实际用量计费，共享面只付一次', async ({ page }) => {
   test.setTimeout(75000)
@@ -229,10 +234,6 @@ for (const [width, height] of [
 ] as const) {
   const touch = width === 375
   test.describe('现场组装 ' + width, () => {
-    // These routes include minutes of physical flow. Keep the action
-    // snapshots for diagnosis without an extra screencast in normal CI.
-    if (!process.env.ZUX_RECORD)
-      test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } })
     test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
     test('A · 地表挖池、开渠引水、封沟抽低、复通水源', async ({ page }, info) => {
       test.setTimeout(360000)
