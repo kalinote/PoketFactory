@@ -11,8 +11,10 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-B2v-UqdM.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-mJbykO5r.css">
+    <script type="module" crossorigin src="./assets/index-Gub3HQPj.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/game-data-Cou-Y6bc.js">
+    <link rel="modulepreload" crossorigin href="./assets/save-schema-BRr-TLsc.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DYUS7KOL.css">
   </head>
   <body>
     <div class="app">
@@ -98,6 +100,7 @@
               <strong id="zLocation"></strong><small id="zDetail"></small>
             </button>
             <button id="zParameter" hidden></button>
+            <button id="zRemove" hidden>拆除</button>
             <button id="zCancel" hidden>取消</button>
             <button id="zConfirm" class="z-primary"></button>
           </div>
@@ -214,6 +217,7 @@
               </div>
               <div class="rate-meta" id="inspRate">0.0 个/分</div>
             </div>
+            <div id="wallReading" hidden></div>
             <div class="reaction-box" id="reactionBox"></div>
             <div class="storage-inv-box" id="storageInvBox"></div>
             <div class="inspector-controls" id="inspControls"></div>
@@ -240,23 +244,18 @@
           </div>
         </div>
 
-        <div class="inspector-bar" id="batchDemolishBar" style="border-color: rgba(248, 113, 113, 0.65)">
-          <div class="inspector-head">
-            <div class="inspector-title" style="color: #fca5a5">
-              <span>框选拆除</span>
-              <span class="inspector-sub" id="batchInfo">已选 0 座 · 退还 +$0</span>
-            </div>
-            <button class="close-btn" id="batchCancel" style="width: 26px; height: 26px; font-size: 13px">
-              ✕
-            </button>
+        <section class="inspector-bar" id="batchDemolishBar" aria-label="拆除预览">
+          <div class="demolition-summary">
+            <strong id="batchTitle"></strong>
+            <span id="batchInfo"></span>
           </div>
-          <div class="inspector-controls">
-            <button class="btn-primary" id="btnConfirmBatchDemolish" style="flex: 1; padding: 7px 12px">
-              确认批量拆除
-            </button>
-            <button class="btn-secondary" id="btnCancelBatchDemolish" style="padding: 7px 12px">取消</button>
+          <div id="batchGroups" role="group" aria-label="选择要拆除的类别" hidden></div>
+          <div id="batchRisk" role="status" hidden></div>
+          <div class="demolition-actions">
+            <button id="btnCancelBatchDemolish">取消</button>
+            <button id="btnConfirmBatchDemolish">确认拆除</button>
           </div>
-        </div>
+        </section>
       </main>
 
       <footer class="dock" id="dock">
@@ -271,10 +270,19 @@
         <div class="plate" id="toolContext">
           <span id="dockHint"></span>
           <button id="undoRoute" hidden>撤销铺设</button>
+          <button id="routeMode" hidden>自动支架</button>
           <button id="btnQuickRotate" title="旋转放置方向 (R)">
             <span data-glyph="rotate"></span><span id="dirChip">→</span>
           </button>
           <button data-cat="pan" aria-label="取消操作" data-glyph="close"></button>
+        </div>
+        <div class="plate" id="routeReview" hidden>
+          <canvas id="routeProfile" role="img" aria-label="沿线高度与支架预览"></canvas>
+          <div class="route-actions">
+            <span id="routeSummary" aria-live="polite"></span>
+            <button id="routeCancel">取消</button>
+            <button id="routeConfirm">铺设</button>
+          </div>
         </div>
         <div class="plate" id="toolGrid">
           <div id="favorites"></div>
@@ -393,6 +401,7 @@
                 <button class="filter-pill" data-gcat="prod">生产</button>
                 <button class="filter-pill" data-gcat="craft">制造</button>
                 <button class="filter-pill" data-gcat="logi">物流</button>
+                <button class="filter-pill" data-gcat="fluid">流体</button>
                 <button class="filter-pill" data-gcat="power">电力</button>
               </div>
             </div>
