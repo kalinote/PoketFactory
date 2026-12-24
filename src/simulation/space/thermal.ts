@@ -1,3 +1,4 @@
+import { filmHeat } from '../thermal/immersion'
 import { detailedCells, surfaceContacts } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { Face, Panel } from '@/core/types/space'
@@ -77,8 +78,7 @@ function wall(g: GameState, p: Panel, dt: number) {
     const part = (body: ThermalStock, fraction: number) => {
       wet += fraction
       if (!(fraction > 0)) return
-      const multiplier = Math.min(2, Math.sqrt(body.conductivity / 0.6))
-      const q = contactHeat(p.temp - body.temp, cap, body.capacity, k * fraction * area * multiplier, dt)
+      const q = filmHeat(p.temp - body.temp, cap, body, k * fraction * area, dt)
       p.temp -= q / cap
       body.temp += q / body.capacity
       total += q

@@ -853,3 +853,21 @@ button:focus-visible {
 .dock:has(#routeReview:not([hidden])) #dockHint {
   display: block;
 }
+#wallReading {
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #afeadf;
+  border-left: 2px solid #67cdbd;
+  background: #0e222cc9;
+  border-radius: 3px 7px 7px 3px;
+  font-variant-numeric: tabular-nums;
+}
+.route-hydraulics {
+  display: block;
+  color: #9fd6ff;
+  font-variant-numeric: tabular-nums;
+}
+.route-hydraulics.limited {
+  color: #ffbe79;
+}

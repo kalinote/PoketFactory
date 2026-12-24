@@ -72,6 +72,8 @@ interface BuildingBase {
   legacy?: boolean
   minPurity?: Record<number, number>
   flowWarning?: string
+  /** Net environment-to-line heat flow, derived each update. */
+  wallKW?: number
   highPort?: boolean
   energy?: EnergyReading
   dir: Direction

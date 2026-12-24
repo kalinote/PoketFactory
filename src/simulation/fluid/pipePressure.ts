@@ -3,9 +3,7 @@ import type { Container, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { gasPressure } from '../thermal/physics'
 import { AMBIENT_TEMP, P_ATM_BAR } from '@/data/balance'
-import { vessels } from '@/data/vessels'
-import { hasPerk } from '@/progression/contracts'
-import { coolAndEmitEnvHeat } from '@/simulation/environment/temperature'
+import { exchangeLine } from '../thermal/immersion'
 import { exchangePhases } from './phaseChange'
 import { pipeCapacity } from '../thermal/process'
 import {
@@ -25,6 +23,7 @@ export function updatePipePressure(
   tot: number,
 ) {
   if (!tot && !b.frozen && !b.held) {
+    b.wallKW = 0
     b.lastPhaseEvent = undefined
     b.fluids = {}
     b.volL = 0
@@ -32,16 +31,7 @@ export function updatePipePressure(
     b.pressure = 0
     return
   }
-  const spec = vessels[b.type]
-  b.temp = coolAndEmitEnvHeat(
-    game,
-    x,
-    y,
-    b.temp,
-    dt,
-    Math.min(spec.cooling, hasPerk(game, 'hx_fins') ? 0.0225 : Infinity),
-    spec.coupling,
-  )
+  exchangeLine(game, x, y, b, dt)
 
   exchangePhases(b, dt, pipeCapacity(b))
   const curTot = syncLegacyFluidFields(b)

@@ -1,3 +1,4 @@
+import { estimatePressure } from '@/world/routing/estimate'
 import { game } from '@/app/session'
 import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
 import { formatLevel } from '@/data/structure'
@@ -114,6 +115,15 @@ export function refreshReview() {
     : ''
   const summary = element('routeSummary')
   summary.textContent = error || ends + ' · ' + o.ids.length + ' 格 · 新增 ' + o.posts.size + ' 根支架'
+  const head = !error && estimatePressure(game, o)
+  if (head) {
+    const line = document.createElement('span')
+    line.className = 'route-hydraulics'
+    line.textContent =
+      head.warning ?? Math.round(head.flow!) + ' L/s · 预计余压 ' + head.remaining!.toFixed(2) + ' bar'
+    line.classList.toggle('limited', !!head.warning)
+    summary.appendChild(line)
+  }
   summary.classList.toggle('blocked', !!error)
   const ok = element('routeConfirm', 'button')
   ok.disabled = !!error

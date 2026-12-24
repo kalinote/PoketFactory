@@ -1,3 +1,8 @@
+import { wallReading } from '@/simulation/thermal/immersion'
+import { formatLevel } from '@/data/structure'
+import { FACES, cellId, heightOf } from '@/world/space/geometry'
+import { joint, lineFamily } from '@/world/space/lines'
+import { pumpHead } from '@/simulation/fluid/head'
 import { gasInventory, liquidInventory } from '@/simulation/chemistry/inventory'
 import { mediumText } from '@/ui/inspector/environment'
 import { streamText, updateHeatReport } from './heat'
@@ -60,6 +65,35 @@ export function updateInspectorStatusOnly() {
         : null
   updateHeatReport(host?.b ?? b)
   updateAdvice(b)
+  const wall = element('wallReading')
+  const z = game.world.level
+  const line = lineFamily(b.type)
+  wall.hidden = !line && b.type !== 'pump'
+  if (!wall.hidden) {
+    const id = cellId(x, y, z)
+    const info = [formatLevel(z)]
+    for (const d of FACES) {
+      const to = joint(game.world.space, id, d)
+      if (to !== undefined) info.push('北东南西顶底'[d] + '接 ' + formatLevel(heightOf(to)))
+    }
+    if (b.type === 'pump') {
+      info.push('出口设定 ' + pumpHead(b.powered ? b.powerRatio : 0).toFixed(2) + ' bar')
+      info.push((b.lastWaterLS ?? 0).toFixed(1) + ' L/s')
+    } else if (line !== 'belt' && b.type !== 'vent' && b.type !== 'steam_trap') {
+      const { wet, media, buried } = wallReading(game.world, id)
+      const fluids = media.map((key) => FLUIDS[key]?.name ?? key)
+      info.push(
+        wet
+          ? fluids.join(' / ') + ' · 浸没 ' + Math.round(wet * 100) + '%'
+          : buried
+            ? '接触沉积物'
+            : '空气中',
+      )
+      const kw = b.wallKW ?? 0
+      info.push((kw > 0 ? '吸热 ' : kw < 0 ? '散热 ' : '净热流 ') + Math.abs(kw).toFixed(1) + ' kW')
+    }
+    wall.textContent = info.join(' · ')
+  }
   const el = element('inspStatus')
   const effEl = element('inspEff')
   const tagEl = element('inspStateTag')
@@ -220,7 +254,7 @@ export function updateInspectorStatusOnly() {
       : '接低压管或普通储罐，只排液体'
     const nx = x + DX[b.dir],
       ny = y + DY[b.dir]
-    if (canDrainToSurface(game, nx, ny)) el.textContent += ' · 回排水域 · ' + mediumText(nx, ny, true)
+    if (canDrainToSurface(game, nx, ny)) el.textContent += ' · 排向前方水域或坑内'
   } else if (b.type === 'caster') {
     const mold = CAST_MOLDS.find((m) => m.id === (b.mold || 'gear')) || requiredAt(CAST_MOLDS, 0)
     const fMap = b.inFluids || {}

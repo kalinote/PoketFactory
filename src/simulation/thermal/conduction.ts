@@ -1,3 +1,4 @@
+import { exchangeLine } from './immersion'
 import { buildingAt, opposite } from '@/world/space/geometry'
 import { inclines, linkLength } from '@/world/space/lines'
 import { contactHeat } from './physics'
@@ -9,14 +10,13 @@ import type { GameState } from '@/core/types/game'
 import {
   DX,
   DY,
-  HEAT_PIPE_AMBIENT_LOSS,
   HEAT_PIPE_CONDUCT_K,
   HEAT_PIPE_CAPACITY,
   HEAT_PIPE_HOP_LOSS,
   HEAT_TO_KW,
 } from '@/data/balance'
 import { hasPerk } from '@/progression/contracts'
-import { coolAndEmitEnvHeat, getEnvTemp, getTileThermalCap } from '@/simulation/environment/temperature'
+import { getEnvTemp, getTileThermalCap } from '@/simulation/environment/temperature'
 import { recordBuildingWork } from '@/simulation/telemetry'
 import { inBounds } from '@/world/grid'
 
@@ -62,7 +62,7 @@ function buildNetwork(game: GameState, thermalConduits: Conduits, dt: number) {
     const initial = b.temp
     // Surface ambient heat loss on heat_pipe (contributes to distance loss)
     if (b.type === 'heat_pipe') {
-      b.temp = coolAndEmitEnvHeat(game, x, y, b.temp, dt, HEAT_PIPE_AMBIENT_LOSS, 0.22)
+      exchangeLine(game, x, y, b, dt)
     } else {
       exchangeFluids(game, x, y, b, dt)
       if (dt > 0) report.heating = (b.temp - initial) / dt
