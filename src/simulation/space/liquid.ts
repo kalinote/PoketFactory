@@ -36,11 +36,11 @@ import {
   takeLiquid,
   type Sample,
 } from './matter'
-import { addAmounts, GRAVITY_BAR, hydraulic, layer, mobility } from '../fluid/liquids'
+import { addAmounts, GRAVITY_BAR, hydraulic, layer, liquidHead, mobility } from '../fluid/liquids'
 import { lake as reservoir } from '../environment/boundaries'
 import { FLUIDS } from '@/data/fluids'
 import { type AirSample, airStock, readAir, scaleMixture, setAirStock, storeAir } from '../environment/air'
-import { mixedTemperature } from '../thermal/physics'
+import { gasPressure, mixedTemperature } from '../thermal/physics'
 
 // The renewable lake is a boundary condition. Open space has no default fluid.
 const lake = layer(reservoir.background.fractions, reservoir.refillC ?? 20)
@@ -150,12 +150,12 @@ function ventPath(g: GameState, from: number, to: number) {
   return false
 }
 
-function openSpace(w: WorldState, id: number) {
+function openSpace(w: WorldState, id: number, closing = -1) {
   let largest = 0,
     outlet = -1
   for (const d of gasDirs) {
     const other = adjacent(w.space, id, d)
-    if (other < 0 || panelAt(w.space, id, d) || !gasLink(w, id, d, other)) continue
+    if (other < 0 || other === closing || panelAt(w.space, id, d) || !gasLink(w, id, d, other)) continue
     const room = gasVolume(w, other)
     if (room > largest) {
       largest = room
@@ -167,7 +167,7 @@ function openSpace(w: WorldState, id: number) {
 }
 
 // Shared by the simultaneous inlet allocator and the final debit.
-function compressedRoom(air: ReturnType<typeof readAir>, maxAbs: number) {
+function compressedRoom(air: Pick<AirSample, 'pressure' | 'volumeL'>, maxAbs: number) {
   return Math.max(0, air.volumeL - Math.max(EPS * 10, (air.volumeL * air.pressure) / Math.max(EPS, maxAbs)))
 }
 export function receivingRoom(g: GameState, id: number, maxAbs: number) {
@@ -175,26 +175,45 @@ export function receivingRoom(g: GameState, id: number, maxAbs: number) {
   return !air.amountSL || openSpace(g.world, id) >= 0 ? air.volumeL : compressedRoom(air, maxAbs)
 }
 
-// An inlet can cross a layer during a stroke. Otherwise the thinner
-// the remaining air film, the less it can admit, and a levelled tank can
-// stall a few microlitres short of its first whole storey forever.
-export function inletRoom(
-  game: GameState,
-  column: ReturnType<typeof surface>,
-  absolute: number,
-  request: number,
-  lift: number,
-) {
+type Column = ReturnType<typeof surface>
+interface InletPlan {
+  column: Column
+  room: number
+  upper?: { column: Column; pressure: number }
+}
+
+// Plan both portions of a stroke before committing any of the competing
+// ports. The lift is paid once, even when someone else fills the last film.
+export function planInlet(game: GameState, column: Column, absolute: number, lift: number): InletPlan {
   const w = game.world,
     id = column.id
   const pressure = absolute - column.column
   const room = receivingRoom(game, id, pressure)
-  if (room >= request || room < gasVolume(w, id) - EPS) return room
+  const plan: InletPlan = { column, room }
+  // Several small simultaneous requests can reach the next storey
+  // together, even if no individual request fills this one.
+  if (room < gasVolume(w, id) - EPS) return plan
   const next = aboveColumn(w, id)
-  if (next < 0) return room
+  if (next < 0) return plan
   const atTop = pressure - (lift * room) / cellVolume(w, id)
-  if (atTop <= readAir(game, next).pressure) return room
-  return room + receivingRoom(game, next, atTop)
+  const upper = surface(game, next)
+  if (upper.id !== next || atTop <= upper.head) return plan
+  plan.upper = { column: upper, pressure: atTop }
+
+  // The lower cell is about to be full, so it cannot vent the upper one.
+  // If its air can only escape upward, the two gas stocks share a single
+  // compression allowance. Use the same heat-capacity mix as moveGas.
+  const top = readAir(game, next)
+  const limit = atTop - upper.column
+  if (openSpace(w, next, id) >= 0) plan.room += top.volumeL
+  else if (openSpace(w, id) === next) {
+    const bottom = readAir(game, id)
+    const n = bottom.amountSL + top.amountSL
+    const volumeL = room + top.volumeL
+    const temp = mixedTemperature(top.temp, airStock(top), bottom.temp, airStock(bottom), 1)
+    plan.room = n ? compressedRoom({ volumeL, pressure: gasPressure(n, volumeL, temp) }, limit) : volumeL
+  } else plan.room += top.amountSL ? compressedRoom(top, limit) : top.volumeL
+  return plan
 }
 
 // The displaced air can leave by an open face, or compress in the same
@@ -272,9 +291,8 @@ export function injectLiquid(
   return amount
 }
 
-// Deliver in order. Only a genuinely full lower cell advances the
-// receiver. The second portion observes the updated liquid column,
-// including the newly compressed headspace and the actual material head.
+// All ports use the head at the start of the batch. reserveVolume still
+// checks live gas volume and back-pressure before every actual debit.
 export function injectColumn(
   game: GameState,
   base: number,
@@ -282,18 +300,23 @@ export function injectColumn(
   temp: number,
   absolute: number,
   amount: number,
+  plan = planInlet(game, surface(game, base), absolute, liquidHead(fluids)),
 ) {
   amount = Math.min(
     amount,
+    plan.room,
     Object.values(fluids).reduce((sum, n) => sum + n, 0),
   )
-  const initial = surface(game, base)
-  const accepted = injectLiquid(game, base, fluids, temp, absolute, amount, initial)
-  if (accepted <= 0 || amount - accepted <= EPS || gasVolume(game.world, initial.id) > EPS) return accepted
-  const next = surface(game, base)
-  if (next.id === initial.id) return accepted
-  return accepted + injectLiquid(game, base, fluids, temp, absolute, amount - accepted, next)
+  const { column, upper } = plan
+  const accepted = injectLiquid(game, base, fluids, temp, absolute, amount, column)
+  if (!upper || amount - accepted <= EPS || gasVolume(game.world, column.id) > EPS) return accepted
+  if (aboveColumn(game.world, column.id) !== upper.column.id) return accepted
+  return (
+    accepted +
+    injectLiquid(game, upper.column.id, fluids, temp, upper.pressure, amount - accepted, upper.column)
+  )
 }
+
 interface Flow {
   dir: Face
   from: number

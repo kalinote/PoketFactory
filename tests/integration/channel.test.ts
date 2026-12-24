@@ -7,7 +7,7 @@ import { fluidEnthalpy } from '@/simulation/fluid/balance'
 import { liquidHead } from '@/simulation/fluid/liquids'
 import { stepSimulation } from '@/simulation/step'
 import { detailedCells, stepChannels, surfaceContacts } from '@/simulation/space/channel'
-import { injectColumn, inletRoom, surface } from '@/simulation/space/liquid'
+import { injectColumn, planInlet, surface } from '@/simulation/space/liquid'
 import { addLiquid } from '@/simulation/space/matter'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
 import { cellId, liquidAt, siteOf, UP } from '@/world/space/geometry'
@@ -112,7 +112,7 @@ test('低位进液的同一次冲程能越过满层，余量受供料、压头�
     addLiquid(s, base, { water: 99.99 }, 25)
     const feed = { water: 2.5 }
     const column = surface(g, base)
-    const room = (abs: number) => inletRoom(g, column, abs, 2.5, liquidHead(feed))
+    const room = (abs: number) => planInlet(g, column, abs, liquidHead(feed)).room
     expect(room(column.head + 1e-7)).toBeCloseTo(0.01, 7)
     if (closed) expect(room(4)).toBeCloseTo(0.01, 7)
     else expect(room(4)).toBeGreaterThan(2.5)

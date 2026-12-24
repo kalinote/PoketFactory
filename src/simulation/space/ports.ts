@@ -36,7 +36,7 @@ import {
   syncLegacyFluidFields,
 } from '../fluid/properties'
 import { pushFluidToTarget } from '../fluid/transfer'
-import { facePressure, injectLiquid, surface, inletRoom, injectColumn } from './liquid'
+import { facePressure, injectLiquid, surface, planInlet, injectColumn } from './liquid'
 
 function pressed(b: Container, d: Face) {
   return isTankBuilding(b) ? (d === UP ? (b.gasPress ?? 0) : getTankPortPressure(b, d)) : b.pressure
@@ -179,6 +179,7 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
     p.message = '压头不足'
     return
   }
+  const plan = gas ? undefined : planInlet(g, column, atBase, liquidHead(stream.fluids))
   batch.request(
     b,
     stream.medium,
@@ -189,7 +190,7 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
     (amount) => {
       const moved = gas
         ? emitGas(atLevel(g, z), x, y, stream.fluids, amount, stream.temp, false, 0, abs)
-        : injectColumn(g, p.cell, stream.fluids, stream.temp, atBase, amount)
+        : injectColumn(g, p.cell, stream.fluids, stream.temp, atBase, amount, plan)
       if (gas) {
         const parts = Object.fromEntries(Object.entries(stream.fluids).map(([k, n]) => [k, n / stream.total]))
         gasMeter(w.space, 'in', parts, moved, stream.temp)
@@ -201,8 +202,9 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
     },
     true,
     undefined,
-    gas
-      ? {
+    plan
+      ? { id: column.id, liters: plan.room }
+      : {
           id: p.cell,
           liters: exhaustRoom(
             readAir(g, p.cell),
@@ -210,8 +212,7 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
             mixtureCapacity(stream.fluids) / stream.total,
             abs,
           ),
-        }
-      : { id: column.id, liters: inletRoom(g, column, atBase, want, liquidHead(stream.fluids)) },
+        },
   )
 }
 

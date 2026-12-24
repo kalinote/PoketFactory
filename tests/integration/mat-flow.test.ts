@@ -7,6 +7,7 @@ import { P_ATM_BAR } from '@/data/balance'
 import { FLUIDS, LIQUID_KEYS } from '@/data/fluids'
 import { readAir, setAirStock } from '@/simulation/environment/air'
 import { mixtureCapacity } from '@/simulation/thermal/physics'
+import { liquidHead } from '@/simulation/fluid/liquids'
 import { pumpWater } from '@/simulation/fluid/pump'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
 import { fluidEnthalpy, spatialBalance } from '@/simulation/fluid/balance'
@@ -259,6 +260,34 @@ test('M1.2 同压两路进料均分密闭气隙可压缩空间', () => {
   expect(right.volL).toBeCloseTo(20 - room / 2, 8)
   expect(liquidAt(g.world.space, at())).toBeCloseTo(room, 8)
   expect(readAir(g, at()).pressure).toBeCloseTo(P_ATM_BAR + 0.01, 8)
+})
+
+// Include a stroke where neither port alone can reach the next layer.
+test.each([
+  [0.5, 2],
+  [7.5, 2],
+  [7.5, 1],
+] as const)('M1.2 同压双口跨层，余隙 %s L、冲程 %s 秒，压缩一次并核对库存', (gap, dt) => {
+  const g = lab()
+  const base = at(),
+    top = at(0, 0, 1)
+  build(g, [...shell(base, 1, 1, 2), { ...inlet, height: 0.5 }, { ...inlet, dir: 1, height: 0.5 }])
+  expect(injectLiquid(g, base, { water: 1000 - gap }, 25, 3)).toBeCloseTo(1000 - gap, 8)
+  setAirStock(g, base, { n2: gap }, 25)
+  setAirStock(g, top, { n2: 1000 }, 25)
+  const pressure = liquidHead({ water: 1 }) * 0.5 + 0.01
+  const left = pipe(g, at(-1), { water: 20 }, pressure)
+  const right = pipe(g, at(1), { water: 20 }, pressure)
+  const before = g.world.space.ledger.pipeIn
+  stepPorts(g, dt)
+  const room = ((1000 + gap) * 0.01) / (P_ATM_BAR + 0.01)
+  expect(left.volL).toBeCloseTo(20 - room / 2, 8)
+  expect(right.volL).toBeCloseTo(20 - room / 2, 8)
+  expect(g.world.space.ledger.pipeIn - before).toBeCloseTo(room, 8)
+  expect(liquidAt(g.world.space, base)).toBeCloseTo(1000, 8)
+  expect(liquidAt(g.world.space, top)).toBeCloseTo(room - gap, 8)
+  expect(readAir(g, top).amountSL).toBeCloseTo(1000 + gap, 8)
+  expect(readAir(g, top).pressure).toBeCloseTo(P_ATM_BAR + 0.01, 8)
 })
 
 test('M3.2 宽口同时跨过两液层，按接触截面分别取料和计量', async () => {
