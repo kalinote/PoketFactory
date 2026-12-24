@@ -9,7 +9,7 @@ import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { isBelt } from '@/buildings/guards'
 import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
-import { rotate } from '@/core/directions'
+import { turnBuilding } from '@/world/space/reconfigure'
 import type { Position } from '@/core/types/building'
 import { saveGame } from '@/persistence/local'
 import { cam, clampCamera, updateZoomLabel, zoomAround } from '@/rendering/camera'
@@ -214,7 +214,7 @@ function handleSingleTap(x: number, y: number) {
   const existing = getBuildingAt(game, x, y)
   if (existing) {
     if (isBelt(existing) && ui.activeTool === existing.type) {
-      existing.dir = rotate(existing.dir, 1)
+      if (!turnBuilding(game, existing)) return
       game.runtime.placeDir = existing.dir
       ui.selectedCell = null
       sfxRotate()

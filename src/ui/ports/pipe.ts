@@ -5,7 +5,11 @@ import { isContainer, isPipe } from '@/buildings/guards'
 import { canHeatConductTarget } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
 import { DIRECTIONS, rotate } from '@/core/directions'
-import type { Building, Pipe } from '@/core/types/building'
+import { joint } from '@/world/space/lines'
+import { buildingAt, cellId, heightOf } from '@/world/space/geometry'
+import { formatLevel } from '@/data/structure'
+import { switchJointPort } from '@/world/space/reconfigure'
+import type { Building, Pipe, Direction } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
 import { saveGame } from '@/persistence/local'
 import { render } from '@/rendering/renderer'
@@ -17,6 +21,13 @@ import { PORT_NB_SHORT, getNeighborPortTag, getPortDirArrow } from '@/ui/ports/l
 import { ui } from '@/ui/state'
 import { inBounds, isHub } from '@/world/grid'
 import { renderPortCrossDiagram, type PortNode } from './cross'
+function linePeer(x: number, y: number, d: Direction) {
+  const w = game.world,
+    target = joint(w.space, cellId(x, y, w.level), d)
+  if (target !== undefined)
+    return { b: buildingAt(w, target), bridges: [], level: formatLevel(heightOf(target)) }
+  return { ...resolveThroughBridge(game, x + DX[d], y + DY[d], d), level: '' }
+}
 const DIR_NAMES = ['北', '东', '南', '西']
 
 export function renderPipePortBar(x: number, y: number, b: Pipe) {
@@ -27,7 +38,7 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
   for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
+    const res = linePeer(x, y, d)
     const nb = res ? res.b : null
     const brCnt = res && res.bridges ? res.bridges.length : 0
     nbSig += nb
@@ -59,10 +70,8 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
       })
       continue
     }
-    const nx = x + DX[d],
-      ny = y + DY[d]
-    const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
-    const nb = res ? res.b : null
+    const res = linePeer(x, y, d)
+    const nb = res.b
     const viaBridge = !!(res && res.bridges && res.bridges.length > 0)
     const opp = rotate(d, 2)
     const selfClosed = isPortClosed(b, d)
@@ -72,7 +81,9 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
     const mode = isAnyClosed ? 'closed' : 'bi'
     const role = selfClosed ? '已断开' : nbClosed ? '邻侧断开' : '连通'
     const cls = isAnyClosed ? 'is-closed' : 'is-conn'
-    const nbTag = viaBridge && nb ? `跨桥→${PORT_NB_SHORT[nb.type] || nb.type}` : getNeighborPortTag(x, y, d)
+    const nbTag =
+      res.level ||
+      (viaBridge && nb ? `跨桥→${PORT_NB_SHORT[nb.type] || nb.type}` : getNeighborPortTag(x, y, d))
     ports.push({
       arrow: getPortDirArrow(d, mode),
       role,
@@ -85,14 +96,7 @@ export function renderPipePortBar(x: number, y: number, b: Pipe) {
         : '点击封堵此方向（可与相邻管道独立平行）',
       onClick: () => {
         ensureAudio()
-        if (selfClosed || nbClosed) {
-          b.closedMask = (b.closedMask || 0) & ~(1 << d)
-          if (samePipeNb) {
-            nb.closedMask = (nb.closedMask || 0) & ~(1 << opp)
-          }
-        } else {
-          b.closedMask = (b.closedMask || 0) | (1 << d)
-        }
+        if (!switchJointPort(game, b, d, samePipeNb ? nb : null, isAnyClosed)) return
         ui.portSignature = ''
         sfxRotate()
         saveGame(game)
@@ -112,7 +116,7 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
   for (const d of DIRECTIONS) {
     const nx = x + DX[d],
       ny = y + DY[d]
-    const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
+    const res = linePeer(x, y, d)
     const nb = res ? res.b : null
     const brCnt = res && res.bridges ? res.bridges.length : 0
     nbSig += nb
@@ -127,10 +131,8 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
 
   const ports: PortNode[] = []
   for (const d of DIRECTIONS) {
-    const nx = x + DX[d],
-      ny = y + DY[d]
-    const res = inBounds(nx, ny) ? resolveThroughBridge(game, nx, ny, d) : null
-    const nb = res ? res.b : null
+    const res = linePeer(x, y, d)
+    const nb = res.b
     const viaBridge = !!(res && res.bridges && res.bridges.length > 0)
     const opp = rotate(d, 2)
     const selfClosed = isPortClosed(b, d)
@@ -163,7 +165,9 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
         : isIncompatibleNb
           ? 'background:rgba(100,116,139,0.28);color:#cbd5e1;'
           : 'background:rgba(148,163,184,0.18);color:#94a3b8;'
-    const nbTag = viaBridge && nb ? `跨桥→${PORT_NB_SHORT[nb.type] || nb.type}` : getNeighborPortTag(x, y, d)
+    const nbTag =
+      res.level ||
+      (viaBridge && nb ? `跨桥→${PORT_NB_SHORT[nb.type] || nb.type}` : getNeighborPortTag(x, y, d))
     const title = isAnyClosed
       ? '点击打通此方向导热连接'
       : isCompatible
@@ -181,12 +185,7 @@ export function renderHeatPipePortBar(x: number, y: number, b: Building<'heat_pi
       title,
       onClick: () => {
         ensureAudio()
-        if (selfClosed || nbClosed) {
-          b.closedMask = (b.closedMask || 0) & ~(1 << d)
-          if (nb && nb.type === 'heat_pipe') nb.closedMask = (nb.closedMask || 0) & ~(1 << opp)
-        } else {
-          b.closedMask = (b.closedMask || 0) | (1 << d)
-        }
+        if (!switchJointPort(game, b, d, nb?.type === 'heat_pipe' ? nb : null, isAnyClosed)) return
         ui.portSignature = ''
         sfxRotate()
         saveGame(game)

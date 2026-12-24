@@ -1,7 +1,8 @@
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
-import { canRotate, rotateBuilding } from '@/buildings/rotation'
+import { turnBuilding } from '@/world/space/reconfigure'
+import { canRotate } from '@/buildings/rotation'
 import { BUILDING_NAMES, COSTS } from '@/data/buildings'
 import { saveGame } from '@/persistence/local'
 import { clampCamera, releaseInspectorOffset, ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
@@ -143,7 +144,7 @@ function updateInspectorImpl() {
     rotBtn.className = 'mini-btn'
     rotBtn.textContent = '旋转 ↻'
     rotBtn.addEventListener('click', () => {
-      rotateBuilding(b)
+      if (!turnBuilding(game, b)) return
       game.runtime.placeDir = b.dir
       sfxRotate()
       saveGame(game)

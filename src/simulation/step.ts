@@ -79,7 +79,7 @@ function prepareMachinery(game: GameState, dt: number, seeds: number[], arrivals
   if (sampleControls(game)) recomputePowerGrid(game)
   const pressureSeeds = pumpWater(game, dt)
   updateIntakes(game, dt)
-  if (game.world.space.panels.size || game.world.space.joints.size) {
+  if (game.world.space.enabled) {
     for (const { x, y } of pressureSeeds) seeds.push(cellId(x, y, game.world.level))
   } else propagatePressure(game, pressureSeeds)
   return prevPressures

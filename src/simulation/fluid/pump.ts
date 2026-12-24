@@ -1,3 +1,5 @@
+import { isPortClosed } from '@/buildings/masks'
+import { rotate } from '@/core/directions'
 import { pumpHead } from './head'
 import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
@@ -86,6 +88,9 @@ export function pumpWater(game: GameState, dt: number) {
             if (
               isContainer(target) &&
               getPressureTier(target.type) === 'low' &&
+              !isPortClosed(target, rotate(b.dir, 2)) &&
+              (target.type !== 'valve' ||
+                (target.open && target.dir === b.dir && (target.flowRate ?? 1) > 0)) &&
               getLiquidTotal(target.fluids) >= getFluidCap(target.type) * 0.7
             ) {
               if (gauge > target.pressure) target.pressure = gauge

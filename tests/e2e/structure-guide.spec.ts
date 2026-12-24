@@ -42,8 +42,9 @@ for (const offline of [false, true]) {
       }
       const book = page.locator('#structureBook')
       const choices = book.locator('[data-article]')
-      await expect(choices).toHaveCount(7)
-      for (let i = 0; i < 7; i++) {
+      await expect(choices).toHaveCount(8)
+      await expect(choices.last()).toContainText('跨坑与贴底')
+      for (let i = 0; i < 8; i++) {
         await choices.nth(i).click()
         await expect(book.locator('ol')).toBeVisible()
         await expect(book.locator('[role=img]')).toBeVisible()
@@ -88,7 +89,7 @@ test('运行中读指南与相同步数的对照厂产量、时间和边界账�
     await page.locator('#btnPause').click()
     const before = await page.evaluate(() => JSON.stringify(localStorage))
     if (read) await page.locator('#structureHelp').click()
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       if (read) await page.locator('#structureBook [data-article]').nth(i).click()
       await page.clock.runFor(160)
       if (read) await page.locator('#structureBack').click()

@@ -1,7 +1,9 @@
 import type { BuildingId } from '@/data/buildings'
 import type { WorldState } from '@/core/types/game'
 import type { Face, Post, Space } from '@/core/types/space'
-import { isBeltType, isPipeType } from '@/buildings/kinds'
+import { connector, lineFamily } from './socket'
+import { isPortClosed } from '@/buildings/masks'
+import { isPipeType } from '@/buildings/kinds'
 import { DIRECTIONS } from '@/core/directions'
 import { AREA } from '@/data/atmosphere'
 import {
@@ -28,13 +30,7 @@ import {
 export const REACH = 4
 export const MAX_SPAN = REACH * 2 - 1
 
-export function lineFamily(t: string) {
-  if (isBeltType(t)) return 'belt'
-  if (t === 'heat_pipe') return 'thermal'
-  if (t === 'hp_pipe') return 'high'
-  if (isPipeType(t) || t === 'valve' || t === 'steam_trap' || t === 'vent') return 'low'
-  return null
-}
+export { lineFamily } from './socket'
 export function waterMount(t: string) {
   return !!lineFamily(t)
 }
@@ -139,7 +135,7 @@ export function validJoint(w: WorldState, a: number, b: number, d: Face) {
   if (!left || !right || jointDirection(a, b) !== d || joint(w.space, b, opposite[d]) !== a) return false
   const family = lineFamily(left.type)
   if (!family || family !== lineFamily(right.type)) return false
-  if (d >= UP && (family === 'belt' || !isRiser(left.type) || !isRiser(right.type))) return false
+  if (family === 'belt' ? d >= UP : !isRiser(left.type) || !isRiser(right.type)) return false
   return clearJoint(w, a, b, d)
 }
 function isRiser(type: string) {
@@ -147,6 +143,14 @@ function isRiser(type: string) {
 }
 export function bearing(w: WorldState, id: number) {
   return solid(w, adjacent(w.space, id, DOWN)) || FACES.some((d) => panelAt(w.space, id, d))
+}
+// Even a new tile on dry ground can close the other end of a span.
+export function touchesSpan(w: WorldState, id: number) {
+  return DIRECTIONS.some((d) => {
+    const near = adjacent(w.space, id, d)
+    const b = buildingAt(w, near)
+    return b && lineFamily(b.type) && !bearing(w, near)
+  })
 }
 // A vertical run can clamp to the side of the bank. Never treat arbitrary
 // air ducts on an unrelated storey as a source of support.
@@ -161,6 +165,7 @@ export function spanLimit(a: 'post' | 'bank', b: 'post' | 'bank') {
 }
 
 interface Reach {
+  via?: number
   origin: number
   steps: number
   anchor: 'post' | 'bank'
@@ -168,9 +173,12 @@ interface Reach {
 /** Multi-source expansion over actual horizontal steps. A free end may
  * overhang four tiles. When two fronts meet the whole span is checked,
  * even when both halves would be legal as separate cantilevers. */
-export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
+export function unsupportedLine(
+  w: WorldState,
+  cells: Map<number, BuildingId>,
+  reach = new Map<number, Reach>(),
+) {
   const s = w.space
-  const reach = new Map<number, Reach>()
   const queue: number[] = []
   for (const [id, t] of cells) {
     const anchor = s.posts.has(id) ? 'post' : 'bank'
@@ -179,6 +187,32 @@ export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
     if (!lineFamily(t)) continue
     reach.set(id, { origin: id, steps: 0, anchor })
     queue.push(id)
+  }
+  // The first unsupported step may attach directly to a grounded terminal.
+  // Machine housings cannot relay support to another branch or storey.
+  for (const [id, t] of cells) {
+    if (reach.has(id)) continue
+    const line = buildingAt(w, id)!
+    for (const d of DIRECTIONS) {
+      if (!planarPortFree(s, id, d) || panelAt(s, id, d) || isPortClosed(line, d)) continue
+      const near = adjacent(s, id, d)
+      if (near < 0 || cells.has(near)) continue
+      const b = buildingAt(w, near)
+      if (
+        b
+          ? !connector(b, t, opposite[d], true)
+          : !(
+              lineFamily(t) !== 'thermal' &&
+              !heightOf(near) &&
+              ground(w).hubTiles.has(siteOf(near).x + ',' + siteOf(near).y)
+            )
+      )
+        continue
+      if (t === 'steam_trap' && line.dir === d) continue
+      reach.set(id, { origin: near, via: near, steps: 1, anchor: 'bank' })
+      queue.push(id)
+      break
+    }
   }
   for (let i = 0; i < queue.length; i++) {
     const id = queue[i]!,
@@ -195,14 +229,18 @@ export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
       if (
         link === undefined &&
         ((family === 'belt' && a && b && a.dir !== d && b.dir !== opposite[d]) ||
-          ((a?.type === 'steam_trap' || a?.type === 'vent') && a.dir === d) ||
-          ((b?.type === 'steam_trap' || b?.type === 'vent') && b.dir === opposite[d]))
+          (a && isPortClosed(a, d)) ||
+          (b && isPortClosed(b, opposite[d])) ||
+          (a?.type === 'valve' && a.dir % 2 !== d % 2) ||
+          (b?.type === 'valve' && b.dir % 2 !== d % 2) ||
+          (a?.type === 'steam_trap' && a.dir === d) ||
+          (b?.type === 'steam_trap' && b.dir === opposite[d]))
       )
         continue
       const other = reach.get(next)
       if (!other) {
         if (r.steps >= REACH) continue
-        reach.set(next, { ...r, steps: r.steps + 1 })
+        reach.set(next, { ...r, via: id, steps: r.steps + 1 })
         queue.push(next)
       } else if (other.origin !== r.origin && other.steps + 1 + r.steps > spanLimit(r.anchor, other.anchor))
         return id
@@ -210,6 +248,27 @@ export function unsupportedLine(w: WorldState, cells: Map<number, BuildingId>) {
   }
   for (const id of cells.keys()) if (!reach.has(id)) return id
   return null
+}
+
+// When a drag extends an existing cantilever, retain the measured
+// distance to its support. Never count the starting tile as a new anchor
+// or borrow a span through the very path that is about to be rebuilt.
+export function endSupport(w: WorldState, id: number, inward?: number) {
+  const b = buildingAt(w, id)
+  if (!b || !lineFamily(b.type) || w.space.posts.has(id) || bearing(w, id)) return
+  const cells = new Map<number, BuildingId>()
+  for (const plane of [ground(w), ...w.space.levels.values()]) {
+    for (const [y, row] of plane.grid.entries()) {
+      for (const [x, part] of row.entries()) {
+        if (part && lineFamily(part.type)) cells.set(cellId(x, y, plane.level), part.type)
+      }
+    }
+  }
+  const reach = new Map<number, Reach>()
+  unsupportedLine(w, cells, reach)
+  const found = reach.get(id)
+  if (found?.via !== undefined && inward !== undefined && found.via % AREA === inward % AREA) return
+  return found
 }
 
 // A bidirectional pair is a single segment. Visit it from the lower

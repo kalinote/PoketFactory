@@ -1,12 +1,11 @@
 import { createBuilding } from '@/buildings/factory'
 import { isBelt } from '@/buildings/guards'
-import { canHeatConductTarget, isBeltType, isDragPipeTool } from '@/buildings/kinds'
-import { isPortClosed } from '@/buildings/masks'
+import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
+import { connector } from '../space/socket'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { COSTS } from '@/data/buildings'
-import { getPressureTier } from '@/simulation/fluid/properties'
 import type { DragTool } from '../drag'
 import { setBuildingAt } from '../grid'
 import { finishPlacement, needsDrain } from '../placement'
@@ -23,52 +22,6 @@ export interface Order extends Profile {
   edges: [number, number][]
   revision: number
 }
-function connector(b: Building, tool: DragTool, side: number) {
-  const family = lineFamily(tool)
-  if (isPortClosed(b, side) && !isDragPipeTool(b.type)) return false
-  if (family === 'belt')
-    return (
-      isBelt(b) ||
-      [
-        'splitter',
-        'merger',
-        'storage',
-        'miner',
-        'assembler',
-        'furnace',
-        'smelter',
-        'caster',
-        'packer',
-        'bottler',
-        'bridge',
-      ].includes(b.type)
-    )
-  if (family === 'thermal') return canHeatConductTarget(b.type)
-  if (b.type === 'pump' || b.type === 'intake') return family === 'low' && b.dir === side
-  if (b.type === 'vent' || b.type === 'steam_trap') return family === 'low' && b.dir !== side
-  if (b.type === 'valve' && b.dir % 2 !== side % 2) return false
-  if (b.type === 'compressor' || b.type === 'regulator') {
-    const high = (b.type === 'compressor') === (side === b.dir)
-    return b.dir % 2 === side % 2 && (family === 'high') === high
-  }
-  const tier = getPressureTier(b.type)
-  return tier
-    ? family === tier
-    : [
-        'tank_ext',
-        'furnace',
-        'smelter',
-        'chamber_ext',
-        'turbine',
-        'hydro_turbine',
-        'bottler',
-        'caster',
-        'electrolyzer',
-        'membrane',
-        'bridge',
-      ].includes(b.type)
-}
-
 export function prepareOrder(
   game: GameState,
   path: Position[],
@@ -108,8 +61,15 @@ export function prepareOrder(
     if (prev !== undefined && heightOf(prev) !== p.z) edges.push([prev, id])
     if (!p.z && ground(w).hubTiles.has(p.x + ',' + p.y)) continue
     if (old && old.type !== tool) {
-      if (!connector(old, tool, next === undefined ? rotate(dir, 2) : dir))
-        return fail('端口类型、方向或压力等级不匹配', id)
+      const side = next === undefined ? rotate(dir, 2) : dir
+      if (!connector(old, tool, side)) return fail('端口类型、方向或压力等级不匹配', id)
+      // A low-pressure jacket can terminate at an existing bare pipe.
+      // Open only that physical face, keeping its material and inventory.
+      if (isDragPipeTool(old.type) && lineFamily(old.type) === lineFamily(tool)) {
+        changes.set(id, { ...old, closedMask: (old.closedMask ?? 0) & ~(1 << side) })
+      } else if (isBelt(old) && isBeltType(tool) && next !== undefined) {
+        changes.set(id, { ...old, dir })
+      }
       continue
     }
     const b = old ? { ...old } : createBuilding(tool, dir)

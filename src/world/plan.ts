@@ -1,6 +1,7 @@
 import { install, prepareOrder, sameOrder, type Order } from './routing/order'
 import { needsSpatial, type RouteMode } from './routing/profile'
-import { heightOf } from './space/geometry'
+import { flooded } from './space/lines'
+import { cellId, heightOf } from './space/geometry'
 import type { Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import { extendPath, type DragTool, type Crossing } from './drag'
@@ -122,7 +123,17 @@ export class RoutePlan {
     if (this.order?.error) return this.order.error
     if (this.cost > game.economy.coins) return '金币不足'
     if (this.order) return ''
-    for (const tile of this.tiles.values()) if (this.blocked(tile)) return '路线受阻'
+    for (const tile of this.tiles.values()) {
+      if (this.blocked(tile)) return '路线受阻'
+      if (!game.world.space.enabled) continue
+      const { x, y } = tile,
+        old = getBuildingAt(game, x, y),
+        next = getBuildingAt(this.draft, x, y)
+      if (next?.type === 'belt' && flooded(game.world, cellId(x, y, this.level)))
+        return '路线已进水，请改用隧道带'
+      if (old && next?.type === 'bridge' && (needsDrain(game, old) || (isBelt(old) && old.item)))
+        return '交叉处有库存，请先排空'
+    }
     return ''
   }
   private commitOrder(game: GameState) {
@@ -145,8 +156,18 @@ export class RoutePlan {
     const fresh = positions.length > 0 && positions.every(({ x, y }) => !getBuildingAt(game, x, y))
     const cost = this.cost
     if (!this.commit(game) || !fresh) return null
+    const revision = game.world.space.revision,
+      space = game.world.space,
+      creative = game.runtime.creativeMode
     const placed = positions.map(({ x, y }) => ({ x, y, b: getBuildingAt(game, x, y) }))
     return () => {
+      if (
+        game.world.space !== space ||
+        space.revision !== revision ||
+        game.runtime.creativeMode !== creative ||
+        game.world.level !== this.level
+      )
+        return false
       for (const { x, y, b } of placed) {
         if (!b || getBuildingAt(game, x, y) !== b) return false
         if ((isBelt(b) && b.item) || (isPipe(b) && getFluidTotal(b.fluids) > 0) || needsDrain(game, b))

@@ -13,6 +13,17 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       outDir: offline ? 'release' : 'dist',
       sourcemap: !offline,
+      // The independent save validator can stay cached between game updates.
+      // The downloadable build still embeds all code in one document.
+      rolldownOptions: offline
+        ? undefined
+        : {
+            output: {
+              codeSplitting: {
+                groups: [{ name: 'save-schema', test: /[\\/]node_modules[\\/]valibot[\\/]/ }],
+              },
+            },
+          },
       chunkSizeWarningLimit: 850,
     },
   }

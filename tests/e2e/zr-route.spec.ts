@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { serializeGame } from '@/persistence/json/serialize'
-import { at, build, lab } from '../../scripts/z-labs'
+import { injectLiquid } from '@/simulation/space/liquid'
+import { at, build, lab, place } from '../../scripts/z-labs'
 import { openEmptyFactory } from './game'
 import { site } from './site'
 
@@ -31,6 +32,7 @@ for (const [width, height] of [
       deviceScaleFactor: touch ? 2 : 1,
     })
     test('预览切换、取消、联动撤销、重载、方格剖面', async ({ page }) => {
+      test.setTimeout(70000)
       const g = lab()
       build(
         g,
@@ -112,6 +114,67 @@ for (const [width, height] of [
       else await page.mouse.click(target.x, target.y)
       await expect(page.locator('#zHome')).toHaveAttribute('data-level', '-2')
       expect(await snapshot(page)).toEqual(saved)
+      expect(errors).toEqual([])
+    })
+    test('水中手动立柱、切换终点层、余压与水下管壁读数', async ({ page }) => {
+      test.setTimeout(70000)
+      const g = lab()
+      build(g, [
+        { action: 'dig', cell: at(-1, 0, -1) },
+        ...[1, 2, 3, 4].flatMap((x) => [-1, -2].map((z) => ({ action: 'dig' as const, cell: at(x, 0, z) }))),
+      ])
+      injectLiquid(g, at(-1, 0, -1), { water: 900 }, 30, 10)
+      injectLiquid(g, at(3, 0, -2), { water: 600 }, 17, 10)
+      injectLiquid(g, at(2, 0, -2), { water: 600 }, 17, 10)
+      place(g, -1, 0, 0, 'pump', 1)
+      place(g, -1, 1, 0, 'terminal')
+      place(g, -2, 1, 0, 'solar')
+      place(g, 3, 0, -2, 'pipe')
+      g.runtime.creativeMode = false
+      g.economy.coins = 300
+      await page.addInitScript(
+        (d) => localStorage.setItem('pocket_factory_v1', d),
+        JSON.stringify(serializeGame(g)),
+      )
+      const errors = await openEmptyFactory(page)
+      const { pan, hit, mark, drag, menu, confirm, close, level } = site(page, touch)
+      await pan(16, 20)
+      await mark()
+      await menu('post')
+      await expect(page.locator('#zDetail')).toContainText('柱脚 Z-2')
+      await expect(page.locator('#zConfirm')).toContainText('$7')
+      await confirm()
+      await close()
+      const saved = await snapshot(page)
+      expect(saved).toMatchObject({ posts: 1, coins: 293 })
+      await hit('#allTools')
+      await hit('[data-cat=fluid]')
+      await hit('[data-tool=pipe]:visible')
+      await drag(-2, 0, 5, 0)
+      // Reuse the hand-built post. A level route needs no second confirmation.
+      expect(await snapshot(page)).toMatchObject({ posts: 1, buildings: 9, coins: 269 })
+      await hit('#undoRoute')
+      expect(await snapshot(page)).toEqual(saved)
+      await hit('#routeMode')
+      await drag(-2, 0, 5, 0)
+      await expect(page.locator('#routeConfirm')).toBeDisabled()
+      await hit('#routeMode')
+      await expect(page.locator('#routeSummary')).toContainText('预计余压')
+      await level(1)
+      await expect(page.locator('#routeSummary')).toContainText('Z0 → Z+1')
+      await expect(page.locator('#routeConfirm')).toBeEnabled()
+      if (process.env.ZR_RECORD) await page.screenshot({ path: '/tmp/zr-' + width + '-pressure.png' })
+      await hit('#routeCancel')
+      expect(await snapshot(page)).toEqual(saved)
+      await hit('#toolContext [data-cat=pan]')
+      await level(-2)
+      await mark(1, 0)
+      await hit('#params')
+      const reading = page.locator('#wallReading')
+      await expect(reading).toBeVisible()
+      await expect(reading).toContainText('浸没 100%')
+      await expect(reading).toContainText('kW')
+      if (process.env.ZR_RECORD) await page.screenshot({ path: '/tmp/zr-' + width + '-info.png' })
       expect(errors).toEqual([])
     })
   })

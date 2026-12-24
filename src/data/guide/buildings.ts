@@ -63,7 +63,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
     spec: `${PUMP_RATE_LS}L/s · 扬程 2.8bar`,
     desc: '从天然水域或人工容器的底层取液，保留成分和温度。入口遇到沉积物会停止输送。',
-    tip: '不同高度的出料口可以分取不同液层。浓稠的液体流得更慢，重液需要更高的提升压力。',
+    tip: '满电出口表压 2.8 bar。水每升一层约消耗 0.10 bar，重液需要更高的压力。长管与浸没的出口还会减少余压。',
     bp: BLUEPRINTS.furnace_steam,
   },
   {
@@ -199,7 +199,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${BELT_SPEED} 格/秒 · 暴露换热`,
     desc: '运送各类固态矿石、金属锭与成品，暴露在空气中会与环境温度实时换热；低温铸件在常温下会吸热融化。',
-    tip: '选中后单指滑动可连续铺设并自动拐弯；分流器、合流器、缓存箱、隧道传送带、运输桥均可直接原位覆盖。',
+    tip: '拖动铺设，跨坑可自动加支架。每格最多升降一层，轨面被淹会停带，退水后恢复。水下运货请改用隧道传送带。',
     bp: BLUEPRINTS.mine_deliver,
   },
   {
@@ -210,7 +210,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${BELT_SPEED} 格/秒 · 完全隔热`,
     desc: '加装陶瓷保温罩的封闭隧道传送带，彻底隔绝带上物品与环境空气及周边建筑的热交换，避免低温铸件融化或高温坯料失温。',
-    tip: '可直接覆盖在普通传送带上升级（自动保留货物与材质），输送冰、固态 SO₂ 等低温物品穿行常温/热区时必备。',
+    tip: '可覆盖普通带升级并保留货物。切换「贴底铺设」可沿水底运输，落差 3 层至少需要 3 格缓坡。',
     bp: BLUEPRINTS.mine_deliver,
   },
   {
@@ -287,7 +287,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${LOW_MAX_BAR}bar`,
     desc: '输运低压液体或气体（单管内气液互斥），支持管内水↔水蒸气零质量损失渐进相变。',
-    tip: '不可直接连接高压管道/高压储罐；高温熔融金属建议改用隔热管道。',
+    tip: '跨坑选「自动支架」，浸入液体换热选「贴底铺设」。陡坎会补立管。接高压管网需先升压。',
     bp: BLUEPRINTS.steam_trap_hx,
   },
   {
@@ -298,7 +298,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 散热降为 1/18`,
     desc: '陶瓷保温夹套管道，大幅降低输送过程中的热散失，可与普通低压管、电热腔、储罐与铸造机直接互通。',
-    tip: '长距离输送 1538°C 液态铁、1085°C 液态铜或高温过热蒸汽时必备。',
+    tip: '长距离输送熔体可选自动支架跨水。贴底时仍有少量换热，注意管内凝固。',
     bp: BLUEPRINTS.steam_trap_hx,
   },
   {
@@ -309,7 +309,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${HIGH_MAX_BAR}bar`,
     desc: '高强度耐压管路，输运高达 80bar 的高压流体与压缩气体，适合高压给水与高压蒸汽传输。',
-    tip: '需通过压缩机从低压管网升压进入，或由设了高背压的锅炉直接排出。',
+    tip: '先用压缩机升压，再接高压管道。可架空或沿液底铺设，注意低点压力与浸没散热。',
     bp: BLUEPRINTS.hp_liquefy,
   },
   {
@@ -386,7 +386,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: '高效导热 · 不可运料 · 随距热损',
     desc: '只传热，物料留在各自的容器里。温差越大，传热越快。可跨运输桥铺设。',
-    tip: '用导热管连接发热设备与储罐，在面板查看传热方向和热流。关闭一端可暂停传热。',
+    tip: '可用支架跨层传热，也可沿液底换热。查看设备参数中的热流与浸没比例，关闭接口可隔断该段传热。',
     bp: BLUEPRINTS.waste_distillation,
   },
   {
@@ -408,7 +408,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 自动排气`,
     desc: '向所在格排出余气和热量。高背压会让余气滞留在上游。用空气图层追踪排放，双层厂房可切换风口高度。',
-    tip: '高温尾汽可先经过隔热管向导热管传热，再接排气口。要排出液体，请接排液口。',
+    tip: '可挂在线路末端或柱顶。全淹时气体无法排出，请把出口升到液面上方。',
     bp: BLUEPRINTS.copper_ext,
   },
   {
@@ -419,7 +419,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${STEAM_TRAP_RATE_LS}L/s · 只排液体`,
     desc: '从相邻低压管道或普通储罐抽取液体，气体留在上游。可回收冷凝液，也可向水池排液。',
-    tip: '给空池注水时，把排液口放在岸边最后一格，箭头朝向坑内。出口前要留空，避免墙体或底板挡住水流。',
+    tip: '放在岸边、支架顶或管线末端，箭头对准坑内空格。落水遇板即停，淹没后需克服液体背压。',
     bp: BLUEPRINTS.steam_trap_hx,
   },
   {

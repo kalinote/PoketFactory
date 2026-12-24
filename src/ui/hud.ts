@@ -1,3 +1,4 @@
+import { refreshReview } from './routes'
 import { nextTask } from './guidance'
 import { game } from '@/app/session'
 import { formatPower } from '@/core/format'
@@ -16,6 +17,9 @@ export function showToast(msg: string) {
 }
 
 export function updateHUD() {
+  // The factory can earn the missing construction cost during review.
+  if (ui.pendingRoute && element('routeConfirm', 'button').disabled !== !!ui.pendingRoute.reason(game))
+    refreshReview()
   const coinEl = element('coinDisplay')
   const bailoutActive = !game.runtime.creativeMode && game.economy.coins < BAILOUT_COIN_FLOOR
   const funds = game.economy.coins

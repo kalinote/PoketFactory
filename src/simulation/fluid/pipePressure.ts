@@ -1,3 +1,5 @@
+import { cellId } from '@/world/space/geometry'
+import { hasJoint } from '@/world/space/lines'
 import { retainedVolume } from '@/simulation/fluid/solids'
 import type { Container, Tank } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -23,7 +25,10 @@ export function updatePipePressure(
   tot: number,
 ) {
   if (!tot && !b.frozen && !b.held) {
-    b.wallKW = 0
+    const s = game.world.space
+    const id = cellId(x, y, game.world.level)
+    if (s.liquids.has(id) || s.deposits.has(id) || hasJoint(s, id)) exchangeLine(game, x, y, b, dt)
+    else b.wallKW = 0
     b.lastPhaseEvent = undefined
     b.fluids = {}
     b.volL = 0
@@ -45,6 +50,9 @@ export function updatePipePressure(
     b.pressure = +Math.min(maxBar, Math.max(0.05, pAbs - P_ATM_BAR)).toFixed(2)
   } else {
     const fill = Math.min(1, curTot / free)
-    b.pressure = +(fill * 1.5).toFixed(2)
+    const gauge = fill * 1.5
+    // A sub-centibar film still has a measurable outlet head. Rounding
+    // to the display precision here would strand it behind a dry outlet.
+    b.pressure = game.world.space.enabled ? gauge : +gauge.toFixed(2)
   }
 }

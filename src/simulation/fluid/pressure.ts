@@ -110,7 +110,7 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
       if (link === undefined) {
         if (!planarPortFree(s, id, d) || (face ? face.fitting !== 'pipe' || !face.opening : d >= UP)) continue
       }
-      if (a.type === 'valve' && (!a.open || a.dir !== d)) continue
+      if (a.type === 'valve' && (!a.open || a.dir !== d || (a.flowRate ?? 1) <= 0)) continue
       let to = link ?? adjacent(s, id, d)
       let b = buildingAt(w, to)
       let hops = 0
@@ -127,7 +127,7 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
         hops++
       }
       if (!isContainer(b) || getPressureTier(a.type) !== getPressureTier(b.type)) continue
-      if (b.type === 'valve' && (!b.open || b.dir !== d)) continue
+      if (b.type === 'valve' && (!b.open || b.dir !== d || (b.flowRate ?? 1) <= 0)) continue
       if (isPortClosed(a, d) || isPortClosed(b, opposite[d])) continue
       if (fill(b) < (isTankBuilding(b) ? 0.98 : 0.7)) continue
       if (visited.has(to)) continue

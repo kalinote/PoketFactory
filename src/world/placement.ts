@@ -1,7 +1,7 @@
 import { liquidName } from '@/simulation/fluid/liquids'
 import { cellId, liquidAt, intakePoint, depositAt } from './space/geometry'
 import { layout } from './space/layout'
-import { flooded, lineFamily, postAt, waterMount } from './space/lines'
+import { flooded, lineFamily, postAt, touchesSpan, waterMount } from './space/lines'
 import { supportedAt, unsupported } from './space/support'
 import { getAdjacentChamberHosts, hasAdjacentChamber } from '@/buildings/chambers'
 import { inferPipeDir, resolveThroughBridge } from '@/buildings/connections'
@@ -100,12 +100,18 @@ export function evaluatePlacement(
     return { ok: false, reason: '支架占用', toast: '支架顶只承载线路和排放口' }
   if (type === 'belt' && flooded(w, id))
     return { ok: false, reason: '普通带不能浸液', toast: '改用隧道带或切换自动支架' }
+  const existing = getBuildingAt(game, x, y)
   if ((s.enabled || w.level !== 0) && !w.preview) {
     const direct = supportedAt(w, id, type === 'pump')
-    if (!direct || s.joints.size) {
+    if (!direct || s.joints.size || touchesSpan(w, id)) {
+      const facing = isBelt(existing)
+        ? existing.dir
+        : type === 'valve' && existing?.type === 'pipe'
+          ? inferPipeDir(game, x, y)
+          : dir
       if (
         (!direct && !lineFamily(type)) ||
-        unsupported(layout(game, new Map([[id, createBuilding(type, dir)]])).world) !== null
+        unsupported(layout(game, new Map([[id, createBuilding(type, facing)]])).world) !== null
       )
         return {
           ok: false,
@@ -114,7 +120,6 @@ export function evaluatePlacement(
         }
     }
   }
-  const existing = getBuildingAt(game, x, y)
   const canReplaceBelt =
     isBelt(existing) &&
     (type === 'splitter' ||
@@ -124,7 +129,9 @@ export function evaluatePlacement(
   const canReplacePipe = type === 'valve' && existing?.type === 'pipe'
   const canReplaceForBridge =
     type === 'bridge' && !!existing && (isBelt(existing) || isDragPipeTool(existing.type))
-  if (canReplaceForBridge && needsDrain(game, existing))
+  if (!w.preview && canReplaceForBridge && s.enabled && isBelt(existing) && existing.item)
+    return { ok: false, reason: '传送带上有货物', toast: '请先移走货物再改桥' }
+  if (!w.preview && canReplaceForBridge && needsDrain(game, existing))
     return { ok: false, reason: '管内有余量', toast: '先排空管内库存再改桥' }
   if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
     return { ok: false, reason: '已有建筑' }
@@ -527,7 +534,6 @@ export function demolishAt(game: GameState, x: number, y: number) {
   }
   if (
     game.world.space.enabled &&
-    lineFamily(b.type) &&
     unsupported(layout(game, new Map([[cellId(x, y, game.world.level), null]])).world) !== null
   ) {
     game.emit({ type: 'toast', message: '邻段会失去支撑，请先补架或一并拆除' })

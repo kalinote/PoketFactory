@@ -2,6 +2,7 @@ import { test, expect } from 'vitest'
 import { isPipe } from '@/buildings/guards'
 import { FLUIDS } from '@/data/fluids'
 import { HEAT_TO_KW } from '@/data/balance'
+import { updatePressure } from '@/simulation/fluid/pressure'
 import { transferFluids } from '@/simulation/fluid/flow'
 import { lineLoss, pumpHead } from '@/simulation/fluid/head'
 import { propagateSpatialPressure } from '@/simulation/fluid/pressure'
@@ -184,4 +185,21 @@ test('ZR-6 斜段、立管分摊接触面积，深坑里的水不接触高处平
   addLiquid(fly.world.space, at(1, 0, -2), { water: 1000 }, 25)
   expect(route(fly, 3).commit(fly)).toBe(true)
   expect(wallReading(fly.world, at(1)).wet).toBe(0)
+})
+
+test('ZR-7 空管在液底仅以管壁热容换热，封闭管壁不吸入外液', () => {
+  const g = pit(2, 1)
+  const id = at(1, 0, -1)
+  const line = place(g, 1, 0, -1, 'pipe')
+  if (!isPipe(line)) throw Error()
+  line.temp = 80
+  injectLiquid(g, id, { water: 500 }, 20, 10)
+  const water = g.world.space.liquids.get(id)!.layers[0]!
+  const balance = () => lineCapacity(line) * line.temp + water.temp * water.capacity
+  const before = balance()
+  updatePressure(atLevel(g, -1), 0.25)
+  expect(line.temp).toBeLessThan(80)
+  expect(water.temp).toBeGreaterThan(20)
+  expect(line.fluids).toEqual({})
+  expect(balance()).toBeCloseTo(before, 6)
 })

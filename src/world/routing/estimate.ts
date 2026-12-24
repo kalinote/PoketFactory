@@ -79,12 +79,19 @@ export function estimatePressure(g: GameState, order: Order) {
     if (!isContainer(right)) break
     const d = jointDirection(a, b) ?? direction(siteOf(a), siteOf(b))
     const opening = panelAt(s, a, d)?.opening ?? 1
-    if (!opening || isPortClosed(left, d) || isPortClosed(right, opposite[d]))
+    if (
+      !opening ||
+      isPortClosed(left, d) ||
+      isPortClosed(right, opposite[d]) ||
+      (left.type === 'valve' && (!left.open || left.dir !== d || (left.flowRate ?? 1) <= 0)) ||
+      (right.type === 'valve' && (!right.open || right.dir !== d || (right.flowRate ?? 1) <= 0))
+    )
       return { warning: '接口已关闭' }
     const dz = heightOf(b) - heightOf(a)
     const resistance =
       Math.max(vessels[left.type].flowResistance, vessels[right.type].flowResistance) / opening
     pressure = pressureAlong(map, pressure, dz, flow, linkLength(d, dz), resistance)
+    if (pressure > vessels[right.type].maxBar) return { warning: '低点超过耐压' }
     min = Math.min(min, pressure)
   }
   return {

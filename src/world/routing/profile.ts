@@ -22,6 +22,7 @@ import {
   bearing,
   clearJoint,
   flooded,
+  endSupport,
   joint,
   jointDirection,
   lineFamily,
@@ -30,6 +31,7 @@ import {
   postAt,
   REACH,
   spanLimit,
+  touchesSpan,
 } from '../space/lines'
 
 export type RouteMode = 'auto' | 'bed'
@@ -64,7 +66,7 @@ function levelAt(w: WorldState, p: Position, level: number, bed: boolean) {
     if (post !== undefined) return heightOf(post)
   }
   if (solid(w, id)) {
-    if (level < 0) return level
+    if (level < 0 && !bed) return level
     while (id >= 0 && solid(w, id)) id = adjacent(s, id, UP)
     return id < 0 ? s.maxZ + 1 : heightOf(id)
   }
@@ -74,6 +76,7 @@ function levelAt(w: WorldState, p: Position, level: number, bed: boolean) {
     if (panelAt(s, id, UP)) return heightOf(id) + 1
     const below = adjacent(s, id, DOWN)
     if (panelAt(s, id, DOWN) || solid(w, below)) break
+    if (buildingAt(w, id) || hub(w, id)) return s.maxZ + 1
     id = below
   }
   return heightOf(id)
@@ -90,6 +93,7 @@ export function needsSpatial(w: WorldState, p: Position, level: number, interior
     solid(w, id) ||
     flooded(w, id) ||
     postAt(s, id) !== undefined ||
+    touchesSpan(w, id) ||
     !!(interior && ((b && !lineFamily(b.type) && b.type !== 'bridge') || hub(w, id))) ||
     !!(s.joints.size && ([0, 1, 2, 3, UP, DOWN] as const).some((d) => joint(s, id, d) !== undefined))
   )
@@ -216,6 +220,16 @@ export function planProfile(
   const last = points.length - 1
   let start = levelAt(w, points[0]!, startLevel, false)
   let end = endLevel ?? levelAt(w, points[last]!, startLevel, false)
+  const targetEnd = column(points[last]!, end)
+  if (
+    endLevel === undefined &&
+    start !== startLevel &&
+    end === startLevel &&
+    !bearing(w, targetEnd) &&
+    !buildingAt(w, targetEnd) &&
+    !s.posts.has(targetEnd)
+  )
+    end = start
   if (start > s.maxZ || end > s.maxZ || end < s.minZ) return failed('超出可建高度', points[last])
   if (Math.abs(end - start) > last) {
     if (!isBeltType(tool) && endLevel === undefined) return followBed(w, points, startLevel, tool)
@@ -227,74 +241,95 @@ export function planProfile(
     points = [...points].reverse()
     ;[start, end] = [end, start]
   }
-  let prev: State[] = []
-  for (let i = 0; i <= last; i++) {
-    const p = points[i]!,
-      endpoint = !i || i === last
-    const target = last ? Math.floor((2 * (start * (last - i) + end * i) + last) / (2 * last)) : start
-    const lower = Math.max(Math.min(start, end), start - i, end - (last - i))
-    const upper = Math.min(s.maxZ, start + i, end + last - i)
-    const row = new Map<number, State>()
-    const byHeight = new Map<number, State[]>()
-    for (const r of prev) {
-      const z = heightOf(r.id)
-      const list = byHeight.get(z) ?? []
-      list.push(r)
-      byHeight.set(z, list)
-    }
-    for (let z = lower; z <= upper; z++) {
-      const id = column(p, z)
-      if (!passable(w, id, tool, endpoint)) continue
-      const station = buildingAt(w, id)
-      const direct = s.posts.has(id) ? 'post' : bearing(w, id) ? 'bank' : undefined
-      const optional = direct || station ? undefined : makePost(w, id, true, game.runtime.creativeMode)
-      const consider = (old?: State) => {
-        const distance = old ? old.gap + 1 : 0
-        const visit = (anchor?: Anchor, post?: Post) => {
-          if (anchor && distance > (old?.anchor ? spanLimit(old.anchor, anchor) : REACH)) return
-          if (!anchor && distance > (old?.anchor === 'post' ? MAX_SPAN - 1 : REACH)) return
-          if (i === last && !anchor && (!old?.anchor || distance > REACH)) return
-          const gap = anchor ? 0 : distance,
-            origin = anchor ?? old?.anchor
-          const key = (z * 3 + (origin === 'bank' ? 1 : origin === 'post' ? 2 : 0)) * 8 + gap
-          const item: State = {
-            id,
-            prev: old,
-            newPost: post,
-            gap,
-            anchor: origin,
-            deviation: (old?.deviation ?? 0) + Math.abs(target - z),
-            count: (old?.count ?? 0) + (post ? 1 : 0),
-            balance: (old?.balance ?? 0) + (anchor || i === last ? distance ** 2 : 0),
-            cost: (old?.cost ?? 0) + (post?.paid ?? 0),
-          }
-          const best = row.get(key)
-          if (!best || better(item, best)) row.set(key, item)
-        }
-        visit(direct)
-        if (optional) visit('post', optional)
+  const left = endSupport(w, column(points[0]!, start), last ? column(points[1]!, 0) : undefined)
+  const right = last ? endSupport(w, column(points[last]!, end), column(points[last - 1]!, 0)) : undefined
+  // Zero height error outranks every detour. On unobstructed drags solve
+  // just that profile for support spacing. Only open the full lattice if
+  // a column is blocked or the ideal support plan cannot be built.
+  const straight = solve(true)
+  return straight.error ? solve(false) : straight
+  function solve(straightOnly: boolean): Profile {
+    let prev: State[] = []
+    for (let i = 0; i <= last; i++) {
+      const p = points[i]!,
+        endpoint = !i || i === last
+      const target = last ? Math.floor((2 * (start * (last - i) + end * i) + last) / (2 * last)) : start
+      const lower = straightOnly ? target : Math.max(Math.min(start, end), start - i, end - (last - i))
+      const upper = straightOnly ? target : Math.min(s.maxZ, start + i, end + last - i)
+      const row = new Map<number, State>()
+      const byHeight = new Map<number, State[]>()
+      for (const r of prev) {
+        const z = heightOf(r.id)
+        const list = byHeight.get(z) ?? []
+        list.push(r)
+        byHeight.set(z, list)
       }
-      if (!i) consider()
-      else
-        for (let h = z - 1; h <= z + 1; h++) {
-          const group = byHeight.get(h)
-          if (group && clearStep(w, group[0]!.id, id, tool))
-            for (const candidate of group) consider(candidate)
+      for (let z = lower; z <= upper; z++) {
+        const id = column(p, z)
+        if (!passable(w, id, tool, endpoint)) continue
+        const station = buildingAt(w, id)
+        const direct = s.posts.has(id)
+          ? 'post'
+          : bearing(w, id) || station?.type === 'pump'
+            ? 'bank'
+            : undefined
+        const optional =
+          direct || (station && !lineFamily(station.type))
+            ? undefined
+            : makePost(w, id, true, game.runtime.creativeMode)
+        const consider = (old?: State) => {
+          const distance = old ? old.gap + 1 : (left?.steps ?? 0)
+          const prior = old ? old.anchor : left?.anchor
+          const visit = (anchor?: Anchor, post?: Post) => {
+            if (anchor && distance > (prior ? spanLimit(prior, anchor) : REACH)) return
+            if (!anchor && distance > (prior === 'post' ? MAX_SPAN - 1 : REACH)) return
+            if (i === last && !anchor) {
+              if (right) {
+                if (distance + right.steps > (prior ? spanLimit(prior, right.anchor) : REACH)) return
+              } else if (!prior || distance > REACH) return
+            }
+            const gap = anchor ? 0 : distance,
+              origin = anchor ?? prior
+            const key = (z * 3 + (origin === 'bank' ? 1 : origin === 'post' ? 2 : 0)) * 8 + gap
+            const item: State = {
+              id,
+              prev: old,
+              newPost: post,
+              gap,
+              anchor: origin,
+              deviation: (old?.deviation ?? 0) + Math.abs(target - z),
+              count: (old?.count ?? 0) + (post ? 1 : 0),
+              balance: (old?.balance ?? 0) + (anchor || i === last ? distance ** 2 : 0),
+              cost: (old?.cost ?? 0) + (post?.paid ?? 0),
+            }
+            const best = row.get(key)
+            if (!best || better(item, best)) row.set(key, item)
+          }
+          visit(direct)
+          if (optional) visit('post', optional)
         }
+        if (!i) consider()
+        else
+          for (let h = z - 1; h <= z + 1; h++) {
+            const group = byHeight.get(h)
+            if (group && clearStep(w, group[0]!.id, id, tool))
+              for (const candidate of group) consider(candidate)
+          }
+      }
+      if (!row.size) {
+        if (tool === 'belt' && flooded(w, column(p, target))) return failed(WET_BELT, p)
+        return failed('净空或支撑不足，请延长路线、补架或绕行', p)
+      }
+      prev = [...row.values()]
     }
-    if (!row.size) {
-      if (tool === 'belt' && flooded(w, column(p, target))) return failed(WET_BELT, p)
-      return failed('净空或支撑不足，请延长路线、补架或绕行', p)
+    let best: State | undefined = prev.reduce((a, b) => (better(a, b) ? a : b))
+    const ids: number[] = [],
+      posts = new Map<number, Post>()
+    while (best) {
+      ids.push(best.id)
+      if (best.newPost) posts.set(best.id, best.newPost)
+      best = best.prev
     }
-    prev = [...row.values()]
+    return { ids: reverse ? ids : ids.reverse(), posts }
   }
-  let best: State | undefined = prev.reduce((a, b) => (better(a, b) ? a : b))
-  const ids: number[] = [],
-    posts = new Map<number, Post>()
-  while (best) {
-    ids.push(best.id)
-    if (best.newPost) posts.set(best.id, best.newPost)
-    best = best.prev
-  }
-  return { ids: reverse ? ids : ids.reverse(), posts }
 }

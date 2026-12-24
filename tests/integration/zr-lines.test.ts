@@ -5,6 +5,7 @@ import { stepPorts } from '@/simulation/space/ports'
 import { injectLiquid, stepLiquids } from '@/simulation/space/liquid'
 import { dischargePoint } from '@/simulation/environment/media'
 import { readAir, setAirStock } from '@/simulation/environment/air'
+import { updatePipePressure } from '@/simulation/fluid/pipePressure'
 import { stepTrap } from '@/simulation/fluid/trap'
 import { stepVent } from '@/simulation/fluid/vent'
 import { syncLegacyFluidFields } from '@/simulation/fluid/properties'
@@ -196,4 +197,16 @@ test('ZR-5 悬挑排气口排入当地气体，全淹无气相时保留库存', 
   stepVent(g, 15, 20, vent, 1)
   expect(vent.stateTag).toContain('被淹')
   expect(b.fluids.ar).toBe(50)
+})
+
+test('ZR-7 低于仪表精度的少量冷凝液也能排向开口池，背压仍然有效', () => {
+  const { view, src, drain, out, s } = overhang(0)
+  src.held = undefined
+  src.fluids = { water: 0.1 }
+  updatePipePressure(view, 14, 20, src, 1 / 30, syncLegacyFluidFields(src))
+  expect(src.pressure).toBeGreaterThan(0)
+  expect(src.pressure).toBeLessThan(0.005)
+  drain()
+  expect(out.lastDrainLS).toBeGreaterThan(0)
+  expect((src.fluids.water ?? 0) + s.ledger.pipeIn).toBeCloseTo(0.1, 8)
 })
