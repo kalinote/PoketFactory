@@ -58,6 +58,9 @@ export const GAS_SEP_RATE_SLS = 1100
 export const ELECTROLYZER_WATER_LS = 0.5
 
 export const STEAM_TRAP_RATE_LS = 250
+// A straight bridge run has no vessel or pressure node. The resolver
+// must still reach a real receiver on the eighth horizontal step.
+export const MAX_PIPE_BRIDGES = 7
 export const PIPE_LIQUID_RATE_LS = 300
 export const PIPE_FILL_BAR = 1.5
 export const PIPE_MAX_LOSS_BAR = 0.04

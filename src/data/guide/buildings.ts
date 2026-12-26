@@ -1,3 +1,4 @@
+import { TILE_M, SLOPE_DEG } from '@/data/scale'
 import { moduleLimits } from '@/data/membranes'
 import { formatPower } from '@/core/format'
 import {
@@ -199,7 +200,7 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     pwr: '0kW',
     spec: `${BELT_SPEED} 格/秒 · 暴露换热`,
     desc: '运送各类固态矿石、金属锭与成品，暴露在空气中会与环境温度实时换热；低温铸件在常温下会吸热融化。',
-    tip: '拖动铺设，跨坑可自动加支架。每格最多升降一层，轨面被淹会停带，退水后恢复。水下运货请改用隧道传送带。',
+    tip: `米制平地带速 ${(BELT_SPEED * TILE_M).toFixed(3)} m/s。每步最多升降一层，坡角约 ${SLOPE_DEG.toFixed(1)}°。跨坑可自动加支架，浸液停带，水下请用隧道传送带。`,
     bp: BLUEPRINTS.mine_deliver,
   },
   {

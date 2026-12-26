@@ -1,3 +1,4 @@
+import { MAX_BELT_RISE } from '@/data/scale'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Position } from '@/core/types/building'
 import type { Post } from '@/core/types/space'
@@ -104,7 +105,9 @@ function passable(w: WorldState, id: number, tool: DragTool, end: boolean) {
   const post = postAt(s, id)
   if (post !== undefined && post !== id) return false
   const b = buildingAt(w, id)
-  if (b && !end && b.type !== tool) return false
+  // An existing bridge can carry a straight, level pipe through it.
+  // clearStep still excludes shoulders and returns at the bridge itself.
+  if (b && !end && b.type !== tool && (b.type !== 'bridge' || isBeltType(tool))) return false
   if (!end && hub(w, id)) return false
   if (tool === 'belt' && flooded(w, id)) return false
   return true
@@ -210,10 +213,13 @@ function followBed(w: WorldState, points: Position[], level: number, tool: DragT
     if (tool === 'belt' && flooded(w, id)) return failed(WET_BELT, p)
     if (i > 0) {
       const from = heights[i - 1]!
-      if (Math.abs(z - from) > 1 && !returns.has(i)) {
+      if (Math.abs(z - from) > MAX_BELT_RISE && !returns.has(i)) {
         if (isBeltType(tool))
-          return failed('坡度超过 45°，需延长 ' + (Math.abs(z - from) - 1) + ' 格或改用自动支架', p)
-        // Connect across the lip at 45 degrees. The remainder is a
+          return failed(
+            '坡度超过 45°，需延长 ' + (Math.abs(z - from) - MAX_BELT_RISE) + ' 格或改用自动支架',
+            p,
+          )
+        // Connect across the lip on a one-level shoulder. The remainder is a
         // clamped riser on the lower side of the ledge, one voxel per hop.
         if (from > z) {
           for (let h = from - 1; h > z; h--) if (!append(column(p, h))) return failed(blocked, p)
@@ -277,7 +283,7 @@ export function planProfile(
   )
     end = start
   if (start > s.maxZ || end > s.maxZ || end < s.minZ) return failed('超出可建高度', points[last])
-  if (Math.abs(end - start) > last) {
+  if (Math.abs(end - start) > last * MAX_BELT_RISE) {
     if (!isBeltType(tool) && endLevel === undefined) return followBed(w, points, startLevel, tool)
     return failed('坡度超过 45°，还需延长 ' + (Math.abs(end - start) - last) + ' 格', points[last])
   }

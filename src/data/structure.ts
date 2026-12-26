@@ -1,4 +1,5 @@
-import type { Fitting, Plate } from '@/core/types/space'
+import { areaFactor, type WorldScale } from './scale'
+import type { Fitting, Panel, Plate } from '@/core/types/space'
 import { SUBSTANCES } from './substances'
 
 function metal(key: 'fe' | 'cu', name: string, price: number, color: string) {
@@ -17,6 +18,15 @@ export const plates: Record<Plate, ReturnType<typeof metal>> = {
   copper: metal('cu', '铜板', 3, '#ef955c'),
   insulated: { name: '隔热板', price: 3, color: '#e8cf92', capacity: 120, conductance: 0.24 },
 }
+// Reference plate is a full side face. Price remains per crafted piece.
+export function plateCapacity(scale: WorldScale, panel: Panel) {
+  return plates[panel.material].capacity * panel.thickness * areaFactor({ scale }, panel.dir)
+}
+
+export function plateConductance(scale: WorldScale, panel: Panel) {
+  return (plates[panel.material].conductance * areaFactor({ scale }, panel.dir)) / panel.thickness
+}
+
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
   wall: { name: '封板', price: 0, hint: '隔开气液，热量经板材传递' },
   valve: { name: '开孔阀', price: 2, hint: '在板上开可控孔。液面没过孔时排液，否则通气' },

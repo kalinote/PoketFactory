@@ -45,6 +45,8 @@ export interface LiquidCurrent {
   inlets?: number
   /** Face-indexed signed L/s, positive inward. */
   faces?: number[]
+  /** Signed m/s through the actual wetted section, when known. */
+  speeds?: number[]
   /** Elevation of an upstream sill over a compressed waterfall. */
   lips?: number[]
 }
@@ -125,7 +127,20 @@ export interface Post {
   paid: number
   auto: boolean
 }
+/** One-off reference state, excluded from production and boundary counters. */
+export interface ScaleTransfer {
+  elapsed: number
+  liquidL: number
+  solidL: number
+  gasSL: number
+  backgroundSL: Amounts
+  backgroundHeat: number
+  plateHeat: number
+}
+
 export interface Space {
+  transfer?: ScaleTransfer
+  scale: import('@/data/scale').WorldScale
   posts: Map<number, Post>
   /** Non-planar joints, addressed by cell * 6 + face, in both directions. */
   joints: Map<number, number>
@@ -133,7 +148,7 @@ export interface Space {
   enabled: boolean
   minZ: number
   maxZ: number
-  /** Optional per-cell capacity override for scaled maps. */
+  /** Only legacy worlds and historical test fixtures have explicit capacities. */
   liters?: number
   /** Only floors carrying machines have a planar simulation. */
   levels: Map<number, WorldState>

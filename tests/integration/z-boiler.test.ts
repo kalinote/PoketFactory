@@ -1,3 +1,4 @@
+import { drySite } from '../../scripts/metric-sites'
 import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { MIX_STEP } from '@/data/atmosphere'
@@ -255,4 +256,56 @@ test('C4 独立泄压阀按实际混合物泄放，同步检查罐内水当量�
   expect(s.ledger.steamOut).toBe(delivered)
   expect(machines(g).turbine.genKW).toBe(0)
   expect(stock(g) + released / waterRule.slPerL).toBeCloseTo(before + s.ledger.pipeIn - water, 5)
+})
+
+test('A11 米制冷启动锅炉 · 真实排汽、独立负载连续 60 秒与断热停机', { timeout: 240000 }, () => {
+  const g = boilerLab(12, true, 650, drySite()),
+    s = g.world.space
+  const { turbine, heater, load, vent } = machines(g)
+  const base = stock(g),
+    initial = s.ledger.pipeIn
+  expect(base).toBeCloseTo(12, 5)
+  run(g, 10)
+  const copper = panelAt(s, bottom.cell, bottom.dir)!
+  const liquid = s.liquids.get(at())!.layers[0]!
+  expect(heater.chamberTemp).toBeGreaterThan(copper.temp)
+  expect(copper.temp).toBeGreaterThan(liquid.temp)
+  expect(copper.heat).toBeGreaterThan(0)
+  measureLab('UNIT-A11-cold', { heater: heater.chamberTemp, copper: copper.temp, liquid: liquid.temp })
+  // Extra headspace holds more air than the historic 1,000 L test bay.
+  run(g, 100)
+  const start = s.ledger.gasOut
+  const buffer = () => Object.values(turbine.inFluids ?? {}).reduce((a, b) => a + b, 0)
+  const first = buffer()
+  let used = 0,
+    exhaust = 0,
+    generated = 0
+  for (let i = 0; i < 1800; i++) {
+    stepSimulation(g, 1 / 30)
+    used += (10 * load.powerRatio) / 1800
+    generated += turbine.genKW / 1800
+    exhaust += vent.dischargedSL ?? 0
+  }
+  measureLab('UNIT-A11-hot', {
+    generated,
+    used,
+    exhaust,
+    steam: top(g).fractions.steam,
+    feed: s.ledger.pipeIn - initial,
+    liquid: sumWater(g, column),
+    pressure: top(g).pressure,
+  })
+  expect(top(g).fractions.steam).toBeGreaterThan(0.98)
+  expect(used).toBeGreaterThanOrEqual(9)
+  expect(exhaust).toBeGreaterThan(0)
+  expect(exhaust + buffer() - first).toBeCloseTo(s.ledger.gasOut - start, 3)
+  const balance = () =>
+    expect(stock(g) + s.ledger.steamOut / waterRule.slPerL).toBeCloseTo(base + s.ledger.pipeIn - initial, 3)
+  balance()
+  build(g, [{ ...bottom, opening: 0 }])
+  const before = s.ledger.condensed
+  run(g, 75)
+  expect(turbine.genKW).toBe(0)
+  expect(s.ledger.condensed).toBeGreaterThan(before)
+  balance()
 })

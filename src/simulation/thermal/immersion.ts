@@ -6,7 +6,8 @@ import { FLUIDS } from '@/data/fluids'
 import { vessels } from '@/data/vessels'
 import { hasPerk } from '@/progression/contracts'
 import { cellId, cellVolume, FACES, heightOf, gasVolume, siteOf } from '@/world/space/geometry'
-import { joint, slopeLength } from '@/world/space/lines'
+import { segmentLength, shoulderLength, LEVEL_M } from '@/data/scale'
+import { joint } from '@/world/space/lines'
 import { readAir, storeAir } from '../environment/air'
 import { coolAndEmitEnvHeat, getEnvWindSpeed } from '../environment/temperature'
 import { retainedHeat } from '../fluid/solids'
@@ -79,16 +80,16 @@ export function wallContacts(w: WorldState, id: number) {
     const dz = heightOf(to) - z
     if (Math.abs(dz) > 1) {
       // Split the return at half its actual length, then integrate each
-      // storey of the vertical run and its final 45-degree shoulder. A
+      // storey of the vertical run and its final sloped shoulder. A
       // thin film can straddle a storey boundary on either side.
       const low = siteOf(dz > 0 ? id : to),
         high = dz > 0 ? to : id
       const rise = Math.abs(dz)
-      const half = slopeLength(rise) / 2
+      const half = segmentLength(s, 1, rise) / 2
       const start = dz > 0 ? 0 : half,
         end = start + half
       for (let layer = 0; layer < rise; layer++) {
-        const len = layer + 1 === rise ? Math.SQRT2 : 1
+        const len = layer + 1 === rise ? shoulderLength(s) : LEVEL_M
         const a = Math.max(start, layer),
           b = Math.min(end, layer + len)
         if (a >= b) continue

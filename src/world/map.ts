@@ -1,3 +1,4 @@
+import { METRIC } from '@/data/scale'
 import { initializeWatershed } from './watershed'
 import { createSpace, ground } from './space/geometry'
 import { atmospherePreset, createAtmosphere } from '@/data/atmosphere'
@@ -21,7 +22,9 @@ export function generateMapFromSeed(
   rivers = false,
 ) {
   game.world = ground(game.world)
-  game.world.space = createSpace()
+  // Fresh playable worlds have hydrology. Planar seeds are also used to
+  // rebuild the underlying terrain *before* decoding historical saves.
+  game.world.space = createSpace(rivers ? METRIC : 'legacy')
   game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
   game.emit({ type: 'terrain' })
   const rng = mulberry32(hashSeed(game.world.mapSeed))

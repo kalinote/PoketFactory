@@ -3,6 +3,9 @@
 // negative so switching solver cannot reuse a different physical face.
 export type Momentum = Map<number, number>
 
+// Normalised discharge/s, not m/s. Calibrated at 1.5 m horizontal pitch:
+// 54 cell volumes/s² per metre of head, with 4/s implicit damping. A
+// full horizontal cell travels 1.5 m for every cell-volume displaced.
 // Local inertial wave approximation in game cells and seconds. Pressure
 // accelerates the stream, bed friction damps it even on a level reach.
 // The implicit drag term keeps viscous liquids stable at low tick rates.

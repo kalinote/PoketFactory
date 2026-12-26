@@ -1,5 +1,6 @@
 import type { WorldState } from '@/core/types/game'
 import type { Face, Site, Space } from '@/core/types/space'
+import { CELL_L, METRIC, litersAtDepth, type WorldScale } from '@/data/scale'
 import { AREA } from '@/data/atmosphere'
 import { COLS, ROWS } from '@/data/balance'
 
@@ -9,8 +10,9 @@ export const FACES = [0, 1, 2, 3, UP, DOWN] as const
 export const opposite = [2, 3, 0, 1, DOWN, UP] as const
 export const MAX_HEIGHT = 32
 
-export function createSpace(): Space {
+export function createSpace(scale: WorldScale = 'legacy'): Space {
   return {
+    scale,
     enabled: false,
     minZ: -8,
     maxZ: 8,
@@ -145,6 +147,7 @@ export function solid(w: WorldState, id: number) {
   return original !== w.space.changed.has(id)
 }
 export function cellVolume(w: WorldState, id: number) {
+  if (w.space.scale === METRIC) return CELL_L
   const { map, spaces } = w.atmosphere
   const z = heightOf(id)
   return (
@@ -168,7 +171,7 @@ export function intakePoint(w: WorldState, id: number) {
     return { cell: id, height: 0, lip: 0 }
   // The intake spans the bottom tenth of the lower cell. Flow begins
   // only with the crown submerged, the last stroke may reach its lip.
-  const height = cellVolume(w, below) * 0.1
+  const height = litersAtDepth(0.1, cellVolume(w, below))
   return { cell: below, height, lip: height * 0.9 }
 }
 export function gasVolume(w: WorldState, id: number) {

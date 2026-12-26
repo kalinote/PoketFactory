@@ -1,5 +1,6 @@
 import type { WorldState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
+import { stepLength } from '@/data/scale'
 import { DIRECTIONS } from '@/core/directions'
 import {
   adjacent,
@@ -92,7 +93,11 @@ function advanceStreams(w: WorldState, c: Column, state: Motion, dt: number, ela
   for (const side of DIRECTIONS) {
     const branch = state.streams[side]!
     const rate = flow?.faces?.[side] ?? 0
-    const speed = surfaceSpeed(rate, cap, c.depth)
+    const ms = flow?.speeds?.[side]
+    // Use measured speed over the wetted face. Only the display damps
+    // paper-thin films. Unknown sections fall back to a depth average.
+    const speed =
+      ms === undefined ? surfaceSpeed(rate, cap, c.depth) : (ms / stepLength(s)) * Math.min(1, c.depth / 0.04)
     branch.speed += (speed - branch.speed) * ease
     const power = intensity(branch.speed)
     const oppositeSide = opposite[side]

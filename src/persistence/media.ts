@@ -38,6 +38,7 @@ export function restoreParcel(game: GameState, id: number, parcel: Parcel) {
     game.world.media.set(id, { fractions: f, excess: 0 })
     return
   }
+  if (game.world.space.scale !== 'legacy' && !modern) throw Error('米制空间缺少气体库存')
   const amount = parcel.amountSL ?? column(game, id).amountSL / layers
   const temp = parcel.tempC ?? Math.max(-40, Math.min(1200, getEnvTemp(game, x, y) + (parcel.excess ?? 0)))
   if (!(amount >= 0 && amount <= 1e12 && temp >= -273 && temp <= 4000)) throw new Error('气体存量或温度无效')

@@ -1,3 +1,4 @@
+import { METRIC, depthM, faceAreaM2, cellCenterM } from '@/data/scale'
 import { AREA } from '@/data/atmosphere'
 import { game } from '@/app/session'
 import { occupiedLevels } from '@/world/space/levels'
@@ -15,6 +16,7 @@ import {
   cellId,
   cellVolume,
   DOWN,
+  depositAt,
   FACES,
   gasVolume,
   heightOf,
@@ -112,7 +114,12 @@ function diagnose(id: number) {
   const p = panelAt(s, id, ws.dir)
   const building = buildingAt(w, id)
   const upper = s.liquids.get(column.source)?.layers.at(-1)
-  const current = s.currents.get(id)
+  const current = s.currents.get(id) ?? s.currents.get(column.source)
+  const metric = s.scale === METRIC
+  const speed = current?.speeds?.reduce<number | undefined>((best, ms, i) => {
+    const rate = current.faces?.[i]
+    return rate && Math.abs(rate) === current.rate ? Math.abs(ms) : best
+  }, undefined)
   let total = 0,
     phase = 0,
     volume = 0
@@ -136,6 +143,8 @@ function diagnose(id: number) {
     )
     .join(' · ')
   const level = heightOf(base) + column.depth
+  const liquidDepth = Math.max(0, column.depth - depthM(depositAt(s, base), cellVolume(w, base)))
+  const capacity = solid(w, id) ? 0 : survey.capacity || cellVolume(w, id)
   const airId = pocket === id ? '' : ' · ' + formatLevel(heightOf(pocket))
   const label = !survey.escape ? '围合容积' : survey.capacity ? '蓄液上限' : '当前格容'
   const alert =
@@ -149,8 +158,13 @@ function diagnose(id: number) {
           : '')
   const rows = [
     stat('绝压' + airId, a.volumeL ? num(a.pressure, 4) + ' bar' : '无气相'),
-    stat('液面高度 · 标高', column.depth ? num(column.depth, 3) + ' 格 · ' + num(level, 2) : '无液体'),
-    stat('库存 / ' + label, num(total) + ' / ' + num(survey.capacity || cellVolume(w, id), 0) + ' L'),
+    stat(
+      metric ? '液深 · 液面标高' : '液面高度 · 标高',
+      liquidDepth
+        ? num(liquidDepth, 3) + (metric ? ' m · ' : ' 格 · ') + num(level, 2) + (metric ? ' m' : '')
+        : '无液体',
+    ),
+    stat('库存 / ' + label, num(total) + ' / ' + num(capacity, 0) + ' L'),
     stat('气相空间 · 气温', num(volume, 0) + ' L · ' + num(a.temp) + ' °C'),
     stat(
       '表层温度 / 泡点',
@@ -164,6 +178,19 @@ function diagnose(id: number) {
       num(a.pressure - P_ATM_BAR, 3) + ' bar · ' + num(Math.abs(phase), 3) + ' L/s',
     ),
   ]
+  if (metric) {
+    const center = cellCenterM(siteOf(id))
+    rows.push(stat('本格液体 · 沉积', num(liquidAt(s, id), 1) + ' / ' + num(depositAt(s, id), 1) + ' L'))
+    if (p) rows.push(stat('板面积 · 朝向', num(faceAreaM2(p.dir), 2) + ' m² · ' + faceNames[ws.dir]))
+    else
+      rows.push(
+        stat(
+          '本格空腔 · 格底标高',
+          num(solid(w, id) ? 0 : cellVolume(w, id), 0) + ' L · ' + heightOf(id) + ' m',
+        ),
+      )
+    rows.push(stat('格心 X · Y · Z (m)', [center.x, center.y, center.z].join(' · ')))
+  }
   const meter = survey.capacity ? Math.min(100, (100 * total) / survey.capacity) : 0
   const ports = [...survey.ports].map((code) => ({ id: Math.floor(code / 6), dir: FACES[code % 6]! }))
   const near = ports.flatMap(({ id, dir }) => {
@@ -238,6 +265,7 @@ function diagnose(id: number) {
     num(s.flows.get(id) ?? 0, 2) +
     ' L/s' +
     (current ? ' · 流向' + faceNames[current.dir] + '面' : '') +
+    (metric && speed !== undefined ? ' · ' + num(speed, 3) + ' m/s' : '') +
     ' · 库存 ' +
     num(liquidAt(s, id), 2) +
     ' L</div>'

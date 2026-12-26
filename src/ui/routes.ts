@@ -1,3 +1,5 @@
+import { METRIC, stepLength, SLOPE_DEG } from '@/data/scale'
+import { pathMetrics } from '@/world/space/lines'
 import { profileSegment } from '@/rendering/route-section'
 import { estimatePressure } from '@/world/routing/estimate'
 import { game } from '@/app/session'
@@ -71,16 +73,18 @@ function plot(route: RoutePlan) {
   c.height = Math.round(height * dpr)
   const ctx = canvasContext(c)
   ctx.scale(dpr, dpr)
-  const unit = Math.min((width - 24) / (steps + 1), height / (high - low + 0.5))
-  const x = (i: number) => width / 2 + (index[i]! - steps / 2) * unit
+  const pitch = stepLength(game.world.space)
+  const unit = Math.min((width - 24) / ((steps + 1) * pitch), height / (high - low + 0.5))
+  const cellWidth = unit * pitch
+  const x = (i: number) => width / 2 + (index[i]! - steps / 2) * cellWidth
   const y = (z: number) => (high - z + 0.2) * unit
   for (const [i, g] of grades.entries()) {
-    const left = x(i) - unit / 2
+    const left = x(i) - cellWidth / 2
     ctx.fillStyle = '#77563f'
-    ctx.fillRect(left, y(g.bed), unit + 0.3, height)
+    ctx.fillRect(left, y(g.bed), cellWidth + 0.3, height)
     if (g.depth > 0) {
       ctx.fillStyle = '#1e7899'
-      ctx.fillRect(left, y(g.top), unit + 0.3, g.depth * unit)
+      ctx.fillRect(left, y(g.top), cellWidth + 0.3, g.depth * unit)
     }
     const post = o.posts.get(o.ids[i]!) ?? game.world.space.posts.get(o.ids[i]!)
     if (post) {
@@ -122,6 +126,16 @@ export function refreshReview() {
     : ''
   const summary = element('routeSummary')
   summary.textContent = error || ends + ' · ' + o.ids.length + ' 格 · 新增 ' + o.posts.size + ' 根支架'
+  if (!error && game.world.space.scale === METRIC) {
+    const { length, slopes, vertical } = pathMetrics(game.world.space, o.ids)
+    const line = document.createElement('span')
+    line.className = 'route-hydraulics'
+    const pieces = [length.toFixed(2) + ' m']
+    if (slopes) pieces.push('斜段 ' + SLOPE_DEG.toFixed(1) + '°')
+    if (vertical) pieces.push('竖段 ' + vertical + ' m')
+    line.textContent = pieces.join(' · ')
+    summary.appendChild(line)
+  }
   const head = !error && estimatePressure(game, o)
   if (head) {
     const line = document.createElement('span')

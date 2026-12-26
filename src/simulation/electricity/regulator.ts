@@ -47,7 +47,13 @@ export function stepPressureStage(
     else if (input.total <= 0.05 || drop <= stage.minDrop) tag = '压差不足'
     else {
       const rate = input.kind === 'gas' ? Math.min(drop * 180, stage.maxGas) : stage.maxLiquid
-      const { outlet, unitWork } = expansion(input, input.back, throttle, stage.minTemp)
+      const { outlet, unitWork } = expansion(
+        input,
+        input.back,
+        throttle,
+        stage.minTemp,
+        game.world.space.scale,
+      )
       const moved = pushFluidToTarget(
         game,
         input.ox,

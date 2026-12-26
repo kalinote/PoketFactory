@@ -4,7 +4,8 @@ import type { GameState } from '@/core/types/game'
 import type { Face, Panel } from '@/core/types/space'
 import { isPortClosed } from '@/buildings/masks'
 import { AMBIENT_TEMP } from '@/data/balance'
-import { plates } from '@/data/structure'
+import { areaFactor } from '@/data/scale'
+import { plateCapacity, plateConductance } from '@/data/structure'
 import {
   adjacent,
   buildingAt,
@@ -45,15 +46,15 @@ function machine(g: GameState, id: number, dir: Face) {
 function wall(g: GameState, p: Panel, dt: number) {
   const w = g.world,
     s = w.space
-  const mat = plates[p.material]
-  const cap = mat.capacity * p.thickness
-  const k = mat.conductance / p.thickness
+  const ratio = areaFactor(s, p.dir)
+  const cap = plateCapacity(s.scale, p)
+  const k = plateConductance(s.scale, p)
   const other = adjacent(s, p.cell, p.dir)
   let coupled = 0
   const contact = (id: number, dir: Face) => {
     if (id < 0 || solid(w, id)) {
       // Unmodelled bedrock beyond the plate is a metered thermal boundary.
-      const q = contactHeat(p.temp - AMBIENT_TEMP, cap, 2200, Math.min(4, k), dt)
+      const q = contactHeat(p.temp - AMBIENT_TEMP, cap, 2200, Math.min(4 * ratio, k), dt)
       p.temp -= q / cap
       meter(g, -q)
       return q
@@ -104,7 +105,7 @@ function wall(g: GameState, p: Panel, dt: number) {
           p.temp - air.temp,
           cap,
           air.capacity,
-          Math.min(k, 12 * Math.sqrt(conductivity / 0.026)) * factor,
+          Math.min(k, 12 * ratio * Math.sqrt(conductivity / 0.026)) * factor,
           dt,
         ),
       )
@@ -116,7 +117,7 @@ function wall(g: GameState, p: Panel, dt: number) {
         total += q
       }
       const before = p.temp
-      condense(g, air, p, cap, p.temp, factor * 0.06, dt)
+      condense(g, air, p, cap, p.temp, factor * ratio * 0.06, dt)
       total += (before - p.temp) * cap
     }
     return total
@@ -152,9 +153,10 @@ function convection(g: GameState, dt: number) {
     s = w.space
   for (const id of detailedCells(s).sort((a, b) => a - b)) {
     const layers = s.liquids.get(id)!.layers
+    const ratio = areaFactor(s, UP)
     const bed = s.deposits.get(id)
-    if (bed) exchange(bed, layers[0]!, 0.35, dt)
-    for (let i = 1; i < layers.length; i++) exchange(layers[i - 1]!, layers[i]!, 0.08, dt)
+    if (bed) exchange(bed, layers[0]!, 0.35 * ratio, dt)
+    for (let i = 1; i < layers.length; i++) exchange(layers[i - 1]!, layers[i]!, 0.08 * ratio, dt)
     for (const dir of [UP, 1, 2] as const) {
       const next = adjacent(s, id, dir)
       const right = s.liquids.get(next)
@@ -166,7 +168,7 @@ function convection(g: GameState, dt: number) {
       if (dir === UP) {
         const a = layers.at(-1)!,
           b = right.layers[0]!
-        exchange(a, b, open * (a.temp > b.temp ? 0.8 : 0.08), dt)
+        exchange(a, b, ratio * open * (a.temp > b.temp ? 0.8 : 0.08), dt)
       } else {
         let low = bed?.liters ?? 0
         for (const a of layers) {

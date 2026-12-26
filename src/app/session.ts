@@ -4,6 +4,9 @@ export const game = createGame({
     getItem(key) {
       return localStorage.getItem(key)
     },
+    removeItem(key) {
+      localStorage.removeItem(key)
+    },
     setItem(key, value) {
       localStorage.setItem(key, value)
     },

@@ -1,5 +1,5 @@
-import { lineLoss, pressureAlong } from './head'
-import { joint, linkLength } from '@/world/space/lines'
+import { lineLoss, pressureAlong, pipeSpan } from './head'
+import { joint } from '@/world/space/lines'
 import { vessels } from '@/data/vessels'
 import { isPortClosed } from '@/buildings/masks'
 import {
@@ -18,7 +18,7 @@ import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { COLS, DX, DY, ROWS } from '@/data/balance'
+import { COLS, DX, DY, ROWS, MAX_PIPE_BRIDGES } from '@/data/balance'
 import { canFluidConnect } from '@/simulation/fluid/connections'
 import {
   applyPressureThermalEffect,
@@ -118,7 +118,7 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
         !face &&
         d < UP &&
         b?.type === 'bridge' &&
-        hops < 7 &&
+        hops < MAX_PIPE_BRIDGES &&
         planarPortFree(s, to, d) &&
         !panelAt(s, to, d)
       ) {
@@ -132,16 +132,8 @@ export function propagateSpatialPressure(game: GameState, seeds: number[]) {
       if (fill(b) < (isTankBuilding(b) ? 0.98 : 0.7)) continue
       if (visited.has(to)) continue
       const dz = heightOf(to) - heightOf(id)
-      const resistance =
-        Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance) / (face?.opening ?? 1)
-      const pressure = pressureAlong(
-        a.fluids,
-        a.pressure,
-        dz,
-        a.lastFlowLS ?? 0,
-        linkLength(d, dz) + hops,
-        resistance,
-      )
+      const { lossLength } = pipeSpan(s, d, dz, a, b, face?.opening, hops)
+      const pressure = pressureAlong(a.fluids, a.pressure, dz, a.lastFlowLS ?? 0, lossLength)
       if (pressure <= 0.05 || pressure <= b.pressure + 0.005) continue
       const limit = vessels[b.type].maxBar
       if (pressure > limit) b.flowWarning = '低点超过耐压，请改用耐压管或降低入口压力'

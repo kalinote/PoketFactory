@@ -27,7 +27,7 @@ export function stepHydro(game: GameState, x: number, y: number, b: Building<'hy
     const drop = pressure - back
     const take = Math.min(input.total * 0.65, stage.maxLiquid * dt)
     const driving = drop >= stage.minDrop
-    const { unitWork } = expansion(input, back, !driving, -40)
+    const { unitWork } = expansion(input, back, !driving, -40, game.world.space.scale)
     let moved = 0
     if (!front && canDrainToSurface(game, ox, oy)) moved = returnWater(game, ox, oy, map, take, temp)
     else if (!front || front.type === 'vent') {

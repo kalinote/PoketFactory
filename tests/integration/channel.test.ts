@@ -12,6 +12,7 @@ import { addLiquid } from '@/simulation/space/matter'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
 import { cellId, liquidAt, siteOf, UP } from '@/world/space/geometry'
 import { shell } from '@/world/space/edit'
+import { initializeWatershed } from '@/world/watershed'
 import { setupStarterFactory } from '@/world/starter'
 import { earthworks, river } from '../../scripts/watershed-sites'
 import { at, build, lab } from '../../scripts/z-labs'
@@ -124,17 +125,33 @@ test('低位进液的同一次冲程能越过满层，余量受供料、压头�
   }
 })
 
-test('双层厂房与河道共同运行后可读档，只有满格浮点尾差可归零，真实超容仍被拒绝', () => {
-  const g = createGame({ random: () => 0.5 })
-  setupStarterFactory(g, 'F-2026', ventilatedRoom(), true)
-  const run = restoreJson(JSON.stringify(serializeGame(g)))
-  for (let i = 0; i <= 45; i++) stepSimulation(run, 1 / 30)
-  const id = cellId(29, 36, -2)
-  expect(liquidAt(run.world.space, id)).toBeCloseTo(1800, 8)
-  const raw = () => JSON.stringify(serializeGame(run))
-  expect(restoreJson(raw()).world.atmosphere.map.layers).toBe(2)
-  setAirStock(run, id, { n2: 2.2737367544323206e-13 }, 25)
-  expect(readAir(restoreJson(raw()), id).amountSL).toBe(0)
-  setAirStock(run, id, { n2: 1e-4 }, 25)
-  expect(() => restoreJson(raw())).toThrow('没有可用气相容积')
-})
+test.each([false, true])(
+  '双层厂房与河道共同运行后可读档，只有满格浮点尾差可归零，真实超容仍被拒绝 · 米制 %s',
+  (metric) => {
+    const g = createGame({ random: () => 0.5 })
+    setupStarterFactory(g, 'F-2026', ventilatedRoom(), metric)
+    if (!metric) initializeWatershed(g, 'new')
+    const run = restoreJson(JSON.stringify(serializeGame(g)))
+    for (let i = 0; i <= 45; i++) stepSimulation(run, 1 / 30)
+    // At this instant x=29 is full in the legacy room but has a small real
+    // gas pocket in the metric reach. Preserve that pocket across a reload.
+    const id = cellId(metric ? 27 : 29, 36, -2)
+    expect(liquidAt(run.world.space, id)).toBeCloseTo(metric ? 2250 : 1800, 8)
+    const raw = () => JSON.stringify(serializeGame(run))
+    const resumed = restoreJson(raw())
+    expect(resumed.world.atmosphere.map.layers).toBe(2)
+    if (metric) {
+      const adjacent = cellId(29, 36, -2)
+      const gas = readAir(run, adjacent)
+      expect(gas.volumeL).toBeGreaterThan(0.1)
+      expect(gas.amountSL).toBeGreaterThan(0)
+      expect(gas.volumeL + liquidAt(run.world.space, adjacent)).toBeCloseTo(2250, 9)
+      expect(readAir(resumed, adjacent).amountSL).toBeCloseTo(gas.amountSL, 9)
+      expect(readAir(resumed, adjacent).pressure).toBeCloseTo(gas.pressure, 9)
+    }
+    setAirStock(run, id, { n2: 2.2737367544323206e-13 }, 25)
+    expect(readAir(restoreJson(raw()), id).amountSL).toBe(0)
+    setAirStock(run, id, { n2: 1e-4 }, 25)
+    expect(() => restoreJson(raw())).toThrow('没有可用气相容积')
+  },
+)

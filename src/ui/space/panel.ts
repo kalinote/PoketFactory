@@ -1,3 +1,4 @@
+import { CELL_L, L_PER_M3, METRIC } from '@/data/scale'
 import { feed, feeds } from './materials'
 import { game } from '@/app/session'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
@@ -35,6 +36,9 @@ const btn = (key: string, text: string) =>
   '<button class="z-link" data-act="' + key + '">' + text + '</button>'
 const sub = (label: string, items: string) =>
   '<details><summary>' + label + '</summary>' + items + '</details>'
+const metric = () => game.world.space.scale === METRIC
+const depthUnit = () => (metric() ? ' m' : ' 层')
+const holeUnit = () => (metric() ? ' cm' : '%')
 const plane = () => formatLevel(ws.z)
 function read() {
   const w = game.world
@@ -50,7 +54,8 @@ function read() {
     const port = buildingAt(w, adjacent(w.space, panel.cell, panel.dir))
     const info = wall
       ? '从内向外'
-      : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + '% · ' : '') + (port ? '已接' : '未接')
+      : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
+        (port ? '已接' : '未接')
     return {
       title,
       detail: plane() + ' · ' + d + ' · ' + info,
@@ -63,7 +68,7 @@ function read() {
   if (post)
     return {
       title: '支架 · ' + formatLevel(w.level),
-      detail: '柱脚 ' + formatLevel(post.foot) + ' · 两侧各 4 格',
+      detail: '柱脚 ' + formatLevel(post.foot) + (metric() ? ' · 两侧各 6 m' : ' · 两侧各 4 格'),
       primary: 'section',
       label: '看剖面',
       icon: 'section',
@@ -75,7 +80,7 @@ function read() {
     const kind = w.space.liquids.get(c.liquid)?.layers.at(-1)
     const name = kind ? (FLUIDS[Object.keys(kind.fluids)[0]!]?.name ?? '液体') : '水'
     return {
-      title: name + '深 ' + (c.depth < 0.01 ? '<0.01' : Number(c.depth.toFixed(2))) + ' 层',
+      title: name + '深 ' + (c.depth < 0.01 ? '<0.01' : Number(c.depth.toFixed(2))) + depthUnit(),
       detail: '底 ' + formatLevel(c.bed) + ' · ' + dir,
       primary: 'section',
       label: '看剖面',
@@ -107,7 +112,7 @@ function read() {
       icon: 'shape',
     }
   return {
-    title: c.cut ? '土丘' : pit ? '坑深 ' + -c.bed + ' 层' : '平地',
+    title: c.cut ? '土丘' : pit ? '坑深 ' + -c.bed + depthUnit() : '平地',
     detail: pit ? '坑底 ' + formatLevel(c.bed) + ' · 干燥' : '地表 · 可施工',
     primary: 'dig',
     label: pit ? '挖深' : '挖掘',
@@ -163,7 +168,9 @@ function params() {
   if (t === 'post')
     return (
       number('zPlane', '柱顶标高', ws.z, s.minZ, s.maxZ) +
-      '<p class="z-note">自动延伸至承重面 · 两侧各支撑 4 格 · 柱距最多 7 格</p>'
+      (metric()
+        ? '<p class="z-note">自动落柱 · 两侧各 4 格（6 m）· 柱距最多 7 格（10.5 m）</p>'
+        : '<p class="z-note">自动延伸至承重面 · 两侧各支撑 4 格 · 柱距最多 7 格</p>')
     )
   if (t === 'pour') return materialFields()
   if (t === 'grade') return number('zGoal', '目标层', ws.target, s.minZ, s.maxZ)
@@ -171,7 +178,7 @@ function params() {
     const max = t === 'fill' ? s.maxZ - s.minZ + 1 : 1 - s.minZ + Math.max(game.world.level, 0)
     return (
       '<div class="z-row">' +
-      number('zLayers', t === 'fill' ? '回填层数' : '下挖深度', ws.layers, 1, max) +
+      number('zLayers', t === 'fill' ? '回填层数' : metric() ? '下挖深度 m' : '下挖深度', ws.layers, 1, max) +
       '<input aria-label="层数刻度" id="zRange" type="range" value="' +
       ws.layers +
       '" min="1" max="' +
@@ -202,8 +209,8 @@ function params() {
       ? '<div class="z-fields">' +
         number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01) +
         (side
-          ? number('zHeight', '孔高 %', pct(ws.height), 0, 100, 0.1) +
-            number('zSpan', '孔径 %', pct(ws.span), 0, 100, 0.1)
+          ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
+            number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), 0, 100, 0.1)
           : '') +
         '</div>'
       : '') +
@@ -293,7 +300,7 @@ function address() {
       params: '顶 ' + plane(),
       detail:
         p.count === 1 && foot !== undefined
-          ? '柱脚 ' + formatLevel(foot) + ' · ' + (ws.z - foot) + ' 层'
+          ? '柱脚 ' + formatLevel(foot) + ' · ' + (ws.z - foot) + depthUnit()
           : '可在液体中搭建',
       label: '架设',
     }
@@ -304,8 +311,11 @@ function address() {
   if (isEarth(t))
     return {
       title: dims + ' 格',
-      params: t === 'tunnel' ? '' : t === 'grade' ? formatLevel(ws.target) : ws.layers + ' 层',
-      detail: names[t] + ' · ' + p.count + ' 格',
+      params: t === 'tunnel' ? '' : t === 'grade' ? formatLevel(ws.target) : ws.layers + depthUnit(),
+      detail:
+        metric() && p.count
+          ? names[t] + ' · ' + ((p.count * CELL_L) / L_PER_M3).toLocaleString('zh-CN') + ' m³'
+          : names[t] + ' · ' + p.count + ' 格',
       label:
         t === 'dredge'
           ? '疏浚'
@@ -327,7 +337,9 @@ function address() {
       (fitting
         ? faceNames[ws.dir] +
           '面' +
-          (ws.dir < 4 && ws.fitting !== 'wall' ? ' · 孔高 ' + Number((ws.height * 100).toFixed(2)) + '%' : '')
+          (ws.dir < 4 && ws.fitting !== 'wall'
+            ? ' · 孔高 ' + Number((ws.height * 100).toFixed(2)) + holeUnit()
+            : '')
         : p.count + ' 块'),
     label: fitting ? '安装' : '铺设',
   }

@@ -1,6 +1,7 @@
-import { inclines, linkLength } from '@/world/space/lines'
+import { pipeSpan } from '../fluid/head'
+import { METRIC } from '@/data/scale'
+import { inclines } from '@/world/space/lines'
 import { getPipeThermalFlowFactor } from '../chemistry/remelt'
-import { vessels } from '@/data/vessels'
 import type { Container } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
@@ -131,14 +132,20 @@ function connect(
     // Legacy pipe gauges are quantized to 0.01 bar. A smaller residual
     // difference can only shuttle the same water between two idle pipes.
     if (!gas && dp <= 0.01) continue
-    const length = linkLength(dir, heightOf(to) - heightOf(id))
-    const resistance = Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance)
-    const rate = Math.min(stream.rate, b.type === 'valve' ? (b.flowRate ?? 1) : 1)
-    const conductance = (rate * getPipeThermalFlowFactor(a) * (p?.opening ?? 1)) / (length * resistance)
+    const { friction, section } = pipeSpan(g.world.space, dir, heightOf(to) - heightOf(id), a, b, p?.opening)
+    const physical = !gas && g.world.space.scale === METRIC
+    const conductance = (section * getPipeThermalFlowFactor(a)) / (physical ? 1 : friction)
     const n =
       (gas
         ? quantity(true, dp, dt)
-        : dt * pipeLiquidRate(dp, hydraulic(stream.fluids).viscosity, stream.pressure, 600)) * conductance
+        : dt *
+          pipeLiquidRate(
+            dp,
+            hydraulic(stream.fluids).viscosity,
+            stream.pressure,
+            physical ? 1200 : 600,
+            physical ? friction : 1,
+          )) * conductance
     if (n <= 0) continue
     batch.request(
       a,
@@ -155,8 +162,10 @@ function connect(
           return
         }
         stream.debit(moved)
+        // A sealed pipe sleeve still carries liquid. Include its measured
+        // throughput in the next head-loss pass, just like an open slope.
+        if (!p || physical) a.lastFlowLS = (a.lastFlowLS ?? 0) + moved / dt
         if (!p) {
-          a.lastFlowLS = (a.lastFlowLS ?? 0) + moved / dt
           a.stateTag = gas ? '跨层送气' : '跨层送液'
           return
         }

@@ -1,3 +1,4 @@
+import { bindScaleDialog } from './scale'
 import { game } from '@/app/session'
 import { ensureAudio, sfxDemolish, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
@@ -41,6 +42,20 @@ async function refreshExportCode() {
 
 const resetModal = element('resetModal')
 export function bindUiDialogsSave() {
+  async function readBackup(key: string) {
+    try {
+      const raw = game.storage?.getItem(key)
+      if (!raw) throw Error()
+      const code = raw.trimStart().startsWith('PF') ? raw : await encodeSaveString(restoreJson(raw))
+      importBox.value = code
+      importError.textContent = ''
+      importBox.select()
+      showToast('已填入备份码。点击导入并恢复才会替换工厂')
+    } catch {
+      importError.textContent = '无法读取备份，当前工厂未改变'
+    }
+  }
+  const openScale = bindScaleDialog(readBackup)
   const keys = [
     ['btnRetrofitBackup', BACKUP_KEY],
     ['readLabBackup', 'pocket_factory_z_lab_backup'],
@@ -51,19 +66,8 @@ export function bindUiDialogsSave() {
   for (const { key, backup } of backups)
     backup.addEventListener('click', async () => {
       backup.disabled = true
-      try {
-        const raw = game.storage?.getItem(key)
-        if (!raw) throw Error()
-        const code = await encodeSaveString(restoreJson(raw))
-        importBox.value = code
-        importError.textContent = ''
-        importBox.select()
-        showToast('已填入备份码。点击导入并恢复才会替换工厂')
-      } catch {
-        importError.textContent = '无法读取备份，当前工厂未改变'
-      } finally {
-        backup.disabled = false
-      }
+      await readBackup(key)
+      backup.disabled = false
     })
   element('storageNotice').addEventListener('click', () => element('btnSave', 'button').click())
   element('btnSave', 'button').addEventListener('click', () => {
@@ -79,7 +83,7 @@ export function bindUiDialogsSave() {
     }
     const details = element('worldBackups', 'details')
     details.open = false
-    details.hidden = !backups.some(({ backup, key }) => !backup.hidden && key !== BACKUP_KEY)
+    details.hidden = !openScale() && !backups.some(({ backup, key }) => !backup.hidden && key !== BACKUP_KEY)
     saveModal.classList.add('show')
     refreshExportCode()
   })

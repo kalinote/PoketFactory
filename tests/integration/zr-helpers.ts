@@ -4,8 +4,7 @@ import { at, build, lab } from './z-helpers'
 import type { DragTool } from '@/world/drag'
 import type { RouteMode } from '@/world/routing/profile'
 
-export function pit(width: number, depth = 2, rise = 0) {
-  const g = lab()
+export function pit(width: number, depth = 2, rise = 0, g = lab()) {
   g.world.ores = {}
   g.world.obstacles = {}
   g.world.hubTiles.clear()

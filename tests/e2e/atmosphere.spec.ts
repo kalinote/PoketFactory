@@ -86,7 +86,7 @@ test.describe('空气监测 · 手机', () => {
     await menuAction(page, 'btnAirView')
     await page.touchscreen.tap(tile.x, tile.y)
     await expect(page.locator('#airPin')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('#airStock')).toHaveText('1800.0')
+    await expect(page.locator('#airStock')).toHaveText('2250.0')
     await page.locator('#airGas').selectOption('ar')
     await expect(page.locator('#airValue')).toContainText('1.0%')
     await page.locator('#airHeight').tap()

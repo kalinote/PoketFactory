@@ -1,3 +1,4 @@
+import { areaFactor } from '@/data/scale'
 import { detailedCells } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { AirFlow } from '@/core/types/air'
@@ -327,7 +328,7 @@ export function mixSpatialAir(game: GameState) {
       const open = gasLink(w, id, d, next)
       if (!open) continue
       const b = next < 0 ? frame(game, readAir(game, id, true), -1, true) : node(next)
-      const link = request(a, b, d, open, next < 0)
+      const link = request(a, b, d, open * areaFactor(s, d), next < 0)
       if (link) links.push(link)
     }
   }

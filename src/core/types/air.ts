@@ -3,8 +3,8 @@ import type { Direction } from './building'
 
 export type AirLayer = 0 | 1
 
-// Inventory and geometry are independent. Both are for the whole column,
-// even in a map with two vertical cells.
+// Reference column. Metric worlds use amountSL/volumeL as background
+// concentration only. Legacy maps split both fields between layers.
 export interface AirSpace {
   fractions: Amounts
   amountSL: number

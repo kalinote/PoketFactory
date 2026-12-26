@@ -8,7 +8,7 @@ import { getTankHost } from '@/buildings/tanks'
 import { direction, DIRECTIONS, isDirection } from '@/core/directions'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { DX, DY } from '@/data/balance'
+import { DX, DY, MAX_PIPE_BRIDGES } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 
@@ -40,7 +40,7 @@ export function resolveThroughBridge(game: GameState, nx: number, ny: number, di
   let cx = nx,
     cy = ny
   const bridges: Building<'bridge'>[] = []
-  for (let hop = 0; hop < 8; hop++) {
+  for (let hop = 0; hop <= MAX_PIPE_BRIDGES; hop++) {
     if (!inBounds(cx, cy)) return { x: cx, y: cy, b: null, bridges }
     if (blocksPlanar(game.world, cx, cy, dir)) return { x: -1, y: -1, b: null, bridges }
     const cell = getBuildingAt(game, cx, cy)

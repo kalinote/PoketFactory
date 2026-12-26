@@ -1,5 +1,6 @@
 import { joint } from '@/world/space/lines'
 import { cellId } from '@/world/space/geometry'
+import { resistanceLength } from '@/data/scale'
 import { BELT_SPEED } from '@/data/balance'
 import { game } from '@/app/session'
 import { isBelt } from '@/buildings/guards'
@@ -93,7 +94,9 @@ export function drawBeltChevrons(
     ctx.fillRect(cx + 2, cy - 6, 3, 12)
     return
   }
-  const phase = ((view.runtime.beltAnimTime * BELT_SPEED) / (slope ? Math.SQRT2 : 1)) % 1
+  const phase =
+    ((view.runtime.beltAnimTime * BELT_SPEED) / (slope ? resistanceLength(view.world.space, b.dir, 1) : 1)) %
+    1
   const ox = cx + DX[b.dir] * half
   const oy = cy + DY[b.dir] * half
 

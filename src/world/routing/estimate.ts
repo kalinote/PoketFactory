@@ -3,15 +3,24 @@ import { isPipeType } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
 import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
-import { DX, DY, P_ATM_BAR, PUMP_RATE_LS, STEAM_TRAP_RATE_LS } from '@/data/balance'
+import {
+  DX,
+  DY,
+  MAX_PIPE_BRIDGES,
+  P_ATM_BAR,
+  PIPE_LIQUID_RATE_LS,
+  PUMP_RATE_LS,
+  STEAM_TRAP_RATE_LS,
+} from '@/data/balance'
+import { METRIC } from '@/data/scale'
 import { vessels } from '@/data/vessels'
 import { dischargePoint } from '@/simulation/environment/media'
-import { pumpHead, pressureAlong } from '@/simulation/fluid/head'
+import { pumpHead, pressureAlong, pipeSpan } from '@/simulation/fluid/head'
 import { hydraulic, mobility } from '@/simulation/fluid/liquids'
 import { externalIntake, pumpSample } from '@/simulation/space/matter'
 import { adjacent, buildingAt, heightOf, opposite, panelAt, planarPortFree, siteOf } from '../space/geometry'
 import { atLevel } from '../space/levels'
-import { jointDirection, linkLength } from '../space/lines'
+import { jointDirection } from '../space/lines'
 import type { Order } from './order'
 import { direction } from './profile'
 
@@ -64,15 +73,23 @@ export function estimatePressure(g: GameState, order: Order) {
       if (isContainer(target)) back = target.pressure
     }
   } else if (receiver && isContainer(receiver) && !order.changes.has(end)) back = receiver.pressure
-  const flow = Math.min(
-    PUMP_RATE_LS * pump.powerRatio * Math.min(1, mobility(hydraulic(map).viscosity)),
+  const socket = s.scale === METRIC ? panelAt(s, id, pump.dir) : undefined
+  if (socket && (socket.fitting !== 'pipe' || !socket.opening)) return { warning: '接口已关闭' }
+  let flow = Math.min(
+    PUMP_RATE_LS * pump.powerRatio * (socket?.opening ?? 1) * Math.min(1, mobility(hydraulic(map).viscosity)),
     outlet ? STEAM_TRAP_RATE_LS : Infinity,
   )
-  let pressure = pumpHead(pump.powerRatio),
-    min = pressure
+  // A downstream restriction limits the whole series, including the
+  // pressure losses paid upstream. Collect the spans before integration.
+  const spans: { dz: number; lossLength: number; maxBar: number }[] = []
   for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1]!,
-      b = path[i]!
+    const a = path[i - 1]!
+    let b = path[i]!
+    let bridges = 0
+    while ((order.changes.get(b) ?? buildingAt(w, b))?.type === 'bridge') {
+      if (i + 1 >= path.length || ++bridges > MAX_PIPE_BRIDGES) return
+      b = path[++i]!
+    }
     const left = order.changes.get(a) ?? buildingAt(w, a),
       right = order.changes.get(b) ?? buildingAt(w, b)
     if (!isContainer(left)) return
@@ -88,10 +105,15 @@ export function estimatePressure(g: GameState, order: Order) {
     )
       return { warning: '接口已关闭' }
     const dz = heightOf(b) - heightOf(a)
-    const resistance =
-      Math.max(vessels[left.type].flowResistance, vessels[right.type].flowResistance) / opening
-    pressure = pressureAlong(map, pressure, dz, flow, linkLength(d, dz), resistance)
-    if (pressure > vessels[right.type].maxBar) return { warning: '低点超过耐压' }
+    const { lossLength, section } = pipeSpan(s, d, dz, left, right, opening, bridges)
+    if (s.scale === METRIC) flow = Math.min(flow, PIPE_LIQUID_RATE_LS * section)
+    spans.push({ dz, lossLength, maxBar: vessels[right.type].maxBar })
+  }
+  let pressure = pumpHead(pump.powerRatio),
+    min = pressure
+  for (const { dz, lossLength, maxBar } of spans) {
+    pressure = pressureAlong(map, pressure, dz, flow, lossLength)
+    if (pressure > maxBar) return { warning: '低点超过耐压' }
     min = Math.min(min, pressure)
   }
   return {

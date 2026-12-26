@@ -3,10 +3,20 @@ import { FACES, opposite } from '@/world/space/geometry'
 
 // Signed accepted L/s on each physical face, positive into the cell.
 // Keep the dominant direction for single-face instruments and old snapshots.
-export function measure(current: LiquidCurrent | undefined, side: Face, rate: number, lip?: number) {
+export function measure(
+  current: LiquidCurrent | undefined,
+  side: Face,
+  rate: number,
+  lip?: number,
+  speed?: number,
+) {
   current ??= { dir: side, rate: 0 }
   const faces = (current.faces ??= [0, 0, 0, 0, 0, 0])
   const q = (faces[side] = faces[side]! + rate)
+  if (speed !== undefined) {
+    const speeds = (current.speeds ??= [])
+    speeds[side] = (speeds[side] ?? 0) + speed
+  }
   if (Math.abs(q) > current.rate) {
     current.rate = Math.abs(q)
     current.dir = q > 0 ? opposite[side] : side
@@ -25,7 +35,15 @@ export function accumulate(s: Space, totals: Space['currents'], steps: number) {
     let sum = totals.get(id)
     for (const side of FACES) {
       const q = current.faces?.[side]
-      if (q) sum = measure(sum, side, q / steps, current.lips?.[side])
+      const speed = current.speeds?.[side]
+      if (q)
+        sum = measure(
+          sum,
+          side,
+          q / steps,
+          current.lips?.[side],
+          speed === undefined ? undefined : speed / steps,
+        )
     }
     if (sum) totals.set(id, sum)
   }
@@ -40,7 +58,7 @@ export function finish(s: Space, totals: Space['currents']) {
     for (const side of FACES) {
       const q = sum.faces?.[side]
       if (q) {
-        current = measure(current, side, q, sum.lips?.[side])
+        current = measure(current, side, q, sum.lips?.[side], sum.speeds?.[side])
         net += q
       }
     }

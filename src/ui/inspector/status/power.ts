@@ -2,7 +2,8 @@ import { streamText } from '../heat'
 import { game } from '@/app/session'
 import { formatPower } from '@/core/format'
 import { AMBIENT_TEMP, CELL_MAX_KW, HYDRO_MAX_KW, REGULATOR_MAX_KW, TURBINE_MAX_KW } from '@/data/balance'
-import { RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
+import { METRIC, TILE_M } from '@/data/scale'
+import { RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_SUPPLY_RADIUS, TERMINAL_LINK_RANGE } from '@/data/buildings'
 import { ELECTROCHEM_SYSTEMS } from '@/data/reactions'
 import { renderReactionBox } from '@/ui/dialogs/reactions'
 import { element } from '@/ui/dom'
@@ -11,6 +12,8 @@ import type { Building } from '@/core/types/building'
 import type { StatusView } from './view'
 
 export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }: StatusView) {
+  const metric = game.world.space.scale === METRIC
+  const range = (n: number) => (metric ? n * TILE_M + ' m' : n + ' 格')
   const net = b.netId >= 0 ? game.world.powerState.networks[b.netId] : null
   const linkCount = game.world.powerState.links.filter(
     (l) => (l.x1 === x && l.y1 === y) || (l.x2 === x && l.y2 === y),
@@ -24,7 +27,7 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
       ? `电网 ${formatPower(net.supply)}/${formatPower(net.demand)}`
       : `+${formatPower(SOLAR_OUTPUT)}`
   } else if (b.type === 'relay') {
-    el.textContent = `链接半径 ${RELAY_RANGE} 格 · 连接 ${linkCount} 设施`
+    el.textContent = `联网半径 ${range(RELAY_RANGE)} · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0
     effEl.textContent = pct + '%'
     effEl.className = 'eff-pill ' + (pct >= 75 ? 'eff-high' : pct > 0 ? 'eff-mid' : 'eff-low')
@@ -105,11 +108,11 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
           : `+${formatPower(kw)} / 最高 ${formatPower(sys?.maxKW ?? CELL_MAX_KW)}`
     if (split) effEl.textContent = b.voltageV.toFixed(2) + ' V'
   } else if (b.type === 'terminal') {
-    el.textContent = `供电半径 ${TERMINAL_SUPPLY_RADIUS} 格 · 连接 ${linkCount} 设施`
+    el.textContent = `供电半径 ${range(TERMINAL_SUPPLY_RADIUS)} · 连接 ${linkCount} 设施`
     const pct = net && net.demand > 0 ? Math.round(net.ratio * 100) : net && net.supply > 0 ? 100 : 0
     effEl.textContent = pct + '%'
     effEl.className = 'eff-pill ' + (pct >= 75 ? 'eff-high' : pct > 0 ? 'eff-mid' : 'eff-low')
-    tagEl.textContent = '无线供电'
+    tagEl.textContent = metric ? '联网 ' + range(TERMINAL_LINK_RANGE) : '无线供电'
     rateEl.textContent = net ? `电网 ${formatPower(net.supply)}/${formatPower(net.demand)}` : '未联网'
   }
   const invBoxP = element('storageInvBox')

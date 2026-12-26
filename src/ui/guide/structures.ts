@@ -1,3 +1,4 @@
+import { CELL_L, TILE_M, LEVEL_M } from '@/data/scale'
 import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
 
@@ -223,7 +224,15 @@ export function bindStructureBook() {
     back.hidden = true
     mark.hidden = false
     body.innerHTML =
-      '<h2>结构建议</h2><p>看懂剖面，再用手头的部件试一试。尺寸可按需要调整。</p>' +
+      '<h2>结构建议</h2><p>米制世界每格 ' +
+      TILE_M +
+      ' × ' +
+      TILE_M +
+      ' m，每层高 ' +
+      LEVEL_M +
+      ' m。挖空一格可装 ' +
+      CELL_L.toLocaleString('zh-CN') +
+      ' L。旧厂按检查中的格容计算。</p>' +
       guides
         .map(
           ([name, sub], i) =>

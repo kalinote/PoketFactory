@@ -1,3 +1,4 @@
+import { METRIC } from '@/data/scale'
 import { join, postPrice } from '@/world/space/lines'
 import { applyChannel, watershedProfile } from '@/world/watershed'
 import { hydraulic } from '@/simulation/fluid/liquids'
@@ -79,7 +80,19 @@ const waterMap = v.object({
   ),
 })
 const format = v.object({
-  version: v.picklist([1, 2, 3]),
+  version: v.picklist([1, 2, 3, 4]),
+  scale: v.optional(v.picklist(['legacy', METRIC])),
+  transfer: v.optional(
+    v.object({
+      elapsed: positive,
+      liquidL: positive,
+      solidL: positive,
+      gasSL: positive,
+      backgroundSL: v.record(v.string(), finite),
+      backgroundHeat: finite,
+      plateHeat: finite,
+    }),
+  ),
   hydrology: v.optional(waterMap),
   momentum: v.optional(
     v.pipe(
@@ -224,7 +237,9 @@ export function saveSpace(
     }),
   )
   return {
-    version: s.hydrology ? 3 : 2,
+    version: s.scale === METRIC ? 4 : s.hydrology ? 3 : 2,
+    scale: s.scale,
+    transfer: s.transfer,
     momentum: s.momentum?.size ? [...s.momentum] : undefined,
     hydrology: s.hydrology
       ? { ...s.hydrology, beds: [...s.hydrology.beds], channel: [...s.hydrology.channel] }
@@ -254,15 +269,23 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 3
+    raw.version > 4
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
   const w = game.world,
     s = w.space
+  if (
+    data.version === 4
+      ? data.scale !== METRIC || data.liters !== undefined
+      : data.scale === METRIC || data.transfer !== undefined
+  )
+    throw Error('空间尺度与存档版本不符')
   if (data.minZ > 0 || data.maxZ < 0) throw Error('缺少地表')
   Object.assign(s, {
     enabled: true,
+    scale: data.scale ?? 'legacy',
+    transfer: data.transfer,
     minZ: data.minZ,
     maxZ: data.maxZ,
     liters: data.liters,
@@ -277,7 +300,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     if (!validCell(s, id) || (dir !== 1 && dir !== 2 && dir !== UP) || adjacent(s, id, dir) < 0)
       throw Error('无效的液体流动方向')
   }
-  if ((data.version === 3) !== !!data.hydrology) throw Error('水域版本与数据不符')
+  if (data.version >= 3 !== !!data.hydrology) throw Error('水域版本与数据不符')
   if (data.hydrology) {
     const h = data.hydrology
     const beds = new Map(h.beds),
@@ -314,10 +337,7 @@ export function parseSpace(game: GameState, raw: unknown) {
         throw Error('水域边界无效')
       // Migrated surface pumps used a synthetic source capped at the old
       // pump rating. Preserve disabled and custom source limits.
-      if (b.kind === 'legacy' && b.limit === 40) b.limit = PUMP_RATE_LS
-      const cap = cellVolume(w, b.xy)
-      if (b.kind === 'headwater' && Math.abs(b.limit - cap * 0.014) < 1e-7)
-        b.limit = cap * watershedProfile.inflow
+      if (data.version < 4 && b.kind === 'legacy' && b.limit === 40) b.limit = PUMP_RATE_LS
       outlets.add(b.xy)
     }
     s.hydrology = { ...h, beds, channel }
@@ -366,6 +386,15 @@ export function parseSpace(game: GameState, raw: unknown) {
 export function restoreLevels(game: GameState, data: Snapshot) {
   const w = game.world,
     s = w.space
+  // The first parsing pass only knows the default atmosphere. The old
+  // headwater signature depends on the actual local volume and layer count.
+  if (data.version < 4 && s.hydrology) {
+    for (const b of s.hydrology.boundaries) {
+      const cap = cellVolume(w, b.xy)
+      if (b.kind === 'headwater' && Math.abs(b.limit - cap * 0.014) < 1e-7)
+        b.limit = cap * watershedProfile.inflow
+    }
+  }
   if (data.version === 1 && (!data.water || data.liquids || data.deposits || data.materials))
     throw Error('旧版空间库存格式无效')
   if (data.version >= 2 && data.water) throw Error('新版空间不能混入旧水格')

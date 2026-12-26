@@ -1,3 +1,4 @@
+import { MAX_BELT_RISE, segmentLength } from '@/data/scale'
 import type { BuildingId } from '@/data/buildings'
 import type { WorldState } from '@/core/types/game'
 import type { Face, Post, Space } from '@/core/types/space'
@@ -179,7 +180,12 @@ export function validJoint(w: WorldState, a: number, b: number, d: Face) {
   if (!left || !right || jointDirection(a, b) !== d || joint(w.space, b, opposite[d]) !== a) return false
   const family = lineFamily(left.type)
   if (!family || family !== lineFamily(right.type)) return false
-  if (family === 'belt' ? d >= UP : !isRiser(left.type) || !isRiser(right.type)) return false
+  if (
+    family === 'belt'
+      ? d >= UP || Math.abs(heightOf(a) - heightOf(b)) > MAX_BELT_RISE
+      : !isRiser(left.type) || !isRiser(right.type)
+  )
+    return false
   return clearJoint(w, a, b, d)
 }
 function isRiser(type: string) {
@@ -323,9 +329,28 @@ export function* inclines(s: Space) {
     if (heightOf(from) < heightOf(to)) yield { from, to, dir: (key % 6) as Face }
   }
 }
-export function slopeLength(delta: number) {
-  return Math.SQRT2 + (Math.abs(delta) - 1)
-}
-export function linkLength(dir: Face, delta: number) {
-  return dir < UP && delta ? slopeLength(delta) : 1
+
+// Consecutive centre lines. Distinct riser cells are counted once. A
+// long return represented by a single joint has one sloping shoulder.
+export function pathMetrics(s: Space, ids: readonly number[]) {
+  let length = 0,
+    vertical = 0,
+    slopes = 0
+  for (let i = 1; i < ids.length; i++) {
+    const a = siteOf(ids[i - 1]!),
+      b = siteOf(ids[i]!)
+    const horizontal = Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+    const dz = Math.abs(b.z - a.z)
+    if (!horizontal) {
+      length += dz * segmentLength(s, UP, 1)
+      vertical += dz
+    } else {
+      length += segmentLength(s, 1, dz, horizontal - 1)
+      if (dz) {
+        slopes++
+        vertical += dz - 1
+      }
+    }
+  }
+  return { length, slopes, vertical }
 }

@@ -1,4 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { drySite } from '../../scripts/metric-sites'
+import { addLiquid } from '@/simulation/space/matter'
 import { expect, test } from 'vitest'
 import { createBuilding } from '@/buildings/factory'
 import { setPortFilterList, getPortFilterList } from '@/buildings/ports'
@@ -257,4 +259,30 @@ test.each(['微量残液', '混合液'])('M7.2 单层厂反复导出不舍去%s�
     expect(buildingAt(next.world, at())).toMatchObject({ fluids: tank.fluids, temp: tank.temp })
     g = next
   }
+})
+
+test.each([true, false])('A5 新登记液体的首步流量独立于干落差 · 河道优化 %s', (channels) => {
+  const { liquid: key } = trial
+  const rate = (drop: number, tail: number) => {
+    const g = drySite(),
+      s = g.world.space
+    if (!channels) delete s.hydrology
+    const donor = at(0, 0, -1)
+    const dst = Array.from({ length: drop }, (_, i) => at(1, 0, -1 - i))
+    build(
+      g,
+      [donor, ...dst].map((cell) => ({ action: 'dig', cell })),
+    )
+    addLiquid(s, donor, { [key]: 337.5 }, 25)
+    if (tail) addLiquid(s, dst[0]!, { [key]: tail }, 25)
+    expect(surface(g, donor).column).toBeCloseTo(0.15 * 0.0981 * FLUIDS[key]!.density, 8)
+    stepLiquids(g, 1 / 30)
+    const moved = 337.5 - liquidAt(s, donor)
+    expect(dst.reduce((n, id) => n + liquidAt(s, id), 0)).toBeCloseTo(moved + tail, 6)
+    return moved * 30
+  }
+  const reference = rate(1, 0)
+  expect(reference).toBeGreaterThan(0)
+  for (const drop of [2, 4, 8]) expect(rate(drop, 0)).toBeCloseTo(reference, 5)
+  expect(rate(1, 300)).toBeLessThan(reference)
 })

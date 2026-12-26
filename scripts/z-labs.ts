@@ -114,8 +114,7 @@ export const relief: FaceEdit = {
   opening: 0,
 }
 
-export function boilerLab(start = 12, supply = true, reserve = 650) {
-  const g = lab()
+export function boilerLab(start = 12, supply = true, reserve = 650, g = lab()) {
   const edits: Edit[] = []
   for (let i = 0; i < 3; i++) {
     edits.push({ action: 'dig', cell: at(i, 0, -1) })

@@ -1,7 +1,7 @@
 import { makePost } from './lines'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Face, Fitting, Panel, Plate, Space } from '@/core/types/space'
-import { panelPrice, plates } from '@/data/structure'
+import { panelPrice, plateCapacity } from '@/data/structure'
 import { readAir, airStock, setAirStock, storeAir } from '@/simulation/environment/air'
 import { mixedTemperature } from '@/simulation/thermal/physics'
 import {
@@ -128,7 +128,7 @@ function updateBlock(g: GameState, id: number, fill: boolean) {
 // Material replacement introduces a fresh slab at the construction datum,
 // while turning a valve or fitting a socket leaves the actual plate in place.
 function retirePlate(s: Space, p: Panel) {
-  const excess = plates[p.material].capacity * p.thickness * (p.temp - 25)
+  const excess = plateCapacity(s.scale, p) * (p.temp - 25)
   if (excess > 0) s.ledger.heatOut += excess
   else s.ledger.heatIn -= excess
 }

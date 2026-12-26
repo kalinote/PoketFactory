@@ -21,7 +21,10 @@ export default defineConfig(({ mode }) => {
             output: {
               codeSplitting: {
                 groups: [
-                  { name: 'game-data', test: /[\\/]src[\\/]data[\\/](?:species|balance|stages)\.ts$/ },
+                  {
+                    name: 'game-data',
+                    test: /[\\/]src[\\/]data[\\/](?:species|substances|solutions|fluids|items|phase|redox|scale|balance|stages)\.ts$/,
+                  },
                   { name: 'save-schema', test: /[\\/]node_modules[\\/]valibot[\\/]/ },
                 ],
               },

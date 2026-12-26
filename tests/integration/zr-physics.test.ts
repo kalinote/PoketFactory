@@ -19,7 +19,8 @@ import { atLevel } from '@/world/space/levels'
 import { at, place } from './z-helpers'
 import { checkpoint } from './experiment'
 import { layout } from '@/world/space/layout'
-import { cutJoints, joint, linkLength, join } from '@/world/space/lines'
+import { segmentLength } from '@/data/scale'
+import { cutJoints, joint, join } from '@/world/space/lines'
 import { unsupported } from '@/world/space/support'
 import { pit, route } from './zr-helpers'
 
@@ -232,7 +233,7 @@ test('ZR-6 单格深槽双侧贴壁，必须过底，折返不短接，拆中段
     expect(unsupported(hollow.world)).not.toBeNull()
   }
   const length = 4 + Math.SQRT2
-  expect(linkLength(1, 5)).toBeCloseTo(length, 9)
+  expect(segmentLength(g.world.space, 1, 5)).toBeCloseTo(length, 9)
   const full = charged(g, ids)
   expect(full[5]!.pressure).toBeCloseTo(2.8 + 5 * 0.0981, 8)
   expect(full[6]!.pressure).toBeCloseTo(2.8, 8)

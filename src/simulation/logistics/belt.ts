@@ -3,6 +3,7 @@ import { buildingAt, cellId, opposite } from '@/world/space/geometry'
 import { joint, wetTrack } from '@/world/space/lines'
 import type { Belt } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import { resistanceLength } from '@/data/scale'
 import { BELT_SPEED, DX, DY } from '@/data/balance'
 import { tryInsertItem } from '@/simulation/logistics/transfer'
 import { recordBuildingWork } from '@/simulation/telemetry'
@@ -66,7 +67,7 @@ export function stepBelt(
       const slope = joint(w.space, id, b.dir)
       b.item.progress = Math.min(
         1,
-        b.item.progress + (dt * BELT_SPEED) / (slope === undefined ? 1 : Math.SQRT2),
+        b.item.progress + (dt * BELT_SPEED) / (slope === undefined ? 1 : resistanceLength(w.space, b.dir, 1)),
       )
       if (b.item.progress > prevP) {
         working = true

@@ -1,3 +1,4 @@
+import { METRIC, type WorldScale } from '@/data/scale'
 import type { Amounts, FluidKind } from '@/core/types/material'
 import type { Generator, Motor } from '@/data/components'
 import { P_ATM_BAR } from '@/data/balance'
@@ -68,6 +69,12 @@ export function adiabaticC(inlet: number, pIn: number, pOut: number, exponent: n
 // and gamma 1.4 requires 25.5 kW of shaft work at 520 SL/s.
 const gasWork = 25.5 / (520 * 1.1908 * 298.15 * (Math.pow(5, 2 / 7) - 1))
 const hydraulicWork = 0.25
+
+// Gameplay kW per (L/s · bar). A 15 kW pump can supply 200 L/s
+// at 2.8 bar. Even the 1.25x impeller must recover less work than
+// was paid for at the pump (200 * 2.8 * 0.02 * 1.25 = 14 kW).
+// This bounds recovery, not the mechanical cost of compression.
+const recoverableLiquidWork = 0.02
 export interface FlowState {
   map: Amounts
   total: number
@@ -102,11 +109,21 @@ export function compression(
   return { outlet, flow, loadPerUnit: unitWork / rating, rejectedPerUnit }
 }
 
-export function expansion(input: FlowState, pOut: number, throttle: boolean, minTemp: number) {
+export function expansion(
+  input: FlowState,
+  pOut: number,
+  throttle: boolean,
+  minTemp: number,
+  scale: WorldScale = 'legacy',
+) {
   const { map, total, kind, temp, pressure } = input
   const drop = Math.max(0, pressure - pOut)
   if (!drop || total <= 0) return { outlet: temp, unitWork: 0 }
-  if (kind === 'liquid') return { outlet: temp, unitWork: throttle ? 0 : drop * hydraulicWork }
+  if (kind === 'liquid')
+    return {
+      outlet: temp,
+      unitWork: throttle ? 0 : drop * (scale === METRIC ? recoverableLiquidWork : hydraulicWork),
+    }
   if (throttle) return { outlet: Math.max(-273, temp - drop * gasResponse(map, total, true)), unitWork: 0 }
   const outlet = Math.max(Math.min(temp, minTemp), adiabaticC(temp, pressure, pOut, gasResponse(map, total)))
   return { outlet, unitWork: (((temp - outlet) * fluidHeatCapacity(map)) / total) * gasWork }

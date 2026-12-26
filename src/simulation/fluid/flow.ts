@@ -10,7 +10,8 @@ import type { Amounts, FluidKind } from '@/core/types/material'
 import { COLS, DX, DY, ROWS } from '@/data/balance'
 import { FLUIDS, isFluidId } from '@/data/fluids'
 import { deliverFluidToHub } from '@/progression/stages'
-import { vessels } from '@/data/vessels'
+import { pipeSpan } from './head'
+import { METRIC } from '@/data/scale'
 import { getPipeThermalFlowFactor } from '@/simulation/chemistry/remelt'
 import { mixFluidMapInto } from '@/simulation/fluid/mixing'
 import {
@@ -112,23 +113,27 @@ export function transferFluids(game: GameState, dt: number) {
             const pB = isTankBuilding(b) ? getTankPortPressure(b, (d + 2) % 4, bPortObj) : b.pressure
             const dP = pA - pB
             if (dP > 0.01) {
-              const vFactor =
-                (Math.min(
-                  a.type === 'valve' ? (a.flowRate ?? 1.0) : 1.0,
-                  rawB.type === 'valve' ? (rawB.flowRate ?? 1.0) : 1.0,
-                ) *
-                  getPipeThermalFlowFactor(a)) /
-                Math.max(vessels[a.type].flowResistance, vessels[b.type].flowResistance)
+              const metric = game.world.space.scale === METRIC
+              const { section, friction } = pipeSpan(
+                game.world.space,
+                d,
+                0,
+                a,
+                b,
+                1,
+                metric ? resolved.bridges.length : 0,
+              )
+              const vFactor = section * getPipeThermalFlowFactor(a)
               const sendLayerMap = (subMap: Amounts, phaseKind: FluidKind, source = a.fluids) => {
                 const subTot = getFluidTotal(subMap)
                 if (subTot <= 0.01) return false
                 const maxFlow =
                   (phaseKind === 'gas'
-                    ? Math.min(subTot * 0.45, dP * 1600 * dt, 3600 * dt)
+                    ? Math.min(subTot * 0.45, dP * 1600 * dt, 3600 * dt) / friction
                     : Math.min(
                         subTot * 0.65,
-                        pipeLiquidRate(dP, hydraulic(subMap).viscosity, pA, 1200) * dt,
-                      )) * vFactor
+                        pipeLiquidRate(dP, hydraulic(subMap).viscosity, pA, 1200, metric ? friction : 1) * dt,
+                      ) / (metric ? 1 : friction)) * vFactor
                 const moved = mixFluidMapInto(b, subMap, maxFlow, a.temp)
                 if (moved > 1e-5) {
                   const frac = Math.min(1, moved / subTot)

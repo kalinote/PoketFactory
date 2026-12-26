@@ -64,7 +64,7 @@ import { decodeEnvelope } from './envelope'
 export async function decodeAndApplySaveString(game: GameState, rawInput: string, playable = false) {
   const body = await decodeEnvelope(rawInput)
   const { candidate, count } = decodeBody(body)
-  if (playable) upgradeTerrain(game, candidate)
+  if (playable) upgradeTerrain(game, candidate, rawInput)
   // Spatial imports may be substantially larger than old saves. Reserve
   // storage for the full validated candidate before changing the live state.
   const spatial =

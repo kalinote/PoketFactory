@@ -1,5 +1,6 @@
 import type { WorldState } from '@/core/types/game'
 import type { Face, LiquidCurrent, LiquidLayer, Space } from '@/core/types/space'
+import { METRIC, faceSpeedMS } from '@/data/scale'
 import { AREA } from '@/data/atmosphere'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { liquidRules } from '@/data/phase'
@@ -357,11 +358,13 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     const depth = Math.ceil(wet)
     let lip = edge
     let width = depth
+    let exposed = wet
     // A solid partition only blocks the storeys it actually spans.
     // A stream can cross over a low wall or under a suspended one.
     let available = wet
     if (walls.size && walls.has(faceKey(s, a.xy, d))) {
       width = 0
+      exposed = 0
       for (let z = edge; z < src.level; z++) {
         if (panelAt(s, cellId(0, 0, z) + a.xy, d)) continue
         if (!width) {
@@ -369,6 +372,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
           available = src.level - z
         }
         width++
+        exposed += Math.min(1, src.level - z)
       }
       if (!width) return
     }
@@ -379,8 +383,9 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     if (n < 1e-8) return
     next.set(key, (sign * n) / (src.cap * dt * speed))
     const dir = sign > 0 ? d : opposite[d]
-    src.current = measure(src.current, dir, -n / dt)
-    dst.current = measure(dst.current, opposite[dir], n / dt, lip > dst.level ? lip : undefined)
+    const ms = s.scale === METRIC ? faceSpeedMS(n / dt, dir, exposed) : undefined
+    src.current = measure(src.current, dir, -n / dt, undefined, ms === undefined ? undefined : -ms)
+    dst.current = measure(dst.current, opposite[dir], n / dt, lip > dst.level ? lip : undefined, ms)
     if (a.variable || b.variable) carry(s, src, dst, n)
     a.delta -= sign * n
     b.delta += sign * n

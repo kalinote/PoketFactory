@@ -474,6 +474,12 @@
           <button class="close-btn" id="closeSave">✕</button>
         </div>
 
+        <div id="worldScale">
+          <div><strong id="scaleName"></strong><small id="scaleInfo"></small></div>
+          <button type="button" id="checkScale" class="btn-secondary" hidden>暂停并检查</button>
+          <div id="scaleResult" role="status" hidden></div>
+          <button type="button" id="applyScale" class="btn-accent" hidden>备份原厂，进入米制副本</button>
+        </div>
         <div class="save-section">
           <div class="save-section-head">
             <span>导出存档字符串</span>
@@ -498,6 +504,7 @@
           </div>
           <details id="worldBackups" hidden>
             <summary>恢复备份</summary>
+            <select id="metricBackups" aria-label="读取米制转换前的备份" hidden></select>
             <button type="button" id="readLabBackup" class="btn-secondary" hidden>
               读取旧版场景切换前的备份码
             </button>

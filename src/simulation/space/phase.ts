@@ -9,6 +9,7 @@ import { roomOpening } from '@/world/space/links'
 import { airStock, partialPressure, readAir, setAirStock, type AirSample } from '../environment/air'
 import { getFluidPhasePoints } from '../fluid/properties'
 import { liquidActivity, molesPerUnit } from '../fluid/balance'
+import { areaFactor } from '@/data/scale'
 import { phaseBoundary, latentAt, surfaceRate, limitToEquilibrium, saturationBar } from '../thermal/phase'
 import { contactHeat, gasPressure } from '../thermal/physics'
 import { addSolid } from './fusion'
@@ -44,6 +45,7 @@ interface Flux {
 // This makes the result independent of the order of the species catalog.
 function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt: number) {
   if (!air.volumeL || !l.capacity) return
+  const ratio = areaFactor(g.world.space, UP)
   const fractions = liquidActivity(l.fluids)
   const fluxes: Flux[] = []
   let bubble = 0
@@ -82,7 +84,7 @@ function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt:
     const rate = boiling
       ? Math.max(evaporation, (boilingFlux * f.pressure) / molesPerUnit(r.liquid) / vaporUnits)
       : evaporation
-    const n = Math.min(availableSolvent(l.fluids, r.liquid), rate * dt)
+    const n = Math.min(availableSolvent(l.fluids, r.liquid), rate * ratio * dt)
     if (!(n > 0)) continue
     f.amount = n
     volume += n
@@ -122,7 +124,7 @@ function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt:
   // An extremely thin film can reach gas temperature many times in one
   // step. Include that finite heat reservoir when evaporating the final
   // fraction, so the film cannot cool without bound on vanishing capacity.
-  const coupled = air.capacity > 0 && l.capacity * 20 < 85 * dt && Math.abs(l.temp - air.temp) < 1e-5
+  const coupled = air.capacity > 0 && l.capacity * 20 < 85 * ratio * dt && Math.abs(l.temp - air.temp) < 1e-5
   const gasCapacity = coupled ? air.capacity : 0
   const after = (x: number) => {
     const e = extra(x)
@@ -308,17 +310,20 @@ export function phaseContact(g: GameState, id: number, dt: number) {
   if (!l || !(dt > 0)) return
   const top = headspace(g, id)
   if (top < 0) return
-  l = dissolveGas(g, id, top, l, dt)
+  const ratio = areaFactor(g.world.space, UP)
+  // Surface rate constants are per reference face. Inventory and time
+  // remain extensive / physical, including the equilibrium caps.
+  l = dissolveGas(g, id, top, l, dt * ratio)
   let air = readAir(g, top)
   const q = Math.min(
     (4000 - air.temp) * air.capacity,
-    contactHeat(l.temp - air.temp, l.capacity, air.capacity, 85, dt),
+    contactHeat(l.temp - air.temp, l.capacity, air.capacity, 85 * ratio, dt),
   )
   if (q && Math.abs(l.temp - air.temp) > 1e-10) {
     l.temp -= q / l.capacity
     setAirStock(g, top, airStock(air), air.temp + q / air.capacity)
     air = readAir(g, top)
   }
-  if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28, dt) > 0) return
+  if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28 * ratio, dt) > 0) return
   evaporate(g, id, l, air, dt)
 }

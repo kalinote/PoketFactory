@@ -5,6 +5,7 @@ import { connector } from '../space/socket'
 import { DIRECTIONS, rotate } from '@/core/directions'
 import type { Building, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
+import { MAX_PIPE_BRIDGES } from '@/data/balance'
 import { COSTS } from '@/data/buildings'
 import type { DragTool } from '../drag'
 import { setBuildingAt } from '../grid'
@@ -44,6 +45,7 @@ export function prepareOrder(
   const free = game.runtime.creativeMode
   for (const p of posts.values()) order.cost += p.paid
   const seen = new Set<number>()
+  let bridges = 0
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i]!,
       p = siteOf(id)
@@ -60,6 +62,13 @@ export function prepareOrder(
           : game.runtime.placeDir
     if (prev !== undefined && heightOf(prev) !== p.z) edges.push([prev, id])
     if (!p.z && ground(w).hubTiles.has(p.x + ',' + p.y)) continue
+    if (isDragPipeTool(tool) && old?.type === 'bridge' && prev !== undefined && next !== undefined) {
+      if (direction(siteOf(prev), p) !== dir) return fail('管桥上不能转弯', id)
+      if (++bridges > MAX_PIPE_BRIDGES) return fail('连续管桥不能超过 ' + MAX_PIPE_BRIDGES + ' 格', id)
+      // A bridge has no volume, inventory, or new construction cost.
+      continue
+    }
+    bridges = 0
     if (old && old.type !== tool) {
       const side = next === undefined ? rotate(dir, 2) : dir
       if (!connector(old, tool, side)) return fail('端口类型、方向或压力等级不匹配', id)

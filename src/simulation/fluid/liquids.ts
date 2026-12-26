@@ -109,8 +109,8 @@ export function liquidName(map: Amounts) {
 
 // Keep the passive pressure response for gravity drainage and partially
 // filled pipes. Only externally pressurised links need to carry 200 L/s
-// across the running head loss. The 300 L/s ceiling also allows a 45° link.
-export function pipeLiquidRate(dp: number, viscosity: number, gauge: number, passive: number) {
+// across the running head loss. Apply length to resistance before the rated ceiling.
+export function pipeLiquidRate(dp: number, viscosity: number, gauge: number, passive: number, friction = 1) {
   const conductance = gauge > PIPE_FILL_BAR ? PUMP_RATE_LS / PIPE_MAX_LOSS_BAR : passive
-  return Math.min(PIPE_LIQUID_RATE_LS, Math.max(0, dp) * conductance * mobility(viscosity))
+  return Math.min(PIPE_LIQUID_RATE_LS, (Math.max(0, dp) * conductance * mobility(viscosity)) / friction)
 }

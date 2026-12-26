@@ -138,7 +138,11 @@ export type GameEvent =
 export interface GameServices {
   random: () => number
   emit: (event: GameEvent) => void
-  storage: { getItem(key: string): string | null; setItem(key: string, value: string): void } | null
+  storage: {
+    getItem(key: string): string | null
+    setItem(key: string, value: string): void
+    removeItem?(key: string): void
+  } | null
 }
 
 export interface GameState extends GameServices {

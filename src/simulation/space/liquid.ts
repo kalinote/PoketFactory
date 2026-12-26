@@ -8,6 +8,7 @@ import type { Amounts } from '@/core/types/material'
 import type { Face, LiquidCurrent, Panel } from '@/core/types/space'
 import type { GameState, WorldState } from '@/core/types/game'
 import { DIRECTIONS } from '@/core/directions'
+import { METRIC, faceSpeedMS } from '@/data/scale'
 import { AREA } from '@/data/atmosphere'
 import { ROWS, P_ATM_BAR } from '@/data/balance'
 import {
@@ -321,6 +322,7 @@ export function injectColumn(
 
 interface Flow {
   dir: Face
+  wetSection?: number
   from: number
   to: number
   amount: number
@@ -379,7 +381,9 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
         if (id < 0) continue
         const entering = id === f.to
         const side = entering ? opposite[f.dir] : f.dir
-        s.currents.set(id, measure(s.currents.get(id), side, (entering ? moved : -moved) / dt))
+        const rate = (entering ? moved : -moved) / dt
+        const ms = s.scale === METRIC && f.wetSection ? faceSpeedMS(rate, side, f.wetSection) : undefined
+        s.currents.set(id, measure(s.currents.get(id), side, rate, undefined, ms))
       }
       if (f.from >= 0) s.flows.set(f.from, (s.flows.get(f.from) ?? 0) - moved / dt)
       if (f.to >= 0) s.flows.set(f.to, (s.flows.get(f.to) ?? 0) + moved / dt)
@@ -429,6 +433,7 @@ function fall(g: GameState, dt: number, previous: Momentum) {
     const falling = Math.hypot(3, Math.min(6, arriving))
     requests.push({
       dir: DOWN,
+      wetSection: open,
       impulse: { key: faceKey(s, id, DOWN), factor: 1 / (cap * dt) },
       from: id,
       to: below,
@@ -630,6 +635,9 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
       if (!(amount > EPS)) continue
       requests.push({
         dir: velocity > 0 ? d : opposite[d],
+        // A point valve has a calibrated flow but no known width. Report
+        // only L/s there. Co-moving phases share the same wet section.
+        wetSection: panel ? undefined : Math.min(1 - bed, wet) * roomOpening(w, id, other, d),
         impulse: lake
           ? undefined
           : { key, factor: (orientation * Math.sign(velocity) * scale) / (dt * cap * speed) },

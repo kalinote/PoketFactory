@@ -19,6 +19,16 @@ const server = await createServer({
       name: 'time-fixed-step',
       enforce: 'pre',
       transform(code, id) {
+        if (id.endsWith('/src/rendering/renderer.ts'))
+          return (
+            code.replace('export function render(', 'function draw(') +
+            `
+        export function render(dt) {
+          const start = performance.now()
+          draw(dt)
+          window.__renderTimes?.push(performance.now() - start)
+        }`
+          )
         if (!id.endsWith('/src/simulation/step.ts')) return
         return (
           code.replace('export function stepSimulation(', 'function tick(') +
@@ -95,7 +105,7 @@ try {
             const hooks = baseline ? {} : await (await moduleAt('scripts/z-scenes')).scene(name)
             if (baseline) game.emit({ type: 'restored' })
             const frame = () => new Promise<number>((done) => requestAnimationFrame(done))
-            const timing = window as typeof window & { __times?: number[] }
+            const timing = window as typeof window & { __times?: number[]; __renderTimes?: number[] }
             const heap = () =>
               (performance as Performance & { memory: { usedJSHeapSize: number } }).memory.usedJSHeapSize
             game.runtime.speedMult = 1
@@ -106,6 +116,9 @@ try {
             }
             const start = await frame()
             const steps: number[] = []
+            const renderTimes: number[] = [],
+              gaps: number[] = []
+            timing.__renderTimes = renderTimes
             timing.__times = steps
             const before = performance.now()
             hooks.breach?.()
@@ -117,11 +130,14 @@ try {
               maxCurrents = 0,
               recovery: number | undefined
             const active = () => game.world.space?.active || game.world.media.size
+            const samples: number[] = []
             let prev = start,
               maxGap = 0
             while (elapsed < seconds) {
               const now = await frame()
               maxGap = Math.max(maxGap, now - prev)
+              gaps.push(now - prev)
+              if (elapsed >= samples.length * 10) samples.push(Math.round(heap() / 1048576))
               prev = now
               elapsed = (now - start) / 1000
               frames++
@@ -131,6 +147,9 @@ try {
               if (recovery === undefined && hooks.settled?.()) recovery = elapsed
             }
             timing.__times = undefined
+            timing.__renderTimes = undefined
+            renderTimes.sort((a, b) => a - b)
+            gaps.sort((a, b) => a - b)
             game.runtime.paused = true
             if (!steps.length) throw Error('未收集到步长')
             steps.sort((a, b) => a - b)
@@ -159,6 +178,9 @@ try {
               riverCells: game.world.space?.hydrology?.channel.size ?? 0,
               deposits: game.world.space?.deposits?.size ?? 0,
               maxGap: round(maxGap),
+              frameP95: round(gaps[Math.floor(0.95 * gaps.length)]!),
+              renderP95: round(renderTimes[Math.floor(0.95 * renderTimes.length)]!),
+              heapSamplesMiB: samples,
               heapMiB: round(peak / 1048576),
               jsonBytes: new TextEncoder().encode(local).length,
               codeChars: code.length,

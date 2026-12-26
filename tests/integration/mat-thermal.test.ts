@@ -1,4 +1,5 @@
 import './mat-fixtures'
+import { drySite } from '../../scripts/metric-sites'
 import { expect, test } from 'vitest'
 import { createBuilding } from '@/buildings/factory'
 import { P_ATM_BAR } from '@/data/balance'
@@ -26,61 +27,65 @@ function gas(amountL: number, p: number, temp: number) {
   return (amountL * (p / P_ATM_BAR) * 298.15) / (temp + 273.15)
 }
 
-test.each(PHASE_RULES)('M4.1 $name 配对的纯相平衡、汽化、首滴冷凝与焓守恒', (r) => {
-  const g = lab()
-  const id = at(),
-    cold = at(2)
-  build(g, [...shell(id, 1, 1, 1), ...shell(cold, 1, 1, 1)])
-  const p = FLUIDS[r.gas].triplePBar ? 10 : P_ATM_BAR
-  const t = boilAt(r, p)
-  const amount = gas(900, p, t)
-  expect(injectLiquid(g, id, { [r.liquid]: 100 }, t, 5)).toBe(100)
-  setAirStock(g, id, { [r.gas]: amount }, t)
-  const tank = createBuilding('hp_tank', 0)
-  tank._capL = 1000
-  tank._maxBar = 100
-  tank.temp = t
-  tank.fluids = { [r.liquid]: 100, [r.gas]: amount }
-  exchangePhases(tank, 1, 10000)
-  phaseContact(g, id, 1)
-  expect(tank.temp).toBeCloseTo(t, 6)
-  expect(tank.fluids[r.liquid]).toBeCloseTo(100, 6)
-  expect(liquidAt(g.world.space, id)).toBeCloseTo(100, 6)
-  expect(saturationBar(r, t)).toBeCloseTo(p, 6)
-  const l = g.world.space.liquids.get(id)!.layers[0]!
-  const tankBar = gasPressure(tank.fluids[r.gas]!, 1000 - tank.fluids[r.liquid]!, tank.temp)
-  const spaceBar = readAir(g, id).pressure
-  expect(Math.abs(tankBar / spaceBar - 1)).toBeLessThan(0.01)
-  expect(Math.abs((l.temp + 273.15) / (tank.temp + 273.15) - 1)).toBeLessThan(0.01)
-  measureLab('M4.1-' + r.id, { t, tankBar, spaceBar })
-  l.temp += 3
-  const before = spatialBalance(g, [id])
-  phaseContact(g, id, 0.01)
-  expect(liquidAt(g.world.space, id)).toBeLessThan(100)
-  expect(g.world.space.liquids.get(id)!.layers[0]!.temp).toBeLessThan(t + 3)
-  const after = spatialBalance(g, [id])
-  expect(after.moles[r.id]).toBeCloseTo(before.moles[r.id]!, 6)
-  expect(Math.abs(after.heat - before.heat)).toBeLessThan(1e-5)
-  const wall = panelAt(g.world.space, cold, UP)!
-  const cap = 100000
-  wall.temp = t - 10
-  setAirStock(g, cold, { [r.gas]: (amount * 1000) / 900 }, t)
-  const initial = spatialBalance(g, [cold])
-  const n = condense(g, readAir(g, cold), wall, cap, wall.temp, 0.2, 1)
-  expect(n).toBeGreaterThan(0)
-  expect(wall.temp).toBeGreaterThan(t - 10)
-  expect(g.world.space.liquids.get(cold)!.layers[0]!.fluids[r.liquid]).toBeCloseTo(n)
-  const cooled = spatialBalance(g, [cold])
-  expect(cooled.moles[r.id]).toBeCloseTo(initial.moles[r.id]!, 7)
-  expect(cooled.heat + wall.temp * cap).toBeCloseTo(initial.heat + (t - 10) * cap, 4)
-  // Remove the base and let the new droplet fall through a real shaft.
-  build(g, [
-    { action: 'dig', cell: at(2, 0, -1) },
-    { action: 'remove', cell: cold, dir: 5 },
-  ])
-  stepLiquids(g, 1 / 30)
-  expect(liquidAt(g.world.space, at(2, 0, -1))).toBeGreaterThan(0)
-})
+test.each(PHASE_RULES.flatMap((rule) => [true, false].map((metric) => ({ rule, name: rule.name, metric }))))(
+  'A10 M4.1 $name 配对的纯相平衡、汽化、首滴冷凝与焓守恒 · 米制 $metric',
+  ({ rule: r, metric }) => {
+    const g = metric ? drySite() : lab()
+    const volume = metric ? 2250 : 1000
+    const id = at(),
+      cold = at(2)
+    build(g, [...shell(id, 1, 1, 1), ...shell(cold, 1, 1, 1)])
+    const p = FLUIDS[r.gas].triplePBar ? 10 : P_ATM_BAR
+    const t = boilAt(r, p)
+    const amount = gas(900, p, t)
+    expect(injectLiquid(g, id, { [r.liquid]: 100 }, t, 5)).toBe(100)
+    setAirStock(g, id, { [r.gas]: gas(volume - 100, p, t) }, t)
+    const tank = createBuilding('hp_tank', 0)
+    tank._capL = 1000
+    tank._maxBar = 100
+    tank.temp = t
+    tank.fluids = { [r.liquid]: 100, [r.gas]: amount }
+    exchangePhases(tank, 1, 10000)
+    phaseContact(g, id, 1)
+    expect(tank.temp).toBeCloseTo(t, 6)
+    expect(tank.fluids[r.liquid]).toBeCloseTo(100, 6)
+    expect(liquidAt(g.world.space, id)).toBeCloseTo(100, 6)
+    expect(saturationBar(r, t)).toBeCloseTo(p, 6)
+    const l = g.world.space.liquids.get(id)!.layers[0]!
+    const tankBar = gasPressure(tank.fluids[r.gas]!, 1000 - tank.fluids[r.liquid]!, tank.temp)
+    const spaceBar = readAir(g, id).pressure
+    expect(Math.abs(tankBar / spaceBar - 1)).toBeLessThan(0.01)
+    expect(Math.abs((l.temp + 273.15) / (tank.temp + 273.15) - 1)).toBeLessThan(0.01)
+    measureLab('M4.1-' + r.id, { t, tankBar, spaceBar })
+    l.temp += 3
+    const before = spatialBalance(g, [id])
+    phaseContact(g, id, 0.01)
+    expect(liquidAt(g.world.space, id)).toBeLessThan(100)
+    expect(g.world.space.liquids.get(id)!.layers[0]!.temp).toBeLessThan(t + 3)
+    const after = spatialBalance(g, [id])
+    expect(after.moles[r.id]).toBeCloseTo(before.moles[r.id]!, 6)
+    expect(Math.abs(after.heat - before.heat)).toBeLessThan(1e-5)
+    const wall = panelAt(g.world.space, cold, UP)!
+    const cap = 100000
+    wall.temp = t - 10
+    setAirStock(g, cold, { [r.gas]: gas(volume, p, t) }, t)
+    const initial = spatialBalance(g, [cold])
+    const n = condense(g, readAir(g, cold), wall, cap, wall.temp, 0.2, 1)
+    expect(n).toBeGreaterThan(0)
+    expect(wall.temp).toBeGreaterThan(t - 10)
+    expect(g.world.space.liquids.get(cold)!.layers[0]!.fluids[r.liquid]).toBeCloseTo(n)
+    const cooled = spatialBalance(g, [cold])
+    expect(cooled.moles[r.id]).toBeCloseTo(initial.moles[r.id]!, 7)
+    expect(cooled.heat + wall.temp * cap).toBeCloseTo(initial.heat + (t - 10) * cap, 4)
+    // Remove the base and let the new droplet fall through a real shaft.
+    build(g, [
+      { action: 'dig', cell: at(2, 0, -1) },
+      { action: 'remove', cell: cold, dir: 5 },
+    ])
+    stepLiquids(g, 1 / 30)
+    expect(liquidAt(g.world.space, at(2, 0, -1))).toBeGreaterThan(0)
+  },
+)
 
 test('M4.2 干空气允许 20 ℃ 蒸发；饱和时无净变化；低于三相点和超临界区保留库存', () => {
   const g = lab(),
@@ -263,35 +268,39 @@ test('M5.2 冻堵限制取样，穿过存读档后加热再开放，质量按物
   }
 })
 
-test('M5.3 固液物质没有气相也能在设备和空间换相，满格冻结膨胀受限且不能回填', () => {
-  const b = createBuilding('tank', 1)
-  b.fluids = { heavy: 1 }
-  b.temp = -1
-  exchangePhases(b, 1, 100)
-  expect(b.frozen?.heavy).toBeGreaterThan(0)
-  b.temp = 5
-  exchangePhases(b, 1, 100)
-  expect(b.frozen).toBeUndefined()
-  const g = lab(),
-    id = at(0, 0, -1),
-    s = g.world.space
-  build(g, [{ action: 'dig', cell: id }])
-  injectLiquid(g, id, { water: 1000 }, -10, 3)
-  exchangeSolids(g, id, 1)
-  expect(s.deposits.size).toBe(0)
-  stepLiquids(g, 0.1)
-  const initial = s.liquids.get(id)!.layers[0]!
-  // A new side opening creates expansion room.
-  expect(initial.liters).toBe(1000)
-  const cell = at(1, 0, -1)
-  build(g, [{ action: 'dig', cell }])
-  stepLiquids(g, 0.1)
-  expect(liquidAt(s, id)).toBeLessThan(1000)
-  exchangeSolids(g, id, 1)
-  expect(s.deposits.size).toBeGreaterThan(0)
-  expect(gasVolume(g.world, id)).toBeGreaterThanOrEqual(0)
-  expect(editSpace(g, [{ action: 'fill', cell: id }])).toMatchObject({ ok: false })
-})
+test.each([false, true])(
+  'A10 M5.3 固液物质没有气相也能在设备和空间换相，满格冻结膨胀受限且不能回填 · 米制 %s',
+  (metric) => {
+    const b = createBuilding('tank', 1)
+    b.fluids = { heavy: 1 }
+    b.temp = -1
+    exchangePhases(b, 1, 100)
+    expect(b.frozen?.heavy).toBeGreaterThan(0)
+    b.temp = 5
+    exchangePhases(b, 1, 100)
+    expect(b.frozen).toBeUndefined()
+    const g = metric ? drySite() : lab(),
+      volume = metric ? 2250 : 1000,
+      id = at(0, 0, -1),
+      s = g.world.space
+    build(g, [{ action: 'dig', cell: id }])
+    expect(injectLiquid(g, id, { water: volume }, -10, 3)).toBe(volume)
+    exchangeSolids(g, id, 1)
+    expect(s.deposits.size).toBe(0)
+    stepLiquids(g, 0.1)
+    const initial = s.liquids.get(id)!.layers[0]!
+    // A new side opening creates expansion room.
+    expect(initial.liters).toBe(volume)
+    const cell = at(1, 0, -1)
+    build(g, [{ action: 'dig', cell }])
+    stepLiquids(g, 0.1)
+    expect(liquidAt(s, id)).toBeLessThan(volume)
+    exchangeSolids(g, id, 1)
+    expect(s.deposits.size).toBeGreaterThan(0)
+    expect(gasVolume(g.world, id)).toBeGreaterThanOrEqual(0)
+    expect(editSpace(g, [{ action: 'fill', cell: id }])).toMatchObject({ ok: false })
+  },
+)
 test('M4.4 相同物性、相同分压的两种蒸气平分冷壁热容，顺序不决定冷凝量', () => {
   for (const reverse of [false, true]) {
     const g = lab(),

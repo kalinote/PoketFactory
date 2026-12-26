@@ -1,3 +1,4 @@
+import { drySite } from '../../scripts/metric-sites'
 import { test, expect } from 'vitest'
 import { LiquidMotion, pulseOpacity } from '@/rendering/liquidMotion'
 import { stepLiquids } from '@/simulation/space/liquid'
@@ -5,8 +6,9 @@ import { addLiquid } from '@/simulation/space/matter'
 import { columnAt } from '@/world/space/surface'
 import { at, build, lab, place, sumWater } from './z-helpers'
 
-test('六路同时灌入接近满水的池子，表面短暂分层不闪出落水圈', () => {
-  const g = lab(),
+test.each([false, true])('六路同时灌入接近满水的池子，表面短暂分层不闪出落水圈 · 米制 %s', (metric) => {
+  const capacity = metric ? 2250 : 3600
+  const g = metric ? drySite() : lab(),
     w = g.world,
     s = w.space
   delete s.liters
@@ -19,7 +21,7 @@ test('六路同时灌入接近满水的池子，表面短暂分层不闪出落�
     cells.flatMap(([x, y]) => [-1, -2].map((z) => ({ action: 'dig' as const, cell: at(x, y, z) }))),
   )
   for (const [x, y] of cells)
-    for (const z of [-1, -2]) addLiquid(s, at(x, y, z), { water: z === -1 ? 3550 : 3600 }, 20)
+    for (const z of [-1, -2]) addLiquid(s, at(x, y, z), { water: z === -1 ? capacity - 50 : capacity }, 20)
   const motion = new LiquidMotion()
   let detached = 0,
     visibleFlows = 0,
@@ -40,7 +42,7 @@ test('六路同时灌入接近满水的池子，表面短暂分层不闪出落�
   expect(detached).toBeGreaterThan(0)
   expect(visibleFlows).toBeGreaterThan(0)
   expect(splashes).toBe(0)
-  expect(sumWater(g)).toBeCloseTo(48 * 7150 + 6 * 200 * 2, 4)
+  expect(sumWater(g)).toBeCloseTo(48 * (2 * capacity - 50) + 6 * 200 * 2, 4)
 })
 
 test('持续落水和稳定水流可见，短暂反向不会使箭头掉头，暂停冻结，切层清理', () => {

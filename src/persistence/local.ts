@@ -6,8 +6,8 @@ import { restoreJson } from './json/restore'
 import { serializeGame } from './json/serialize'
 import { SAVE_KEY } from './version'
 
-export const SPACE_BACKUP_KEY = SAVE_KEY + '_before_space'
-export const TERRAIN_BACKUP_KEY = SAVE_KEY + '_before_terrain'
+import { saveOriginal, SPACE_BACKUP_KEY, TERRAIN_BACKUP_KEY } from './backups'
+export { SPACE_BACKUP_KEY, TERRAIN_BACKUP_KEY }
 const backedUp = new WeakSet<GameState['world']['space']>()
 
 function report(game: GameState, status: SaveStatus) {
@@ -23,7 +23,7 @@ export function saveGame(game: GameState, replace = false): boolean {
     const space = game.world.space
     if (space.enabled && !backedUp.has(space)) {
       const old = game.storage.getItem(SAVE_KEY)
-      if (old && !JSON.parse(old)?.space) game.storage.setItem(SPACE_BACKUP_KEY, old)
+      if (old && !JSON.parse(old)?.space) saveOriginal(game.storage, SPACE_BACKUP_KEY, old)
       backedUp.add(space)
     }
     game.storage.setItem(SAVE_KEY, JSON.stringify(serializeGame(game)))
@@ -40,10 +40,9 @@ export function saveGame(game: GameState, replace = false): boolean {
 export function upgradeTerrain(game: GameState, candidate: GameState, original?: string) {
   if (candidate.world.space.hydrology) return
   const store = game.storage
-  if (store && !store.getItem(TERRAIN_BACKUP_KEY)) {
+  if (store) {
     const backup = original ?? JSON.stringify(serializeGame(candidate))
-    store.setItem(TERRAIN_BACKUP_KEY, backup)
-    if (store.getItem(TERRAIN_BACKUP_KEY) !== backup) throw Error('迁移备份未能保存')
+    saveOriginal(store, TERRAIN_BACKUP_KEY, backup)
   }
   initializeWatershed(candidate, 'legacy')
   if (unsupported(candidate.world) !== null) throw Error('旧厂支撑冲突，保留原档')

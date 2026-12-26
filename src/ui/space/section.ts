@@ -20,6 +20,7 @@ import { intensity } from '@/rendering/liquidMotion'
 import { drawContents, layerColor } from '@/rendering/matter'
 import { game } from '@/app/session'
 import { COLS, ROWS } from '@/data/balance'
+import { METRIC, depthM } from '@/data/scale'
 import { formatLevel, plates } from '@/data/structure'
 import { buildingAt, cellId, cellVolume, DOWN, panelAt, solid, UP } from '@/world/space/geometry'
 import { columnAt } from '@/world/space/surface'
@@ -84,10 +85,18 @@ export function sliceDetail() {
     f = ws.focus!,
     id = cellId(f.x, f.y, w.level),
     cell = w.space.liquids.get(id)
-  if (!cell) return formatLevel(w.level) + ' · 点剖面定位高度'
+  if (!cell)
+    return (
+      formatLevel(w.level) +
+      (w.space.scale === METRIC ? ' · ' + w.level + ' m · 点选切层' : ' · 点剖面定位高度')
+    )
   const key = Object.keys(cell.layers.at(-1)!.fluids)[0]!
   const amount = cell.liters < 0.01 ? '<0.01' : Number(cell.liters.toFixed(2)).toLocaleString('zh-CN')
   const pct = (100 * cell.liters) / cellVolume(w, id)
+  if (w.space.scale === METRIC) {
+    const depth = depthM(cell.liters, cellVolume(w, id))
+    return amount + ' L · ' + (depth < 0.01 ? '<0.01' : Number(depth.toFixed(2))) + ' m · ' + liquidState(id)
+  }
   return (
     (FLUIDS[key]?.name ?? '液体') +
     ' ' +

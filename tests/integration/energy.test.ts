@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { drySite } from '../../scripts/metric-sites'
 import { createGame } from '@/core/state'
 import { createBuilding, createLegacyBuilding } from '@/buildings/factory'
 import { getBuildingAt, setBuildingAt, makeEmptyGrid } from '@/world/grid'
@@ -21,8 +22,8 @@ import { decodeAndApplySaveString } from '@/persistence/codec/decode'
 import { encodeSaveString } from '@/persistence/codec/encode'
 import { loadGame, saveGame } from '@/persistence/local'
 
-function setup() {
-  const g = createGame()
+function setup(metric = false) {
+  const g = metric ? drySite() : createGame()
   g.world.grid = makeEmptyGrid()
   initEnvTempGrid(g)
   const cell = createLegacyBuilding('cell', 1)
@@ -150,8 +151,8 @@ test('电解槽只接受部分气体时保留差额，堵塞降到零耗电，�
   expect(el.waterInL).toBe(rem)
   expect(el.energy?.drawKW).toBe(0)
 })
-test('压缩后储气，断开电机再膨胀回电，热损耗与电功分别记录', () => {
-  const { g } = setup()
+test.each([false, true])('A11 压缩后储气，断开电机再膨胀回电，热损耗与电功分别记录 · 米制 %s', (metric) => {
+  const { g } = setup(metric)
   const comp = Object.assign(createBuilding('compressor', 1), { powered: true, powerRatio: 1 })
   const gas = createBuilding('pipe', 1),
     stored = createBuilding('hp_tank', 1)
@@ -254,8 +255,8 @@ test('本地与 PF 保存分排口、反应进度、积压的产物和水', asyn
     expect(getBuildingAt(g, 21, 26)).toMatchObject({ waterInL: 1.35, pendingGas: { h2: 15.2 } })
   }
 })
-test('火炉燃煤产生烟气与热量，不能直接供电', () => {
-  const { g } = setup()
+test.each([false, true])('A11 火炉燃煤产生烟气与热量，不能直接供电 · 米制 %s', (metric) => {
+  const { g } = setup(metric)
   const furnace = createBuilding('furnace', 1)
   furnace.fuelBuf.push({ type: 'coal', temp: 25 })
   setBuildingAt(g, 3, 4, furnace)

@@ -662,3 +662,39 @@
   border-color: #38bdf8;
   background: rgba(30, 41, 59, 0.96);
 }
+
+#worldScale {
+  background: #142630;
+  border: 1px solid #38515b;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+#scaleName {
+  color: #8ce3d1;
+}
+#scaleInfo {
+  display: block;
+  color: #c2d3da;
+  margin-top: 3px;
+  font-size: 12px;
+}
+#scaleResult {
+  color: #ffd392;
+  line-height: 1.55;
+}
+#scaleResult,
+#applyScale {
+  flex-basis: 100%;
+}
+#metricBackups {
+  width: 100%;
+  margin-top: 6px;
+  min-height: 44px;
+}
