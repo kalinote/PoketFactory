@@ -39,6 +39,15 @@ export interface LiquidLayer {
   viscosity: number
   conductivity: number
 }
+export interface LiquidCurrent {
+  dir: Face
+  rate: number
+  inlets?: number
+  /** Face-indexed signed L/s, positive inward. */
+  faces?: number[]
+  /** Elevation of an upstream sill over a compressed waterfall. */
+  lips?: number[]
+}
 export interface LiquidCell {
   /** Bottom to top, dense to light. */
   layers: LiquidLayer[]
@@ -144,6 +153,6 @@ export interface Space {
   active: number
   flows: Map<number, number>
   /** Strongest current, plus the horizontal faces that actually received liquid this tick. */
-  currents: Map<number, { dir: Face; rate: number; inlets?: number }>
+  currents: Map<number, LiquidCurrent>
   phaseRates: Map<number, number>
 }

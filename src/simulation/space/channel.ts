@@ -1,10 +1,11 @@
 import type { WorldState } from '@/core/types/game'
-import type { Face, LiquidLayer, Space } from '@/core/types/space'
+import type { Face, LiquidCurrent, LiquidLayer, Space } from '@/core/types/space'
 import { AREA } from '@/data/atmosphere'
 import { AMBIENT_TEMP } from '@/data/balance'
 import { liquidRules } from '@/data/phase'
 import {
   adjacent,
+  opposite,
   cellVolume,
   cellId,
   faceKey,
@@ -18,6 +19,7 @@ import { getFluidPhasePoints } from '../fluid/properties'
 import { drive, transfer, landingHead, type Momentum } from './momentum'
 import { mobility, layer, scaled } from '../fluid/liquids'
 import { absorption } from '../fluid/solutions'
+import { measure } from './current'
 import { addLiquid } from './matter'
 import { fluidEnthalpy } from '../fluid/balance'
 import { saturationBar, surfaceRate } from '../thermal/phase'
@@ -43,9 +45,7 @@ interface Column {
   fluid: LiquidLayer
   delta: number
   impact?: number
-  inlets?: number
-  flow: number
-  dir: Face
+  current?: LiquidCurrent
   slow: boolean
 }
 interface Reach {
@@ -285,8 +285,6 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
         fluid: l,
         key,
         delta: 0,
-        flow: 0,
-        dir: 0,
         slow: false,
       }
       columns[xy] = c
@@ -325,8 +323,6 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
           fluid: c.fluid,
           key: c.key,
           delta: 0,
-          flow: 0,
-          dir: 0,
           slow: false,
         }
       }
@@ -359,6 +355,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     const wet = src.level - edge
     if (wet <= 0) return
     const depth = Math.ceil(wet)
+    let lip = edge
     let width = depth
     // A solid partition only blocks the storeys it actually spans.
     // A stream can cross over a low wall or under a suspended one.
@@ -367,7 +364,10 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       width = 0
       for (let z = edge; z < src.level; z++) {
         if (panelAt(s, cellId(0, 0, z) + a.xy, d)) continue
-        if (!width) available = src.level - z
+        if (!width) {
+          lip = z
+          available = src.level - z
+        }
         width++
       }
       if (!width) return
@@ -378,15 +378,12 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     const n = (transfer(velocity * speed, available, dt) * src.cap * width) / depth
     if (n < 1e-8) return
     next.set(key, (sign * n) / (src.cap * dt * speed))
-    dst.inlets = (dst.inlets ?? 0) | (1 << (sign > 0 ? (d + 2) % 4 : d))
+    const dir = sign > 0 ? d : opposite[d]
+    src.current = measure(src.current, dir, -n / dt)
+    dst.current = measure(dst.current, opposite[dir], n / dt, lip > dst.level ? lip : undefined)
     if (a.variable || b.variable) carry(s, src, dst, n)
     a.delta -= sign * n
     b.delta += sign * n
-    for (const p of [a, b])
-      if (p.flow < n) {
-        p.flow = n
-        p.dir = velocity > 0 ? d : d === 1 ? 3 : 0
-      }
   }
   // Stable row-major graph, one signed flux per edge. The bounded
   // coefficient shares capacity between all four simultaneous neighbours.
@@ -398,7 +395,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       }
     }
   for (const c of columns)
-    if (c && !c.slow && c.flow) {
+    if (c && !c.slow && c.current) {
       if (c.delta || c.incoming) resize(s, c)
       const at =
         c.fluid.liters + c.delta > c.cap && !c.dry
@@ -406,7 +403,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
           : s.liquids.has(c.id)
             ? c.id
             : adjacent(s, c.id, DOWN)
-      s.currents.set(at, { dir: c.dir, rate: c.flow / dt, inlets: c.inlets })
+      s.currents.set(at, c.current)
       s.flows.set(at, c.delta / dt)
     }
   for (const id of s.liquids.keys()) {

@@ -6,11 +6,12 @@ import { workshop as ws, suspended } from '@/ui/space/state'
 import { ui } from '@/ui/state'
 import { canvasContext } from '@/ui/dom'
 import { columnAt, type Column } from '@/world/space/surface'
-import { cellId, cellVolume, DOWN, terrain, adjacent, solid, liquidAt } from '@/world/space/geometry'
+import { cellId, cellVolume, terrain } from '@/world/space/geometry'
 import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
 import { projectDevices } from './projection'
-import { LiquidMotion, pulseOpacity } from './liquidMotion'
+import { drawWaves } from './liquidWaves'
+import { LiquidMotion } from './liquidMotion'
 
 const motion = new LiquidMotion()
 
@@ -139,62 +140,13 @@ function pool(
   const t = motion.time
   texture(seed, strata.length)
   if (seed % 4 === 1) {
+    ctx.globalAlpha *= 0.42 + Math.sin(t * 1.2 + seed) * 0.23
     const x = 10 + Math.sin(t * 1.6 + seed) * 2,
       y = 7 + (seed % 18)
     box(x, y, 6, 1.4, '#bcfaff77')
     box(x + 6, y - 1.4, 9, 1.4, '#bcfaff77')
   }
   ctx.globalAlpha = 1
-  if (current && current.strength > 0.18) {
-    const phase = (t * 0.77 + seed * 0.618034) % 1
-    ctx.save()
-    ctx.translate(19, 19)
-    ctx.globalAlpha = coverage * (current.strength - 0.18) * 0.95 * pulseOpacity(phase)
-    ctx.lineWidth = 1.65
-    ctx.strokeStyle = '#bafdf3d1'
-    ctx.beginPath()
-    if (current.dir >= 4) {
-      ctx.arc(0, 0, 4 + 5 * (current.dir === DOWN ? 1 - phase : phase), 0, 2 * Math.PI)
-    } else {
-      const across = current.dir % 2 ? ([0, 2] as const) : ([1, 3] as const)
-      const narrow = across.every((d) => solid(w, adjacent(s, c.liquid, d)))
-      const next = adjacent(s, c.liquid, current.dir)
-      const drop =
-        next >= 0 &&
-        !solid(w, adjacent(s, next, DOWN)) &&
-        liquidAt(s, next) < liquidAt(s, c.liquid) - cellVolume(w, c.liquid) * 0.15
-      ctx.rotate((current.dir * Math.PI) / 2)
-      // Short travelling glints describe the current without turning a
-      // full basin into an arrow grid. Chevrons mark constrictions.
-      if (drop) {
-        for (const r of [4, 10]) {
-          const radius = r + phase * 5
-          ctx.moveTo(radius, -15)
-          ctx.ellipse(0, -15, radius, radius * 0.42, 0, 0, Math.PI)
-        }
-      }
-      if (narrow) {
-        for (const y of [-6, 10]) {
-          const cy = y + 5 - 12 * phase
-          ctx.moveTo(-5, cy + 3)
-          ctx.lineTo(0, cy)
-          ctx.lineTo(5, cy + 3)
-        }
-      } else {
-        ctx.strokeStyle = seed % 5 === 1 ? '#bafff2a8' : '#bafdf358'
-        ctx.translate((seed % 13) - 6, 7 - 14 * phase)
-        ctx.moveTo(0, 6)
-        ctx.lineTo(0, -6)
-        if (seed % 5 === 1) {
-          ctx.moveTo(-3, -2)
-          ctx.lineTo(0, -6)
-          ctx.lineTo(3, -2)
-        }
-      }
-    }
-    ctx.stroke()
-    ctx.restore()
-  }
   if (depth < 0.08) return
   if ((layer?.temp ?? 0) > 80 || (s.phaseRates.get(c.liquid) ?? 0) > 1e-4) {
     ctx.strokeStyle = '#ffe4ad'
@@ -223,7 +175,7 @@ export function drawRelief(
   const w = displayWorld(),
     level = game.world.level,
     s = w.space
-  motion.begin(w, visualDt)
+  motion.begin(w, visualDt, game.runtime.speedMult)
   const project = projectDevices(w)
   const cols = new Map<number, Column>()
   const get = (x: number, y: number) => {
@@ -265,19 +217,6 @@ export function drawRelief(
       const flow = motion.sample(w, id, c)
       if (wet) pool(w, c, seed, flow, project)
       else project(c)
-      if (flow && flow.splash > 0.18) {
-        const l = s.liquids.get(flow.drop)?.layers.at(-1)
-        const pulse = (motion.time * 1.1 + seed * 0.381966) % 1
-        ctx.save()
-        ctx.globalAlpha = (flow.splash - 0.18) * 0.88 * pulseOpacity(pulse)
-        ctx.strokeStyle = ctx.fillStyle = l ? layerColor(l) : '#97e1eb'
-        ctx.lineWidth = 1.6
-        ctx.beginPath()
-        ctx.ellipse(19, 23, 3 + 10 * pulse, 2 + 5 * pulse, 0, 0, Math.PI * 2)
-        ctx.stroke()
-        ctx.fillRect(18, 6 + 13 * pulse, 2, 5)
-        ctx.restore()
-      }
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
@@ -308,6 +247,11 @@ export function drawRelief(
         edge(1, x + 1, y)
         edge(0, x, y - 1)
         edge(2, x, y + 1)
+      }
+      if (flow && flow.reach >= 1) {
+        const layer =
+          s.liquids.get(c.drop ?? c.liquid)?.layers.at(-1) ?? s.liquids.get(flow.drop)?.layers.at(-1)
+        drawWaves(ctx, flow, seed, Math.min(1, c.depth / 0.08), layer ? layerColor(layer) : '#97e1eb')
       }
       if (level > 0 && c.bed < level) box(0, 0, 38, 38, '#1028374a')
       ctx.restore()

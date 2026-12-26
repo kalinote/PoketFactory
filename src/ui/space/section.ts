@@ -16,7 +16,8 @@ import {
   opposite,
 } from '@/world/space/geometry'
 import type { Position } from '@/core/types/building'
-import { drawContents } from '@/rendering/matter'
+import { intensity } from '@/rendering/liquidMotion'
+import { drawContents, layerColor } from '@/rendering/matter'
 import { game } from '@/app/session'
 import { COLS, ROWS } from '@/data/balance'
 import { formatLevel, plates } from '@/data/structure'
@@ -72,7 +73,7 @@ function liquidState(id: number) {
   if (!aperture(panel)) return '底板承托'
   if (!clearFace(w, id, DOWN, below, panel) || !roomOpening(w, id, below, DOWN)) return '通路封闭'
   if (gasVolume(w, below) < cellVolume(w, below) * 1e-7) return '积液'
-  if (s.currents.get(id)?.dir === DOWN) return '下落中'
+  if ((s.currents.get(id)?.faces?.[DOWN] ?? 0) < 0) return '下落中'
   const density = s.liquids.get(id)?.layers[0]?.density ?? 0
   return readAir(game, below).pressure >= surface(game, id).head + density * GRAVITY_BAR
     ? '气体背压'
@@ -153,6 +154,32 @@ export function drawSlice() {
       const trace = amount > 0 && amount * dy * scale < cap
       drawContents(ctx, s, id, cap, x + 1, y, dx - 2, dy, true)
       if (amount > 0) {
+        // The open-channel solver skips empty intermediate cells.
+        // Project the measured spill only in the plane of the slice.
+        const flow = s.currents.get(id)
+        if (flow?.lips) {
+          for (const side of sides) {
+            const lip = flow.lips[side]
+            if (lip === undefined) continue
+            const start = (top + 1 - lip) * dy
+            if (h - start < 3) continue
+            const strength = intensity((flow.faces?.[side] ?? 0) / cap)
+            const width = 3 + 11 * strength
+            const left = side === sides[0] ? x + 1 : x + dx - width - 1
+            ctx.save()
+            ctx.fillStyle = layerColor(s.liquids.get(id)!.layers.at(-1)!)
+            ctx.globalAlpha = strength
+            ctx.fillRect(left, start, width, h - start)
+            ctx.fillStyle = '#f4fff9'
+            for (let v = 0; v < Math.ceil((h - start) / dy); v++) {
+              const shift = (game.runtime.beltAnimTime * 1.2 + u * 0.13) % 1
+              const sy = start + (v + shift) * dy
+              if (sy < h) ctx.fillRect(left + width * 0.4, sy, 2, Math.min(12, h - sy))
+            }
+            ctx.fillRect(left - 1, h - 2, width + 2, 3)
+            ctx.restore()
+          }
+        }
         const state = liquidState(id)
         ctx.fillStyle = '#b1f7ff'
         if (trace) ctx.fillRect(x + dx / 2 - 2, Math.max(y, h - 4), 4, 4)

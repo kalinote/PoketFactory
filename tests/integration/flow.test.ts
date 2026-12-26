@@ -1,3 +1,5 @@
+import { LiquidMotion, intensity } from '@/rendering/liquidMotion'
+import { columnAt } from '@/world/space/surface'
 import { LIQUID_KEYS } from '@/data/fluids'
 import { test, expect } from 'vitest'
 import { build, at, lab } from './z-helpers'
@@ -146,4 +148,99 @@ test.each(LIQUID_KEYS)('FLOW 通用输运 %s 在相变前可从河源流入并�
     .flatMap((c) => c.layers)
     .reduce((sum, l) => sum + (l.fluids[key] ?? 0), 0)
   expect(stock).toBeCloseTo(540 + b.total, 6)
+})
+
+test.each([true, false])('FLOW-4 相向汇流保留双侧读数，子步平均与实际净增量一致，河道优化 %s', (channels) => {
+  const end = at(2, 0, -1)
+  const g = basin([src, dst, end], channels)
+  const w = g.world,
+    s = w.space
+  for (const id of [src, end]) addLiquid(s, id, { water: 540 }, 25)
+  stepLiquids(g, 3 * dt)
+  const flow = s.currents.get(dst)!
+  const actual = liquidAt(s, dst) / (3 * dt)
+  expect(s.flows.get(dst)).toBeCloseTo(actual, 6)
+  expect(flow.faces?.[1]).toBeCloseTo(actual / 2, 6)
+  expect(flow.faces?.[3]).toBeCloseTo(actual / 2, 6)
+  expect(flow.inlets).toBe(10)
+  const m = new LiquidMotion()
+  m.begin(w, dt)
+  const frame = m.sample(w, at(1), columnAt(w, 15, 20))!
+  expect(frame.collision).toBeGreaterThan(0.2)
+  expect(frame.vx).toBeCloseTo(0, 6)
+  expect(frame.vy).toBeCloseTo(0, 6)
+})
+
+test.each(LIQUID_KEYS)('FLOW-4 %s 真实落差形成入流侧瀑布，平底不产生瀑布', (key) => {
+  for (const deep of [false, true]) {
+    const ids = deep ? [src, dst, at(1, 0, -2), at(1, 0, -3)] : [src, dst]
+    const g = basin(ids),
+      w = g.world,
+      s = w.space
+    w.media.clear()
+    addLiquid(s, src, { [key]: 540 }, 25)
+    stepLiquids(g, dt)
+    const motion = new LiquidMotion()
+    const c = columnAt(w, 15, 20)
+    motion.begin(w, dt)
+    const frame = motion.sample(w, at(1), c)!
+    expect(frame.streams[3]!.fall > 0).toBe(deep)
+    for (const side of [0, 1, 2]) expect(frame.streams[side]!.fall).toBe(0)
+    if (!deep) expect(frame.vx).toBeGreaterThan(0)
+    expect(ids.reduce((sum, id) => sum + liquidAt(s, id), 0)).toBeCloseTo(540, 7)
+  }
+})
+
+test('FLOW-4 同向穿流、缓流、急流、转向、暂停和静水衰减', () => {
+  const g = basin([src, dst, at(2, 0, -1)]),
+    w = g.world,
+    s = w.space
+  addLiquid(s, dst, { water: 1800 }, 25)
+  const c = columnAt(w, 15, 20)
+  const motion = new LiquidMotion()
+  function sample(elapsed = dt) {
+    motion.begin(w, elapsed)
+    return motion.sample(w, at(1), c)
+  }
+  expect(sample()).toBeUndefined()
+  function drift(rate: number) {
+    s.currents.set(dst, { dir: 1, rate, faces: [0, -rate, 0, rate, 0, 0] })
+    for (let i = 0; i < 24; i++) sample()
+    const old = sample()!.driftX
+    const frame = sample()!
+    expect(frame.streams[3]!.rebound).toBe(0)
+    expect(frame.collision).toBe(0)
+    return { shift: (frame.driftX - old + 1) % 1, power: intensity(frame.vx) }
+  }
+  const calm = drift(12),
+    rapid = drift(1200)
+  expect(calm.shift).toBeGreaterThan(0)
+  expect(rapid.shift).toBeGreaterThan(calm.shift)
+  expect(rapid.power).toBeGreaterThan(calm.power)
+  const frozen = structuredClone(sample()!)
+  s.currents.set(dst, { dir: 3, rate: 1200, faces: [0, 1200, 0, -1200, 0, 0] })
+  expect(sample(0)).toEqual({ ...frozen, frame: frozen.frame + 1 })
+  expect(sample()!.vx).toBeGreaterThan(0)
+  for (let i = 0; i < 30; i++) sample()
+  expect(sample()!.vx).toBeLessThan(0)
+  s.currents.clear()
+  for (let i = 0; i < 50; i++) sample()
+  expect(sample()!.vx).toBeCloseTo(0, 5)
+})
+
+test('FLOW-4 撞墙回卷局限在来流对面的封闭边，不产生穿墙流量', () => {
+  const end = at(2, 0, -1)
+  const g = basin([src, dst, end]),
+    w = g.world,
+    s = w.space
+  build(g, [{ action: 'panel', cell: dst, dir: 1, material: 'iron', fitting: 'wall' }])
+  addLiquid(s, src, { water: 1200 }, 25)
+  stepLiquids(g, dt)
+  const m = new LiquidMotion()
+  m.begin(w, dt)
+  const state = m.sample(w, at(1), columnAt(w, 15, 20))!
+  expect(state.streams[3]!.rebound).toBeGreaterThan(0)
+  expect(state.streams[1]!.rebound).toBe(0)
+  expect(s.currents.get(dst)?.faces?.[1]).toBe(0)
+  expect(liquidAt(s, end)).toBe(0)
 })

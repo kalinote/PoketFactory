@@ -1,10 +1,11 @@
+import { measure, accumulate, finish } from './current'
 import { drive, transfer, landingHead, type Momentum } from './momentum'
 import { stepChannels, detailedCells, coalesced, openColumn } from './channel'
 import { hydraulicsAtRest } from './rest'
 import { fluidEnthalpy } from '../fluid/balance'
 import { portMeter } from './meter'
 import type { Amounts } from '@/core/types/material'
-import type { Face, Panel } from '@/core/types/space'
+import type { Face, LiquidCurrent, Panel } from '@/core/types/space'
 import type { GameState, WorldState } from '@/core/types/game'
 import { DIRECTIONS } from '@/core/directions'
 import { AREA } from '@/data/atmosphere'
@@ -376,15 +377,9 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
       }
       for (const id of [f.from, f.to]) {
         if (id < 0) continue
-        let current = s.currents.get(id)
-        if (!current) {
-          current = { dir: f.dir, rate: moved / dt }
-          s.currents.set(id, current)
-        } else if (moved / dt > current.rate) {
-          current.dir = f.dir
-          current.rate = moved / dt
-        }
-        if (id === f.to && f.dir < 4) current.inlets = (current.inlets ?? 0) | (1 << opposite[f.dir])
+        const entering = id === f.to
+        const side = entering ? opposite[f.dir] : f.dir
+        s.currents.set(id, measure(s.currents.get(id), side, (entering ? moved : -moved) / dt))
       }
       if (f.from >= 0) s.flows.set(f.from, (s.flows.get(f.from) ?? 0) - moved / dt)
       if (f.to >= 0) s.flows.set(f.to, (s.flows.get(f.to) ?? 0) + moved / dt)
@@ -803,12 +798,16 @@ export function stepLiquids(game: GameState, dt: number) {
   }
   if (resting || (!s.liquids.size && !s.changed.size)) return
   const steps = Math.ceil(dt * 30)
+  const totals = steps > 1 ? new Map<number, LiquidCurrent>() : undefined
   for (let i = 0; i < steps; i++) {
     const previous = s.momentum ?? new Map<number, number>()
     const work = stepChannels(game.world, dt / steps, previous)
-    if (work && !work.active.length && !work.fringe.length) continue
-    fall(game, dt / steps, previous)
-    relaxSurface(game, dt / steps)
-    levelLiquids(game, dt / steps, previous)
+    if (!work || work.active.length || work.fringe.length) {
+      fall(game, dt / steps, previous)
+      relaxSurface(game, dt / steps)
+      levelLiquids(game, dt / steps, previous)
+    }
+    if (totals) accumulate(s, totals, steps)
   }
+  if (totals) finish(s, totals)
 }
