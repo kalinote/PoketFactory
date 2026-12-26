@@ -9,6 +9,7 @@ import {
   depositAt,
   FACES,
   gasVolume,
+  MIN_VENT_L,
   heightOf,
   opposite,
   panelAt,
@@ -93,7 +94,7 @@ export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.s
     return solid(w, id) || solid(w, other) ? 0 : roomOpening(w, id, other, d)
   }
   const open = aperture(p) * clearFace(w, id, d, other, p)
-  if (!open || gasVolume(w, id) < 1e-7 || (other >= 0 && gasVolume(w, other) < 1e-7)) return 0
+  if (!open || gasVolume(w, id) < MIN_VENT_L || (other >= 0 && gasVolume(w, other) < MIN_VENT_L)) return 0
   // Condensate falling through an open shaft does not span the whole
   // section. A flooded cell or a submerged aperture still seals it.
   if (d >= UP) {

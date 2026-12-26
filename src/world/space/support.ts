@@ -43,7 +43,7 @@ function edges(p: Panel) {
 function foundation(w: WorldState, id: number) {
   while (id >= 0) {
     if (!solid(w, id)) return false
-    if (heightOf(id) < 0 || !w.space.changed.has(id)) return true
+    if (heightOf(id) < 0 || (!w.space.changed.has(id) && !w.space.replacedRocks?.has(id))) return true
     id = adjacent(w.space, id, DOWN)
   }
   return true

@@ -12,10 +12,9 @@ for (const [width, height] of [
     test('画出缺角轮廓，调墙高，按实际边计价，不补板，整批可撤销', async ({ page }, info) => {
       test.setTimeout(90000)
       const errors = await emptySite(page, false)
-      const { pan, pos, mark, menu, params, field, confirm, hit } = site(page, touch)
+      const { pan, pos, equip, params, field, confirm, hit } = site(page, touch)
       await pan()
-      await mark(0, -0.4)
-      await menu('wall')
+      await equip('wall')
       // An L with three cells on the first row, one on the second. Move
       // back one edge, skip an event in a straight run and turn within a cell.
       const points = [

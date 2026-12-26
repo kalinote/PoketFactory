@@ -96,13 +96,10 @@ for (const [width, height] of [
         raw: JSON.stringify(serializeGame(g)),
       })
       const errors = await openEmptyFactory(page)
-      const { pan, hit, mark, params, field, drag, confirm, close, menu, level, layer, edge, select } = site(
-        page,
-        touch,
-      )
+      const { pan, hit, mark, params, field, drag, confirm, close, menu, level, layer, edge, select, equip } =
+        site(page, touch)
       await pan(15, 20)
-      await mark(-1, 0)
-      await hit('#zConfirm')
+      await equip('dig')
       await drag(-1, 0, 2, 1)
       await params()
       await field('zLayers', 2)
@@ -112,7 +109,7 @@ for (const [width, height] of [
       await confirm()
       await close()
       await mark()
-      await expect(page.locator('#zLocation')).toContainText('坑深 2 m')
+      await expect(page.locator('#zLocation')).toContainText('地面 -2 m')
       await menu('section')
       await expect(page.locator('#zSlice')).toBeVisible()
       await expect(page.locator('#zDetail')).toContainText('0 m')

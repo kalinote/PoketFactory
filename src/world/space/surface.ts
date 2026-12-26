@@ -1,3 +1,4 @@
+import { AREA } from '@/data/atmosphere'
 import type { WorldState } from '@/core/types/game'
 import type { Face, Panel } from '@/core/types/space'
 import {
@@ -11,6 +12,7 @@ import {
   heightOf,
   lakeCell,
   liquidAt,
+  naturalRock,
   panelAt,
   solid,
   UP,
@@ -29,6 +31,103 @@ export interface Column {
   cap: Panel | undefined
   device: number
   cut: boolean
+}
+
+// Immutable change sets are published by editSpace. The small fringe is
+// what needs a contact shadow on otherwise completely untouched ground.
+const terraces = new WeakMap<Set<number>, { tops: Map<number, number>; fringe: Set<number> }>()
+export function terracesOf(w: WorldState) {
+  const { changed, replacedRocks, maxZ } = w.space
+  const old = terraces.get(changed)
+  if (old) return old
+  const tops = new Map<number, number>(),
+    fringe = new Set<number>()
+  function mark(id: number) {
+    const z = heightOf(id)
+    if (z < 0 || (z === 0 && !solid(w, id))) return
+    const xy = id % AREA
+    if ((tops.get(xy) ?? 0) > z) return
+    tops.set(xy, Math.min(maxZ, z + 1))
+    fringe.add(xy)
+    for (const d of [0, 1, 2, 3] as const) {
+      const at = adjacent(w.space, xy, d)
+      if (at >= 0) fringe.add(at)
+    }
+  }
+  for (const id of changed) mark(id)
+  if (replacedRocks) for (const id of replacedRocks) mark(id)
+  const value = { tops, fringe }
+  terraces.set(changed, value)
+  return value
+}
+// Reuse the last projection for underground work and changed faces. For a
+// terrace, recompute only the affected columns and the four touching edges.
+// The previous index stays available to a cancelled draft or immediate undo.
+export function refreshTerraces(base: WorldState, draft: WorldState, edits: Iterable<number>) {
+  const current = terraces.get(base.space.changed)
+  if (!current) return
+  const columns = new Set<number>()
+  for (const id of edits) if (heightOf(id) >= 0) columns.add(id % AREA)
+  const s = draft.space
+  if (!columns.size) {
+    terraces.set(s.changed, current)
+    return
+  }
+  // Large rectangles are cheaper to index once from the new sparse set.
+  if (columns.size > current.tops.size + 32) return
+  const tops = new Map(current.tops),
+    fringe = new Set(current.fringe)
+  const edges = new Set(columns),
+    dirs = [0, 1, 2, 3] as const
+  for (const xy of columns) {
+    tops.delete(xy)
+    for (let z = s.maxZ; z >= 0; z--) {
+      const id = xy + cellId(0, 0, z)
+      if (solid(draft, id) && !naturalRock(draft, id)) {
+        tops.set(xy, Math.min(s.maxZ, z + 1))
+        break
+      }
+    }
+    for (const d of dirs) {
+      const at = adjacent(s, xy, d)
+      if (at >= 0) edges.add(at)
+    }
+  }
+  for (const xy of edges) {
+    if (tops.has(xy) || dirs.some((d) => tops.has(adjacent(s, xy, d)))) fringe.add(xy)
+    else fringe.delete(xy)
+  }
+  terraces.set(s.changed, { tops, fringe })
+}
+
+export function skyLevel(w: WorldState, x: number, y: number) {
+  return terracesOf(w).tops.get(cellId(x, y, 0)) ?? 0
+}
+
+/** Follow exposed terrain without changing the active plane of a machine.
+ * In a slice, a solid hit refers to that voxel (horizontal tunnelling). */
+export function terrainColumn(
+  w: WorldState,
+  x: number,
+  y: number,
+  follow: boolean,
+  reveal = false,
+  level = w.level,
+) {
+  if (!follow) return columnAt(w, x, y, level, reveal)
+  let top = skyLevel(w, x, y)
+  // An upward displacement can leave a continuous liquid column above
+  // the previous sky plane. Its upper surface is still selectable.
+  if (w.space.liquids.size) while (top < w.space.maxZ && w.space.liquids.has(cellId(x, y, top + 1))) top++
+  return columnAt(w, x, y, top, reveal)
+}
+
+/** Ordinary machinery rests on the visible floor. Special mounts such as
+ * water pumps and supported bridges are resolved by their own placement rules. */
+export function footingLevel(w: WorldState, x: number, y: number) {
+  const c = terrainColumn(w, x, y, true)
+  if (c.cut || c.liquid >= 0 || c.bed > skyLevel(w, x, y)) return skyLevel(w, x, y)
+  return c.bed
 }
 
 export function columnAt(w: WorldState, x: number, y: number, level = w.level, reveal = false): Column {
@@ -90,7 +189,7 @@ export function columnAt(w: WorldState, x: number, y: number, level = w.level, r
       break
     }
   }
-  // Immediately after dredging the entire column can be in free fall.
+  // Immediately after excavation the entire column can be in free fall.
   // Preserve its measured thickness without projecting it onto the new bed.
   if (liquid < 0 && drop !== undefined) depth = detachedDepth
   return { bed, top: Math.max(top, bed), floor, liquid, depth, cap, device, cut, drop }
@@ -123,6 +222,7 @@ export function pickFaces(
   fy: number,
   reveal = false,
   tolerance = 0.23,
+  follow = false,
 ) {
   const s = w.space
   const hits: FaceHit[] = []
@@ -130,10 +230,11 @@ export function pickFaces(
   const dirs = ([0, 1, 2, 3] as const)
     .filter((d) => distances[d]! < tolerance)
     .sort((a, b) => distances[a]! - distances[b]!)
-  const c = columnAt(w, x, y, w.level, reveal)
-  const covered = c.cap && c.bed > w.level
+  const level = follow ? skyLevel(w, x, y) : w.level
+  const c = columnAt(w, x, y, level, reveal)
+  const covered = c.cap && c.bed > level
   const seen = new Set<number>()
-  for (let z = w.level; z >= Math.min(w.level, c.bed); z--) {
+  for (let z = level; z >= Math.min(level, c.bed); z--) {
     const cell = cellId(x, y, z)
     for (const dir of dirs) {
       const k = faceKey(s, cell, dir)
@@ -159,11 +260,12 @@ export function demolitionFace(
   fy: number,
   touch: boolean,
   reveal = false,
+  follow = false,
 ) {
-  const id = cellId(x, y, w.level)
+  const id = cellId(x, y, follow ? skyLevel(w, x, y) : w.level)
   const cover = panelAt(w.space, id, UP)
   if (cover && !reveal) return cover
-  const hit = pickFaces(w, x, y, fx, fy, reveal, touch ? 0.32 : 0.23)[0]
+  const hit = pickFaces(w, x, y, fx, fy, reveal, touch ? 0.32 : 0.23, follow)[0]
   if (!hit || (hit.dir >= UP && buildingAt(w, id))) return
   return panelAt(w.space, hit.cell, hit.dir)
 }

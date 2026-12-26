@@ -154,6 +154,8 @@ export interface Space {
   levels: Map<number, WorldState>
   /** Cells whose solidity differs from the original terrain. */
   changed: Set<number>
+  /** A generated boulder was removed and its cell later filled with soil. */
+  replacedRocks?: Set<number>
   panels: Map<number, Panel>
   liquids: Map<number, LiquidCell>
   deposits: Map<number, Deposit>

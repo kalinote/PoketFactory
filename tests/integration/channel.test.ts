@@ -10,7 +10,7 @@ import { detailedCells, stepChannels, surfaceContacts } from '@/simulation/space
 import { injectColumn, planInlet, surface } from '@/simulation/space/liquid'
 import { addLiquid } from '@/simulation/space/matter'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
-import { cellId, liquidAt, siteOf, UP } from '@/world/space/geometry'
+import { cellId, gasVolume, liquidAt, siteOf, UP } from '@/world/space/geometry'
 import { shell } from '@/world/space/edit'
 import { initializeWatershed } from '@/world/watershed'
 import { setupStarterFactory } from '@/world/starter'
@@ -151,7 +151,45 @@ test.each([false, true])(
     }
     setAirStock(run, id, { n2: 2.2737367544323206e-13 }, 25)
     expect(readAir(restoreJson(raw()), id).amountSL).toBe(0)
+    // Legacy two-storey snapshots included a pin after an equal-volume
+    // swap and the tail of a rejected simultaneous flow respectively.
+    for (const trace of [2.2737367544323206e-12, 1.2978066853716434e-8]) {
+      setAirStock(run, id, { n2: trace }, 25)
+      expect(readAir(restoreJson(raw()), id).amountSL).toBe(0)
+    }
+    setAirStock(run, id, { n2: 1.01e-7 }, 25)
+    expect(() => restoreJson(raw())).toThrow('没有可用气相容积')
     setAirStock(run, id, { n2: 1e-4 }, 25)
     expect(() => restoreJson(raw())).toThrow('没有可用气相容积')
   },
 )
+
+test('T10/T14 跨层换液和多股退流不会把微量空气封在已满的液格中', () => {
+  const g = createGame({ random: () => 0.5 })
+  setupStarterFactory(g, 'F-2026', ventilatedRoom(), true)
+  const run = restoreJson(
+    JSON.stringify({
+      ...serializeGame(g),
+      buildings: [
+        { t: 'vent', x: 25, y: 23, d: 1 },
+        { t: 'tank', x: 26, y: 23, d: 1, fl: { c: 60, fm: { co2: 4000 } } },
+        { t: 'furnace', x: 25, y: 24, d: 1 },
+      ],
+    }),
+  )
+  const w = run.world
+  w.grid[23]![25]!.highPort = true
+  const trapped: number[] = []
+  for (let step = 1; step <= 152; step++) {
+    stepSimulation(run, 1 / 30)
+    for (const [id, gas] of w.media) {
+      if (gas.amountSL && w.space.liquids.has(id) && gasVolume(w, id) === 0) trapped.push(id)
+    }
+    if (step === 74 || step === 152) {
+      const resumed = restoreJson(JSON.stringify(serializeGame(run)))
+      expect(resumed.world.grid[23]![25]!.highPort).toBe(true)
+      expect(resumed.world.space.liquids.size).toBe(w.space.liquids.size)
+    }
+  }
+  expect(trapped).toEqual([])
+})

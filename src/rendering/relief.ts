@@ -2,10 +2,10 @@ import { game } from '@/app/session'
 import type { WorldState } from '@/core/types/game'
 import { DIRECTIONS } from '@/core/directions'
 import { COLS, ROWS } from '@/data/balance'
-import { workshop as ws, suspended } from '@/ui/space/state'
+import { workshop as ws } from '@/ui/space/state'
 import { ui } from '@/ui/state'
 import { canvasContext } from '@/ui/dom'
-import { columnAt, type Column } from '@/world/space/surface'
+import { terrainColumn, terracesOf, type Column } from '@/world/space/surface'
 import { cellId, cellVolume, terrain } from '@/world/space/geometry'
 import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
@@ -16,7 +16,7 @@ import { LiquidMotion } from './liquidMotion'
 const motion = new LiquidMotion()
 
 export function displayWorld() {
-  return suspended() ? game.world : (ws.preview?.draft ?? game.world)
+  return ws.preview?.draft ?? game.world
 }
 function box(x: number, y: number, w: number, h: number, color: string) {
   ctx.fillStyle = color
@@ -91,6 +91,26 @@ function recess(side: number, drop: number, wet: boolean) {
     ctx.globalAlpha = 1
     box(0, 0, 38, 1.15, '#b4f5df89')
   }
+  ctx.restore()
+}
+
+// Only exposed edges carry a lip and a bank. The top itself comes from
+// the local biome atlas, so level neighbours share one continuous surface.
+function ledge(side: number, rise: number) {
+  ctx.save()
+  ctx.translate(19, 19)
+  ctx.rotate((side * Math.PI) / 2)
+  ctx.translate(-19, -19)
+  const sunny = side === 0 || side === 3
+  const h = (sunny ? 1.6 : side === 2 ? 5 : 3.6) + Math.min(3, Math.max(0, rise - 1)) * (sunny ? 0.45 : 1.25)
+  box(0, 0, 38, h, '#453425')
+  box(0, 0.8, 38, h - 0.8, side === 2 ? '#745139' : side === 1 ? '#91674a' : '#af8258')
+  if (!sunny) {
+    box(0, h - 1.1, 38, 1.1, '#291c1a75')
+    box(6, 1, 3, 1, '#ffdc8b42')
+    box(22, h * 0.45, 5, 1, '#3f291d65')
+  }
+  box(0, h, 38, 1.1, sunny ? '#fcf2b29c' : '#ffeb9c56')
   ctx.restore()
 }
 
@@ -177,12 +197,13 @@ export function drawRelief(
     s = w.space
   motion.begin(w, visualDt, game.runtime.speedMult)
   const project = projectDevices(w)
+  const fringe = ws.follow ? terracesOf(w).fringe : null
   const cols = new Map<number, Column>()
   const get = (x: number, y: number) => {
     const key = y * COLS + x
     let c = cols.get(key)
     if (!c) {
-      c = columnAt(w, x, y, level, ws.reveal)
+      c = terrainColumn(w, x, y, ws.follow, ws.reveal, level)
       cols.set(key, c)
     }
     return c
@@ -193,8 +214,10 @@ export function drawRelief(
       if (
         level === 0 &&
         !s.panels.size &&
+        !fringe?.has(id) &&
         !s.changed.has(cellId(x, y, -1)) &&
         !s.liquids.has(id) &&
+        !s.liquids.has(cellId(x, y, 1)) &&
         !s.deposits.has(id) &&
         terrain(w, id) !== 'water' &&
         !s.changed.has(id)
@@ -205,22 +228,27 @@ export function drawRelief(
       const wet = c.liquid >= 0 && c.depth > 0
       const cap = c.cap
       const bed = s.deposits.get(c.floor)
-      if (!level && !wet && c.drop === undefined && !cap && !bed && c.bed === 0 && !s.changed.has(id))
-        continue
+      if (!level && !wet && c.drop === undefined && !cap && !bed && c.bed === 0 && !fringe?.has(id)) continue
       const t = ui.tileSize
       const seed = x * 1873 + y * 2137 + x * y * 101
       ctx.save()
       ctx.translate(x * t, y * t)
       ctx.scale(t / 38, t / 38)
-      if (c.bed < 0 || s.changed.has(id)) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
-      if (cap && c.bed <= level) drawFloor(c)
-      const flow = motion.sample(w, id, c)
+      if (c.bed < 0) texture(seed, Math.max(0, Math.min(strata.length - 1, -c.bed - 1)))
+      if (cap && (ws.follow || c.bed <= level)) drawFloor(c)
+      // Cutting the bed leaves the old liquid in place until gravity runs.
+      // Keep that surface visible in a paused stroke without inventing a
+      // waterfall or making the detached parcel a physical support.
+      const held = !wet && c.drop !== undefined && game.runtime.paused && !s.currents.has(c.drop)
+      const flow = held ? undefined : motion.sample(w, id, c)
       if (wet) pool(w, c, seed, flow, project)
+      else if (held) pool(w, { ...c, liquid: c.drop! }, seed, undefined, project)
       else project(c)
       if (bed && !wet) drawContents(ctx, s, c.floor, cellVolume(w, c.floor), 2, 3, 34, 32)
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
+        if (ws.follow && !wet && c.bed > 0 && c.bed > near.top && !cap) ledge(side, c.bed - near.top)
         // A spreading film on a continuous floor casts no terrain shadow.
         if (near.bed === c.bed && !near.cut && (wet || near.liquid >= 0)) return
         if (near.liquid >= 0 && wet && near.depth >= 0.08 && c.depth >= 0.08) {
@@ -242,7 +270,7 @@ export function drawRelief(
         if (dz > 0.001 || (wet && !near.depth && dz >= -0.01))
           recess(side, Math.max(0, dz), wet && c.depth >= 0.08)
       }
-      if (!cap || c.bed <= level) {
+      if (ws.follow || !cap || c.bed <= level) {
         edge(3, x - 1, y)
         edge(1, x + 1, y)
         edge(0, x, y - 1)

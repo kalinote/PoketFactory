@@ -1,3 +1,4 @@
+import { leaveInspection } from '@/ui/space/target'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -59,6 +60,7 @@ function updateInspectorImpl() {
   bar.classList.toggle('machine', !!ui.selectedCell)
   bar.classList.remove('membrane-detail')
   if (!ui.selectedCell) {
+    leaveInspection()
     releaseInspectorOffset()
     bar.classList.remove('compact')
     ui.lastVisibleSelection = ''

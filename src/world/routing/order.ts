@@ -30,10 +30,11 @@ export function prepareOrder(
   mode: RouteMode,
   start: number,
   end?: number,
+  follow = false,
 ) {
   const w = game.world,
     s = w.space
-  const profile = planProfile(game, path, tool, mode, start, end)
+  const profile = planProfile(game, path, tool, mode, start, end, follow)
   const order: Order = { ...profile, changes: new Map(), edges: [], revision: s.revision, cost: 0 }
   if (profile.error) return order
   const { ids, posts, changes, edges } = order

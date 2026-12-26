@@ -5,6 +5,8 @@ import { formatLevel } from '@/data/structure'
 import { siteOf, UP } from '@/world/space/geometry'
 import { drawConstruction, constructionLabel } from './construction'
 import { column } from '@/simulation/environment/air'
+import { workshop } from '@/ui/space/state'
+import { placementView } from '@/ui/space/target'
 import { game } from '@/app/session'
 import { getChamberHost } from '@/buildings/chambers'
 import { inferPipeDir } from '@/buildings/connections'
@@ -327,7 +329,7 @@ export function drawDemolitionOverlay(w: number) {
     ctx.fill()
 
     const box = ui.boxSelection
-    const { buildings, panels, posts } = box.selected ?? targetsInBox(game, box, box.single)
+    const { buildings, panels, posts } = box.selected ?? targetsInBox(game, box, box.single, workshop)
     const count = buildings.length + panels.length + posts.length
     const size = ui.tileSize
     // Highlight the physical edges over the roof. Nested outlines keep
@@ -394,6 +396,7 @@ function drawPlacementPreview() {
   // 5b. Building placement preview (touch press-drag or desktop mouse hover)
   if (ui.buildPreview && hasHoverPreview(ui.activeTool)) {
     const { x, y } = ui.buildPreview
+    const game = placementView(x, y, ui.activeTool, true)
     const ev = evaluatePlacement(game, x, y, ui.activeTool)
     const px = x * ui.tileSize
     const py = y * ui.tileSize

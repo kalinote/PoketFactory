@@ -1,3 +1,5 @@
+import { element } from '@/ui/dom'
+import { closeMenus } from '@/input/toolbar'
 import { back } from '@/ui/space/workshop'
 import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
@@ -9,7 +11,8 @@ import { clearBoxSelection } from '@/ui/batch'
 import { updateInspector } from '@/ui/inspector/inspector'
 import { ui } from '@/ui/state'
 import { selectTool, closeAirView } from '@/ui/toolbar'
-import { getBuildingAt, inBounds, isHub } from '@/world/grid'
+import { visibleMachine } from '@/ui/space/target'
+import { inBounds, isHub } from '@/world/grid'
 import { demolishAt } from '@/world/placement'
 
 // Helper: PC right-click closes open inspector and/or cancels active tool back to 视角(pan)
@@ -55,7 +58,7 @@ function startRightDemolishAt(tx: number, ty: number) {
     ui.activeTool !== 'pan' ||
     !inBounds(tx, ty) ||
     isHub(game, tx, ty) ||
-    !getBuildingAt(game, tx, ty)
+    !visibleMachine(tx, ty)
   )
     return
   ensureAudio()
@@ -72,9 +75,9 @@ function startRightDemolishAt(tx: number, ty: number) {
       ui.activeTool === 'pan' &&
       inBounds(x, y) &&
       !isHub(game, x, y) &&
-      getBuildingAt(game, x, y)
+      visibleMachine(x, y)
     ) {
-      demolishAt(game, x, y)
+      demolishAt(visibleMachine(x, y)!, x, y)
       updateInspector()
       render()
       ui.rightDemolishDone = true
@@ -87,34 +90,44 @@ export function bindInputSecondary() {
     e.preventDefault()
   })
 
-  window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 2 || document.querySelector('dialog[open]')) return
-    e.preventDefault()
-    if (workshop.open) {
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.button !== 2 || document.querySelector('dialog[open], .modal-backdrop.show')) return
+      e.preventDefault()
+      if (closeMenus()) return
+      if (workshop.open || !element('zScale').hidden) {
+        back()
+        return
+      }
+      ui.rightDemolishDone = false
+      cancelRightDemolish()
+
+      // In 视角(pan) mode with no tool held, right-click holding on a building (or sweeping across buildings) demolishes them continuously
+      if (ui.activeTool === 'pan' && e.target === canvas) {
+        ui.rightButtonDown = true
+        const tile = getTileFromEvent(e)
+        if (
+          tile &&
+          inBounds(tile.x, tile.y) &&
+          !isHub(game, tile.x, tile.y) &&
+          visibleMachine(tile.x, tile.y)
+        ) {
+          startRightDemolishAt(tile.x, tile.y)
+          return
+        }
+      }
+      handleRightClickCancel()
+    },
+    true,
+  ) // Route the topmost menu before the document's outside-click handlers.
+
+  window.addEventListener('pointermove', (e) => {
+    // Mouse chording sends a pointermove, not a second pointerdown.
+    if (workshop.open && ui.isPointerDown && e.button === 2 && e.buttons & 2) {
       back()
       return
     }
-    ui.rightDemolishDone = false
-    cancelRightDemolish()
-
-    // In 视角(pan) mode with no tool held, right-click holding on a building (or sweeping across buildings) demolishes them continuously
-    if (ui.activeTool === 'pan' && e.target === canvas) {
-      ui.rightButtonDown = true
-      const tile = getTileFromEvent(e)
-      if (
-        tile &&
-        inBounds(tile.x, tile.y) &&
-        !isHub(game, tile.x, tile.y) &&
-        getBuildingAt(game, tile.x, tile.y)
-      ) {
-        startRightDemolishAt(tile.x, tile.y)
-        return
-      }
-    }
-    handleRightClickCancel()
-  })
-
-  window.addEventListener('pointermove', (e) => {
     if (!ui.rightButtonDown || ui.activeTool !== 'pan') return
     const tile = getTileFromEvent(e)
     if (ui.rightDemolishTile) {
@@ -127,7 +140,7 @@ export function bindInputSecondary() {
       tile &&
       inBounds(tile.x, tile.y) &&
       !isHub(game, tile.x, tile.y) &&
-      getBuildingAt(game, tile.x, tile.y)
+      visibleMachine(tile.x, tile.y)
     ) {
       startRightDemolishAt(tile.x, tile.y)
     }

@@ -139,6 +139,15 @@ export function terrain(w: WorldState, id: number) {
 export function lakeCell(w: WorldState, id: number) {
   return !w.space.hydrology && heightOf(id) === -1 && terrain(w, id) === 'water'
 }
+export function naturalRock(w: WorldState, id: number) {
+  return (
+    id >= 0 &&
+    id < AREA &&
+    terrain(w, id) === 'rock' &&
+    !w.space.changed.has(id) &&
+    !w.space.replacedRocks?.has(id)
+  )
+}
 export function solid(w: WorldState, id: number) {
   if (id < 0) return true
   const z = heightOf(id)
@@ -174,6 +183,9 @@ export function intakePoint(w: WorldState, id: number) {
   const height = litersAtDepth(0.1, cellVolume(w, below))
   return { cell: below, height, lip: height * 0.9 }
 }
+// A smaller residual gap cannot transport a gas parcel through a face.
+// Keep the geometric volume / inventory of real sealed pockets separate.
+export const MIN_VENT_L = 1e-7
 export function gasVolume(w: WorldState, id: number) {
   if (solid(w, id)) return 0
   const cap = cellVolume(w, id)

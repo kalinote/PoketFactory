@@ -1,3 +1,4 @@
+import { ui } from '../state'
 import { game } from '@/app/session'
 import { sfxDemolish, sfxPlace } from '@/audio/effects'
 import type { Position } from '@/core/types/building'
@@ -9,13 +10,13 @@ import { emitGas } from '@/simulation/environment/air'
 import { exposure } from '@/world/space/exposure'
 import { injectLiquid } from '@/simulation/space/liquid'
 import { cellId, ground, solid, siteOf } from '@/world/space/geometry'
-import { plan } from '@/world/space/plan'
+import { isEarth, plan } from '@/world/space/plan'
 import { editSpace } from '@/world/space/edit'
 import { showToast } from '../hud'
-import { holdTime, suspended, stamp, workshop as ws, type Preview } from './state'
+import { holdTime, releaseTime, stamp, workshop as ws, type Preview } from './state'
 
 export function editing() {
-  return ws.open && ws.page === 'edit' && !suspended()
+  return ws.open && ws.page === 'edit'
 }
 
 // A pour uses the same finite, pressure-limited admission as a feed
@@ -67,6 +68,7 @@ function pour(at: Position, preview: boolean) {
 export function previewEdit(start: Position, end: Position, trace?: Preview['trace']) {
   if (!editing()) return
   const level = game.world.level
+  holdTime()
   if (ws.tool === 'wall' && !trace) end = ws.dir % 2 ? { x: start.x, y: end.y } : { x: end.x, y: start.y }
   if (['panel', 'remove', 'pour'].includes(ws.tool)) start = end
   const p: Preview = {
@@ -89,56 +91,62 @@ export function previewEdit(start: Position, end: Position, trace?: Preview['tra
   const stop = (message: string, cell?: number) => {
     if (cell !== undefined) p.blocked.add(cell)
     p.error = true
-    p.message = message
+    const first = p.blocked.values().next().value
+    const point = first != null && first >= 0 ? siteOf(first) : null
+    p.message = point
+      ? (p.blocked.size > 1 ? p.blocked.size + ' 处受阻 · ' : '') +
+        '(' +
+        point.x +
+        ', ' +
+        point.y +
+        ') ' +
+        formatLevel(point.z) +
+        ' · ' +
+        message
+      : message
+    if (!ui.isPointerDown) releaseTime()
   }
   if (ws.tool === 'pour') {
     const n = pour(end, true)
     if (!n) return stop(!game.runtime.creativeMode ? '投料仅限创造模式' : '空间不足或背压过高')
     p.count = 1
     p.message = describeFeed(n)
-    holdTime()
     return
   }
   const job = plan(game.world, { ...ws, trace, level: ws.z, start, end, tool: ws.tool })
-  const { edits, blocked, skipped, wet, breach } = job
+  const { edits, blocked, skipped } = job
   p.skipped = skipped
   p.commands = edits
   p.blocked = new Set(blocked.keys())
-  if (blocked.size)
-    return stop((blocked.size > 1 ? blocked.size + ' 处受阻 · ' : '') + [...blocked.values()][0])
+  if (blocked.size) return stop(blocked.values().next().value!)
   const result = editSpace(game, edits, true)
   if (!result.ok) {
-    const at = result.cell == null ? null : siteOf(result.cell)
-    return stop((at ? formatLevel(at.z) + ' · ' : '') + result.reason, result.cell)
+    if (result.blocked) p.blocked = new Set(result.blocked.keys())
+    return stop(result.reason, result.cell)
   }
   if (!result.count)
     return stop(
-      ws.tool === 'grade'
+      ws.tool === 'dig' && ws.toHeight
         ? '已达到或低于目标标高'
-        : ws.tool === 'tunnel'
-          ? '选区已经挖空，请选岩壁'
-          : ws.tool === 'remove'
-            ? '请点选要拆除的板面'
-            : ws.tool === 'panel'
-              ? '请调整接口或材料参数'
-              : '这里已有板材，请选择空面',
+        : ws.tool === 'remove'
+          ? '请点选要拆除的板面'
+          : ws.tool === 'panel'
+            ? '请调整接口或材料参数'
+            : '这里已有板材，请选择空面',
     )
   p.count = result.count
   p.cost = result.cost
-  p.draft = result.draft
-  p.water = !!wet.size
-  p.risk = new Set([...wet, ...breach])
-  p.arrows = job.arrows
-  const risk = exposure(game, edits, ws.tool === 'remove' || ws.tool === 'panel' ? p : undefined)
-  if (p.water)
-    p.message =
-      ws.tool === 'dredge' ? '挖深后液体会下沉' : job.river ? '挖通后河水会流入' : '挖通后液体会流入'
-  else if (risk) p.message = risk
-  else if (breach.size) p.message = '将与邻近空腔贯通'
-  p.warning = !!p.message
+  p.draft =
+    !level || !result.draft
+      ? result.draft
+      : { ...game.world, surface: result.draft, space: result.draft.space, media: result.draft.media }
+  if (!isEarth(ws.tool)) {
+    p.arrows = new Map()
+    p.message = exposure(game, edits, ws.tool === 'remove' || ws.tool === 'panel' ? p : undefined)
+    p.warning = !!p.message
+  }
   if (!p.message && skipped.size)
-    p.message = skipped.size + (ws.tool === 'grade' ? ' 格已达标或偏低' : ' 处已跳过')
-  holdTime()
+    p.message = skipped.size + (ws.tool === 'dig' && ws.toHeight ? ' 格已达标或偏低' : ' 处已跳过')
 }
 
 export function submitEdit() {
@@ -170,7 +178,7 @@ export function submitEdit() {
     }
     ws.undo = r.undo ? { run: r.undo, stamp: stamp() } : null
   }
-  if (['remove', 'dig', 'tunnel', 'grade', 'dredge'].includes(ws.tool)) sfxDemolish()
+  if (ws.tool === 'remove' || ws.tool === 'dig') sfxDemolish()
   else sfxPlace()
   ws.preview = null
   return true

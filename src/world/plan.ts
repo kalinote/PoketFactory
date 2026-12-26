@@ -27,7 +27,9 @@ export class RoutePlan {
   private pending?: Order
   mode: RouteMode
   endLevel?: number
-  constructor(game: GameState, tool: DragTool, mode: RouteMode = 'auto') {
+  private readonly follow: boolean
+  constructor(game: GameState, tool: DragTool, mode: RouteMode = 'auto', follow = false) {
+    this.follow = follow
     this.source = game
     this.mode = mode
     this.level = game.world.level
@@ -55,6 +57,7 @@ export class RoutePlan {
       this.mode,
       this.level,
       this.endLevel,
+      this.follow,
     ))
   }
   get needsConfirmation() {
@@ -138,7 +141,15 @@ export class RoutePlan {
   }
   private commitOrder(game: GameState) {
     if (!this.order || this.reason(game)) return null
-    const verified = prepareOrder(game, this.path, this.tool, this.mode, this.level, this.endLevel)
+    const verified = prepareOrder(
+      game,
+      this.path,
+      this.tool,
+      this.mode,
+      this.level,
+      this.endLevel,
+      this.follow,
+    )
     if (!sameOrder(this.order, verified)) {
       this.pending = verified
       return null

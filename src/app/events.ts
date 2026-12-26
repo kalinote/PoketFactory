@@ -2,6 +2,7 @@ import { frameStructures } from '@/ui/guidance'
 import { resetWorkshop } from '@/ui/space/state'
 import { renderHubStats } from '@/ui/dialogs/hub'
 import { recordIncome } from '@/ui/income'
+import { AREA } from '@/data/atmosphere'
 import { game } from '@/app/session'
 import { sfxProduction, sfxCoin, sfxDemolish, sfxOrder, sfxPlace } from '@/audio/effects'
 import type { GameEvent } from '@/core/types/game'
@@ -84,7 +85,9 @@ export function handleEvent(event: GameEvent) {
       recordIncome(ui.incomeLog, game.runtime.telemetrySec, event.amount)
       break
     case 'terrain':
-      ui.terrainCacheDirty = true
+      if (event.cells) {
+        for (const cell of event.cells) ui.terrainCells.add(cell % AREA)
+      } else ui.terrainCacheDirty = true
       break
     case 'removed':
       if (ui.selectedCell && ui.selectedCell.x === event.x && ui.selectedCell.y === event.y)

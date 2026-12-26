@@ -65,7 +65,7 @@ test('标高逐列计算，已低于目标不回填。地表岩石从凸起面�
     q = { x: 12, y: 10 }
   build(g, { start: p, end: p, layers: 1 })
   build(g, { start: q, end: q, layers: 3 })
-  const batch = job(g, { tool: 'grade', end: q })
+  const batch = job(g, { toHeight: true, end: q })
   expect(batch.edits.map((e) => siteOf(e.cell).z)).toEqual([-1, -2, -2])
   expect(batch.skipped.size).toBe(1)
   g.world.obstacles['10,10'] = 'rock'
@@ -74,7 +74,7 @@ test('标高逐列计算，已低于目标不回填。地表岩石从凸起面�
 test('掘进保留覆盖层，竖向不跳过空洞、设备和板，越界及支撑冲突不允许部分提交', () => {
   const g = createGame()
   g.economy.coins = 144
-  build(atLevel(g, -2), { tool: 'tunnel', end: start })
+  build(atLevel(g, -2), { tool: 'dig', layers: 1, end: start })
   expect(solid(g.world, cellId(10, 10, -1))).toBe(true)
   expect(job(g).blocked.size).toBe(1)
   expect(job(g, { layers: 9 }).blocked.size).toBe(12)

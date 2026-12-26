@@ -2,7 +2,7 @@ import { CELL_L, L_PER_M3, METRIC } from '@/data/scale'
 import { feed, feeds } from './materials'
 import { game } from '@/app/session'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
-import { panelAt } from '@/world/space/geometry'
+import { panelAt, naturalRock } from '@/world/space/geometry'
 import { element } from '../dom'
 import { workshop as ws } from './state'
 import { drawSlice, sliceDetail } from './section'
@@ -11,26 +11,16 @@ import { toolMenu } from './toolMenu'
 import { editing } from './editor'
 
 import { isEarth } from '@/world/space/plan'
-import { columnAt } from '@/world/space/surface'
+import { terrainColumn } from '@/world/space/surface'
 import { heightOf, adjacent, buildingAt, cellId } from '@/world/space/geometry'
-import { levelLabel, stamp, suspended, type Action } from './state'
+import { followsFooting, stamp } from './state'
+import { isSiteTool, siteTools, type SiteTool } from '@/data/tools'
+import { toolArt } from './toolArt'
 import { glyph } from '../icons'
 import { FLUIDS } from '@/data/fluids'
 
-const names: Record<Action, string> = {
-  dig: '向下挖掘',
-  grade: '挖到指定层',
-  tunnel: '掘进本层',
-  dredge: '疏浚',
-  fill: '回填',
-  wall: '沿边建墙',
-  rim: '沿矩形围墙',
-  floor: '铺底板',
-  post: '搭建支架',
-  roof: '铺顶盖',
-  panel: '编辑面板',
-  remove: '拆除板件',
-  pour: '投料',
+function name(t: SiteTool) {
+  return siteTools[t].name
 }
 const btn = (key: string, text: string) =>
   '<button class="z-link" data-act="' + key + '">' + text + '</button>'
@@ -43,7 +33,7 @@ const plane = () => formatLevel(ws.z)
 function read() {
   const w = game.world
   const f = ws.focus!
-  const c = columnAt(w, f.x, f.y, w.level, ws.reveal)
+  const c = terrainColumn(w, f.x, f.y, ws.follow, ws.reveal)
   const panel = ws.hit && panelAt(w.space, selectedId(), ws.dir)
   if (panel) {
     const wall = panel.fitting === 'wall'
@@ -73,7 +63,6 @@ function read() {
       label: '看剖面',
       icon: 'section',
     }
-  const pit = c.bed < 0
   if (c.liquid >= 0 && c.depth > 0) {
     const current = w.space.currents.get(c.liquid)
     const dir = current && current.rate > 0.01 ? '向' + faceNames[current.dir] : '静止'
@@ -95,28 +84,14 @@ function read() {
       label: '看剖面',
       icon: 'section',
     }
-  if (c.cut && w.level < 0)
-    return {
-      title: '地下岩壁',
-      detail: plane() + ' · 保留上层',
-      primary: 'tunnel',
-      label: names.tunnel,
-      icon: 'dig',
-    }
-  if (w.level > 0 && !c.cut)
-    return {
-      title: levelLabel(w.level),
-      detail: '当前层 · ' + plane(),
-      primary: 'floor',
-      label: '铺底板',
-      icon: 'shape',
-    }
+  const rock = c.cut && naturalRock(w, c.floor)
+  const signed = (n: number) => (n > 0 ? '+' : '') + n + depthUnit()
   return {
-    title: c.cut ? '土丘' : pit ? '坑深 ' + -c.bed + depthUnit() : '平地',
-    detail: pit ? '坑底 ' + formatLevel(c.bed) + ' · 干燥' : '地表 · 可施工',
-    primary: 'dig',
-    label: pit ? '挖深' : '挖掘',
-    icon: 'dig',
+    title: rock ? '天然岩石' : c.cut ? '地层切面' : '地面 ' + signed(c.bed),
+    detail: c.cut ? plane() + ' · 实体' : (!ws.follow ? formatLevel(w.level) + ' · ' : '') + '干燥',
+    primary: 'section',
+    label: '看剖面',
+    icon: 'section',
   }
 }
 export function primary() {
@@ -124,11 +99,7 @@ export function primary() {
 }
 function menu() {
   const w = game.world
-  const c = columnAt(w, ws.focus!.x, ws.focus!.y, w.level, ws.reveal)
   return toolMenu({
-    wet: c.depth > 0,
-    underground: w.level < 0 && c.cut,
-    raised: w.level > 0 && !c.cut && !c.depth,
     panel: ws.hit,
     creative: game.runtime.creativeMode,
     cover: w.space.panels.size > 0,
@@ -173,17 +144,19 @@ function params() {
         : '<p class="z-note">自动延伸至承重面 · 两侧各支撑 4 格 · 柱距最多 7 格</p>')
     )
   if (t === 'pour') return materialFields()
-  if (t === 'grade') return number('zGoal', '目标层', ws.target, s.minZ, s.maxZ)
   if (isEarth(t)) {
-    const max = t === 'fill' ? s.maxZ - s.minZ + 1 : 1 - s.minZ + Math.max(game.world.level, 0)
+    const max = s.maxZ - s.minZ + 1
+    const mode = t === 'dig' ? btn('heightMode', ws.toHeight ? '改为按层数挖掘' : '挖到指定标高') : ''
+    if (t === 'dig' && ws.toHeight) return number('zGoal', '目标标高', ws.target, s.minZ, s.maxZ) + mode
     return (
       '<div class="z-row">' +
-      number('zLayers', t === 'fill' ? '回填层数' : metric() ? '下挖深度 m' : '下挖深度', ws.layers, 1, max) +
+      number('zLayers', t === 'fill' ? '填充层数' : metric() ? '下挖深度 m' : '下挖层数', ws.layers, 1, max) +
       '<input aria-label="层数刻度" id="zRange" type="range" value="' +
       ws.layers +
       '" min="1" max="' +
       max +
-      '" step="1"></div>'
+      '" step="1"></div>' +
+      mode
     )
   }
   const plate = t === 'panel',
@@ -195,7 +168,13 @@ function params() {
   const material =
     choice('zMaterial', '板材', options(plates, ws.material)) +
     number('zThickness', '厚度', ws.thickness, 0.25, 4, 0.25)
-  const z = number('zPlane', '所在层', ws.z, s.minZ, s.maxZ)
+  const z = number(
+    'zPlane',
+    followsFooting() && !ws.preview ? '随地面 · 可指定层' : '所在层',
+    ws.z,
+    s.minZ,
+    s.maxZ,
+  )
   const prop = number('zLayers', '墙高', ws.layers, 1, s.maxZ - s.minZ + 1)
   if (!plate)
     return '<div class="z-fields">' + material + z + (['wall', 'rim'].includes(t) ? prop : '') + '</div>'
@@ -302,7 +281,7 @@ function address() {
         p.count === 1 && foot !== undefined
           ? '柱脚 ' + formatLevel(foot) + ' · ' + (ws.z - foot) + depthUnit()
           : '可在液体中搭建',
-      label: '架设',
+      label: '建造',
     }
   }
   if (t === 'pour') return { title: '投料', params: feed().name, detail: plane(), label: '注入' }
@@ -311,25 +290,16 @@ function address() {
   if (isEarth(t))
     return {
       title: dims + ' 格',
-      params: t === 'tunnel' ? '' : t === 'grade' ? formatLevel(ws.target) : ws.layers + depthUnit(),
+      params: ws.toHeight ? formatLevel(ws.target) : ws.layers + depthUnit(),
       detail:
         metric() && p.count
-          ? names[t] + ' · ' + ((p.count * CELL_L) / L_PER_M3).toLocaleString('zh-CN') + ' m³'
-          : names[t] + ' · ' + p.count + ' 格',
-      label:
-        t === 'dredge'
-          ? '疏浚'
-          : p.water
-            ? '确认引水'
-            : t === 'fill'
-              ? '回填'
-              : t === 'tunnel'
-                ? '掘进'
-                : '开挖',
+          ? name(t) + ' · ' + ((p.count * CELL_L) / L_PER_M3).toLocaleString('zh-CN') + ' m³'
+          : name(t) + ' · ' + p.count + ' 格',
+      label: name(t),
     }
   const fitting = t === 'panel'
   return {
-    title: fitting ? fittings[ws.fitting].name : t === 'wall' && p.count <= 1 ? '贴边拖动可转角' : names[t],
+    title: fitting ? fittings[ws.fitting].name : t === 'wall' && p.count <= 1 ? '贴边拖动可转角' : name(t),
     params: fitting ? '参数' : plates[ws.material].name,
     detail:
       plane() +
@@ -341,17 +311,10 @@ function address() {
             ? ' · 孔高 ' + Number((ws.height * 100).toFixed(2)) + holeUnit()
             : '')
         : p.count + ' 块'),
-    label: fitting ? '安装' : '铺设',
+    label: fitting ? '安装' : '建造',
   }
 }
 function dock() {
-  if (suspended())
-    return {
-      title: '选区已保留',
-      detail: '施工层 · ' + formatLevel(ws.preview!.level),
-      label: '回到选区',
-      secondary: '取消',
-    }
   if (ws.page === 'section')
     return {
       title: '剖面 · ' + (ws.axis === 'x' ? '东西' : '南北') + ' · ' + formatLevel(game.world.level),
@@ -368,25 +331,46 @@ function dock() {
       secondary: '取消',
     }
   }
+  if (editing() && isSiteTool(ws.tool)) {
+    const tool = ws.tool
+    const dir = tool === 'wall' ? ' · ' + faceNames[ws.dir] : ''
+    const params = isEarth(tool)
+      ? ws.toHeight
+        ? formatLevel(ws.target)
+        : ws.layers + depthUnit()
+      : tool === 'post'
+        ? '顶 ' + plane()
+        : plates[ws.material].name
+    const detail = isEarth(tool)
+      ? ws.toHeight
+        ? '挖至目标标高'
+        : '点按或拖动框选'
+      : tool === 'post'
+        ? '自动向下落柱'
+        : (followsFooting() ? '随地面' : plane()) +
+          ' · ' +
+          (tool === 'wall' || tool === 'rim' ? ws.layers + depthUnit() : '拖动铺面')
+    return { title: name(tool) + dir, params, detail, label: '', secondary: ws.undo ? '撤销' : '' }
+  }
   const a = read()
   return { ...a, secondary: ws.undo ? '撤销' : '关闭' }
 }
 let next = 0
 export function refreshWorkshop(time = 0) {
-  if (!ws.open || !ws.focus) return
+  if (!ws.open || (!ws.focus && !editing())) return
   if (ws.undo && ws.undo.stamp !== stamp()) ws.undo = null
   if (!ws.changed && time && time < next) return
   next = time + 240
   const body = element('zBody')
   if (ws.changed) {
-    body.hidden = suspended() || (!ws.sheet && ws.page !== 'section')
+    body.hidden = !ws.sheet && ws.page !== 'section'
     body.dataset.sheet = ws.page === 'section' ? 'section' : (ws.sheet ?? '')
     body.innerHTML = body.hidden ? '' : content()
     body.scrollTop = 0
     ws.changed = false
   }
   const a = dock()
-  const pv = suspended() ? null : ws.preview
+  const pv = ws.preview
   const target = element('zTarget', 'button')
   target.setAttribute('aria-expanded', String(!body.hidden))
   const choosing = ws.sheet === 'menu'
@@ -394,7 +378,16 @@ export function refreshWorkshop(time = 0) {
   if (target.classList.contains('z-tool-toggle'))
     target.setAttribute('aria-label', a.title + ' · ' + a.detail + (choosing ? ' · 收起工具' : ' · 打开工具'))
   else target.removeAttribute('aria-label')
-  target.disabled = !!suspended() || ws.page === 'section'
+  target.disabled = ws.page === 'section'
+  const site = editing() && isSiteTool(ws.tool) ? ws.tool : null
+  const inventory = element('zInventory')
+  inventory.hidden = !site || !!pv
+  element('zWorkshop').dataset.tool = site ?? ''
+  if (site && inventory.dataset.icon !== site) {
+    inventory.innerHTML = toolArt(site)
+    inventory.dataset.icon = site
+  }
+  element('zSpin').hidden = site !== 'wall' || !!pv
   element('zLocation').textContent = a.title
   element('zDetail').textContent = a.detail
   const parameter = element('zParameter')
@@ -403,8 +396,8 @@ export function refreshWorkshop(time = 0) {
   if (parameter.textContent !== (param || '')) parameter.textContent = param || ''
   parameter.setAttribute('aria-expanded', String(ws.sheet === 'params'))
   const ok = element('zConfirm', 'button')
-  ok.hidden = choosing
-  element('zDone').hidden = !choosing || !ws.undo
+  ok.hidden = choosing || !a.label
+  element('zDone').hidden = !site && !(ws.page === 'inspect' && ws.undo)
   ok.disabled = !!pv?.error
   ok.classList.toggle('z-risk', !!pv?.warning)
   const icon = 'icon' in a && a.icon
@@ -415,7 +408,7 @@ export function refreshWorkshop(time = 0) {
   }
   element('zRemove').hidden = ws.page !== 'inspect' || !ws.hit || !!ws.sheet
   const cancel = element('zCancel')
-  cancel.hidden = false
+  cancel.hidden = !a.secondary
   if (cancel.textContent !== a.secondary) cancel.textContent = a.secondary
   cancel.classList.toggle('is-close', a.secondary === '关闭')
   const status = element('zStatus')

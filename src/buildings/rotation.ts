@@ -6,15 +6,17 @@ import {
   getChamberSolidOutMask,
   syncLegacyChamberDirs,
 } from './chambers'
-import { isChamber, isConduit, isPipe, isTankBuilding } from './guards'
+import { isChamber } from './guards'
+import { isPipeType, isThermalConduit } from './kinds'
+import { vesselSpec } from '@/data/vessels'
 import { rotateMaskCW, rotatePortFiltersCW } from './masks'
 import { getGasSepOutMask } from './ports'
 
-export function canRotate(b: Building) {
+export function canRotate(b: Pick<Building, 'type'>) {
   return (
-    !isPipe(b) &&
-    !isConduit(b) &&
-    !isTankBuilding(b) &&
+    !isPipeType(b.type) &&
+    !isThermalConduit(b.type) &&
+    vesselSpec(b.type)?.geometry !== 'reservoir' &&
     b.type !== 'tank_ext' &&
     b.type !== 'chamber_ext' &&
     b.type !== 'bridge' &&

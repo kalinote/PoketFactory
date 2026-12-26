@@ -1,7 +1,5 @@
 import { review } from '@/ui/routes'
 import { workshopKey } from '@/ui/space/workshop'
-import { rotate } from '@/core/directions'
-import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { handleRightClickCancel } from '@/input/secondary'
 import { openPrimaryMenuCat, closeMenus, copyBuilding } from '@/input/toolbar'
@@ -36,10 +34,11 @@ export function bindInputKeyboard() {
       updateHUD()
       render()
     } else if (e.key === 'e' || e.key === 'E' || e.key === 'r' || e.key === 'R') {
-      game.runtime.placeDir = rotate(game.runtime.placeDir)
-      sfxRotate()
-      updateHUD()
-      render()
+      const turn = document.getElementById('btnQuickRotate')
+      if (turn && !turn.hidden) {
+        turn.click()
+        render()
+      }
     } else if (e.key === 'Escape') {
       handleRightClickCancel()
     } else if (e.key === ' ') {
@@ -50,6 +49,8 @@ export function bindInputKeyboard() {
     else if (e.key === '3') openPrimaryMenuCat('craft')
     else if (e.key === '4') openPrimaryMenuCat('logistics')
     else if (e.key === '5') openPrimaryMenuCat('power')
+    else if (e.key === '7') openPrimaryMenuCat('earth')
+    else if (e.key === '8') openPrimaryMenuCat('build')
     else if (e.key === '6' || e.key === 'x' || e.key === 'X') openPrimaryMenuCat('demolish')
   })
 }

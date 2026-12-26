@@ -1,3 +1,4 @@
+import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { isBelt } from '@/buildings/guards'
 import { isDragPipeTool } from '@/buildings/kinds'
@@ -24,7 +25,8 @@ export function projectDevices(w: WorldState) {
   const views = new Map<number, GameState>()
   return (c: Column) => {
     const id = c.device
-    if (id < 0 || heightOf(id) >= w.level) return
+    if (id < 0 || heightOf(id) === game.world.level || (!workshop.follow && heightOf(id) > game.world.level))
+      return
     const opacity = deviceOpacity(w, c)
     if (!opacity) return
     const b = buildingAt(w, id)
@@ -39,7 +41,7 @@ export function projectDevices(w: WorldState) {
       ctx.clip()
       ctx.scale(38 / size, 38 / size)
       ctx.translate(-x * size, -y * size)
-      drawMachineTile(x, y, b, true)
+      drawMachineTile(x, y, b, !workshop.follow)
       ctx.restore()
       return
     }

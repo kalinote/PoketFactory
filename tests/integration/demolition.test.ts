@@ -21,6 +21,12 @@ test('反向框选，墙体两侧只计一次，合并退款并仅保存一次',
   place(g, 0, 0, 0, 'belt')
   const items = targetsInBox(g, box)
   expect(items.panels).toHaveLength(11)
+  // A box includes the confirmed storey's contents, even under its own
+  // roof. Picking a single cover still selects only that cover.
+  const follow = { follow: true, reveal: false }
+  expect(targetsInBox(g, box, null, follow)).toEqual(items)
+  const roof = panelAt(g.world.space, at(), UP)!
+  expect(targetsInBox(g, box, roof, follow)).toEqual({ buildings: [], posts: [], panels: [roof] })
   const plan = previewDemolition(g, items)
   expect(plan.count).toBe(12)
   expect(g.world.space.panels.size).toBe(11)

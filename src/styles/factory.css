@@ -326,6 +326,7 @@ button:focus-visible {
   display: none;
 }
 #catalog {
+  min-width: 0;
   width: 100%;
   padding: 8px;
   max-height: calc(100dvh - var(--btm) - var(--top) - 172px);
@@ -336,13 +337,46 @@ button:focus-visible {
   justify-content: space-between;
 }
 #categories {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #61777c transparent;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scroll-padding: 6px;
   background: #142124;
   border-radius: 8px;
 }
 #categories button {
   padding: 2px;
+  white-space: nowrap;
+  flex: 1 0 47px;
+  min-height: 44px;
+}
+#categories button:first-child {
+  flex-basis: 70px;
+}
+#subMenu [data-site] svg {
+  width: 50px;
+  height: 40px;
+  filter: drop-shadow(0 2px 1px #0006);
+}
+#subMenu[data-group='earth'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#subMenu[data-group='build'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 525px) {
+  #categories button {
+    flex-basis: 56px;
+  }
+  #categories {
+    scrollbar-width: none;
+  }
+}
+#categories button {
   font-size: 13px;
 }
 #subMenu {

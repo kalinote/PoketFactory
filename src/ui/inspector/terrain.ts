@@ -1,4 +1,5 @@
 import { mediumText } from '@/ui/inspector/environment'
+import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { formatMass } from '@/buildings/items'
@@ -70,10 +71,10 @@ export function updateTerrainInspector(x: number, y: number, refresh: () => void
       sfxRotate()
     })
     controls.appendChild(pumpBtn)
-  } else if (obs === 'rock') {
+  } else if (obs === 'rock' || (obs === 'earth' && !workshop.follow)) {
     const envT = getEnvTemp(game, x, y)
     const cap = getTileThermalCap(game, x, y)
-    nameEl.textContent = '岩石障碍'
+    nameEl.textContent = obs === 'rock' ? '岩石障碍' : '地层切面'
     statusEl.textContent = `坚硬岩层 · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(1)}× · 不可建造`
     effEl.textContent = '障碍'
     effEl.className = 'eff-pill eff-low'
@@ -121,7 +122,7 @@ export function updateTerrainInspectorStatusOnly() {
   } else if (obs === 'water') {
     statusEl.textContent = `天然水源 · ${mediumText(x, y, true)} · 热容 ${cap.toFixed(1)}×`
     rateEl.textContent = `${envT.toFixed(1)}°C`
-  } else if (obs === 'rock') {
+  } else if (obs === 'rock' || (obs === 'earth' && !workshop.follow)) {
     statusEl.textContent = `坚硬岩层 · 环境 ${envT.toFixed(1)}°C · 热容 ${cap.toFixed(1)}× · 不可建造`
     rateEl.textContent = `${envT.toFixed(1)}°C`
   } else {

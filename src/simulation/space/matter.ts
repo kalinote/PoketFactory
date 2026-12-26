@@ -114,7 +114,7 @@ export function pumpSample(w: WorldState, id: number) {
 
 // Debit a particular snapshot, even when other requests on this cell have
 // already committed. Never use a new layer exposed by an earlier outlet.
-export function takeLiquid(g: GameState, id: number, part: Sample, liters: number) {
+export function takeLiquid(g: GameState, id: number, part: Sample, liters: number, exchange = false) {
   if (!(liters > 0)) return 0
   const s = g.world.space
   const current = s.liquids.get(id)?.layers.find((l) => l.group === part.group)
@@ -124,7 +124,9 @@ export function takeLiquid(g: GameState, id: number, part: Sample, liters: numbe
     n = Math.min(n, ((current.fluids[key] ?? 0) * part.liters) / part.fluids[key]!)
   }
   if (!(n > 0)) return 0
-  pinAir(g, id)
+  // Equal-volume swaps do not open gas space. Pinning the intermediate
+  // volume can turn a rounding gap into an explicit parcel in a full cell.
+  if (!exchange) pinAir(g, id)
   const left = { ...current.fluids }
   for (const key in part.fluids) {
     const before = left[key]!

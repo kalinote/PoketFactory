@@ -20,6 +20,7 @@ import {
   FACES,
   faceKey,
   gasVolume,
+  MIN_VENT_L,
   heightOf,
   lakeCell,
   opposite,
@@ -171,7 +172,7 @@ function openSpace(w: WorldState, id: number, closing = -1) {
 
 // Shared by the simultaneous inlet allocator and the final debit.
 function compressedRoom(air: Pick<AirSample, 'pressure' | 'volumeL'>, maxAbs: number) {
-  return Math.max(0, air.volumeL - Math.max(EPS * 10, (air.volumeL * air.pressure) / Math.max(EPS, maxAbs)))
+  return Math.max(0, air.volumeL - Math.max(MIN_VENT_L, (air.volumeL * air.pressure) / Math.max(EPS, maxAbs)))
 }
 export function receivingRoom(g: GameState, id: number, maxAbs: number) {
   const air = readAir(g, id)
@@ -233,8 +234,12 @@ export function reserveVolume(game: GameState, id: number, liters: number, maxAb
     // open path. Do not park a litre of return air in a microlitre film.
     const through = returnTo >= 0 && (routed || ventPath(game, returnTo, id)) && gasVolume(w, returnTo) > EPS
     const outlet = through ? returnTo : openSpace(w, id)
-    if (outlet >= 0) moveGas(game, readAir(game, id), readAir(game, outlet), amount)
-    else {
+    if (outlet >= 0) {
+      // Empty a closing face while its vent is still open. Otherwise a
+      // returned fraction of a simultaneous flow could seal the last gas in.
+      const sweep = air.volumeL - amount < MIN_VENT_L ? air.volumeL : amount
+      moveGas(game, air, readAir(game, outlet), sweep)
+    } else {
       // Isothermal compression: p0 V0 = p1 V1. Leave a real gas pocket.
       amount = Math.min(amount, compressedRoom(air, maxAbs))
       if (!(amount > 0)) return 0
@@ -396,8 +401,8 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
 function swap(g: GameState, from: number, to: number, a: Sample, b: Sample, amount: number) {
   const n = Math.min(amount, a.available, b.available)
   if (n <= EPS) return
-  takeLiquid(g, from, a, n)
-  takeLiquid(g, to, b, n)
+  takeLiquid(g, from, a, n, true)
+  takeLiquid(g, to, b, n, true)
   const s = g.world.space
   addLiquid(s, to, a.fluids, a.temp, n / a.liters)
   addLiquid(s, from, b.fluids, b.temp, n / b.liters)

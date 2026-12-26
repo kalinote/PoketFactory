@@ -80,7 +80,7 @@ for (const [width, height] of [
         [-2, 3, 2],
       ] as const) {
         await mark(x, y)
-        await expect(page.locator('#zLocation')).toContainText('坑深 ' + n + ' 层')
+        await expect(page.locator('#zLocation')).toContainText('地面 -' + n + ' 层')
       }
       await menu('section')
       const slice = page.locator('#zSlice')
@@ -92,7 +92,7 @@ for (const [width, height] of [
       else await page.mouse.click(x, y)
       await expect(page.locator('#zLevel')).toContainText('地下')
       await hit('#zConfirm')
-      await expect(page.locator('#zLevel')).toHaveText('地表')
+      await expect(page.locator('#zLevel')).toHaveText('地貌')
       await hit('#zCancel')
       await expect.poll(sample).toEqual(before)
       expect(errors).toEqual([])

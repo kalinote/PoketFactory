@@ -1,3 +1,4 @@
+import { isSiteTool } from '@/data/tools'
 import { refreshReview } from '../routes'
 import { cam, releaseInspectorOffset } from '@/rendering/camera'
 import { game } from '@/app/session'
@@ -26,7 +27,6 @@ export interface Preview {
   message: string
   error: boolean
   warning?: boolean
-  water?: boolean
   draft?: WorldState
   blocked: Set<number>
   risk: Set<number>
@@ -36,13 +36,16 @@ export interface Preview {
 }
 const initial = () => ({
   open: false,
+  follow: true,
+  returnToSurface: false,
+  toHeight: false,
+  fixedPlane: false,
   offset: null as { from: Position; to: Position } | null,
   page: 'inspect' as 'inspect' | 'edit' | 'section',
   sheet: null as Sheet | null,
   tool: 'dig' as Action,
   reveal: false,
   focus: null as Position | null,
-  footprint: null as { start: Position; end: Position } | null,
   hit: false,
   candidates: [] as FaceHit[],
   hover: null as FaceHit | null,
@@ -61,7 +64,14 @@ const initial = () => ({
   feed: 'water',
   temperature: 25,
   axis: 'x' as 'x' | 'y',
-  origin: null as { x: number; y: number; zoom: number; level: number; point: Position } | null,
+  origin: null as {
+    x: number
+    y: number
+    zoom: number
+    level: number
+    follow: boolean
+    point: Position
+  } | null,
   preview: null as Preview | null,
   undo: null as null | { run: () => boolean; stamp: string },
   held: null as null | { paused: boolean; speed: 1 | 2 },
@@ -69,8 +79,19 @@ const initial = () => ({
 })
 export const workshop = initial()
 const ws = workshop
-export function suspended() {
-  return ws.preview && ws.preview.level !== game.world.level
+export function followsFooting() {
+  return ws.follow && !ws.fixedPlane && ['floor', 'wall', 'rim', 'roof'].includes(ws.tool)
+}
+export function discardStroke() {
+  ws.preview = null
+  ws.changed = true
+  if (ws.page === 'edit') {
+    ws.sheet = null
+    if (isSiteTool(ws.tool)) ws.focus = null
+    ui.downTile = ui.lastDragTile = ui.pointerId = null
+    ui.isPointerDown = false
+    releaseTime()
+  }
 }
 export function stamp() {
   const s = game.world.space
@@ -103,10 +124,12 @@ export function restoreOffset() {
   workshop.offset = null
 }
 export function closeWorkshop() {
+  discardStroke()
   releaseTime()
   hideScale()
   restoreOffset()
   ws.open = ws.hit = false
+  ws.hover = null
   if (game.world.level >= 0) ws.reveal = false
   ws.sheet = ws.origin = ws.preview = ws.undo = null
   ws.page = 'inspect'
@@ -119,25 +142,31 @@ export function levelLabel(z: number) {
 }
 export function syncRail() {
   const z = game.world.level
-  const label = levelLabel(z)
+  const label = ws.follow ? '地貌' : z === 0 ? 'Z0' : levelLabel(z)
   element('zLevel').textContent = label
   element('zHome').setAttribute('aria-label', '选择高度 · ' + label)
   element('zHome').dataset.level = String(z)
-  element('zHome').title = formatLevel(z) + ' · Page Up / Down'
+  element('zHome').title = (ws.follow ? '跟随地面' : formatLevel(z)) + ' · Page Up / Down · Home 回到地貌'
   for (const btn of document.querySelectorAll<HTMLElement>('#zScale [data-level]'))
-    btn.setAttribute('aria-pressed', String(Number(btn.dataset.level) === z))
+    btn.setAttribute('aria-pressed', String(btn.dataset.level === (ws.follow ? 'surface' : String(z))))
 }
 export function resetWorkshop() {
   Object.assign(ws, initial())
   closeWorkshop()
 }
-export function switchLevel(z: number) {
+export function switchLevel(z: number, follow = false) {
   const { level, space } = game.world
-  if (z === level && ui.airView?.layer) {
+  const same = z === level && ws.follow === follow
+  if (same && ui.airView?.layer) {
     ui.airView = { ...ui.airView, layer: 0 }
     return true
   }
-  if (z === level || z < space.minZ || z > space.maxZ) return false
+  if (same || !Number.isInteger(z) || z < space.minZ || z > space.maxZ) return false
+  if (ws.page === 'edit') discardStroke()
+  ws.follow = follow
+  ws.fixedPlane = false
+  ws.returnToSurface = false
+  ws.z = z
   if (ui.boxSelection) {
     releaseTime()
     releaseInspectorOffset()
@@ -160,7 +189,7 @@ export function switchLevel(z: number) {
   workshop.changed = true
   game.world = atLevel(game, z).world
   // An underground slice cuts away the ceiling as well as the rock above it.
-  workshop.reveal = z < 0
+  workshop.reveal = !follow && z < 0
   if (ui.pendingRoute) {
     ui.pendingRoute.setEndLevel(z)
     refreshReview()

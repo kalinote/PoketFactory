@@ -8,8 +8,10 @@ import type { Panel } from '@/core/types/space'
 import { needsDrain } from './placement'
 import { COSTS } from '@/data/buildings'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
-import { getBuildingAt, isHub, setBuildingAt } from './grid'
-import { cellId, faceKey, FACES, heightOf, panelAt, siteOf, UP } from './space/geometry'
+import { isHub, setBuildingAt } from './grid'
+import { atLevel } from './space/levels'
+import { deviceOpacity, skyLevel, terrainColumn } from './space/surface'
+import { buildingAt, cellId, faceKey, FACES, heightOf, panelAt, siteOf, UP } from './space/geometry'
 import { editSpace } from './space/edit'
 import { exposure } from './space/exposure'
 
@@ -30,7 +32,12 @@ export function panelGroup(p: Panel) {
 
 // The box owns the selected storey, including both sides of its perimeter.
 // Shared edges are counted once. A slab belongs to the level that built it.
-export function targetsInBox(game: GameState, box: Box, single?: Panel | null) {
+export function targetsInBox(
+  game: GameState,
+  box: Box,
+  single?: Panel | null,
+  view?: { follow: boolean; reveal: boolean },
+) {
   const { minX, maxX, minY, maxY } = getBoxBounds(box)
   const { level, space } = game.world
   const posts: { cell: number; post: Post }[] = []
@@ -44,15 +51,35 @@ export function targetsInBox(game: GameState, box: Box, single?: Panel | null) {
   const panels = new Set<Panel>()
   for (let y = minY; y <= maxY; y++)
     for (let x = minX; x <= maxX; x++) {
-      const b = getBuildingAt(game, x, y)
-      if (b && !isHub(game, x, y)) buildings.push({ x, y, b })
-      const id = cellId(x, y, level)
+      const c = view?.follow ? terrainColumn(game.world, x, y, true, view.reveal) : undefined
+      const z = c ? skyLevel(game.world, x, y) : level
+      const id = cellId(x, y, z)
+      // A single cover is handled above. A group includes that storey's
+      // equipment in its filters, never a machine below a covered opening.
+      const ownRoof = c?.cap?.dir === UP && c.cap.cell === id
+      const machine = c && !ownRoof ? c.device : id
+      const b = buildingAt(game.world, machine)
+      if (
+        b &&
+        (machine !== cellId(x, y, 0) || !isHub(game, x, y)) &&
+        (!c || ownRoof || deviceOpacity(game.world, c) > 0)
+      )
+        buildings.push({ x, y, z: heightOf(machine), b })
       const post = space.posts.get(id)
       if (post) posts.push({ cell: id, post })
       if (!space.panels.size) continue
       for (const d of FACES) {
-        const p = panelAt(space, id, d)
-        if (p && heightOf(p.cell) === level) panels.add(p)
+        // The topmost visible edge per side is a target. An intact
+        // ceiling cuts off the search, including any hidden basement.
+        const low = c ? Math.min(z, c.bed) : z
+        for (let h = z; h >= low; h--) {
+          const p = panelAt(space, cellId(x, y, h), d)
+          if (!p || heightOf(p.cell) !== h) continue
+          if (c && d === UP && view?.reveal) continue
+          if (h !== z && (d === UP || c!.top > h + 1.01)) continue
+          panels.add(p)
+          break
+        }
       }
     }
   return { buildings, posts, panels: [...panels] }
@@ -87,7 +114,7 @@ export function previewDemolition(game: GameState, targets: DemolitionTargets) {
   })
   if (!count) return fail('请选择要拆除的项目')
   if (buildings.some(({ b }) => needsDrain(game, b))) return fail('请先排空管道、储罐和设备缓冲')
-  const snapshot = layout(game, new Map(buildings.map(({ x, y }) => [cellId(x, y, game.world.level), null])))
+  const snapshot = layout(game, new Map(buildings.map(({ x, y, z }) => [cellId(x, y, z), null])))
   if (!edits.length && unsupported(snapshot.world) !== null) return fail('邻段会失去支撑，请先补架或一并拆除')
   const result = edits.length ? editSpace(snapshot, edits, true) : null
   if (result && !result.ok) return fail(result.reason)
@@ -97,7 +124,7 @@ export function previewDemolition(game: GameState, targets: DemolitionTargets) {
     game.runtime.creativeMode,
     totalRefund,
     warning,
-    buildings.map(({ x, y, b }) => [x, y, b.type]),
+    buildings.map(({ x, y, z, b }) => [x, y, z, b.type]),
     posts.map(({ cell, post }) => [cell, post.foot, post.paid]),
     panels.map((p) => [faceKey(game.world.space, p.cell, p.dir), p.material, p.fitting]),
   ])
@@ -115,7 +142,7 @@ export function demolishTargets(game: GameState, targets: DemolitionTargets, exp
   const { count, totalRefund, draft } = plan
   const { buildings, panels, posts } = targets
   if (
-    buildings.some(({ x, y, b }) => getBuildingAt(game, x, y) !== b) ||
+    buildings.some(({ x, y, z, b }) => buildingAt(game.world, cellId(x, y, z)) !== b) ||
     posts.some(({ cell, post }) => game.world.space.posts.get(cell) !== post) ||
     panels.some((p) => panelAt(game.world.space, p.cell, p.dir) !== p)
   )
@@ -127,9 +154,14 @@ export function demolishTargets(game: GameState, targets: DemolitionTargets, exp
     Object.assign(s.ledger, draft.space.ledger)
     s.revision++
   }
-  for (const { x, y } of buildings) setBuildingAt(game, x, y, null)
+  const planes = new Map<number, GameState>()
+  for (const { x, y, z } of buildings) {
+    let plane = planes.get(z)
+    if (!plane) planes.set(z, (plane = atLevel(game, z)))
+    setBuildingAt(plane, x, y, null)
+  }
   game.economy.coins += totalRefund
-  if (buildings.length) recomputePowerGrid(game)
+  for (const plane of planes.values()) recomputePowerGrid(plane)
   if (draft) game.emit({ type: 'terrain' })
   for (const { x, y } of buildings) {
     game.emit({ type: 'removed', x, y })

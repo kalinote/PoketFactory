@@ -119,7 +119,8 @@ export interface RuntimeState {
 
 export type GameEvent =
   | { type: 'storage'; status: SaveStatus }
-  | { type: 'save' | 'hud' | 'tick' | 'telemetry' | 'goals' | 'terrain' | 'reset-view' | 'restored' }
+  | { type: 'save' | 'hud' | 'tick' | 'telemetry' | 'goals' | 'reset-view' | 'restored' }
+  | { type: 'terrain'; cells?: ReadonlySet<number> }
   | { type: 'coin' | 'place' | 'order' | 'demolish' }
   | { type: 'toast'; message: string }
   | { type: 'perk'; choices: string[]; stage: number }

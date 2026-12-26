@@ -23,7 +23,7 @@ export function getTileThermalCap(game: GameState, x: number, y: number) {
   if (!inBounds(x, y)) return 1.0
   const obs = getObstacle(game, x, y)
   if (obs === 'water') return 6.0
-  if (obs === 'rock') return 2.2
+  if (obs === 'rock' || obs === 'earth') return 2.2
   if (isNearWater(game, x, y)) return 1.65
   return 1.0
 }

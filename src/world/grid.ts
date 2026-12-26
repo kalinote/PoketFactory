@@ -3,7 +3,7 @@ import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 
 import { cutJoints } from './space/lines'
-import { cellId, solid, DOWN, panelAt } from './space/geometry'
+import { cellId, solid, naturalRock, DOWN, panelAt } from './space/geometry'
 export function inBounds(x: number, y: number) {
   return x >= 0 && x < COLS && y >= 0 && y < ROWS && Number.isInteger(x) && Number.isInteger(y)
 }
@@ -56,7 +56,7 @@ export function getObstacle(game: GameState, x: number, y: number) {
   const w = game.world
   if ((w.space.enabled || w.level !== 0) && inBounds(x, y)) {
     const id = cellId(x, y, w.level)
-    if (solid(w, id)) return 'rock'
+    if (solid(w, id)) return naturalRock(w, id) ? 'rock' : 'earth'
     if (w.space.changed.has(id)) return null
     // A backfilled bed or a deck occupies the old shoreline. Keep the
     // original map mask for restoration, but use the new footing in play.

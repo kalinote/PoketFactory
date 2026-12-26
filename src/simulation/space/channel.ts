@@ -48,8 +48,10 @@ interface Column {
   impact?: number
   current?: LiquidCurrent
   slow: boolean
+  linked: number
 }
 interface Reach {
+  revision: number
   columns: (Column | undefined)[]
   active: number[]
   fringe: number[]
@@ -57,6 +59,10 @@ interface Reach {
 }
 
 const cache = new WeakMap<Space, Reach>()
+function activeReach(s: Space) {
+  const r = cache.get(s)
+  return r?.revision === s.revision ? r : undefined
+}
 const dissolved = new Map(absorption.map((rule) => [rule.key, rule.solvent]))
 const stable = new Map<string, boolean>()
 function quiet(key: string) {
@@ -80,6 +86,8 @@ interface Terrain {
   beds: Int16Array
   blocked: Uint8Array
   walls: Set<number>
+  neighbors: Int16Array
+  drops: number[]
 }
 const terrainCache = new WeakMap<Space, Terrain>()
 function topology(w: WorldState) {
@@ -108,7 +116,27 @@ function topology(w: WorldState) {
     while (bed > s.minZ && !solid(w, cellId(0, 0, bed - 1) + xy)) bed--
     beds[xy] = bed
   }
-  const value = { revision: s.revision, panels: s.panels, changed: s.changed, blocked, beds, walls }
+  // Topology stays constant between edits. Only faces between unequal beds
+  // can be waterfalls, in the same row-major order as flow() below.
+  const neighbors = new Int16Array(AREA * 4)
+  const drops: number[] = []
+  for (let xy = 0; xy < AREA; xy++) {
+    for (let d = 0; d < 4; d++) {
+      const other = adjacent(s, xy, d as Face)
+      neighbors[xy * 4 + d] = other
+      if ((d === 1 || d === 2) && other >= 0 && beds[xy] !== beds[other]) drops.push(-(xy * 2 + d))
+    }
+  }
+  const value = {
+    revision: s.revision,
+    panels: s.panels,
+    changed: s.changed,
+    blocked,
+    beds,
+    walls,
+    neighbors,
+    drops,
+  }
   terrainCache.set(s, value)
   return value
 }
@@ -123,7 +151,7 @@ function matches(a: Column | undefined, b: Column | undefined) {
   return !!(a && b && !a.slow && !b.slow && a.key === b.key && a.cap === b.cap)
 }
 export function coalesced(s: Space, id: number, other: number) {
-  const r = cache.get(s)
+  const r = activeReach(s)
   return r && matches(r.columns[id % AREA], r.columns[other % AREA])
 }
 
@@ -201,7 +229,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     cache.delete(s)
     return
   }
-  const { blocked, beds, walls } = topology(w)
+  const { blocked, beds, walls, neighbors, drops } = topology(w)
   const columns: (Column | undefined)[] = new Array(AREA)
   const active: number[] = [],
     fringe: number[] = []
@@ -287,6 +315,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
         key,
         delta: 0,
         slow: false,
+        linked: 0,
       }
       columns[xy] = c
     } else if (z > heightOf(c.id)) {
@@ -298,13 +327,15 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     if (keys.length > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
     if (z !== beds[xy] && !s.liquids.has(adjacent(s, id, DOWN))) dirty[xy] = 1
   }
-  for (const c of columns) if (c) c.slow = !!dirty[c.xy] || c.level > 0.5
+  // A raised free surface spanning the bank needs individual face flows
+  // both below and above the datum. Recheck on each step, including undo.
+  for (const c of columns) if (c) c.slow = !!dirty[c.xy] || c.level > 0.5 || (c.bed < 0 && c.level > 0)
   // At an empty unobstructed bank material falls to the actual bed. If
   // unlike substances compete for it the regular allocator owns that face.
   for (const c of columns)
     if (c && !c.slow && !c.dry) {
       for (let d = 0; d < 4; d++) {
-        const xy = adjacent(s, c.xy, d as Face)
+        const xy = neighbors[4 * c.xy + d]!
         if (xy < 0 || dirty[xy] || beds[xy]! >= c.level - 1e-6) continue
         const dest = columns[xy]
         if (dest) {
@@ -325,18 +356,20 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
           key: c.key,
           delta: 0,
           slow: false,
+          linked: 0,
         }
       }
     }
   const contacts: number[] = []
-  const r = { columns, active, fringe, contacts }
+  const r = { revision: s.revision, columns, active, fringe, contacts }
   cache.set(s, r)
   // Project last step's waterfall onto the receiving column before
   // evaluating any outgoing faces. This is independent of iteration order.
-  for (const [key, q] of previous) {
-    if (key >= 0) continue
+  for (const key of drops) {
+    const q = previous.get(key)
+    if (!q) continue
     const xy = Math.floor((-key - 1) / 2)
-    const other = adjacent(s, xy, key % 2 ? 1 : 2)
+    const other = neighbors[4 * xy + (key % 2 ? 1 : 2)]!
     const src = columns[q > 0 ? xy : other],
       dst = columns[q > 0 ? other : xy]
     if (!src || !dst || dst.dry || src.bed <= dst.level || !matches(src, dst)) continue
@@ -395,8 +428,14 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
   for (const c of columns)
     if (c && !c.slow) {
       for (const d of [1, 2] as const) {
-        const near = columns[adjacent(s, c.xy, d)]
-        if (near && matches(c, near)) flow(c, near, d)
+        const xy = neighbors[4 * c.xy + d]!
+        if (xy < 0) continue
+        const near = columns[xy]
+        if (near && matches(c, near)) {
+          c.linked++
+          near.linked++
+          flow(c, near, d)
+        }
       }
     }
   for (const c of columns)
@@ -420,9 +459,11 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     // Merging the pressure solve does not suspend desorption, heat
     // exchange or phase changes on a non-uniform exposed surface.
     if ((c.variable || c.incoming) && !s.liquids.has(adjacent(s, id, UP))) contacts.push(id)
+    // Four shared faces leave no edge for the detailed solver.
+    if (c.linked === 4) continue
     for (let d = 0; d < 4; d++) {
-      const other = adjacent(s, id, d as Face)
-      if (other >= 0 && !matches(c, columns[other % AREA]) && !solid(w, other)) {
+      const other = neighbors[4 * c.xy + d]!
+      if (other >= 0 && !matches(c, columns[other]) && !solid(w, id - c.xy + other)) {
         fringe.push(id)
         break
       }
@@ -432,11 +473,11 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
 }
 
 export function surfaceContacts(s: Space) {
-  return cache.get(s)?.contacts ?? []
+  return activeReach(s)?.contacts ?? []
 }
 
 export function detailedCells(s: Space, fringe = true) {
-  const r = cache.get(s)
+  const r = activeReach(s)
   return r
     ? (fringe ? [...r.active, ...r.fringe] : r.active).filter((id) => s.liquids.has(id))
     : [...s.liquids.keys()]

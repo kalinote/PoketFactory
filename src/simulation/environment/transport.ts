@@ -30,7 +30,9 @@ function passage(game: GameState, id: number) {
   const x = id % COLS,
     y = Math.floor(id / COLS)
   const b = getBuildingAt(game, x, y)
-  const obstruction = b ? (airPassage[b.type] ?? 1) : getObstacle(game, x, y) === 'rock' ? 0.35 : 1
+  if (b) return c.permeability * (airPassage[b.type] ?? 1)
+  const obstacle = getObstacle(game, x, y)
+  const obstruction = obstacle === 'rock' || obstacle === 'earth' ? 0.35 : 1
   return c.permeability * obstruction
 }
 

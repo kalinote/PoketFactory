@@ -1,9 +1,9 @@
-import { makePost } from './lines'
+import { makePost, postAt } from './lines'
+import { displaceFill, invalidateFlow } from './displacement'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Face, Fitting, Panel, Plate, Space } from '@/core/types/space'
 import { panelPrice, plateCapacity } from '@/data/structure'
-import { readAir, airStock, setAirStock, storeAir } from '@/simulation/environment/air'
-import { mixedTemperature } from '@/simulation/thermal/physics'
+import { storeAir } from '@/simulation/environment/air'
 import {
   inside,
   adjacent,
@@ -11,17 +11,16 @@ import {
   cellId,
   faceKey,
   FACES,
-  gasVolume,
   ground,
   lakeCell,
   siteOf,
   solid,
   terrain,
   validCell,
-  liquidAt,
 } from './geometry'
+import { refreshTerraces } from './surface'
 import { unsupported } from './support'
-import { getOre, isHub } from '../grid'
+import { keyOf } from '../grid'
 import { atLevel } from './levels'
 
 export type FaceEdit = {
@@ -41,7 +40,7 @@ export type Edit =
   | { action: 'remove'; cell: number; dir: Face }
   | { action: 'dig' | 'fill'; cell: number }
 export type EditResult =
-  | { ok: false; reason: string; cell?: number }
+  | { ok: false; reason: string; cell?: number; blocked?: Map<number, string> }
   | { ok: true; cost: number; count: number; undo?: () => boolean; draft?: WorldState }
 
 export function shell(
@@ -69,56 +68,44 @@ export function shell(
   return edits
 }
 
-// Displace the parcel before taking its volume away. Never silently vent
-// through a closed panel or reset a new underground cavity to atmospheric gas.
-function displace(game: GameState, id: number) {
-  const w = game.world,
-    s = w.space,
-    air = readAir(game, id)
-  if (!air.amountSL) return true
-  for (const d of FACES) {
-    const other = adjacent(s, id, d)
-    if (other < 0 || s.panels.has(faceKey(s, id, d)) || gasVolume(w, other) < 1e-6) continue
-    const to = readAir(game, other)
-    if (air.space.room !== to.space.room) continue
-    const added = airStock(air),
-      stock = airStock(to)
-    const temp = mixedTemperature(to.temp, stock, air.temp, added, 1)
-    for (const k in added) stock[k] = (stock[k] ?? 0) + (added[k] ?? 0)
-    setAirStock(game, other, stock, temp)
-    return true
-  }
-  return false
-}
-
-function blockReason(g: GameState, id: number) {
-  const w = g.world
+/** Identical occupancy checks for a highlighted voxel and its transaction.
+ * Support is checked against the completed batch, including bridges. */
+export function blockReason(w: WorldState, id: number, fill: boolean) {
+  const base = ground(w),
+    s = w.space
   const { x, y, z } = siteOf(id)
-  if (buildingAt(w, id) || (!z && (isHub(g, x, y) || getOre(g, x, y)))) return '已有设备、矿脉或交易中心'
-  if (lakeCell(w, id) || (!w.space.hydrology && !z && terrain(w, id) === 'water'))
-    return '天然水域受保护，可在岸边挖渠'
-  if (z === -1 && (isHub(g, x, y) || getOre(g, x, y))) return '请保留交易中心与矿脉的基础'
+  if (buildingAt(w, id)) return '已有设备，请先移开'
+  if (z === 0 || z === -1) {
+    const key = keyOf(x, y)
+    if (base.hubTiles.has(key) || base.ores[key]) return '请保留交易中心与矿脉的基础'
+    if (lakeCell(w, id) || (!s.hydrology && !z && terrain(w, id) === 'water'))
+      return '旧水域需先升级为有限库存'
+  }
+  if (fill) {
+    if (s.deposits.has(id)) return '先移除固体沉积再填充'
+    if (postAt(s, id) !== undefined) return '不能掩埋支架'
+    if (s.panels.size)
+      for (const d of FACES) {
+        const p = s.panels.get(faceKey(s, id, d))
+        if (p && p.fitting !== 'wall') return '请先拆除或封闭相邻接口'
+      }
+  }
   return ''
 }
 
 function updateBlock(g: GameState, id: number, fill: boolean) {
   const w = g.world,
     s = w.space
-  const reason = blockReason(g, id)
+  const reason = blockReason(w, id, fill)
   if (reason) return reason
-  if (fill) {
-    if (s.deposits.has(id)) return '先移除固体沉积再回填'
-    if (liquidAt(s, id) > 0) return '先排空液体再回填'
-    for (const d of FACES) {
-      const p = s.panels.get(faceKey(s, id, d))
-      if (p && p.fitting !== 'wall') return '请先拆除或封闭相邻接口'
-    }
-    if (!displace(g, id)) return '密闭气体无法排出，请先开孔'
-    w.media.delete(id)
-    s.ledger.filled++
-  } else {
+  if (fill) s.ledger.filled++
+  else {
     if (!w.media.has(id)) storeAir(g, id, 0, {}, 25)
     s.ledger.excavated++
+  }
+  if (siteOf(id).z === 0 && terrain(w, id) === 'rock') {
+    if (fill) (s.replacedRocks ??= new Set()).add(id)
+    else s.replacedRocks?.delete(id)
   }
   if (!s.changed.delete(id)) s.changed.add(id)
   return ''
@@ -156,6 +143,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     panels: new Map(s.panels),
     posts: new Map(s.posts),
     changed: new Set(s.changed),
+    replacedRocks: s.replacedRocks && new Set(s.replacedRocks),
     ledger: { ...s.ledger },
   }
   const world: WorldState = { ...root, space, media: new Map(root.media) }
@@ -163,9 +151,30 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   let cost = 0
   let count = 0
   const fail = (reason: string, cell?: number): EditResult => ({ ok: false, reason, cell })
+  const touched = new Set<number>(),
+    fills = new Set<number>()
+  const blocks = new Map<number, 'fill' | 'dig'>()
+  for (const e of edits) {
+    if (!validCell(space, e.cell)) return fail('超出地图范围', e.cell)
+    if (e.action !== 'fill' && e.action !== 'dig') continue
+    const old = blocks.get(e.cell)
+    if (old && old !== e.action) return fail('不能同时挖掘和填充同一个地块', e.cell)
+    blocks.set(e.cell, e.action)
+    if (e.action !== 'fill' || solid(world, e.cell)) continue
+    const reason = blockReason(world, e.cell, true)
+    if (reason) return fail(reason, e.cell)
+    fills.add(e.cell)
+  }
+  if (fills.size) {
+    space.liquids = new Map(s.liquids)
+    const blocked = displaceFill(draft, fills, touched)
+    if (blocked.size) {
+      const [cell, reason] = blocked.entries().next().value!
+      return { ok: false, cell, reason, blocked }
+    }
+  }
   for (const e of edits) {
     const id = e.cell
-    if (!validCell(space, id)) return fail('超出地图范围', id)
     if (e.action === 'post' || e.action === 'unpost') {
       if (e.action === 'post') {
         const post = makePost(world, id, false, game.runtime.creativeMode)
@@ -184,6 +193,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     if (e.action === 'dig' || e.action === 'fill') {
       const fill = e.action === 'fill'
       if (solid(world, id) === fill) continue
+      touched.add(id)
       const reason = updateBlock(draft, id, fill)
       if (reason) return fail(reason, id)
       if (!game.runtime.creativeMode) cost++
@@ -249,13 +259,22 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
       buildingAt(world, floating) ? '这里支撑着设备，请先架设支撑' : '结构缺少支撑，请接地或连接已有板材',
       floating,
     )
+  invalidateFlow(space, touched)
+  refreshTerraces(root, world, blocks.keys())
   if (preview) return { ok: true, cost, count, draft: world }
   // Preserve identity for all machinery projections.
   const previous = {
     enabled: s.enabled,
+    flows: s.flows,
+    currents: s.currents,
+    momentum: s.momentum,
+    phaseLimit: s.phaseLimit,
+    phaseRates: s.phaseRates,
+    liquids: s.liquids,
     panels: s.panels,
     posts: s.posts,
     changed: s.changed,
+    replacedRocks: s.replacedRocks,
     ledger: { ...s.ledger },
     media: new Map(root.media),
   }
@@ -266,11 +285,12 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   root.media.clear()
   for (const [id, p] of world.media) root.media.set(id, p)
   game.economy.coins -= cost
+  const changedCells = new Set(edits.map((e) => e.cell))
   const balance = game.economy.coins
   const revision = s.revision,
     time = s.elapsed,
     creative = game.runtime.creativeMode
-  game.emit({ type: 'terrain' })
+  game.emit({ type: 'terrain', cells: changedCells })
   game.emit({ type: 'save' })
   game.emit({ type: 'hud' })
   const undo = () => {
@@ -282,16 +302,14 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
       creative !== game.runtime.creativeMode
     )
       return false
-    s.enabled = previous.enabled
-    s.panels = previous.panels
-    s.posts = previous.posts
-    s.changed = previous.changed
-    Object.assign(s.ledger, previous.ledger)
+    const { ledger, media, ...maps } = previous
+    Object.assign(s, maps)
+    Object.assign(s.ledger, ledger)
     root.media.clear()
-    for (const [id, p] of previous.media) root.media.set(id, p)
+    for (const [id, p] of media) root.media.set(id, p)
     s.revision++
     game.economy.coins += cost
-    game.emit({ type: 'terrain' })
+    game.emit({ type: 'terrain', cells: changedCells })
     game.emit({ type: 'save' })
     game.emit({ type: 'hud' })
     return true

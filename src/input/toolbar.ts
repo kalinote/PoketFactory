@@ -1,7 +1,10 @@
-import { switchLevel } from '@/ui/space/state'
+import { visibleMachine } from '@/ui/space/target'
+import { panelAt, cellId } from '@/world/space/geometry'
+import { switchLevel, workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
-import { categories, isTool } from '@/data/tools'
+import { selectConstruction } from '@/ui/space/workshop'
+import { catalog, isSiteTool, isTool } from '@/data/tools'
 import { element } from '@/ui/dom'
 import { bindIcons } from '@/ui/icons'
 import { ui } from '@/ui/state'
@@ -30,9 +33,24 @@ export function closeMenus() {
   return open
 }
 export function copyBuilding() {
-  const at = ui.selectedCell ?? ui.hoverTile
-  const b = at && getBuildingAt(game, at.x, at.y)
-  if (!b) return
+  const at = ui.selectedCell ?? ui.hoverTile ?? workshop.focus
+  if (!at) return
+  const { x, y } = at
+  const view = visibleMachine(x, y)
+  const b = view && getBuildingAt(view, x, y)
+  if (!b) {
+    const hit =
+      workshop.open && workshop.hit && workshop.focus
+        ? workshop.candidates.length === 1
+          ? { cell: cellId(workshop.focus.x, workshop.focus.y, workshop.z), dir: workshop.dir }
+          : undefined
+        : workshop.hover
+    if (hit) {
+      const panel = panelAt(game.world.space, hit.cell, hit.dir)
+      if (panel) selectConstruction(panel.dir === 5 ? 'floor' : panel.dir === 4 ? 'roof' : 'wall', panel)
+    } else if (game.world.space.posts.has(cellId(x, y, game.world.level))) selectConstruction('post')
+    return
+  }
   if (!isTool(b.type)) return showToast('旧版设备无法复制，可在指南查看替代搭法')
   game.runtime.placeDir = b.dir
   selectTool(b.type)
@@ -59,20 +77,42 @@ export function bindUiToolbar() {
   element('allTools').onclick = () => {
     const open = element('catalog').hidden
     closeMenus()
-    if (open) openPrimaryMenuCat(categories[ui.activeMenuCat] ? ui.activeMenuCat : 'prod')
+    if (open) openPrimaryMenuCat(catalog[ui.activeMenuCat] ? ui.activeMenuCat : 'prod')
   }
+  element('categories').addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    const buttons = Array.from(element('categories').querySelectorAll('button'))
+    const index = buttons.indexOf(e.target as HTMLButtonElement)
+    if (index < 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const next =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? buttons.length - 1
+          : (index + (e.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
+    buttons[next]?.click()
+    buttons[next]?.focus({ preventScroll: true })
+  })
   element('closeCatalog').onclick = () => setCatalog(false)
   element('dock').addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return
     const button = e.target.closest('button')
     if (!button) return
-    const { tool, cat } = button.dataset
+    const { tool, cat, site } = button.dataset
+    if (site && isSiteTool(site)) {
+      ensureAudio()
+      selectConstruction(site)
+      sfxRotate()
+      return
+    }
     if (tool && isTool(tool)) {
       ensureAudio()
       selectTool(ui.activeTool === tool ? 'pan' : tool)
       sfxRotate()
     } else if (cat === 'demolish' || cat === 'pan') openPrimaryMenuCat(ui.activeTool === cat ? 'pan' : cat)
-    else if (cat && categories[cat]) {
+    else if (cat && catalog[cat]) {
       ui.activeMenuCat = cat
       renderSubMenu(cat)
     }
@@ -89,7 +129,7 @@ export function bindUiToolbar() {
 }
 
 function followTask() {
-  switchLevel(0)
+  switchLevel(0, true)
   const next = nextTask()
   if (!next) return
   selectTool(next.tool)

@@ -29,16 +29,6 @@ const wall = `
   <path stroke="#456176" stroke-width="2" d="M19 16v16M13 25v2m12 3v2"/>`
 const scenes: Record<Exclude<Action, 'pour'>, string> = {
   dig: soil + pit + down,
-  grade:
-    soil +
-    `
-    <path fill="#73472f" d="M7 21V11l15-6 16 7v11l-16 5Z"/>
-    <path fill="#c48651" d="M7 11l15 7v10L7 21Z"/>
-    <path fill="#c9e579" d="M7 11l15-6 16 7-16 6Z"/>
-    <path stroke="#283d3e" stroke-width="4" d="M6 28h51"/>
-    <path stroke="#ffde78" stroke-dasharray="6 3" stroke-width="2.5" d="M6 28h51"/>
-    <path stroke="#392d26" stroke-width="3" d="M43 3v25"/>
-    <path fill="#ff9258" d="M44 3l15 5-15 6Z"/>`,
   fill:
     soil +
     `
@@ -46,14 +36,6 @@ const scenes: Record<Exclude<Action, 'pour'>, string> = {
     <path fill="#cb844c" d="M16 12l16 7v10l-16-7Z"/>
     <path fill="#d5a262" d="M16 12l16-7 16 7-16 7Z"/>
     <path stroke="#244736" stroke-width="2" fill="#9affbe" d="M43 3h7v6h6v7h-6v6h-7v-6h-6V9h6Z"/>`,
-  dredge:
-    soil +
-    pit +
-    '<path fill="#309fd8" d="M5 22l27-12 27 12-27 12Z"/><path stroke="#a9f6ff" stroke-width="2" d="M12 22h8m20 1h10m-24 6h9"/>' +
-    down,
-  tunnel:
-    soil +
-    '<path fill="#422d26" d="M10 39V23l7-2 10 8v17Z"/><path fill="none" stroke="#f5bf72" stroke-width="3" d="M10 39V22l17 7v17M10 28l7-3m10 9-6-7"/>',
   floor: deck,
   wall: deck + wall,
   rim:

@@ -1,3 +1,4 @@
+import { footingLevel } from '../space/surface'
 import { MAX_BELT_RISE } from '@/data/scale'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Position } from '@/core/types/building'
@@ -56,7 +57,7 @@ function hub(w: WorldState, id: number) {
 export function column(p: Position, z: number) {
   return cellId(p.x, p.y, z)
 }
-function levelAt(w: WorldState, p: Position, level: number, bed: boolean) {
+function levelAt(w: WorldState, p: Position, level: number, bed: boolean, follow = false) {
   const s = w.space
   let id = column(p, level)
   if (!bed) {
@@ -65,6 +66,7 @@ function levelAt(w: WorldState, p: Position, level: number, bed: boolean) {
     if (buildingAt(w, id) || s.posts.has(id) || hub(w, id)) return level
     const post = postAt(s, id)
     if (post !== undefined) return heightOf(post)
+    if (follow && level === 0 && !solid(w, id)) return footingLevel(w, p.x, p.y)
   }
   if (solid(w, id)) {
     if (level < 0 && !bed) return level
@@ -264,14 +266,15 @@ export function planProfile(
   mode: RouteMode,
   startLevel: number,
   endLevel?: number,
+  follow = false,
 ): Profile {
   const w = game.world,
     s = w.space
   if (!points.length) return failed('请先选择路线')
   if (mode === 'bed') return followBed(w, points, startLevel, tool)
   const last = points.length - 1
-  let start = levelAt(w, points[0]!, startLevel, false)
-  let end = endLevel ?? levelAt(w, points[last]!, startLevel, false)
+  let start = levelAt(w, points[0]!, startLevel, false, follow)
+  let end = endLevel ?? levelAt(w, points[last]!, startLevel, false, follow)
   const targetEnd = column(points[last]!, end)
   if (
     endLevel === undefined &&

@@ -3,7 +3,7 @@ import type { Face } from '@/core/types/space'
 import { readAir } from '@/simulation/environment/air'
 import { facePressure } from '@/simulation/space/liquid'
 import { aperture, submerged } from './links'
-import { adjacent, opposite, panelAt, FACES, solid } from './geometry'
+import { adjacent, opposite, panelAt, solid } from './geometry'
 import type { Edit } from './edit'
 
 // Construction decisions use the same occupied cells from either side
@@ -42,9 +42,6 @@ export function exposure(
     }
   }
   for (const e of edits) {
-    if (e.action === 'dig' && solid(w, e.cell)) {
-      for (const d of FACES) if (!panelAt(s, e.cell, d)) inspect(adjacent(s, e.cell, d), opposite[d])
-    }
     if (!('dir' in e)) continue
     const old = panelAt(s, e.cell, e.dir)
     if (!old) continue

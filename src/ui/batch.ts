@@ -4,7 +4,7 @@ import { faceNames, formatLevel, plates } from '@/data/structure'
 import { element } from '@/ui/dom'
 import { showToast } from '@/ui/hud'
 import { ui } from '@/ui/state'
-import { holdTime, releaseTime } from './space/state'
+import { holdTime, releaseTime, workshop } from './space/state'
 import { heightOf } from '@/world/space/geometry'
 import {
   demolishTargets,
@@ -40,10 +40,10 @@ export function updateBatchDemolishBar() {
     return
   }
   const { single } = box
-  const all = targetsInBox(game, box, single)
+  const all = targetsInBox(game, box, single, workshop)
   if (!all.buildings.length && !all.panels.length && !all.posts.length) {
     clearBoxSelection()
-    showToast('本层选区内没有可拆除的建筑、支架或板件')
+    showToast('选区内没有可拆除的建筑、支架或板件')
     return
   }
   holdTime()
@@ -83,8 +83,13 @@ export function updateBatchDemolishBar() {
     : choices.length === 1
       ? labels[choices[0]!] + ' × ' + plan.count
       : '框选拆除'
-  element('batchTitle').textContent =
-    formatLevel(single ? heightOf(single.cell) : game.world.level) + ' · ' + title
+  const levels = new Set([
+    ...selected.buildings.map((b) => b.z),
+    ...selected.posts.map((p) => heightOf(p.cell)),
+    ...selected.panels.map((p) => heightOf(p.cell)),
+  ])
+  const scope = levels.size > 1 ? '地貌' : formatLevel(levels.values().next().value ?? game.world.level)
+  element('batchTitle').textContent = scope + ' · ' + title
   element('batchInfo').textContent = game.runtime.creativeMode
     ? '创造模式'
     : plan.error
@@ -103,7 +108,7 @@ export function updateBatchDemolishBar() {
 export function executeBatchDemolish() {
   const box = ui.boxSelection
   if (!box?.signature || !box.excluded || ui.boxSelecting) return false
-  const selected = filterTargets(targetsInBox(game, box, box.single), box.excluded)
+  const selected = filterTargets(targetsInBox(game, box, box.single, workshop), box.excluded)
   const result = demolishTargets(game, selected, box.signature)
   if (!result) {
     updateBatchDemolishBar()

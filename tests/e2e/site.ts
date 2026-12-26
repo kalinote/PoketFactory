@@ -139,13 +139,17 @@ export function site(page: Page, touch = false) {
     await page.mouse.up({ button: 'middle' })
   }
   async function menu(name: string) {
+    if (name === 'close') return hit('#zDone')
     await hit('#zTarget')
-    const el = page.locator('[data-act="' + name + '"]')
-    if (!(await el.isVisible())) {
-      const group = await el.locator('..').getAttribute('id')
-      await hit('#zBody [aria-controls="' + group + '"]')
-    }
     await hit('[data-act="' + name + '"]')
+  }
+  async function equip(tool: 'dig' | 'fill' | 'floor' | 'wall' | 'rim' | 'roof' | 'post') {
+    if (await page.locator('#zWorkshop').isVisible()) await close()
+    await hit('#allTools')
+    await hit('[data-cat="' + (tool === 'dig' || tool === 'fill' ? 'earth' : 'build') + '"]')
+    await hit('[data-site="' + tool + '"]')
+    await expect(page.locator('#zWorkshop')).toHaveAttribute('data-tool', tool)
+    await expect(page.locator('#catalog')).toBeHidden()
   }
   const params = async () => {
     if (!(await page.locator('#zBody[data-sheet=params]').isVisible())) await hit('#zParameter')
@@ -169,19 +173,22 @@ export function site(page: Page, touch = false) {
     dy = 0,
     options: { layers?: number; material?: string; z?: number } = {},
   ) {
-    await mark(x, y)
-    if (tool === 'dig') await hit('#zConfirm')
-    else await menu(tool)
-    if (dx || dy) await drag(x, y, dx, dy)
+    await equip(tool)
     if (Object.keys(options).length) {
       await params()
       if (options.material) await select('zMaterial', options.material)
       if (options.z !== undefined) await field('zPlane', options.z)
       if (options.layers) await field('zLayers', options.layers)
+      await hit('#zParameter')
     }
-    await confirm()
+    if (dx || dy) await drag(x, y, dx, dy)
+    else await mark(x, y)
+    if (dx || dy || (options.layers ?? 1) > 1 || tool === 'rim') await confirm()
+    await expect(page.locator('#zConfirm')).toBeHidden()
+    await expect(page.locator('#zWorkshop')).toHaveAttribute('data-tool', tool)
   }
   const edge = async (x: number, y: number, d: number) => {
+    if (await page.locator('#zInventory').isVisible()) await close()
     await mark(x + [0, 0.41, 0, -0.41, 0, 0][d]!, y + [-0.41, 0, 0.41, 0, 0, 0][d]!)
     if (await page.locator('#zBody[data-sheet=faces]').isVisible()) await hit('[data-act="face0"]')
   }
@@ -205,6 +212,7 @@ export function site(page: Page, touch = false) {
     await confirm()
   }
   async function pour(x: number, y: number, n: number, key = 'water', temp = 25, expected?: string) {
+    if (await page.locator('#zInventory').isVisible()) await close()
     await mark(x, y)
     await menu('pour')
     await select('zLiquid', key)
@@ -216,6 +224,7 @@ export function site(page: Page, touch = false) {
   }
   const probe = () => menu('probe')
   const close = async () => {
+    if (await page.locator('#zDone').isVisible()) return hit('#zDone')
     if (await page.locator('#zCancel.is-close').isVisible()) await hit('#zCancel')
     else if (await page.locator('#zWorkshop').isVisible()) {
       if (await page.locator('#zBody').isVisible()) await hit('#zTarget')
@@ -230,6 +239,7 @@ export function site(page: Page, touch = false) {
     probe,
     level,
     menu,
+    equip,
     params,
     confirm,
     hit,

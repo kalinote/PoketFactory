@@ -38,7 +38,7 @@ export function bindInputControls() {
 
   element('btnRecenter', 'button').addEventListener('click', () => {
     ensureAudio()
-    switchLevel(0)
+    switchLevel(0, true)
     centerCamera(1)
     sfxRotate()
   })
@@ -87,7 +87,10 @@ export function bindInputControls() {
   element('btnPause', 'button').addEventListener('click', () => {
     ensureAudio()
     if (ui.boxSelection) return showToast('请先确认或取消拆除')
-    if (workshop.preview) return showToast('请先确认或取消施工')
+    if (workshop.preview && workshop.held) {
+      workshop.held.paused = !workshop.held.paused
+      return showToast(workshop.held.paused ? '施工后保持暂停' : '施工后继续运行')
+    }
     workshop.held = null
     workshop.undo = null
     game.runtime.paused = !game.runtime.paused
@@ -100,9 +103,8 @@ export function bindInputControls() {
   element('btnSpeed', 'button').addEventListener('click', () => {
     ensureAudio()
     if (ui.boxSelection) return showToast('请先确认或取消拆除')
-    if (workshop.preview) return showToast('请先确认或取消施工')
-    workshop.held = null
     game.runtime.speedMult = game.runtime.speedMult === 1 ? 2 : 1
+    if (workshop.held) workshop.held.speed = game.runtime.speedMult
     updateHUD()
     updateInspectorStatusOnly()
   })

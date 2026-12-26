@@ -1,11 +1,13 @@
-import { heightOf } from '@/world/space/geometry'
+import { METRIC } from '@/data/scale'
+import { isEarth } from '@/world/space/plan'
+import { heightOf, naturalRock } from '@/world/space/geometry'
 import { game } from '@/app/session'
 import type { Face, Panel } from '@/core/types/space'
-import { columnAt } from '@/world/space/surface'
+import { skyLevel, terrainColumn, terracesOf } from '@/world/space/surface'
 import { selectedId } from '@/ui/space/probe'
 import { faceNames, formatLevel, plates } from '@/data/structure'
 import { ui } from '@/ui/state'
-import { workshop as ws, suspended } from '@/ui/space/state'
+import { workshop as ws } from '@/ui/space/state'
 import { panelAt, siteOf, DOWN, UP, faceKey, cellId } from '@/world/space/geometry'
 import { displayWorld, drawRelief } from './relief'
 import { ctx } from './surface'
@@ -180,7 +182,7 @@ function hatch(x: number, y: number, w: number, h: number, c: string) {
   ctx.restore()
 }
 function cursor() {
-  if (suspended() || ui.airView) return
+  if (ui.airView) return
   const t = ui.tileSize
   const f = ws.focus
   if (
@@ -261,9 +263,8 @@ function cursor() {
       tag(midX + dx * 0.5 * t, midY + (dy === 1 ? 1 : -1) * (t + 13 / cam.zoom), text, tint)
     }
   } else {
-    const last = ws.footprint
-    const a = pv?.start ?? last?.start ?? f,
-      b = pv?.end ?? last?.end ?? a
+    const a = pv?.start ?? f,
+      b = pv?.end ?? a
     const left = Math.min(a.x, b.x) * t,
       top = Math.min(a.y, b.y) * t
     const cols = Math.abs(a.x - b.x) + 1,
@@ -275,39 +276,47 @@ function cursor() {
     ctx.strokeStyle = '#172524'
     ctx.strokeRect(left, top, width, height)
     if (pv) hatch(left, top, width, height, tint)
-    else if (!last) {
+    else {
       ctx.fillStyle = tint + '18'
       ctx.fillRect(left, top, width, height)
     }
-    if (pv || !last) {
-      ctx.strokeStyle = tint
-      ctx.strokeRect(left + edge / 2, top + edge / 2, width - edge, height - edge)
-    }
+    ctx.strokeStyle = tint
+    ctx.strokeRect(left + edge / 2, top + edge / 2, width - edge, height - edge)
     if (pv) {
       const d = 6 / cam.zoom
       ctx.fillStyle = '#fcfaf0'
       for (const x of [left, left + width])
         for (const y of [top, top + height]) ctx.fillRect(x - d / 2, y - d / 2, d, d)
       if (!pv.error) {
-        const datum = pv.water && pv.draft ? columnAt(pv.draft, b.x, b.y, pv.level).bed : null
-        const note = datum === null ? cols + ' × ' + rows + ' 格' : '底面 ' + formatLevel(datum)
-        tag(left + width / 2, top - 23 / cam.zoom, note, tint)
+        const datum =
+          isEarth(ws.tool) && pv.draft && cols * rows === 1
+            ? terrainColumn(pv.draft, b.x, b.y, ws.follow, ws.reveal, pv.level).bed
+            : null
+        const note =
+          datum === null
+            ? cols + ' × ' + rows + ' 格'
+            : '地面 ' + (datum > 0 ? '+' : '') + datum + (s.scale === METRIC ? ' m' : ' 层')
+        tag(left + width / 2, top - 25 / cam.zoom, note, tint)
       }
-      if (pv.count && rows * t * cam.zoom > 66 && cols * t * cam.zoom > 82 && ws.tool === 'dig')
-        tag(left + width / 2, top + height / 2, '下挖 ' + ws.layers + ' 层', '#f6f8e8')
+      if (pv.count && rows * t * cam.zoom > 66 && cols * t * cam.zoom > 82 && isEarth(ws.tool))
+        tag(
+          left + width / 2,
+          top + height / 2,
+          ws.toHeight
+            ? '挖至 ' + formatLevel(ws.target)
+            : (ws.tool === 'dig' ? '下挖 ' : '填高 ') + ws.layers + ' 层',
+          '#f6f8e8',
+        )
     } else {
-      const c = columnAt(w, f.x, f.y, w.level, ws.reveal)
+      const c = terrainColumn(w, f.x, f.y, ws.follow, ws.reveal)
+      const unit = s.scale === METRIC ? ' m' : ' 层'
       const label = c.depth
-        ? '液深 ' + Number(c.depth.toFixed(2)) + ' 层'
+        ? '液深 ' + Number(c.depth.toFixed(2)) + unit
         : c.cut
-          ? w.level < 0
-            ? '岩壁'
-            : '土丘'
-          : c.bed < 0
-            ? '坑底 ' + formatLevel(c.bed)
-            : w.level === 0
-              ? '平地'
-              : formatLevel(w.level)
+          ? naturalRock(w, c.floor)
+            ? '天然岩石'
+            : '地层 ' + formatLevel(w.level)
+          : '地面 ' + (c.bed > 0 ? '+' : '') + c.bed + unit
       const under = cam.y + (top + height) * cam.zoom < ui.viewH - 125
       tag(
         left + width / 2,
@@ -315,18 +324,6 @@ function cursor() {
         label,
         c.depth ? '#99eafa' : c.bed < 0 ? '#ffcf80' : tint,
       )
-      if (last && c.bed < 0 && cam.x + (left + width) * cam.zoom < ui.viewW - 78) {
-        const x = left + width + 7 / cam.zoom
-        const dy = Math.min(29, -c.bed * 9)
-        ctx.strokeStyle = '#ffe198'
-        ctx.beginPath()
-        ctx.moveTo(x, top)
-        ctx.lineTo(x + 4, top)
-        ctx.lineTo(x + 4, top + dy)
-        ctx.lineTo(x, top + dy)
-        ctx.stroke()
-        tag(x + 37 / cam.zoom, top + dy / 2, -c.bed + ' 层', '#ffd67e')
-      }
     }
   }
   if (pv) {
@@ -376,7 +373,15 @@ function structureFaces(x0: number, y0: number, x1: number, y1: number) {
   const raised: typeof faces = []
   const recessed: typeof faces = []
   if (!s.panels.size) return { faces, raised, recessed }
-  const layer = visibleFaces(s, w.level, x0, y0, x1, y1)
+  // Raised plate faces, roof shadows and selection all share the same
+  // exposed machinery plane. A deliberate slice still shows just one Z.
+  const onTerraces = ws.follow && terracesOf(w).tops.size > 0
+  let layer = visibleFaces(s, w.level, x0, y0, x1, y1)
+  if (onTerraces) {
+    layer = layer.filter((e) => !skyLevel(w, e.x, e.y))
+    for (let z = 1; z <= s.maxZ; z++)
+      for (const e of visibleFaces(s, z, x0, y0, x1, y1)) if (skyLevel(w, e.x, e.y) === z) layer.push(e)
+  }
   const covered = new Set<number>()
   if (!ws.reveal) {
     for (const e of layer)
@@ -402,7 +407,7 @@ function structureFaces(x0: number, y0: number, x1: number, y1: number) {
       if (e.side === UP) continue
       const key = faceKey(s, cellId(e.x, e.y, w.level), e.side)
       if (projected.has(key)) continue
-      const c = columnAt(w, e.x, e.y, w.level, ws.reveal)
+      const c = terrainColumn(w, e.x, e.y, ws.follow, ws.reveal)
       if (z < c.bed || c.cut || c.top > z + 1.01) continue
       projected.add(key)
       faces.push(e)

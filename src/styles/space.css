@@ -71,7 +71,8 @@
 .air-head:has(#airHeight:not([hidden])) :is(strong, .air-mark) {
   display: none;
 }
-.z-active :is(.dock, .mission, #pauseBanner) {
+.z-active :is(.dock:not(:has(#catalog:not([hidden]))), .mission, #pauseBanner),
+.z-active:has(#catalog:not([hidden])) #zWorkshop {
   display: none;
 }
 .z-active #gameCanvas {
@@ -644,7 +645,6 @@
   gap: 0;
 }
 #zBody[data-sheet='menu'] {
-  --kit-color: #ffce77;
   padding: 0 9px;
   border-radius: 15px 15px 0 0;
   border-bottom: 1px solid #425760;
@@ -657,162 +657,86 @@
   box-shadow: 0 5px 10px #0b141740;
   background: #182b34;
 }
-#zBody[data-sheet='menu']:has([data-kit='build'][aria-pressed='true']) {
-  --kit-color: #8ceada;
-}
-.z-kits,
-.z-tools,
 .z-utility {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-#zBody .z-kits button {
-  position: relative;
-  font-size: 14px;
-  color: #b2c4cb;
-  white-space: nowrap;
-  padding: 0;
-  gap: 6px;
-}
-#zBody .z-kits [aria-pressed='true'] {
-  color: var(--kit-color);
-}
-.z-kits [aria-pressed='true']::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 64%;
-  height: 3px;
-  background: currentColor;
-  border-radius: 3px;
-  box-shadow: 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
-}
-.z-tools {
-  padding: 8px 0 6px;
-  border-top: 1px solid #415963;
-}
-#zBody .z-tools button {
-  flex-direction: column;
-  height: 91px;
-  padding: 4px 0 7px;
-  font-size: 14px;
-  gap: 2px;
-  border-radius: 10px;
-  border: 1px solid #50646b;
-  border-bottom: 3px solid #08181f;
-  box-shadow: inset 0 1px #ffffff14;
-  background: radial-gradient(ellipse at 50% 45%, #466065 0%, #2e454e 58%, #213640);
-  white-space: nowrap;
-}
-.z-tools svg {
-  width: min(100%, 70px);
-  height: 55px;
-  filter: drop-shadow(0 3px 1px #07181e91);
-}
-#zBody .z-tools button:only-child {
-  flex-direction: row;
-  gap: 14px;
-  text-align: left;
-}
-.z-tools small {
-  display: block;
-  font-weight: 500;
-  font-size: 12px;
-  color: #bed3db;
-  margin-top: 3px;
-}
-#zBody .z-tools [data-act='remove'] {
-  color: #ffb09c;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 5px 0;
+  gap: 3px;
 }
 #zBody .z-utility button {
-  font-size: 13px;
-  color: #cce4e9;
-  padding: 0;
+  color: #c7e4e6;
+  flex: 1 0 74px;
   white-space: nowrap;
-  gap: 5px;
+  padding: 5px;
+  min-height: 44px;
+  font-size: 13px;
 }
 .z-utility svg {
-  color: #80d8d7;
+  color: #8ceada;
 }
 #zBody .z-utility [data-act='pour'] svg {
-  color: #e3b4ff;
+  color: #ffce77;
 }
-@media (hover: hover) {
-  #zBody .z-tools button:hover {
-    border-color: var(--kit-color);
-    color: var(--kit-color);
-  }
-  #zBody .z-tools button:hover svg {
-    transform: translateY(-2px);
-  }
+#zBody .z-utility [data-act='remove'] {
+  color: #ff9d86;
 }
-#zBody .z-tools button:active {
-  border-color: var(--kit-color);
-  transform: translateY(2px);
+#zBar :is(#zInventory, #zSpin, #zDone) {
+  min-width: 44px;
+  padding: 2px;
 }
-@media (max-width: 370px) {
-  #zBody .z-kits button,
-  #zBody .z-tools button {
-    font-size: 13px;
-    gap: 3px;
-  }
-  #zBody .z-utility button {
-    gap: 3px;
-    font-size: 12px;
-  }
-  #zBody[data-sheet='menu'] {
-    padding-inline: 6px;
-  }
-  .z-tools,
-  .z-kits,
-  .z-utility {
-    gap: 4px;
-  }
+#zInventory {
+  background: #13272e;
+  box-shadow: inset 0 0 0 1px #45606a;
 }
-@media (max-height: 520px) {
-  #zBody[data-sheet='menu'] {
-    display: grid;
-    grid-template-columns: 98px 1fr;
-    column-gap: 8px;
-    padding: 5px 6px 0;
-  }
-  .z-kits {
-    grid-auto-flow: row;
-    grid-auto-rows: 1fr;
-    grid-row: span 2;
-    gap: 0;
-  }
-  #zBody .z-kits button {
-    font-size: 13px;
-  }
-  .z-kits [aria-pressed='true']::after {
-    left: 0;
-    height: 60%;
-    width: 3px;
-  }
-  .z-tools {
-    border: 0;
-    padding: 0;
-    gap: 4px;
-  }
-  #zBody .z-tools button {
-    height: 84px;
-    font-size: 13px;
+#zInventory svg {
+  width: 38px;
+  height: 36px;
+}
+#zInventory {
+  position: relative;
+}
+#zInventory::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  border: 3px solid transparent;
+  border-bottom-color: var(--text);
+  border-right-color: var(--text);
+}
+@media (max-height: 440px) {
+  .app:has(#catalog:not([hidden])) #zRail {
+    visibility: hidden;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .z-tools svg {
-    transition: transform 120ms ease-out;
-  }
-  .z-tools:not([hidden]) {
-    animation: z-equip 140ms ease-out;
-  }
+#zBody [data-act='heightMode'] {
+  margin-top: 5px;
+  padding: 4px 10px;
+  min-height: 42px;
 }
-@keyframes z-equip {
-  from {
-    opacity: 0.4;
-    transform: translateY(3px);
+#zBar:has(#zParameter:not([hidden])) #zLocation::after {
+  content: none;
+}
+#zBar #zDone {
+  order: 10;
+}
+@media (max-width: 440px) {
+  #zBar:has(#zConfirm:not([hidden])):has(#zParameter:not([hidden])) #zDone {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    right: 0;
+    height: 44px;
+    background: #182b34;
+    border: 1px solid #546877;
+  }
+  #zWorkshop:has(#zBody:not([hidden])) #zBar #zDone {
+    position: static;
+  }
+  #zWorkshop:has(#zBody:not([hidden])) #zBar #zInventory {
+    display: none;
+  }
+  #zBar #zSpin {
+    min-width: 42px;
   }
 }

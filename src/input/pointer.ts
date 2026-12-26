@@ -1,9 +1,10 @@
 import { modeFor, review, toggleMode, refreshReview } from '@/ui/routes'
+import { inspectLevel, placementView, visibleMachine } from '@/ui/space/target'
 import { cellId } from '@/world/space/geometry'
 import { grabCut, rotateCut } from '@/ui/space/section'
-import { focusSpace, hoverSurface } from '@/ui/space/workshop'
+import { cancelEdit, focusSpace, hoverSurface } from '@/ui/space/workshop'
 import { beginSelection, updateSelection, finishSelection } from '@/ui/space/gestures'
-import { workshop, closeWorkshop, suspended } from '@/ui/space/state'
+import { workshop, closeWorkshop } from '@/ui/space/state'
 import { editing } from '@/ui/space/editor'
 import { game } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
@@ -89,7 +90,7 @@ function endPointer(e: PointerEvent) {
 
   if (rotateCut(e.type === 'pointercancel' ? null : tile, true)) return
   if (e.type === 'pointercancel' || middlePan) {
-    if (editing()) finishSelection()
+    if (editing() && !middlePan) finishSelection()
     ui.buildPreview = null
     ui.route = null
     ui.pointerId = null
@@ -107,7 +108,6 @@ function endPointer(e: PointerEvent) {
     else finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
-      if (suspended()) return
       if (workshop.open && workshop.page === 'section') focusSpace(tile, e)
       else if (ui.airView) {
         ui.airView.pinned = { x: tile.x, y: tile.y }
@@ -119,7 +119,8 @@ function endPointer(e: PointerEvent) {
         updateInspector()
         sfxRotate()
         openHubStatsModal()
-      } else if (getBuildingAt(game, tile.x, tile.y)) {
+      } else if (visibleMachine(tile.x, tile.y)) {
+        inspectLevel(visibleMachine(tile.x, tile.y)!.world.level)
         if (workshop.open) closeWorkshop()
         ui.selectedTerrain = null
         ui.selectedCell = { x: tile.x, y: tile.y }
@@ -151,6 +152,7 @@ function endPointer(e: PointerEvent) {
         (e.clientY - rect.top - cam.y) / size - y,
         e.pointerType !== 'mouse',
         workshop.reveal,
+        workshop.follow,
       )
       if (!single && game.world.space.posts.has(cellId(x, y, game.world.level))) {
         ui.boxSelection = { x1: x, y1: y, x2: x, y2: y }
@@ -158,22 +160,25 @@ function endPointer(e: PointerEvent) {
       } else if (single) {
         ui.boxSelection = { x1: x, y1: y, x2: x, y2: y, single }
         updateBatchDemolishBar()
-      } else if (getBuildingAt(game, x, y)) {
-        demolishAt(game, x, y)
+      } else if (visibleMachine(x, y)) {
+        demolishAt(visibleMachine(x, y)!, x, y)
         updateInspector()
       } else showToast('点墙边或板面，也可拖动框选本层')
     }
   } else if (isPlaceableBuildingTool(ui.activeTool)) {
     const target = tile || ui.buildPreview
     if (target) {
-      const ev = evaluatePlacement(game, target.x, target.y, ui.activeTool)
+      const view = placementView(target.x, target.y, ui.activeTool)
+      const ev = evaluatePlacement(view, target.x, target.y, ui.activeTool)
       if (ev.ok) {
-        const placed = placeAt(game, target.x, target.y, ui.activeTool, game.runtime.placeDir, false)
+        const placed = placeAt(view, target.x, target.y, ui.activeTool, game.runtime.placeDir, false)
         if (placed && ui.activeTool === 'assembler') {
+          inspectLevel(view.world.level)
           ui.selectedCell = { x: target.x, y: target.y }
           updateInspector()
         }
-      } else if (!ui.dragMoved && getBuildingAt(game, target.x, target.y)) {
+      } else if (!ui.dragMoved && visibleMachine(target.x, target.y)) {
+        inspectLevel(visibleMachine(target.x, target.y)!.world.level)
         // Quick tap on an existing machine opens its inspector
         ui.selectedTerrain = null
         ui.selectedCell = { x: target.x, y: target.y }
@@ -211,10 +216,11 @@ function handleSingleTap(x: number, y: number) {
     return
   }
 
-  const existing = getBuildingAt(game, x, y)
+  const view = visibleMachine(x, y) ?? placementView(x, y, ui.activeTool)
+  const existing = getBuildingAt(view, x, y)
   if (existing) {
     if (isBelt(existing) && ui.activeTool === existing.type) {
-      if (!turnBuilding(game, existing)) return
+      if (!turnBuilding(view, existing)) return
       game.runtime.placeDir = existing.dir
       ui.selectedCell = null
       sfxRotate()
@@ -222,10 +228,11 @@ function handleSingleTap(x: number, y: number) {
       updateHUD()
       updateInspector()
     } else if (isBelt(existing) && isBeltType(ui.activeTool) && ui.activeTool !== existing.type) {
-      placeAt(game, x, y, ui.activeTool, existing.dir, false)
+      placeAt(view, x, y, ui.activeTool, existing.dir, false)
       ui.selectedCell = null
       updateInspector()
     } else {
+      inspectLevel(view.world.level)
       ui.selectedCell = { x, y }
       sfxRotate()
       updateInspector()
@@ -234,7 +241,7 @@ function handleSingleTap(x: number, y: number) {
   }
 
   if ((isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) && modeFor(ui.activeTool) === 'bed') {
-    const plan = new RoutePlan(game, ui.activeTool, 'bed')
+    const plan = new RoutePlan(game, ui.activeTool, 'bed', workshop.follow)
     plan.add({ x, y }, { x, y })
     if (plan.needsConfirmation) {
       review(plan)
@@ -244,7 +251,7 @@ function handleSingleTap(x: number, y: number) {
   // Empty tile -> place active tool
   ui.selectedCell = null
   updateInspector()
-  const placed = placeAt(game, x, y, ui.activeTool, game.runtime.placeDir, false)
+  const placed = placeAt(view, x, y, ui.activeTool, game.runtime.placeDir, false)
   if (placed && ui.activeTool === 'assembler') {
     ui.selectedCell = { x, y }
     updateInspector()
@@ -283,7 +290,7 @@ export function bindInputPointer() {
     { passive: false },
   )
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button === 2) return
+    if (e.button === 2 || (editing() && !element('catalog').hidden)) return
     ensureAudio()
     element('undoRoute').hidden = true
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -369,7 +376,7 @@ export function bindInputPointer() {
             /* Some mobile browsers disable pointer capture or vibration. */
           }
           sfxRotate()
-          showToast('拖动框选本层建筑和板件')
+          showToast(workshop.follow ? '拖动框选可见设施' : '拖动框选本层建筑和板件')
         }, 320)
       }
     }
@@ -484,7 +491,7 @@ export function bindInputPointer() {
     ui.dragMoved = true
 
     if (isDragPipeTool(ui.activeTool) || isBeltType(ui.activeTool)) {
-      ui.route ??= new RoutePlan(game, ui.activeTool, modeFor(ui.activeTool))
+      ui.route ??= new RoutePlan(game, ui.activeTool, modeFor(ui.activeTool), workshop.follow)
       ui.route.add(ui.lastDragTile, tile)
       ui.buildPreview = null
       ui.selectedCell = null
@@ -496,9 +503,18 @@ export function bindInputPointer() {
   canvas.addEventListener('pointerup', endPointer)
 
   canvas.addEventListener('pointercancel', endPointer)
+  window.addEventListener('blur', () => {
+    activePointers.clear()
+    ui.pinchWorldCenter = null
+    if (editing()) {
+      finishSelection()
+      if (workshop.preview || workshop.sheet) cancelEdit()
+    }
+  })
 
   canvas.addEventListener('pointerleave', (e) => {
     ui.hoverTile = null
+    workshop.hover = null
     if (e.pointerType === 'mouse' && !ui.isPointerDown) {
       ui.buildPreview = null
     }

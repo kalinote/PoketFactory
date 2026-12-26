@@ -135,6 +135,7 @@ export function evaluatePlacement(
     return { ok: false, reason: '管内有余量', toast: '先排空管内库存再改桥' }
   if (existing && !canReplaceBelt && !canReplacePipe && !canReplaceForBridge)
     return { ok: false, reason: '已有建筑' }
+  if (obs === 'earth') return { ok: false, reason: '实体地层', toast: '请在地面上方建造' }
   if (type === 'pump') {
     const point = intakePoint(game.world, id)
     const bed = depositAt(game.world.space, point.cell)

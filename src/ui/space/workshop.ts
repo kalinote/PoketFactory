@@ -3,7 +3,7 @@ import { game } from '@/app/session'
 import { drainAt } from '@/simulation/space/ports'
 import { sfxRotate } from '@/audio/effects'
 import type { Position } from '@/core/types/building'
-import type { Face, Fitting, Plate } from '@/core/types/space'
+import type { Face, Fitting, Plate, Panel } from '@/core/types/space'
 import { COLS, ROWS } from '@/data/balance'
 import { cam, clampCamera, updateZoomLabel } from '@/rendering/camera'
 import {
@@ -21,10 +21,10 @@ import { element } from '../dom'
 import { showToast, updateHUD } from '../hud'
 import { updateInspector } from '../inspector/inspector'
 import { ui } from '../state'
-import { selectTool } from '../toolbar'
+import { selectTool, setCatalog } from '../toolbar'
 import { editing, previewEdit, submitEdit, undoEdit } from './editor'
 import { primary, refreshWorkshop } from './panel'
-import { bindKitSwipe, changeKit, selectKit } from './toolMenu'
+import { isSiteTool, siteTools, type SiteTool } from '@/data/tools'
 import { selectedId } from './probe'
 import { pickSlice } from './section'
 import {
@@ -35,11 +35,10 @@ import {
   hideScale,
   releaseTime,
   restoreOffset,
-  suspended,
-  type Action,
+  discardStroke,
 } from './state'
 
-import { columnAt, pickFaces, type FaceHit } from '@/world/space/surface'
+import { terrainColumn, pickFaces, type FaceHit } from '@/world/space/surface'
 import { rectangle } from '@/world/space/plan'
 import { canvas } from '@/rendering/surface'
 
@@ -49,7 +48,7 @@ function show() {
   refreshWorkshop()
 }
 export function frameSelection() {
-  if (!ws.open || !ws.focus || suspended()) return
+  if (!ws.open || !ws.focus) return
   const box = element('zBar').getBoundingClientRect()
   const rail = element('zRail').getBoundingClientRect()
   const body = element('zBody')
@@ -127,25 +126,30 @@ export function hoverSurface(p: Position | null, event: PointerEvent) {
     ui.activeTool !== 'pan' ||
     ui.isPointerDown ||
     ws.preview ||
+    (ws.open && ws.page === 'edit') ||
     !w.space.panels.size
   )
     return
   const { fx, fy } = offset(p, event)
-  ws.hover = pickFaces(w, p.x, p.y, fx, fy, ws.reveal)[0] ?? null
+  const matches = pickFaces(w, p.x, p.y, fx, fy, ws.reveal, 0.23, ws.follow)
+  if (matches.length === 1) ws.hover = matches[0]!
 }
-function inspect(p: Position, event?: PointerEvent) {
+function inspect(p: Position, event?: PointerEvent, level = game.world.level) {
   const w = game.world
-  const c = columnAt(w, p.x, p.y, w.level, ws.reveal)
+  const c = terrainColumn(w, p.x, p.y, ws.follow, ws.reveal)
   const { fx, fy } = offset(p, event)
   const distances = [fy, 1 - fx, 1 - fy, fx]
   ws.edge = distances.indexOf(Math.min(...distances)) as Face
-  ws.footprint = null
   // Navigating from a machine or power grid keeps the equipment in
   // focus. A roof covering it belongs to another elevation.
-  const device = !event && buildingAt(w, cellId(p.x, p.y, w.level))
-  ws.candidates = device ? [] : pickFaces(w, p.x, p.y, fx, fy, ws.reveal)
+  const device = !event && buildingAt(w, cellId(p.x, p.y, level))
+  ws.candidates = device ? [] : pickFaces(w, p.x, p.y, fx, fy, ws.reveal, 0.23, ws.follow)
   ws.focus = { x: p.x, y: p.y }
-  ws.z = device || c.cut || w.level !== 0 ? w.level : heightOf(c.liquid >= 0 ? c.liquid : c.floor)
+  ws.z = device
+    ? level
+    : c.cut || !ws.follow
+      ? w.level
+      : heightOf(c.liquid >= 0 ? c.liquid : (c.drop ?? c.floor))
   ws.hit = false
   ws.dir = 5
   ws.sheet = null
@@ -165,11 +169,14 @@ function open() {
 }
 export function focusSpace(p: Position, event?: PointerEvent) {
   if (ws.preview) return
+  // Opening the site inspector leaves a projected device’s temporary layer.
+  // Retain its real elevation for the gauge, even under a liquid surface.
+  const level = game.world.level
   open()
   if (ws.page === 'section') {
     ws.focus = p
     ws.z = game.world.level
-  } else inspect(p, event)
+  } else inspect(p, event, level)
   show()
   frameSelection()
 }
@@ -191,30 +198,51 @@ function toggle() {
 
 function refreshPreview() {
   const p = ws.preview
-  if (p && !suspended()) previewEdit(p.start, p.end, p.trace)
+  if (p) previewEdit(p.start, p.end, p.trace)
 }
-function change(z: number) {
-  if (ui.isPointerDown) return
-  if (switchLevel(z)) {
+function change(z: number, follow = false) {
+  if (switchLevel(z, follow)) {
     sfxRotate()
+    if (ws.page === 'edit' && !isSiteTool(ws.tool)) ws.page = 'inspect'
     if (ws.page === 'inspect' && ws.open && ws.focus) inspect(ws.focus)
     if (ws.page === 'section') ws.z = z
-    refreshPreview()
     show()
   }
 }
-function start(tool: Action) {
-  if (!ws.focus || suspended()) return
-  const c = columnAt(game.world, ws.focus.x, ws.focus.y, game.world.level, ws.reveal)
+
+/** Catalog tools are armed independently of a map selection. The ordinary
+ * placement/drag tool is cleared first so only one pointer handler can commit. */
+export function selectConstruction(tool: SiteTool, sample?: Panel) {
+  const same = editing() && ws.tool === tool
+  selectTool('pan')
+  if (same && !sample) return
+  open()
+  ui.activeMenuCat = siteTools[tool].group
+  ws.page = 'edit'
+  ws.focus = ws.hover = null
+  ws.hit = false
+  ws.tool = tool
+  ws.toHeight = false
+  ws.fixedPlane = !!sample
+  ws.layers = 1
+  ws.z = game.world.level
+  ws.target = Math.max(game.world.space.minZ, ws.z - 1)
+  ws.dir =
+    tool === 'wall' && sample && sample.dir < 4 ? sample.dir : tool === 'wall' ? 0 : tool === 'roof' ? 4 : 5
+  if (sample) {
+    ws.material = sample.material
+    ws.thickness = sample.thickness
+    ws.z = heightOf(sample.cell)
+  }
+  show()
+}
+
+function start(tool: 'panel' | 'remove' | 'pour') {
+  if (!ws.focus) return
   const panel = ws.hit && panelAt(game.world.space, selectedId(), ws.dir)
-  if ((tool === 'panel' || tool === 'remove') && !panel) return
-  const previous = ws.preview
+  if (tool !== 'pour' && !panel) return
   ws.page = 'edit'
   ws.tool = tool
-  if (tool === 'post' || (tool !== 'panel' && tool !== 'remove' && game.world.level !== 0))
-    ws.z = game.world.level
-  ws.layers = 1
-  ws.target = Math.max(game.world.space.minZ, c.bed - 1)
   ws.sheet = null
   if (tool === 'panel' && panel) {
     ws.material = panel.material
@@ -224,12 +252,8 @@ function start(tool: Action) {
     ws.span = panel.span ?? 0
     ws.height = panel.height
     if (panel.fitting !== 'wall') ws.sheet = 'params'
-  } else if (tool === 'wall') ws.dir = ws.edge
-  else if (tool === 'pour') ws.sheet = 'params'
-  else if (tool === 'floor') ws.dir = 5
-  else if (tool === 'roof') ws.dir = 4
-  const single = ['panel', 'remove', 'pour'].includes(tool)
-  previewEdit(single ? ws.focus : (previous?.start ?? ws.focus), ws.focus)
+  } else if (tool === 'pour') ws.sheet = 'params'
+  previewEdit(ws.focus, ws.focus)
   show()
   frameSelection()
 }
@@ -237,7 +261,7 @@ function section() {
   if (!ws.focus) return
   const point = ws.focus
   const w = game.world
-  ws.origin = { ...cam, level: w.level, point }
+  ws.origin = { ...cam, level: w.level, follow: ws.follow, point }
   ws.sheet = null
   ws.page = 'section'
   // Prefer slicing along the narrow channel joining the selected cell.
@@ -260,24 +284,23 @@ function returnFromSlice() {
   if (!o) return
   ws.page = 'inspect'
   ws.origin = null
-  switchLevel(o.level)
+  switchLevel(o.level, o.follow)
   Object.assign(cam, { x: o.x, y: o.y, zoom: o.zoom })
   updateZoomLabel()
   inspect(o.point)
   show()
 }
-function cancelEdit() {
-  ws.preview = null
-  ws.page = 'inspect'
-  releaseTime()
-  if (ws.focus) inspect(ws.focus)
+export function cancelEdit() {
+  discardStroke()
+  if (!isSiteTool(ws.tool)) {
+    ws.page = 'inspect'
+    if (ws.focus) inspect(ws.focus)
+  }
   show()
 }
+
 export function back() {
-  if (!element('zScale').hidden) {
-    hideScale()
-    return
-  }
+  if (!element('zScale').hidden) return hideScale()
   if (ws.sheet) {
     const focus = element('zBody').contains(document.activeElement)
     ws.sheet = null
@@ -286,39 +309,37 @@ export function back() {
     return
   }
   if (ws.page === 'section') returnFromSlice()
-  else if (ws.preview) cancelEdit()
+  else if (ws.preview && !isSiteTool(ws.tool)) cancelEdit()
   else closeWorkshop()
 }
-function confirmJob() {
-  if (suspended()) {
-    change(ws.preview!.level)
-    return
-  }
-  if (ws.page === 'section') {
-    returnFromSlice()
-    return
-  }
-  if (ws.page === 'inspect') {
-    action(primary())
-    return
-  }
-  const { tool, z, dir, preview } = ws
+
+export function confirmJob() {
+  if (ws.page === 'section') return returnFromSlice()
+  if (ws.page === 'inspect') return action(primary())
+  const { tool, z, dir } = ws
   if (!submitEdit()) {
+    if (ws.preview?.error) releaseTime()
     refreshWorkshop()
     return
   }
   ws.sheet = null
-  ws.page = 'inspect'
-  if (ws.focus) {
-    const id = cellId(ws.focus.x, ws.focus.y, z)
-    if (['panel', 'floor', 'roof', 'wall'].includes(tool) && panelAt(game.world.space, id, dir))
-      choose({ cell: id, dir })
-    else {
-      inspect(ws.focus)
-      if (preview && ['dig', 'grade', 'dredge', 'tunnel'].includes(tool))
-        ws.footprint = { start: preview.start, end: preview.end }
+  releaseTime()
+  if (!isSiteTool(tool)) {
+    ws.page = 'inspect'
+    if (ws.focus) {
+      const id = cellId(ws.focus.x, ws.focus.y, z)
+      if (tool === 'panel' && panelAt(game.world.space, id, dir)) choose({ cell: id, dir })
+      else inspect(ws.focus)
     }
-  }
+  } else ws.focus = null
+  show()
+}
+function rotateWall() {
+  if (ws.tool !== 'wall' || !editing() || ui.isPointerDown) return
+  ws.dir = ((ws.dir + 1) % 4) as Face
+  if (ws.preview?.trace) discardStroke()
+  else refreshPreview()
+  sfxRotate()
   show()
 }
 function action(key: string) {
@@ -340,7 +361,11 @@ function action(key: string) {
   } else if (key === 'reveal') {
     ws.reveal = !ws.reveal
     if (ws.focus) inspect(ws.focus)
-  } else return start(key as Action)
+  } else if (key === 'panel' || key === 'remove' || key === 'pour') return start(key)
+  else if (key === 'heightMode') {
+    ws.toHeight = !ws.toHeight
+    refreshPreview()
+  }
   show()
   frameSelection()
 }
@@ -360,14 +385,7 @@ function click(e: MouseEvent) {
     }
     return
   }
-  const { act, go, dir, plane, kit } = b.dataset
-  if (kit) {
-    if (b.getAttribute('aria-pressed') !== 'true') {
-      selectKit(element('zBody'), kit)
-      sfxRotate()
-    }
-    return
-  }
+  const { act, go, dir, plane } = b.dataset
   if (act) {
     if (ws.sheet === 'menu') restoreOffset()
     return action(act)
@@ -391,10 +409,17 @@ function click(e: MouseEvent) {
     case 'zTarget':
       if (ws.sheet) ws.sheet = null
       else if (editing()) {
-        if (ws.tool === 'remove' || ws.tool === 'tunnel') return
+        if (ws.tool === 'remove') return
         ws.sheet = 'params'
       } else ws.sheet = 'menu'
       break
+    case 'zSpin':
+      return rotateWall()
+    case 'zInventory':
+      ws.sheet = null
+      show()
+      setCatalog(true)
+      return
     case 'zParameter':
       ws.sheet = ws.sheet === 'params' ? null : 'params'
       break
@@ -407,7 +432,7 @@ function click(e: MouseEvent) {
       else if (ws.preview) return cancelEdit()
       else if (ws.undo) {
         undoEdit()
-        if (ws.focus) inspect(ws.focus)
+        if (ws.focus && !editing()) inspect(ws.focus)
       } else return closeWorkshop()
       break
     case 'zDrain':
@@ -452,7 +477,10 @@ function field(e: Event) {
     if (el.id === 'zLiters') ws.liters = n
     if (el.id === 'zTemp') ws.temperature = n
     if (el.id === 'zGoal') ws.target = Math.floor(n)
-    if (el.id === 'zPlane') ws.z = Math.floor(n)
+    if (el.id === 'zPlane') {
+      ws.z = Math.floor(n)
+      ws.fixedPlane = true
+    }
     if (el.id === 'zLayers' || el.id === 'zRange') {
       ws.layers = Math.floor(n)
       const link = document.querySelector<HTMLInputElement>(el.id === 'zRange' ? '#zLayers' : '#zRange')
@@ -477,21 +505,14 @@ function field(e: Event) {
 export function workshopKey(e: KeyboardEvent) {
   if (e.altKey || e.ctrlKey || e.metaKey) return false
   const k = e.key.toLowerCase()
-  if (ws.sheet === 'menu' && (k === 'arrowleft' || k === 'arrowright'))
-    changeKit(element('zBody'), k === 'arrowright' ? 1 : -1, true)
+  if (editing() && (k === 'e' || k === 'r')) rotateWall()
   else if (k === 'pageup') change(game.world.level + 1)
   else if (k === 'pagedown') change(game.world.level - 1)
-  else if (k === 'home') change(0)
+  else if (k === 'home') change(0, true)
   else if (k === 'z') toggle()
   else if (k === 'g' && !ws.preview && ws.page !== 'section') action('reveal')
   else if (k === 'escape' && (ws.open || !element('zScale').hidden)) back()
-  else if (
-    k === 'enter' &&
-    editing() &&
-    !ui.isPointerDown &&
-    (!(e.target instanceof HTMLButtonElement) || e.target === element('zConfirm'))
-  )
-    confirmJob()
+  else if (k === 'enter' && editing() && !ui.isPointerDown && ws.preview && !ws.sheet) confirmJob()
   else return false
   e.preventDefault()
   return true
@@ -501,14 +522,16 @@ function scale() {
   if (!ruler.hidden) return hideScale()
   const s = game.world.space
   const values = []
-  for (let z = s.maxZ; z >= s.minZ; z--)
+  for (let z = s.maxZ; z >= s.minZ; z--) {
+    if (!z) values.push('<button data-level="surface" title="跟随地面 · Home">地貌</button>')
     values.push(
       '<button data-level="' +
         z +
         '">' +
-        (z === 0 ? '地表' : z > 0 ? '＋' + z + ' 层' : '−' + -z + ' 层') +
+        (z === 0 ? 'Z0' : z > 0 ? '＋' + z + ' 层' : '−' + -z + ' 层') +
         '</button>',
     )
+  }
   ruler.innerHTML = values.join('')
   ruler.hidden = false
   element('zHome').setAttribute('aria-expanded', 'true')
@@ -517,7 +540,6 @@ function scale() {
   ruler.scrollTop = active.offsetTop - (ruler.clientHeight - active.offsetHeight) / 2
 }
 export function bindWorkshop() {
-  bindKitSwipe(element('zBody'))
   element('zHome').onclick = scale
   element('deviceSite').onclick = () => {
     const p = ui.selectedCell
@@ -529,7 +551,8 @@ export function bindWorkshop() {
   element('zScale').onclick = (e) => {
     if (!(e.target instanceof HTMLButtonElement)) return
     hideScale()
-    change(Number(e.target.dataset.level))
+    const level = e.target.dataset.level
+    change(level === 'surface' ? 0 : Number(level), level === 'surface')
   }
   document.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && !e.target.closest('#zRail')) hideScale()

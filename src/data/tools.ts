@@ -56,3 +56,32 @@ export const hints: Partial<Record<BuildingId, string>> = {
   vent: '只排气体',
   steam_trap: '接低压管 · 箭头朝水池或储罐',
 }
+
+// Site tools have no machine ID, recipe, or item in the save catalogue.
+export const siteTools = {
+  dig: { name: '挖掘', hint: '点按下挖 · 拖动框选', group: 'earth' },
+  fill: { name: '填充', hint: '点按垫高 · 拖动框选', group: 'earth' },
+  floor: { name: '底板', hint: '点按或拖动铺面', group: 'build' },
+  wall: { name: '砌墙', hint: '沿格边拖动可转角', group: 'build' },
+  rim: { name: '围墙', hint: '拖出矩形外框', group: 'build' },
+  roof: { name: '顶盖', hint: '点按或拖动封顶', group: 'build' },
+  post: { name: '支架', hint: '从柱顶向下落柱', group: 'build' },
+} as const
+export type SiteTool = keyof typeof siteTools
+export function isSiteTool(key: string): key is SiteTool {
+  return Object.hasOwn(siteTools, key)
+}
+function kit(label: string, group: 'earth' | 'build') {
+  const sites = Object.keys(siteTools)
+    .filter(isSiteTool)
+    .filter((k) => siteTools[k].group === group)
+  return { label, sites }
+}
+export const catalog: Record<
+  string,
+  { label: string; sites: SiteTool[] } | { label: string; items: BuildingId[] }
+> = {
+  earth: kit('地形改造', 'earth'),
+  build: kit('建筑', 'build'),
+  ...categories,
+}

@@ -14,6 +14,7 @@ type Particle = Position & { vy: number; color: string; life: number; maxLife: n
 export interface UIState {
   terrainCacheCanvas: HTMLCanvasElement | null
   terrainCacheDirty: boolean
+  terrainCells: Set<number>
   cachedWaterTiles: WaterTile[]
   muted: boolean
   airMotion: boolean
@@ -98,6 +99,7 @@ export interface UIState {
 export const ui: UIState = {
   terrainCacheCanvas: null,
   terrainCacheDirty: true,
+  terrainCells: new Set(),
   cachedWaterTiles: [],
   muted: false,
   airMotion: true,

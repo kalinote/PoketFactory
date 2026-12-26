@@ -1,26 +1,13 @@
-import { AREA } from '@/data/atmosphere'
 import type { Position } from '@/core/types/building'
 import type { WorldState } from '@/core/types/game'
 import type { Face, Plate, Fitting } from '@/core/types/space'
-import {
-  adjacent,
-  cellId,
-  DOWN,
-  faceKey,
-  FACES,
-  inside,
-  opposite,
-  lakeCell,
-  liquidAt,
-  panelAt,
-  solid,
-  UP,
-} from './geometry'
-import { columnAt } from './surface'
+import { buildingAt, cellId, DOWN, FACES, faceKey, inside, panelAt, solid, UP } from './geometry'
+import { terrainColumn } from './surface'
 import type { WallEdge } from './stroke'
-import type { Edit } from './edit'
+import { blockReason, type Edit } from './edit'
+import { lineFamily } from './lines'
 
-export type EarthTool = 'dig' | 'grade' | 'fill' | 'tunnel' | 'dredge'
+export type EarthTool = 'dig' | 'fill'
 export type PartTool = 'post' | 'floor' | 'roof' | 'wall' | 'rim' | 'panel' | 'remove'
 export type Construction = EarthTool | PartTool
 export interface Work {
@@ -31,6 +18,8 @@ export interface Work {
   level: number
   layers: number
   target: number
+  toHeight?: boolean
+  follow?: boolean
   dir: Face
   thickness: number
   material: Plate
@@ -40,7 +29,7 @@ export interface Work {
   fitting: Fitting
 }
 export function isEarth(tool: string): tool is EarthTool {
-  return ['dig', 'grade', 'tunnel', 'fill', 'dredge'].includes(tool)
+  return tool === 'dig' || tool === 'fill'
 }
 export function rectangle(a: Position, b: Position) {
   return {
@@ -59,11 +48,9 @@ export function plan(w: WorldState, job: Work) {
   const s = w.space
   const edits: Edit[] = []
   const blocked = new Map<number, string>(),
-    skipped = new Set<number>(),
-    wet = new Set<number>(),
-    breach = new Set<number>()
+    skipped = new Set<number>()
   const keys = new Set<number>()
-  const result = { edits, blocked, skipped, wet, breach, river: false, arrows: new Map<number, Face>() }
+  const result = { edits, blocked, skipped }
   if (
     !inside(s, { ...start, z: level }) ||
     !inside(s, { ...end, z: level }) ||
@@ -87,48 +74,58 @@ export function plan(w: WorldState, job: Work) {
     else skipped.add(id)
   }
   function earth(x: number, y: number) {
-    const id = cellId(x, y, w.level)
-    if (tool === 'tunnel') {
-      if (!solid(w, id)) skipped.add(id)
-      else edits.push({ action: 'dig', cell: id })
+    const id = cellId(x, y, level)
+    const c = terrainColumn(w, x, y, job.follow ?? level === 0, false, level)
+    const fill = tool === 'fill'
+    const n = !fill && job.toHeight ? c.bed - target : layers
+    if (n < 1) {
+      skipped.add(id)
       return
     }
-    const c = columnAt(w, x, y)
-    if (c.device >= 0) {
-      blocked.set(c.device, '已有设备，请移开或缩小范围')
+    if (fill && c.cut) {
+      blocked.set(id, '请切到要填充的空间')
       return
     }
     if (c.cap) {
-      blocked.set(c.cap.cell, '有板材遮挡，请先拆板')
+      blocked.set(c.cap.cell, '板材挡住施工，请先拆板')
       return
     }
-    const fill = tool === 'fill'
-    if (c.depth > 0 && tool !== 'dredge') {
-      blocked.set(c.liquid, fill ? '先排空液体再回填' : '水下施工请选「疏浚」')
+    const unit = !fill && !c.cut && buildingAt(w, c.floor)
+    if (
+      unit &&
+      !lineFamily(unit.type) &&
+      unit.type !== 'pump' &&
+      !FACES.some((d) => panelAt(s, c.floor, d))
+    ) {
+      blocked.set(c.floor, '已有设备，请移开或保留基础')
       return
     }
     if (!fill && s.deposits.has(c.floor)) {
       blocked.set(c.floor, '请先移走坑底沉积')
       return
     }
-    const n = tool === 'grade' ? c.bed - target : layers
-    if (n < 1) {
-      skipped.add(id)
-      return
-    }
     if (c.bed + (fill ? n : -n) < s.minZ || c.bed + (fill ? n : -n) > s.maxZ + 1) {
       blocked.set(id, '超出世界高度，请减少层数')
       return
     }
+    const first = edits.length
     for (let i = 0; i < n; i++) {
       const z = c.bed + (fill ? i : -1 - i)
       const cell = cellId(x, y, z)
       if (solid(w, cell) === fill) {
+        edits.length = first
         blocked.set(cell, fill ? '上方被占用，请减少层数' : '下方有空洞，请减少深度')
         return
       }
-      if (panelAt(s, cell, fill ? DOWN : UP)) {
+      if (s.panels.size && panelAt(s, cell, fill ? DOWN : UP)) {
+        edits.length = first
         blocked.set(cell, '遇到楼板，请先拆除')
+        return
+      }
+      const conflict = blockReason(w, cell, fill)
+      if (conflict) {
+        edits.length = first
+        blocked.set(cell, conflict)
         return
       }
       edits.push({ action: fill ? 'fill' : 'dig', cell })
@@ -177,20 +174,5 @@ export function plan(w: WorldState, job: Work) {
         } else plate(id, tool === 'floor' ? DOWN : tool === 'roof' ? UP : job.dir)
       }
     }
-  for (const edit of edits) {
-    if (edit.action !== 'dig') continue
-    for (const dir of FACES) {
-      if (panelAt(s, edit.cell, dir)) continue
-      const other = adjacent(s, edit.cell, dir)
-      if (other < 0) continue
-      if (liquidAt(s, other) > 1e-6 || lakeCell(w, other)) {
-        wet.add(edit.cell)
-        if (s.hydrology?.channel.has(other % AREA)) result.river = true
-        if (!result.arrows.has(edit.cell)) result.arrows.set(edit.cell, opposite[dir])
-      }
-      if (!solid(w, other) && (tool === 'tunnel' || (dir !== UP && w.space.changed.has(other))))
-        breach.add(edit.cell)
-    }
-  }
   return result
 }

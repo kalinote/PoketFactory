@@ -17,6 +17,7 @@ import { panelPrice } from '@/data/structure'
 import { unsupported } from '@/world/space/support'
 import {
   adjacent,
+  naturalRock,
   gasVolume,
   siteOf,
   terrain,
@@ -43,6 +44,8 @@ const positive = v.pipe(finite, v.minValue(0))
 const ratio = v.pipe(positive, v.maxValue(1))
 const temp = v.pipe(finite, v.minValue(-273), v.maxValue(10000))
 const cells = AREA * (2 * MAX_HEIGHT + 1)
+// Measured in standard litres, only for old, completely filled liquid cells.
+const LEGACY_TRAPPED_GAS_SL = 1e-7
 const stock = v.record(
   v.pipe(
     v.string(),
@@ -80,7 +83,8 @@ const waterMap = v.object({
   ),
 })
 const format = v.object({
-  version: v.picklist([1, 2, 3, 4]),
+  version: v.picklist([1, 2, 3, 4, 5]),
+  replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
     v.object({
@@ -237,7 +241,8 @@ export function saveSpace(
     }),
   )
   return {
-    version: s.scale === METRIC ? 4 : s.hydrology ? 3 : 2,
+    version: s.replacedRocks?.size ? 5 : s.scale === METRIC ? 4 : s.hydrology ? 3 : 2,
+    replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
     momentum: s.momentum?.size ? [...s.momentum] : undefined,
@@ -269,14 +274,17 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 4
+    raw.version > 5
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
   const w = game.world,
     s = w.space
+  const extended = data.version === 5
+  if (extended ? !data.replacedRocks?.length || !data.scale : data.replacedRocks !== undefined)
+    throw Error('地表材质与存档版本不符')
   if (
-    data.version === 4
+    data.version === 4 || (extended && data.scale === METRIC)
       ? data.scale !== METRIC || data.liters !== undefined
       : data.scale === METRIC || data.transfer !== undefined
   )
@@ -300,7 +308,8 @@ export function parseSpace(game: GameState, raw: unknown) {
     if (!validCell(s, id) || (dir !== 1 && dir !== 2 && dir !== UP) || adjacent(s, id, dir) < 0)
       throw Error('无效的液体流动方向')
   }
-  if (data.version >= 3 !== !!data.hydrology) throw Error('水域版本与数据不符')
+  if ((!extended && data.version >= 3 !== !!data.hydrology) || (data.scale === METRIC && !data.hydrology))
+    throw Error('水域版本与数据不符')
   if (data.hydrology) {
     const h = data.hydrology
     const beds = new Map(h.beds),
@@ -353,6 +362,21 @@ export function parseSpace(game: GameState, raw: unknown) {
     )
       throw Error('受保护的地形')
     s.changed.add(id)
+  }
+  if (data.replacedRocks) {
+    const replaced = new Set<number>()
+    for (const id of data.replacedRocks) {
+      if (
+        !validCell(s, id) ||
+        id >= AREA ||
+        s.changed.has(id) ||
+        terrain(w, id) !== 'rock' ||
+        replaced.has(id)
+      )
+        throw Error('无效的地表材质覆盖')
+      replaced.add(id)
+    }
+    s.replacedRocks = replaced
   }
   for (const [id, foot, paid, auto] of data.posts ?? []) {
     if (
@@ -458,12 +482,12 @@ export function restoreLevels(game: GameState, data: Snapshot) {
   }
   for (const [id, parcel] of w.media) {
     // Old surface rocks can carry original, pre-excavation air records.
-    const originalRock = heightOf(id) === 0 && !s.changed.has(id) && terrain(w, id) === 'rock'
+    const originalRock = naturalRock(w, id)
     if (parcel.amountSL && !originalRock && gasVolume(w, id) === 0) {
-      // Earlier calculations could pin ambient gas in a rounding gap
-      // (e.g. 2.27e-13 SL in a 1800 L cell). Never accept real overfill.
-      if (!s.liquids.has(id) || parcel.amountSL > 4 * Number.EPSILON * cellVolume(w, id))
-        throw Error('没有可用气相容积')
+      // Older equal-volume swaps and returned flow fractions could trap
+      // sub-resolution air on a closed face. Never touch a real gas pocket,
+      // a dry solid or a measurable inventory in a completely full cell.
+      if (!s.liquids.has(id) || parcel.amountSL > LEGACY_TRAPPED_GAS_SL) throw Error('没有可用气相容积')
       w.media.delete(id)
     }
   }

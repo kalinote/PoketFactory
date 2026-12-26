@@ -38,7 +38,7 @@ test('Z-4 共用面只计一次钱，批量预览和撤销不回滚流水线', (
   expect(txn2.undo?.()).toBe(false)
 })
 
-test('Z-4 连接支撑、洞穴、回填排挤和满水拒绝', async () => {
+test('Z-4 连接支撑、洞穴、填充挤气、抬液和暂停撤销', async () => {
   const g = lab(),
     s = g.world.space
   expect(editSpace(g, shell(at(0, 0, 4), 1, 1, 1))).toMatchObject({ ok: false })
@@ -60,7 +60,10 @@ test('Z-4 连接支撑、洞穴、回填排挤和满水拒绝', async () => {
   expect(solid(g.world, pit)).toBe(true)
   build(g, [{ action: 'dig', cell: pit }])
   injectWater(g, pit, 800, 25, 10)
-  expect(editSpace(g, [{ action: 'fill', cell: pit }])).toMatchObject({ ok: false })
+  const fill = build(g, [{ action: 'fill', cell: pit }])
+  expect(s.liquids.has(pit)).toBe(false)
+  expect(s.liquids.get(sky)?.liters).toBe(800)
+  expect(fill.undo?.()).toBe(true)
   expect(s.liquids.get(pit)?.liters).toBe(800)
   for (const restored of await checkpoint(upper)) {
     expect(restored.world.space.liquids.get(pit)).toMatchObject({

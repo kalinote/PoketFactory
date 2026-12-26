@@ -115,7 +115,7 @@ test.describe('触屏引导', () => {
     await expect(page.locator('#favorites [data-tool=miner]')).toHaveClass(/active/)
     await page.setViewportSize({ width: 844, height: 390 })
     await page.locator('#allTools').tap()
-    await expect(page.locator('#categories button')).toHaveCount(7)
+    await expect(page.locator('#categories button')).toHaveCount(9)
     await page.locator('[data-cat=craft]').tap()
     await page.locator('[data-tool=smelter]').tap()
     const tile = await locateTiles(page)

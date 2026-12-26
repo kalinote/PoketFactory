@@ -85,17 +85,19 @@
             aria-controls="zScale"
             title="选择高度 · Page Up / Down"
           >
-            <span data-glyph="layers"></span><span id="zLevel">地表</span><span aria-hidden="true">⌄</span>
+            <span data-glyph="layers"></span><span id="zLevel">地貌</span><span aria-hidden="true">⌄</span>
           </button>
           <div id="zScale" class="plate" hidden></div>
         </nav>
         <aside id="zWorkshop" aria-label="现场操作" hidden>
           <div id="zBody" class="plate" hidden></div>
           <div id="zBar" class="plate">
+            <button id="zInventory" aria-label="切换建造工具" hidden></button>
             <button id="zTarget" aria-expanded="false" aria-controls="zBody">
               <span data-glyph="grid" aria-hidden="true"></span><strong id="zLocation"></strong
               ><small id="zDetail"></small>
             </button>
+            <button id="zSpin" aria-label="旋转墙面" hidden><span data-glyph="rotate"></span></button>
             <button id="zParameter" hidden></button>
             <button id="zRemove" hidden>拆除</button>
             <button id="zCancel" hidden>取消</button>
@@ -264,7 +266,7 @@
             <strong>建造目录</strong
             ><button id="closeCatalog" data-glyph="close" aria-label="关闭目录"></button>
           </div>
-          <div id="categories"></div>
+          <div id="categories" role="group" aria-label="建造分类，可横向滑动"></div>
           <div id="subMenu"></div>
         </div>
         <div class="plate" id="toolContext">
