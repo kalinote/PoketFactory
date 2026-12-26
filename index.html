@@ -11,10 +11,10 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-De426JMf.js"></script>
+    <script type="module" crossorigin src="./assets/index-DPud0dx0.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/game-data-Dx1mFHWF.js">
     <link rel="modulepreload" crossorigin href="./assets/save-schema-BRr-TLsc.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DYUS7KOL.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-7LXN_tUi.css">
   </head>
   <body>
     <div class="app">
@@ -97,11 +97,15 @@
           <div id="zBody" class="plate" hidden></div>
           <div id="zBar" class="plate">
             <button id="zTarget" aria-expanded="false" aria-controls="zBody">
-              <strong id="zLocation"></strong><small id="zDetail"></small>
+              <span data-glyph="grid" aria-hidden="true"></span><strong id="zLocation"></strong
+              ><small id="zDetail"></small>
             </button>
             <button id="zParameter" hidden></button>
             <button id="zRemove" hidden>拆除</button>
             <button id="zCancel" hidden>取消</button>
+            <button id="zDone" data-act="close" aria-label="关闭现场操作" hidden>
+              <span data-glyph="close"></span>
+            </button>
             <button id="zConfirm" class="z-primary"></button>
           </div>
           <div id="zStatus" role="status" hidden></div>
