@@ -93,11 +93,15 @@
           <div id="zBody" class="plate" hidden></div>
           <div id="zBar" class="plate">
             <button id="zTarget" aria-expanded="false" aria-controls="zBody">
-              <strong id="zLocation"></strong><small id="zDetail"></small>
+              <span data-glyph="grid" aria-hidden="true"></span><strong id="zLocation"></strong
+              ><small id="zDetail"></small>
             </button>
             <button id="zParameter" hidden></button>
             <button id="zRemove" hidden>拆除</button>
             <button id="zCancel" hidden>取消</button>
+            <button id="zDone" data-act="close" aria-label="关闭现场操作" hidden>
+              <span data-glyph="close"></span>
+            </button>
             <button id="zConfirm" class="z-primary"></button>
           </div>
           <div id="zStatus" role="status" hidden></div>

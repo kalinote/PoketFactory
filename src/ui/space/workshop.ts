@@ -24,6 +24,7 @@ import { ui } from '../state'
 import { selectTool } from '../toolbar'
 import { editing, previewEdit, submitEdit, undoEdit } from './editor'
 import { primary, refreshWorkshop } from './panel'
+import { bindKitSwipe, changeKit, selectKit } from './toolMenu'
 import { selectedId } from './probe'
 import { pickSlice } from './section'
 import {
@@ -278,8 +279,10 @@ export function back() {
     return
   }
   if (ws.sheet) {
+    const focus = element('zBody').contains(document.activeElement)
     ws.sheet = null
     show()
+    if (focus) element('zTarget').focus({ preventScroll: true })
     return
   }
   if (ws.page === 'section') returnFromSlice()
@@ -357,8 +360,18 @@ function click(e: MouseEvent) {
     }
     return
   }
-  const { act, go, dir, plane } = b.dataset
-  if (act) return action(act)
+  const { act, go, dir, plane, kit } = b.dataset
+  if (kit) {
+    if (b.getAttribute('aria-pressed') !== 'true') {
+      selectKit(element('zBody'), kit)
+      sfxRotate()
+    }
+    return
+  }
+  if (act) {
+    if (ws.sheet === 'menu') restoreOffset()
+    return action(act)
+  }
   if (plane !== undefined) {
     if (Number(plane) === game.world.level && ws.focus) {
       inspect(ws.focus)
@@ -414,7 +427,9 @@ function click(e: MouseEvent) {
     }
   }
   show()
-  if (ws.sheet === 'params') frameSelection()
+  if (ws.sheet === 'params' || ws.sheet === 'menu') frameSelection()
+  if (ws.sheet === 'menu' && e.detail === 0)
+    element('zBody').querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
 }
 function field(e: Event) {
   const el = e.target
@@ -462,7 +477,9 @@ function field(e: Event) {
 export function workshopKey(e: KeyboardEvent) {
   if (e.altKey || e.ctrlKey || e.metaKey) return false
   const k = e.key.toLowerCase()
-  if (k === 'pageup') change(game.world.level + 1)
+  if (ws.sheet === 'menu' && (k === 'arrowleft' || k === 'arrowright'))
+    changeKit(element('zBody'), k === 'arrowright' ? 1 : -1, true)
+  else if (k === 'pageup') change(game.world.level + 1)
   else if (k === 'pagedown') change(game.world.level - 1)
   else if (k === 'home') change(0)
   else if (k === 'z') toggle()
@@ -500,6 +517,7 @@ function scale() {
   ruler.scrollTop = active.offsetTop - (ruler.clientHeight - active.offsetHeight) / 2
 }
 export function bindWorkshop() {
+  bindKitSwipe(element('zBody'))
   element('zHome').onclick = scale
   element('deviceSite').onclick = () => {
     const p = ui.selectedCell

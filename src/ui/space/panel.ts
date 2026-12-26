@@ -6,6 +6,7 @@ import { element } from '../dom'
 import { workshop as ws } from './state'
 import { drawSlice, sliceDetail } from './section'
 import { refreshProbe, selectedId } from './probe'
+import { toolMenu } from './toolMenu'
 import { editing } from './editor'
 
 import { isEarth } from '@/world/space/plan'
@@ -17,7 +18,7 @@ import { FLUIDS } from '@/data/fluids'
 
 const names: Record<Action, string> = {
   dig: '向下挖掘',
-  grade: '挖到标高',
+  grade: '挖到指定层',
   tunnel: '掘进本层',
   dredge: '疏浚',
   fill: '回填',
@@ -119,19 +120,15 @@ export function primary() {
 function menu() {
   const w = game.world
   const c = columnAt(w, ws.focus!.x, ws.focus!.y, w.level, ws.reveal)
-  const list = (tools: Action[]) => tools.map((k) => btn(k, names[k])).join('')
-  const parts = list(['floor', 'wall', 'rim', 'roof', 'post'])
-  const earth = list(c.depth > 0 ? ['dredge'] : w.level < 0 && c.cut ? ['tunnel'] : ['dig', 'grade', 'fill'])
-  return (
-    (ws.hit ? btn('panel', '编辑材料与接口') + btn('remove', '拆除这一面') : '') +
-    btn('section', '看剖面') +
-    btn('probe', '仪表与排障') +
-    sub('结构 · 板、墙与支架', parts) +
-    sub('改造地形', earth) +
-    (game.runtime.creativeMode ? btn('pour', '投料 · 创造模式') : '') +
-    (w.space.panels.size ? btn('reveal', ws.reveal ? '恢复顶盖' : '揭顶观察') : '') +
-    (ws.undo ? btn('close', '收起操作条') : '')
-  )
+  return toolMenu({
+    wet: c.depth > 0,
+    underground: w.level < 0 && c.cut,
+    raised: w.level > 0 && !c.cut && !c.depth,
+    panel: ws.hit,
+    creative: game.runtime.creativeMode,
+    cover: w.space.panels.size > 0,
+    reveal: ws.reveal,
+  })
 }
 function number(name: string, label: string, value: number, min: number, max: number, step = 1) {
   return (
@@ -169,7 +166,7 @@ function params() {
       '<p class="z-note">自动延伸至承重面 · 两侧各支撑 4 格 · 柱距最多 7 格</p>'
     )
   if (t === 'pour') return materialFields()
-  if (t === 'grade') return number('zGoal', '目标标高', ws.target, s.minZ, s.maxZ)
+  if (t === 'grade') return number('zGoal', '目标层', ws.target, s.minZ, s.maxZ)
   if (isEarth(t)) {
     const max = t === 'fill' ? s.maxZ - s.minZ + 1 : 1 - s.minZ + Math.max(game.world.level, 0)
     return (
@@ -380,6 +377,11 @@ export function refreshWorkshop(time = 0) {
   const pv = suspended() ? null : ws.preview
   const target = element('zTarget', 'button')
   target.setAttribute('aria-expanded', String(!body.hidden))
+  const choosing = ws.sheet === 'menu'
+  target.classList.toggle('z-tool-toggle', ws.page === 'inspect' && (!ws.sheet || choosing))
+  if (target.classList.contains('z-tool-toggle'))
+    target.setAttribute('aria-label', a.title + ' · ' + a.detail + (choosing ? ' · 收起工具' : ' · 打开工具'))
+  else target.removeAttribute('aria-label')
   target.disabled = !!suspended() || ws.page === 'section'
   element('zLocation').textContent = a.title
   element('zDetail').textContent = a.detail
@@ -389,6 +391,8 @@ export function refreshWorkshop(time = 0) {
   if (parameter.textContent !== (param || '')) parameter.textContent = param || ''
   parameter.setAttribute('aria-expanded', String(ws.sheet === 'params'))
   const ok = element('zConfirm', 'button')
+  ok.hidden = choosing
+  element('zDone').hidden = !choosing || !ws.undo
   ok.disabled = !!pv?.error
   ok.classList.toggle('z-risk', !!pv?.warning)
   const icon = 'icon' in a && a.icon

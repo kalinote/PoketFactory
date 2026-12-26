@@ -141,7 +141,10 @@ export function site(page: Page, touch = false) {
   async function menu(name: string) {
     await hit('#zTarget')
     const el = page.locator('[data-act="' + name + '"]')
-    if (!(await el.isVisible())) await el.locator('xpath=../summary').click()
+    if (!(await el.isVisible())) {
+      const group = await el.locator('..').getAttribute('id')
+      await hit('#zBody [aria-controls="' + group + '"]')
+    }
     await hit('[data-act="' + name + '"]')
   }
   const params = async () => {
