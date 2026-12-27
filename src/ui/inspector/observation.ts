@@ -1,3 +1,4 @@
+import { fitCanvas } from '@/rendering/detail'
 import { game } from '@/app/session'
 import { isTankBuilding } from '@/buildings/guards'
 import { getTankHost } from '@/buildings/tanks'
@@ -23,11 +24,7 @@ export function renderObservation(dt = 0) {
   const rect = canvas.getBoundingClientRect()
   const W = Math.max(300, Math.round(rect.width || 380))
   const H = Math.max(210, Math.round(rect.height || 236))
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = Math.round(W * dpr)
-    canvas.height = Math.round(H * dpr)
-  }
+  const dpr = fitCanvas(canvas, W, H)
   const ctx = canvasContext(canvas)
   ctx.save()
   ctx.scale(dpr, dpr)

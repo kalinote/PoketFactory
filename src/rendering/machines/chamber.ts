@@ -15,7 +15,7 @@ import { AMBIENT_TEMP, CHAMBER_MOD_ROLES, DX, DY } from '@/data/balance'
 import { getSubstanceInfo } from '@/data/materials'
 import { drawArrow } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { drawRoundedRect } from '@/rendering/surface'
 import { ui } from '@/ui/state'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
@@ -24,7 +24,7 @@ import type { TileFrame } from './frame'
 
 export function drawChamber(
   b: Building<'smelter' | 'furnace'>,
-  { x, y, px, py, cx, cy, isPreview }: TileFrame,
+  { ctx, x, y, px, py, cx, cy, isPreview }: TileFrame,
 ) {
   const isFurnace = b.type === 'furnace'
   const paused = b.activeRuleId && b.thermal?.limit && b.thermal.limit !== 'slow'
@@ -34,7 +34,7 @@ export function drawChamber(
   const isHot = tC >= 400
   const isVeryHot = tC >= 680
   ctx.drawImage(getBuildingSprite(b.type), px, py, ui.tileSize, ui.tileSize)
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7, ctx)
   ctx.fillStyle = 'rgba(0,0,0,0)'
   ctx.fill()
   ctx.strokeStyle = reacting || isBurning ? '#f97316' : isHot ? '#d97706' : isFurnace ? '#9a3412' : '#64748b'
@@ -100,6 +100,7 @@ export function drawChamber(
         d,
         ui.tileSize * 0.14,
         '#fbbf24',
+        ctx,
       )
     } else if (isChamberDirGasOut(b, d)) {
       drawArrow(
@@ -108,6 +109,7 @@ export function drawChamber(
         d,
         ui.tileSize * 0.12,
         '#a78bfa',
+        ctx,
       )
     } else if (b.type === 'furnace' && isChamberDirFuelIn(b, d)) {
       drawArrow(
@@ -116,6 +118,7 @@ export function drawChamber(
         rotate(d, 2),
         ui.tileSize * 0.14,
         '#fb923c',
+        ctx,
       )
     }
     const flt = getPortFilterList(b, d)
@@ -136,7 +139,10 @@ export function drawChamber(
   }
 }
 
-export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, cy, isPreview }: TileFrame) {
+export function drawChamberExt(
+  b: Building<'chamber_ext'>,
+  { ctx, x, y, px, py, cx, cy, isPreview }: TileFrame,
+) {
   const host = isPreview ? null : getChamberHost(game, x, y)
   const tC = host ? (host.b.chamberTemp ?? AMBIENT_TEMP) : AMBIENT_TEMP
   const role =
@@ -155,7 +161,7 @@ export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, c
       }
     }
   }
-  drawRoundedRect(px + 3, py + 3, ui.tileSize - 6, ui.tileSize - 6, 6)
+  drawRoundedRect(px + 3, py + 3, ui.tileSize - 6, ui.tileSize - 6, 6, ctx)
   ctx.fillStyle = tC >= 680 ? '#3b180a' : tC >= 400 ? '#33221a' : '#1e2532'
   ctx.fill()
   ctx.strokeStyle = host ? role.color : '#64748b'
@@ -176,6 +182,7 @@ export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, c
         rotate(d, 2),
         ui.tileSize * 0.14,
         '#fb923c',
+        ctx,
       )
     } else if (isChamberDirSolidOut(b, d)) {
       drawArrow(
@@ -184,6 +191,7 @@ export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, c
         d,
         ui.tileSize * 0.14,
         '#fbbf24',
+        ctx,
       )
     } else if (isChamberDirGasOut(b, d)) {
       drawArrow(
@@ -192,6 +200,7 @@ export function drawChamberExt(b: Building<'chamber_ext'>, { x, y, px, py, cx, c
         d,
         ui.tileSize * 0.12,
         '#a78bfa',
+        ctx,
       )
     }
     const flt = getPortFilterList(b, d)

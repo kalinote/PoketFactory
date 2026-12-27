@@ -1,13 +1,13 @@
 import type { BuildingId } from '@/data/buildings'
-import { canvasContext } from '@/ui/dom'
-// ===== Phase 1: Offscreen SpriteBank (128x128 HiDPI) & Static Terrain Chunk Baking =====
-const SPRITE_SIZE = 128
+import { detail, detailFor, FINE, OVERVIEW, iconDetail } from './detail'
+import { sprites } from './textures'
 
-const spriteCache = new Map<string, HTMLCanvasElement>()
+// Chassis artwork uses 128 logical units at every output resolution.
+const S = 128
 
 function bakeChassisBase(
   c: CanvasRenderingContext2D,
-  S: number,
+  level: number,
   borderCol: string,
   topBg: string,
   botBg: string,
@@ -16,7 +16,7 @@ function bakeChassisBase(
   const p = 7,
     w = S - p * 2,
     h = S - p * 2
-  // Soft drop shadow
+  // North-west key light and a short contact shadow.
   c.save()
   c.fillStyle = 'rgba(0, 0, 0, 0.36)'
   c.beginPath()
@@ -24,7 +24,7 @@ function bakeChassisBase(
   else c.rect(p + 2, p + 5, w, h)
   c.fill()
   // Main metallic gradient chassis
-  const g = c.createLinearGradient(0, p, 0, p + h)
+  const g = c.createLinearGradient(p, p, w * 0.64, p + h)
   g.addColorStop(0, topBg)
   g.addColorStop(1, botBg)
   c.fillStyle = g
@@ -46,6 +46,21 @@ function bakeChassisBase(
   if (c.roundRect) c.roundRect(p, p, w, h, radius)
   else c.rect(p, p, w, h)
   c.stroke()
+  if (level === OVERVIEW) {
+    c.restore()
+    return
+  }
+  if (level >= FINE) {
+    const gleam = c.createLinearGradient(p, p, p + w, p + h)
+    gleam.addColorStop(0, '#f6faff79')
+    gleam.addColorStop(0.27, '#e0f6ff0a')
+    gleam.addColorStop(0.48, '#eff8ff35')
+    gleam.addColorStop(0.55, '#dff6ff04')
+    gleam.addColorStop(1, '#02091985')
+    c.lineWidth = 4
+    c.strokeStyle = gleam
+    c.stroke()
+  }
   // Metal lip and inset cooling slots, baked at sprite resolution.
   c.fillStyle = '#00000059'
   c.fillRect(29, S - 17, S - 58, 8)
@@ -64,25 +79,34 @@ function bakeChassisBase(
     c.beginPath()
     c.arc(rx, ry, 4.2, 0, Math.PI * 2)
     c.fill()
+    if (level >= FINE) {
+      c.beginPath()
+      c.arc(rx, ry, 3, Math.PI, Math.PI * 1.6)
+      c.lineWidth = 1.8
+      c.strokeStyle = '#fbf7da99'
+      c.stroke()
+    }
   }
   c.restore()
 }
 
-export function getBuildingSprite(type: BuildingId, variant = '') {
-  const key = variant ? `${type}:${variant}` : type
-  const cached = spriteCache.get(key)
-  if (cached) return cached
+export function getBuildingSprite(type: BuildingId, variant = '', quality = detail) {
+  return sprites.get('machine/' + type + '/' + variant, quality, S, (c, level) =>
+    paintMachine(c, type, variant, level),
+  )
+}
 
-  const cv = document.createElement('canvas')
-  cv.width = SPRITE_SIZE
-  cv.height = SPRITE_SIZE
-  const c = canvasContext(cv)
-  const S = SPRITE_SIZE,
-    cx = S / 2,
+const largeThumbnail = detailFor(1.6, 3)
+export function buildingThumbnail(type: BuildingId, pixels = iconDetail.pixels) {
+  return getBuildingSprite(type, '', pixels > iconDetail.pixels ? largeThumbnail : iconDetail)
+}
+
+function paintMachine(c: CanvasRenderingContext2D, type: BuildingId, variant: string, level: number) {
+  const cx = S / 2,
     cy = S / 2
 
   if (type === 'furnace') {
-    bakeChassisBase(c, S, '#f97316', '#5c1d0b', '#2b0d06', 18)
+    bakeChassisBase(c, level, '#f97316', '#5c1d0b', '#2b0d06', 18)
     // Refractory brick inner ring
     c.fillStyle = '#1c0a04'
     c.beginPath()
@@ -111,7 +135,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.stroke()
     }
   } else if (type === 'smelter') {
-    bakeChassisBase(c, S, '#fb923c', '#3b1d14', '#180d0b', 18)
+    bakeChassisBase(c, level, '#fb923c', '#3b1d14', '#180d0b', 18)
     // 4 copper arc-furnace busbars
     c.fillStyle = '#d97706'
     for (const [bx, by] of [
@@ -146,7 +170,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
           ? '#c084fc'
           : '#38bdf8'
     const isHP = variant.includes('hp')
-    bakeChassisBase(c, S, roleCol, isHP ? '#332615' : '#212e45', isHP ? '#1c150c' : '#111928', 16)
+    bakeChassisBase(c, level, roleCol, isHP ? '#332615' : '#212e45', isHP ? '#1c150c' : '#111928', 16)
     // Inner industrial ribs
     c.strokeStyle = roleCol + '55'
     c.lineWidth = 3
@@ -163,7 +187,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     const isHP = type === 'hp_tank'
     bakeChassisBase(
       c,
-      S,
+      level,
       isHP ? '#f59e0b' : '#38bdf8',
       isHP ? '#3b2c15' : '#24344d',
       isHP ? '#1b140a' : '#111a2b',
@@ -199,7 +223,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.stroke()
     }
   } else if (type === 'cell') {
-    bakeChassisBase(c, S, '#a3e635', '#172a1c', '#0b1410', 18)
+    bakeChassisBase(c, level, '#a3e635', '#172a1c', '#0b1410', 18)
     c.fillStyle = '#07110d'
     c.fillRect(22, 24, S - 44, S - 48)
     c.strokeStyle = 'rgba(163, 230, 53, 0.55)'
@@ -211,7 +235,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.fillRect(S - 40, 16, 12, 10)
   } else if (type === 'turbine' || type === 'hydro_turbine') {
     const isH = type === 'hydro_turbine'
-    bakeChassisBase(c, S, isH ? '#38bdf8' : '#34d399', isH ? '#122c3f' : '#103028', '#09151a', 18)
+    bakeChassisBase(c, level, isH ? '#38bdf8' : '#34d399', isH ? '#122c3f' : '#103028', '#09151a', 18)
     // Copper stator coil ring
     c.fillStyle = '#070f18'
     c.beginPath()
@@ -230,7 +254,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.stroke()
     }
   } else if (type === 'miner') {
-    bakeChassisBase(c, S, '#38bdf8', '#25354e', '#111a29', 16)
+    bakeChassisBase(c, level, '#38bdf8', '#25354e', '#111a29', 16)
     // Hazard stripes at bottom edge
     c.fillStyle = 'rgba(250, 204, 21, 0.25)'
     c.fillRect(22, S - 24, S - 44, 8)
@@ -252,25 +276,20 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.arc(cx, cy, 8, 0, Math.PI * 2)
     c.fill()
   } else if (type === 'pump') {
-    bakeChassisBase(c, S, '#38bdf8', '#0c3554', '#081b2e', 22)
-    c.fillStyle = '#071422'
+    bakeChassisBase(c, level, '#38bdf8', '#0c3554', '#081b2e', 22)
+    c.fillStyle = '#0284c7'
     c.beginPath()
-    c.arc(cx, cy, 34, 0, Math.PI * 2)
+    c.arc(cx, cy, 32, 0, Math.PI * 2)
     c.fill()
-    c.strokeStyle = '#38bdf8'
+    c.strokeStyle = '#bae6fd'
     c.lineWidth = 4.5
-    c.stroke()
-    c.strokeStyle = '#7dd3fc'
-    c.lineWidth = 3
-    c.beginPath()
-    c.arc(cx, cy, 20, 0, Math.PI * 2)
     c.stroke()
     c.fillStyle = '#e0f2fe'
     c.beginPath()
     c.arc(cx, cy, 9, 0, Math.PI * 2)
     c.fill()
   } else if (type === 'intake') {
-    bakeChassisBase(c, S, '#22d3ee', '#113442', '#0a1b24', 18)
+    bakeChassisBase(c, level, '#22d3ee', '#113442', '#0a1b24', 18)
     c.fillStyle = '#07131a'
     c.beginPath()
     c.arc(cx, cy, 36, 0, Math.PI * 2)
@@ -286,7 +305,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.arc(cx, cy, 36, 0, Math.PI * 2)
     c.stroke()
   } else if (type === 'caster') {
-    bakeChassisBase(c, S, '#f97316', '#3a2218', '#181114', 16)
+    bakeChassisBase(c, level, '#f97316', '#3a2218', '#181114', 16)
     // Molten crucible pouring channel & mold rails
     c.fillStyle = '#0f172a'
     c.fillRect(24, 24, S - 48, S - 48)
@@ -296,7 +315,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.fillStyle = 'rgba(251, 146, 60, 0.22)'
     c.fillRect(28, 28, S - 56, S - 56)
   } else if (type === 'assembler') {
-    bakeChassisBase(c, S, '#0ea5e9', '#1e3545', '#0e1b26', 16)
+    bakeChassisBase(c, level, '#0ea5e9', '#1e3545', '#0e1b26', 16)
     c.fillStyle = '#09131d'
     c.fillRect(24, 24, S - 48, S - 48)
     c.strokeStyle = 'rgba(56, 189, 248, 0.45)'
@@ -312,7 +331,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.lineTo(S - 24, S - 42)
     c.stroke()
   } else if (type === 'solar') {
-    bakeChassisBase(c, S, '#60a5fa', '#1e3a8a', '#172554', 12)
+    bakeChassisBase(c, level, '#60a5fa', '#1e3a8a', '#172554', 12)
     // 4x4 photovoltaic cell grid
     c.fillStyle = '#1d4ed8'
     c.fillRect(16, 16, S - 32, S - 32)
@@ -336,7 +355,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.closePath()
     c.fill()
   } else if (type === 'heat_exchanger') {
-    bakeChassisBase(c, S, '#fb923c', '#33221a', '#151c2b', 16)
+    bakeChassisBase(c, level, '#fb923c', '#33221a', '#151c2b', 16)
     // Alternating copper & cyan radiator fins
     for (let i = 0; i < 5; i++) {
       const fx = 24 + i * 18
@@ -345,7 +364,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     }
   } else if (type === 'compressor' || type === 'regulator') {
     const isComp = type === 'compressor'
-    bakeChassisBase(c, S, isComp ? '#f59e0b' : '#34d399', isComp ? '#362612' : '#103024', '#0f172a', 16)
+    bakeChassisBase(c, level, isComp ? '#f59e0b' : '#34d399', isComp ? '#362612' : '#103024', '#0f172a', 16)
     // Cooling cylinder fins
     c.strokeStyle = isComp ? 'rgba(251,191,36,0.45)' : 'rgba(52,211,153,0.45)'
     c.lineWidth = 4
@@ -363,7 +382,13 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.lineWidth = 3.5
     c.stroke()
   } else if (type === 'membrane') {
-    bakeChassisBase(c, S, '#76ded6', '#173b46', '#101f2e', 16)
+    bakeChassisBase(c, level, '#76ded6', '#173b46', '#101f2e', 16)
+    // Only the membrane turns. Chassis lighting stays fixed in world space.
+    c.save()
+    if (variant === 'vertical') {
+      c.translate(0, S)
+      c.rotate(-Math.PI / 2)
+    }
     c.fillStyle = '#0a1928'
     c.fillRect(24, 30, 80, 68)
     for (let row = 0; row < 3; row++) {
@@ -379,9 +404,10 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.fillStyle = '#173949'
       for (let i = 0; i < 6; i++) c.fillRect(43 + i * 8, y + 5, 3, 4)
     }
+    c.restore()
   } else if (type === 'gas_sep' || type === 'electrolyzer') {
     const isEl = type === 'electrolyzer'
-    bakeChassisBase(c, S, isEl ? '#c084fc' : '#a78bfa', '#241a3d', '#110f24', 16)
+    bakeChassisBase(c, level, isEl ? '#c084fc' : '#a78bfa', '#241a3d', '#110f24', 16)
     c.fillStyle = '#0b1021'
     c.fillRect(24, 24, S - 48, S - 48)
     if (isEl) {
@@ -402,7 +428,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.setLineDash([])
     }
   } else if (type === 'storage') {
-    bakeChassisBase(c, S, '#94a3b8', '#2a364a', '#161e2e', 14)
+    bakeChassisBase(c, level, '#94a3b8', '#2a364a', '#161e2e', 14)
     c.strokeStyle = 'rgba(148,163,184,0.35)'
     c.lineWidth = 3
     c.strokeRect(24, 24, S - 48, S - 48)
@@ -413,12 +439,12 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.lineTo(24, S - 24)
     c.stroke()
   } else if (type === 'splitter' || type === 'merger') {
-    bakeChassisBase(c, S, '#818cf8', '#312e81', '#1e1b4b', 14)
+    bakeChassisBase(c, level, '#818cf8', '#312e81', '#1e1b4b', 14)
     c.strokeStyle = 'rgba(199,210,254,0.35)'
     c.lineWidth = 3
     c.strokeRect(26, 26, S - 52, S - 52)
   } else if (type === 'steam_trap' || type === 'vent') {
-    bakeChassisBase(c, S, type === 'steam_trap' ? '#38bdf8' : '#94a3b8', '#233146', '#101826', 16)
+    bakeChassisBase(c, level, type === 'steam_trap' ? '#38bdf8' : '#94a3b8', '#233146', '#101826', 16)
     c.strokeStyle = type === 'steam_trap' ? '#7dd3fc' : '#94a3b8'
     c.lineWidth = 5
     c.lineCap = 'round'
@@ -429,7 +455,7 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
       c.stroke()
     }
   } else if (type === 'terminal' || type === 'relay') {
-    bakeChassisBase(c, S, type === 'terminal' ? '#facc15' : '#38bdf8', '#1e2f4d', '#0d1729', 22)
+    bakeChassisBase(c, level, type === 'terminal' ? '#facc15' : '#38bdf8', '#1e2f4d', '#0d1729', 22)
     c.strokeStyle = type === 'terminal' ? 'rgba(250,204,21,0.55)' : 'rgba(56,189,248,0.55)'
     c.lineWidth = 4
     c.beginPath()
@@ -439,9 +465,6 @@ export function getBuildingSprite(type: BuildingId, variant = '') {
     c.arc(cx, cy, 20, 0, Math.PI * 2)
     c.stroke()
   } else {
-    bakeChassisBase(c, S, '#64748b', '#1e293b', '#0f172a', 14)
+    bakeChassisBase(c, level, '#64748b', '#1e293b', '#0f172a', 14)
   }
-
-  spriteCache.set(key, cv)
-  return cv
 }

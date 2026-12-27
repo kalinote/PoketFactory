@@ -1,3 +1,4 @@
+import { fitCanvas } from './detail'
 import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
 import { canvas, ctx, stageWrap } from '@/rendering/surface'
@@ -129,19 +130,21 @@ export function updateZoomLabel() {
   if (btn) btn.textContent = Math.round(cam.zoom * 100) + '%'
 }
 
+export function refreshCanvasDensity() {
+  ui.dpr = fitCanvas(canvas, ui.viewW, ui.viewH)
+  ctx.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0)
+}
+
 export function resizeCanvas() {
   const rect = stageWrap.getBoundingClientRect()
   const { viewW, viewH } = ui
   ui.viewW = Math.max(200, Math.floor(rect.width))
   ui.viewH = Math.max(200, Math.floor(rect.height))
   ui.tileSize = BASE_TILE
-  ui.dpr = Math.min(window.devicePixelRatio || 1, 2)
+  refreshCanvasDensity()
 
   canvas.style.width = ui.viewW + 'px'
   canvas.style.height = ui.viewH + 'px'
-  canvas.width = Math.round(ui.viewW * ui.dpr)
-  canvas.height = Math.round(ui.viewH * ui.dpr)
-  ctx.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0)
 
   if (!ui.cameraInitialized) {
     ui.cameraInitialized = true

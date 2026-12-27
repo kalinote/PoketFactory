@@ -119,6 +119,7 @@ npm run release
 
 ## 开发文档
 
+- [ART 渲染与验收](docs/art-rendering.md)介绍清晰度分档、矿物绘制、光照、缓存预算和手机与电脑的对比测量。
 - [立体线路、支架与水下铺设计划](docs/z-level-routing-plan.md)与[实现和验收记录](docs/z-level-routing-implementation.md)说明跨层运输、施工保护、扬程与换热。
 - [地貌和施工工具计划](docs/terrain-tools-refactor-plan.md)与[验收记录](docs/terrain-tools-implementation.md)涵盖平台、水下挖填、目录操作及存档兼容。
 - [Z-Level 地形与结构交互重构计划](docs/z-level-ux-plan.md) 与[实现和验收记录](docs/z-level-ux-implementation.md)涵盖双端操作、只读指南、多层水域和旧厂迁移。

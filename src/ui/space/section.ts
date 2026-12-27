@@ -1,3 +1,4 @@
+import { pixelRatio } from '@/rendering/detail'
 import { profileSegment } from '@/rendering/route-section'
 import { isPortClosed } from '@/buildings/masks'
 import { joint, lineFamily, postAt } from '@/world/space/lines'
@@ -124,7 +125,7 @@ export function drawSlice() {
   const cssWidth = c.clientWidth
   if (!cssWidth) return
   const scale = cssWidth / width
-  const ratio = window.devicePixelRatio || 1
+  const ratio = pixelRatio(cssWidth, height * scale)
   const resize =
     c.width !== Math.round(cssWidth * ratio) ||
     c.height !== Math.round(height * scale * ratio) ||

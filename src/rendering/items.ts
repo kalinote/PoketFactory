@@ -1,3 +1,4 @@
+import { mineralPiece } from './deposits'
 import type { Material } from '@/core/types/material'
 import type { Belt, Building } from '@/core/types/building'
 import { direction } from '@/core/directions'
@@ -7,8 +8,7 @@ import { ctx as stage, drawRoundedRect } from '@/rendering/surface'
 import { evalSolidEntity } from '@/simulation/chemistry/materials'
 import { ui } from '@/ui/state'
 
-export function drawArrow(cx: number, cy: number, dir: number, size: number, color: string) {
-  const ctx = stage
+export function drawArrow(cx: number, cy: number, dir: number, size: number, color: string, ctx = stage) {
   ctx.save()
   ctx.translate(cx, cy)
   ctx.rotate(((dir - 1) * Math.PI) / 2)
@@ -66,7 +66,11 @@ export function drawItem(
   ctx.strokeStyle = def.stroke
   ctx.lineWidth = 1.6
 
-  if (def.shape === 'ore' || def.shape === 'coal') {
+  const ore = def.shape === 'ore' || def.shape === 'coal'
+  const fragment = ore && (!mat?.color || mat.color === def.color) && mineralPiece(itemType)
+  if (fragment) {
+    ctx.drawImage(fragment, -r * 1.26, -r * 1.26, r * 2.52, r * 2.52)
+  } else if (ore) {
     ctx.beginPath()
     ctx.moveTo(0, -r)
     ctx.lineTo(r * 0.9, -r * 0.3)

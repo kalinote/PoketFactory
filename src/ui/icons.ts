@@ -1,5 +1,5 @@
 import type { BuildingId } from '@/data/buildings'
-import { getBuildingSprite } from '@/rendering/sprites'
+import { buildingThumbnail } from '@/rendering/sprites'
 import { canvasContext } from './dom'
 
 const paths: Record<string, string> = {
@@ -63,9 +63,10 @@ export function buildingIcon(id: BuildingId) {
     return `<svg class="machine-icon ${id}" aria-hidden="true" viewBox="0 0 24 24" fill="#253137" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`
   if (!images.has(id)) {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 80
+    canvas.width = canvas.height = 128
     const ctx = canvasContext(canvas)
-    ctx.drawImage(getBuildingSprite(id), 0, 0, 80, 80)
+    ctx.scale(canvas.width / 80, canvas.height / 80)
+    ctx.drawImage(buildingThumbnail(id), 0, 0, 80, 80)
     if (id === 'terminal') {
       ctx.fillStyle = '#ffd578'
       ctx.fill(new Path2D('M46 20L25 43H38L34 60L55 36H42Z'))

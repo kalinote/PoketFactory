@@ -17,22 +17,29 @@ import {
 import { FLUIDS } from '@/data/fluids'
 import { drawArrow, drawItem } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { drawRoundedRect } from '@/rendering/surface'
 import { getFluidMapKind, getFluidTotal } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 
 import type { TileFrame } from './frame'
 
-export function drawPacker(b: Building<'packer'>, { px, py, cx, cy }: TileFrame) {
+export function drawPacker(b: Building<'packer'>, { ctx, px, py, cx, cy }: TileFrame) {
   const isUnpack = b.mode === 'unpack'
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7, ctx)
   ctx.fillStyle = isUnpack ? '#1e293b' : '#292218'
   ctx.fill()
   ctx.strokeStyle = isUnpack ? '#38bdf8' : '#f59e0b'
   ctx.lineWidth = 2
   ctx.stroke()
   // Inner crate press frame
-  drawRoundedRect(px + ui.tileSize * 0.2, py + ui.tileSize * 0.2, ui.tileSize * 0.6, ui.tileSize * 0.52, 4)
+  drawRoundedRect(
+    px + ui.tileSize * 0.2,
+    py + ui.tileSize * 0.2,
+    ui.tileSize * 0.6,
+    ui.tileSize * 0.52,
+    4,
+    ctx,
+  )
   ctx.fillStyle = isUnpack ? '#0c4a6e' : '#78350f'
   ctx.fill()
   ctx.strokeStyle = isUnpack ? '#7dd3fc' : '#fbbf24'
@@ -66,12 +73,13 @@ export function drawPacker(b: Building<'packer'>, { px, py, cx, cy }: TileFrame)
     b.dir,
     ui.tileSize * 0.14,
     isUnpack ? '#7dd3fc' : '#fde047',
+    ctx,
   )
 }
 
-export function drawBottler(b: Building<'bottler'>, { px, py, cx, cy }: TileFrame) {
+export function drawBottler(b: Building<'bottler'>, { ctx, px, py, cx, cy }: TileFrame) {
   const isEmpty = b.mode === 'empty'
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7, ctx)
   ctx.fillStyle = isEmpty ? '#1b2638' : '#132a36'
   ctx.fill()
   ctx.strokeStyle = isEmpty ? '#a78bfa' : '#22d3ee'
@@ -86,7 +94,7 @@ export function drawBottler(b: Building<'bottler'>, { px, py, cx, cy }: TileFram
   // Cylinder chamber gauge
   const cw = ui.tileSize * 0.44,
     ch = ui.tileSize * 0.5
-  drawRoundedRect(cx - cw / 2, cy - ch / 2 - ui.tileSize * 0.04, cw, ch, 4)
+  drawRoundedRect(cx - cw / 2, cy - ch / 2 - ui.tileSize * 0.04, cw, ch, 4, ctx)
   ctx.fillStyle = '#0f172a'
   ctx.fill()
   if (fillR > 0.01) {
@@ -96,7 +104,7 @@ export function drawBottler(b: Building<'bottler'>, { px, py, cx, cy }: TileFram
   }
   ctx.strokeStyle = '#94a3b8'
   ctx.lineWidth = 1.2
-  drawRoundedRect(cx - cw / 2, cy - ch / 2 - ui.tileSize * 0.04, cw, ch, 4)
+  drawRoundedRect(cx - cw / 2, cy - ch / 2 - ui.tileSize * 0.04, cw, ch, 4, ctx)
   ctx.stroke()
   ctx.fillStyle = '#f8fafc'
   ctx.font = `700 ${Math.max(8, Math.round(ui.tileSize * 0.22))}px sans-serif`
@@ -109,14 +117,15 @@ export function drawBottler(b: Building<'bottler'>, { px, py, cx, cy }: TileFram
     b.dir,
     ui.tileSize * 0.14,
     isEmpty ? '#c084fc' : '#fde047',
+    ctx,
   )
 }
 
-export function drawStorage(b: Building<'storage'>, { x, y, px, py, cx, cy, isPreview }: TileFrame) {
+export function drawStorage(b: Building<'storage'>, { ctx, x, y, px, py, cx, cy, isPreview }: TileFrame) {
   ctx.drawImage(getBuildingSprite('storage'), px, py, ui.tileSize, ui.tileSize)
 
   // Inner crate recess
-  drawRoundedRect(px + 5, py + 5, ui.tileSize - 10, ui.tileSize - 10, 4)
+  drawRoundedRect(px + 5, py + 5, ui.tileSize - 10, ui.tileSize - 10, 4, ctx)
   ctx.fillStyle = '#1c1917'
   ctx.fill()
 
@@ -130,6 +139,7 @@ export function drawStorage(b: Building<'storage'>, { x, y, px, py, cx, cy, isPr
         d,
         ui.tileSize * 0.13,
         b.outPaused ? '#64748b' : '#fbbf24',
+        ctx,
       )
     }
   }
@@ -143,6 +153,7 @@ export function drawStorage(b: Building<'storage'>, { x, y, px, py, cx, cy, isPr
       0.72,
       storageItemTemp(b.items[0]),
       b.items[0]?.mat || null,
+      ctx,
     )
   } else {
     ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)'
@@ -163,8 +174,8 @@ export function drawStorage(b: Building<'storage'>, { x, y, px, py, cx, cy, isPr
   }
 }
 
-export function drawMerger(b: Building<'merger'>, { px, py, cx, cy }: TileFrame) {
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6)
+export function drawMerger(b: Building<'merger'>, { ctx, px, py, cx, cy }: TileFrame) {
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6, ctx)
   ctx.fillStyle = '#134e4a'
   ctx.fill()
   ctx.strokeStyle = '#2dd4bf'
@@ -177,6 +188,7 @@ export function drawMerger(b: Building<'merger'>, { px, py, cx, cy }: TileFrame)
     b.dir,
     ui.tileSize * 0.17,
     '#99f6e4',
+    ctx,
   )
   // 3 input chevrons pointing inward
   const inDirs = [rotate(b.dir, 3), rotate(b.dir, 2), rotate(b.dir, 1)]
@@ -187,15 +199,16 @@ export function drawMerger(b: Building<'merger'>, { px, py, cx, cy }: TileFrame)
       (idir + 2) % 4,
       ui.tileSize * 0.1,
       '#5eead4',
+      ctx,
     )
   }
 }
 
-export function drawBridge(b: Building<'bridge'>, { x, y, px, py, cx, cy, isPreview }: TileFrame) {
+export function drawBridge(b: Building<'bridge'>, { ctx, x, y, px, py, cx, cy, isPreview }: TileFrame) {
   const ns = isPreview ? { mode: 'empty', color: '#60a5fa' } : getBridgeAxisInfo(game, x, y, 0)
   const ew = isPreview ? { mode: 'empty', color: '#38bdf8' } : getBridgeAxisInfo(game, x, y, 1)
   // Base junction pad
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6, ctx)
   ctx.fillStyle = '#131d2f'
   ctx.fill()
   ctx.strokeStyle = '#475569'
@@ -264,20 +277,21 @@ export function drawBridge(b: Building<'bridge'>, { x, y, px, py, cx, cy, isPrev
   }
 }
 
-export function drawSplitter(b: Building<'splitter'>, { px, py, cx, cy }: TileFrame) {
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6)
+export function drawSplitter(b: Building<'splitter'>, { ctx, px, py, cx, cy }: TileFrame) {
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 6, ctx)
   ctx.fillStyle = '#312e81'
   ctx.fill()
   ctx.strokeStyle = '#818cf8'
   ctx.lineWidth = 1.6
   ctx.stroke()
-  drawArrow(cx, cy, b.dir, ui.tileSize * 0.19, '#e0e7ff')
+  drawArrow(cx, cy, b.dir, ui.tileSize * 0.19, '#e0e7ff', ctx)
   drawArrow(
     cx + DX[rotate(b.dir, 1)] * ui.tileSize * 0.26,
     cy + DY[rotate(b.dir, 1)] * ui.tileSize * 0.26,
     rotate(b.dir, 1),
     ui.tileSize * 0.12,
     '#a5b4fc',
+    ctx,
   )
   drawArrow(
     cx + DX[rotate(b.dir, 3)] * ui.tileSize * 0.26,
@@ -285,5 +299,6 @@ export function drawSplitter(b: Building<'splitter'>, { px, py, cx, cy }: TileFr
     rotate(b.dir, 3),
     ui.tileSize * 0.12,
     '#a5b4fc',
+    ctx,
   )
 }

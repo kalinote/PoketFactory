@@ -1,3 +1,4 @@
+import { pixelRatio } from '@/rendering/detail'
 import { METRIC, stepLength, SLOPE_DEG } from '@/data/scale'
 import { pathMetrics } from '@/world/space/lines'
 import { profileSegment } from '@/rendering/route-section'
@@ -68,7 +69,7 @@ function plot(route: RoutePlan) {
   )
   const width = c.clientWidth,
     height = c.clientHeight,
-    dpr = window.devicePixelRatio || 1
+    dpr = pixelRatio(width, height)
   c.width = Math.round(width * dpr)
   c.height = Math.round(height * dpr)
   const ctx = canvasContext(c)

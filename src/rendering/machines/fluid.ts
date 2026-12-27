@@ -9,7 +9,7 @@ import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import { drawArrow } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { drawRoundedRect } from '@/rendering/surface'
 import { getGasCapSL, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 import { getBuildingAt, inBounds } from '@/world/grid'
@@ -17,25 +17,10 @@ import { getBuildingAt, inBounds } from '@/world/grid'
 import { requiredAt } from '@/core/collections'
 import type { TileFrame } from './frame'
 
-export function drawPump(b: Building<'pump'>, { px, py, cx, cy }: TileFrame) {
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 8)
-  ctx.fillStyle = '#1e293b'
-  ctx.fill()
-  ctx.strokeStyle = '#7dd3fc'
-  ctx.lineWidth = 2
-  ctx.stroke()
-  ctx.fillStyle = '#0284c7'
-  ctx.beginPath()
-  ctx.arc(cx, cy, ui.tileSize * 0.25, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#bae6fd'
-  ctx.lineWidth = 1.4
-  ctx.stroke()
-  ctx.fillStyle = '#e0f2fe'
-  ctx.beginPath()
-  ctx.arc(cx, cy, ui.tileSize * 0.08, 0, Math.PI * 2)
-  ctx.fill()
+export function drawPump(b: Building<'pump'>, { ctx, px, py, cx, cy }: TileFrame) {
+  ctx.drawImage(getBuildingSprite('pump'), px, py, ui.tileSize, ui.tileSize)
   ctx.save()
+  ctx.lineWidth = 1.4
   ctx.translate(cx, cy)
   if ((b.lastWaterLS ?? 0) > 0 && b.powered) ctx.rotate(game.runtime.beltAnimTime * 5)
   ctx.strokeStyle = '#a9e7ff'
@@ -52,10 +37,11 @@ export function drawPump(b: Building<'pump'>, { px, py, cx, cy }: TileFrame) {
     b.dir,
     ui.tileSize * 0.14,
     '#fde047',
+    ctx,
   )
 }
 
-export function drawIntake(b: Building<'intake'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawIntake(b: Building<'intake'>, { ctx, px, py, cx, cy, isPreview }: TileFrame) {
   ctx.drawImage(getBuildingSprite('intake'), px, py, ui.tileSize, ui.tileSize)
   ctx.save()
   ctx.translate(cx, cy)
@@ -90,6 +76,7 @@ export function drawIntake(b: Building<'intake'>, { px, py, cx, cy, isPreview }:
     b.dir,
     ui.tileSize * 0.14,
     '#fde047',
+    ctx,
   )
   if (b.blowingEnv && b.powered && b.powerRatio > 0 && !isPreview) {
     ctx.save()
@@ -112,7 +99,7 @@ export function drawIntake(b: Building<'intake'>, { px, py, cx, cy, isPreview }:
   }
 }
 
-export function drawValve(b: Building<'valve'>, { cx, cy }: TileFrame) {
+export function drawValve(b: Building<'valve'>, { ctx, cx, cy }: TileFrame) {
   const half = ui.tileSize / 2 + 0.6
   ctx.save()
   ctx.lineCap = 'butt'
@@ -147,7 +134,7 @@ export function drawValve(b: Building<'valve'>, { cx, cy }: TileFrame) {
   ctx.fill()
   ctx.stroke()
   if (b.open) {
-    drawArrow(cx, cy, b.dir, ui.tileSize * 0.15, '#e0f2fe')
+    drawArrow(cx, cy, b.dir, ui.tileSize * 0.15, '#e0f2fe', ctx)
   } else {
     ctx.strokeStyle = '#fecaca'
     ctx.lineWidth = 2.2
@@ -161,11 +148,11 @@ export function drawValve(b: Building<'valve'>, { cx, cy }: TileFrame) {
   ctx.restore()
 }
 
-export function drawTankExt(b: Building<'tank_ext'>, { x, y, px, py, cx, cy, isPreview }: TileFrame) {
+export function drawTankExt(b: Building<'tank_ext'>, { ctx, x, y, px, py, cx, cy, isPreview }: TileFrame) {
   const host = isPreview ? null : getTankHost(game, x, y)
   const isHP = host && host.b.type === 'hp_tank'
   const rObj = TANK_MOD_ROLES.find((m) => m.id === (b.modRole || 'cap')) || requiredAt(TANK_MOD_ROLES, 0)
-  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7)
+  drawRoundedRect(px + 2, py + 2, ui.tileSize - 4, ui.tileSize - 4, 7, ctx)
   ctx.fillStyle = isHP ? '#292012' : '#182438'
   ctx.fill()
   ctx.strokeStyle = host ? rObj.color : '#64748b'
@@ -201,7 +188,7 @@ export function drawTankExt(b: Building<'tank_ext'>, { x, y, px, py, cx, cy, isP
   ctx.fillText(rObj.id === 'insulate' ? '承压' : rObj.id === 'stir' ? '搅拌' : '扩罐', cx, cy)
 }
 
-export function drawTank(b: Building<'tank' | 'hp_tank'>, { px, py, cx, cy }: TileFrame) {
+export function drawTank(b: Building<'tank' | 'hp_tank'>, { ctx, px, py, cx, cy }: TileFrame) {
   const isHP = b.type === 'hp_tank'
   ctx.drawImage(getBuildingSprite(b.type), px, py, ui.tileSize, ui.tileSize)
   const gx = px + ui.tileSize * 0.19,
@@ -211,7 +198,7 @@ export function drawTank(b: Building<'tank' | 'hp_tank'>, { px, py, cx, cy }: Ti
   const liqL = getLiquidTotal(b.fluids)
   const gasSL = getGasTotal(b.fluids)
   ctx.save()
-  drawRoundedRect(gx, gy, gw, gh, 4)
+  drawRoundedRect(gx, gy, gw, gh, 4, ctx)
   ctx.clip()
   if (gasSL > 0.1) {
     const gKey =
@@ -275,7 +262,7 @@ export function drawTank(b: Building<'tank' | 'hp_tank'>, { px, py, cx, cy }: Ti
   }
 }
 
-export function drawCompressor(b: Building<'compressor'>, { px, py, cx, cy }: TileFrame) {
+export function drawCompressor(b: Building<'compressor'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('compressor'), px, py, ui.tileSize, ui.tileSize)
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.34,
@@ -283,6 +270,7 @@ export function drawCompressor(b: Building<'compressor'>, { px, py, cx, cy }: Ti
     b.dir,
     ui.tileSize * 0.15,
     '#fbbf24',
+    ctx,
   )
   ctx.fillStyle = '#fde68a'
   ctx.font = '800 9px sans-serif'
@@ -291,7 +279,7 @@ export function drawCompressor(b: Building<'compressor'>, { px, py, cx, cy }: Ti
   ctx.fillText('压', cx, cy)
 }
 
-export function drawRegulator(b: Building<'regulator'>, { px, py, cx, cy }: TileFrame) {
+export function drawRegulator(b: Building<'regulator'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('regulator'), px, py, ui.tileSize, ui.tileSize)
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.34,
@@ -299,6 +287,7 @@ export function drawRegulator(b: Building<'regulator'>, { px, py, cx, cy }: Tile
     b.dir,
     ui.tileSize * 0.15,
     '#38bdf8',
+    ctx,
   )
   ctx.fillStyle = (b.genKW || 0) > 0 ? '#6ee7b7' : '#cbd5e1'
   ctx.font = '800 11px sans-serif'
@@ -307,7 +296,7 @@ export function drawRegulator(b: Building<'regulator'>, { px, py, cx, cy }: Tile
   ctx.fillText(b.throttle ? '节' : 'ϟ', cx, cy)
 }
 
-export function drawSteamTrap(b: Building<'steam_trap'>, { px, py, cx, cy }: TileFrame) {
+export function drawSteamTrap(b: Building<'steam_trap'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('steam_trap'), px, py, ui.tileSize, ui.tileSize)
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.33,
@@ -315,6 +304,7 @@ export function drawSteamTrap(b: Building<'steam_trap'>, { px, py, cx, cy }: Til
     b.dir,
     ui.tileSize * 0.14,
     '#38bdf8',
+    ctx,
   )
   ctx.fillStyle = '#bae6fd'
   ctx.font = '800 9px sans-serif'
@@ -323,7 +313,7 @@ export function drawSteamTrap(b: Building<'steam_trap'>, { px, py, cx, cy }: Til
   ctx.fillText('排液', cx, cy)
 }
 
-export function drawVent(b: Building<'vent'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawVent(b: Building<'vent'>, { ctx, px, py, cx, cy, isPreview }: TileFrame) {
   ctx.drawImage(getBuildingSprite('vent'), px, py, ui.tileSize, ui.tileSize)
   if (b.venting && !isPreview) {
     ctx.save()
@@ -351,12 +341,12 @@ export function drawVent(b: Building<'vent'>, { px, py, cx, cy, isPreview }: Til
     ctx.fill()
   }
 }
-export function drawMembrane(b: Building<'membrane'>, { cx, cy, isPreview }: TileFrame) {
+export function drawMembrane(b: Building<'membrane'>, { ctx, cx, cy, isPreview }: TileFrame) {
   const size = ui.tileSize
   ctx.save()
   ctx.translate(cx, cy)
+  ctx.drawImage(getBuildingSprite('membrane', b.dir % 2 ? '' : 'vertical'), -size / 2, -size / 2, size, size)
   ctx.rotate(((b.dir - 1) * Math.PI) / 2)
-  ctx.drawImage(getBuildingSprite('membrane'), -size / 2, -size / 2, size, size)
   if (!isPreview && b.flux) {
     const phase = (game.runtime.beltAnimTime * 1.8) % 1
     ctx.fillStyle = '#edfffe'
@@ -374,6 +364,7 @@ export function drawMembrane(b: Building<'membrane'>, { cx, cy, isPreview }: Til
       d,
       size * 0.15,
       d === b.dir ? '#9cfff3' : '#ffc274',
+      ctx,
     )
   }
 }

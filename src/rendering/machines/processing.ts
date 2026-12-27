@@ -7,13 +7,12 @@ import { AMBIENT_TEMP, DX, DY, MINER_TIME } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { drawArrow, drawItem } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
-import { ctx } from '@/rendering/surface'
 import { ui } from '@/ui/state'
 
 import { isDirection } from '@/core/directions'
 import type { TileFrame } from './frame'
 
-export function drawHeatExchanger(b: Building<'heat_exchanger'>, { px, py, cx, cy }: TileFrame) {
+export function drawHeatExchanger(b: Building<'heat_exchanger'>, { ctx, px, py, cx, cy }: TileFrame) {
   const tC = typeof b.temp === 'number' ? b.temp : AMBIENT_TEMP
   ctx.drawImage(getBuildingSprite('heat_exchanger'), px, py, ui.tileSize, ui.tileSize)
   if (b.isolated) {
@@ -35,6 +34,7 @@ export function drawHeatExchanger(b: Building<'heat_exchanger'>, { px, py, cx, c
           channel.dir,
           ui.tileSize * 0.16,
           color,
+          ctx,
         )
     }
     return
@@ -58,7 +58,7 @@ export function drawHeatExchanger(b: Building<'heat_exchanger'>, { px, py, cx, c
   }
 }
 
-export function drawGasSep(b: Building<'gas_sep'>, { px, py, cx, cy }: TileFrame) {
+export function drawGasSep(b: Building<'gas_sep'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('gas_sep'), px, py, ui.tileSize, ui.tileSize)
   const gsOutMask = getGasSepOutMask(b)
   let firstFltGas = null
@@ -72,6 +72,7 @@ export function drawGasSep(b: Building<'gas_sep'>, { px, py, cx, cy }: TileFrame
       d,
       ui.tileSize * (flt.length > 0 ? 0.14 : 0.12),
       flt.length > 0 ? '#c084fc' : '#94a3b8',
+      ctx,
     )
   }
   ctx.fillStyle = '#e9d5ff'
@@ -82,7 +83,7 @@ export function drawGasSep(b: Building<'gas_sep'>, { px, py, cx, cy }: TileFrame
   ctx.fillText(gLbl.replace('(g)', ''), cx, cy)
 }
 
-export function drawElectrolyzer(b: Building<'electrolyzer'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawElectrolyzer(b: Building<'electrolyzer'>, { ctx, px, py, cx, cy, isPreview }: TileFrame) {
   ctx.drawImage(getBuildingSprite('electrolyzer'), px, py, ui.tileSize, ui.tileSize)
   if (b.working && !isPreview) {
     ctx.save()
@@ -106,6 +107,7 @@ export function drawElectrolyzer(b: Building<'electrolyzer'>, { px, py, cx, cy, 
       hDir,
       ui.tileSize * 0.14,
       '#f472b6',
+      ctx,
     )
   if (isDirection(oDir) && !isPortClosed(b, oDir))
     drawArrow(
@@ -114,6 +116,7 @@ export function drawElectrolyzer(b: Building<'electrolyzer'>, { px, py, cx, cy, 
       oDir,
       ui.tileSize * 0.13,
       '#22d3ee',
+      ctx,
     )
   ctx.fillStyle = b.working ? '#fde047' : '#bae6fd'
   ctx.font = '800 9px sans-serif'
@@ -122,7 +125,7 @@ export function drawElectrolyzer(b: Building<'electrolyzer'>, { px, py, cx, cy, 
   ctx.fillText('H₂Oϟ', cx, cy)
 }
 
-export function drawMiner(b: Building<'miner'>, { px, py, cx, cy }: TileFrame) {
+export function drawMiner(b: Building<'miner'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('miner'), px, py, ui.tileSize, ui.tileSize)
   // Drill circle
   ctx.fillStyle = '#0f172a'
@@ -153,10 +156,11 @@ export function drawMiner(b: Building<'miner'>, { px, py, cx, cy }: TileFrame) {
     b.dir,
     ui.tileSize * 0.14,
     '#fbbf24',
+    ctx,
   )
 }
 
-export function drawCaster(b: Building<'caster'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawCaster(b: Building<'caster'>, { ctx, px, py, cx, cy, isPreview }: TileFrame) {
   ctx.drawImage(getBuildingSprite('caster'), px, py, ui.tileSize, ui.tileSize)
   if (b.crafting && !isPreview) {
     ctx.save()
@@ -164,13 +168,14 @@ export function drawCaster(b: Building<'caster'>, { px, py, cx, cy, isPreview }:
     ctx.fillRect(px + ui.tileSize * 0.22, py + ui.tileSize * 0.22, ui.tileSize * 0.56, ui.tileSize * 0.56)
     ctx.restore()
   }
-  drawItem(cx, cy, 'gear', 0.78, b.crafting ? 600 : AMBIENT_TEMP, b.activeMat || b.outputMat || null)
+  drawItem(cx, cy, 'gear', 0.78, b.crafting ? 600 : AMBIENT_TEMP, b.activeMat || b.outputMat || null, ctx)
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.33,
     cy + DY[b.dir] * ui.tileSize * 0.33,
     b.dir,
     ui.tileSize * 0.14,
     '#fbbf24',
+    ctx,
   )
   if (b.crafting) {
     ctx.fillStyle = '#fb923c'
@@ -178,7 +183,7 @@ export function drawCaster(b: Building<'caster'>, { px, py, cx, cy, isPreview }:
   }
 }
 
-export function drawAssembler(b: Building<'assembler'>, { px, py, cx, cy }: TileFrame) {
+export function drawAssembler(b: Building<'assembler'>, { ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('assembler'), px, py, ui.tileSize, ui.tileSize)
   // Opposed jaws close on the workpiece twice per assembly cycle.
   const gap = b.crafting ? 8 + 2 * Math.cos(b.progress * 4 * Math.PI) : 11
@@ -189,7 +194,7 @@ export function drawAssembler(b: Building<'assembler'>, { px, py, cx, cy }: Tile
     ctx.fillRect(cx + sign * gap - 1.5, cy - 5, 3, 3)
   }
   // Target recipe icon right on roof
-  drawItem(cx, cy, b.recipe, 0.78)
+  drawItem(cx, cy, b.recipe, 0.78, AMBIENT_TEMP, null, ctx)
   // Output arrow
   drawArrow(
     cx + DX[b.dir] * ui.tileSize * 0.33,
@@ -197,6 +202,7 @@ export function drawAssembler(b: Building<'assembler'>, { px, py, cx, cy }: Tile
     b.dir,
     ui.tileSize * 0.14,
     '#fbbf24',
+    ctx,
   )
   if (b.crafting) {
     ctx.fillStyle = '#34d399'

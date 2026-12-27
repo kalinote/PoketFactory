@@ -12,7 +12,6 @@ type Particle = Position & { vy: number; color: string; life: number; maxLife: n
 
 /** 相机、交互、面板和画面缓存只在当前页面中存在，永不序列化。 */
 export interface UIState {
-  terrainCacheCanvas: HTMLCanvasElement | null
   terrainCacheDirty: boolean
   terrainCells: Set<number>
   cachedWaterTiles: WaterTile[]
@@ -97,7 +96,6 @@ export interface UIState {
 }
 
 export const ui: UIState = {
-  terrainCacheCanvas: null,
   terrainCacheDirty: true,
   terrainCells: new Set(),
   cachedWaterTiles: [],

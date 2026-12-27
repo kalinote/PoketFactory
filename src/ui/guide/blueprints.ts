@@ -1,9 +1,10 @@
+import { fitCanvas } from '@/rendering/detail'
 import { sfxRotate } from '@/audio/effects'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import { DX, DY } from '@/data/balance'
 import type { Blueprint, BlueprintTile } from '@/data/guide/blueprints'
-import { getBuildingSprite } from '@/rendering/sprites'
+import { buildingThumbnail } from '@/rendering/sprites'
 import { canvasContext } from '@/ui/dom'
 import { buildingSymbols } from '@/ui/icons'
 
@@ -35,11 +36,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
   const offX = Math.floor((cssW - cols * ts) / 2)
   const offY = pad
   canvas.style.height = cssH + 'px'
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-    canvas.width = Math.round(cssW * dpr)
-    canvas.height = Math.round(cssH * dpr)
-  }
+  const dpr = fitCanvas(canvas, cssW, cssH)
 
   const c = canvasContext(canvas)
   c.save()
@@ -289,7 +286,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.font = '800 8px sans-serif'
       c.fillText('HUB', cx, cy + 7)
     } else if (t.type === 'miner' || t.type === 'pump' || t.type === 'intake') {
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
       if (t.type === 'intake') {
         c.save()
         c.translate(cx, cy)
@@ -310,7 +307,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       }
       miniArrow(cx + DX[d] * ts * 0.34, cy + DY[d] * ts * 0.34, d, 5, '#fbbf24')
     } else if (t.type === 'furnace' || t.type === 'smelter') {
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
       if (t.type === 'furnace') {
         c.fillStyle = '#fff7ed'
         c.font = '800 10px sans-serif'
@@ -391,7 +388,7 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       }
     } else if (t.type === 'turbine' || t.type === 'hydro_turbine') {
       const isH = t.type === 'hydro_turbine'
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
       c.strokeStyle = isH ? '#7dd3fc' : '#6ee7b7'
       c.lineWidth = 2
       c.beginPath()
@@ -441,12 +438,12 @@ function drawMiniMapBlueprint(canvas: HTMLCanvasElement, bp: Blueprint, selIdx =
       c.fillText('电槽', cx, cy + ts * 0.16)
       miniArrow(cx + DX[d] * ts * 0.36, cy + DY[d] * ts * 0.36, d, 4.5, '#38bdf8')
     } else if (t.type === 'membrane') {
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
       miniArrow(cx + DX[d] * ts * 0.36, cy + DY[d] * ts * 0.36, d, 4.5, '#9cfff3')
     } else if (t.type === 'solar' || t.type === 'heat_exchanger') {
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
     } else if (t.type === 'terminal' || t.type === 'relay') {
-      c.drawImage(getBuildingSprite(t.type), px, py, ts, ts)
+      c.drawImage(buildingThumbnail(t.type, ts * dpr), px, py, ts, ts)
       c.fillStyle = t.type === 'terminal' ? '#facc15' : '#38bdf8'
       c.font = '800 13px sans-serif'
       c.textAlign = 'center'

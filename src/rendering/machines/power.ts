@@ -5,13 +5,13 @@ import type { Building } from '@/core/types/building'
 import { DX, DY } from '@/data/balance'
 import { drawArrow } from '@/rendering/items'
 import { getBuildingSprite } from '@/rendering/sprites'
-import { ctx, drawRoundedRect } from '@/rendering/surface'
+import { drawRoundedRect } from '@/rendering/surface'
 import { getFluidTotal, getPrimaryFluidKey } from '@/simulation/fluid/properties'
 import { ui } from '@/ui/state'
 
 import type { TileFrame } from './frame'
 
-export function drawCell(b: Building<'cell'>, { px, py, cx, cy }: TileFrame) {
+export function drawCell(b: Building<'cell'>, { ctx, px, py, cx, cy }: TileFrame) {
   const gen = b.genKW || 0
   ctx.drawImage(getBuildingSprite('cell'), px, py, ui.tileSize, ui.tileSize)
   const elTot = getFluidTotal(b.electrolyte || {})
@@ -46,6 +46,7 @@ export function drawCell(b: Building<'cell'>, { px, py, cx, cy }: TileFrame) {
     b.dir,
     ui.tileSize * 0.13,
     b.cellMode === 'electrolysis' ? '#fa9bd5' : '#a3e635',
+    ctx,
   )
   const side = liquidOutlet(b)
   if (side !== b.dir)
@@ -55,10 +56,11 @@ export function drawCell(b: Building<'cell'>, { px, py, cx, cy }: TileFrame) {
       side,
       ui.tileSize * 0.13,
       '#7dd3fc',
+      ctx,
     )
 }
 
-export function drawTurbine(b: Building<'turbine'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawTurbine(b: Building<'turbine'>, { ctx, px, py, cx, cy, isPreview }: TileFrame) {
   const gen = b.genKW || 0
   ctx.drawImage(getBuildingSprite('turbine'), px, py, ui.tileSize, ui.tileSize)
   if (gen > 0) {
@@ -94,10 +96,14 @@ export function drawTurbine(b: Building<'turbine'>, { px, py, cx, cy, isPreview 
     b.dir,
     ui.tileSize * 0.14,
     '#38bdf8',
+    ctx,
   )
 }
 
-export function drawHydroTurbine(b: Building<'hydro_turbine'>, { px, py, cx, cy, isPreview }: TileFrame) {
+export function drawHydroTurbine(
+  b: Building<'hydro_turbine'>,
+  { ctx, px, py, cx, cy, isPreview }: TileFrame,
+) {
   const gen = b.genKW || 0
   ctx.drawImage(getBuildingSprite('hydro_turbine'), px, py, ui.tileSize, ui.tileSize)
   if (gen > 0) {
@@ -133,17 +139,18 @@ export function drawHydroTurbine(b: Building<'hydro_turbine'>, { px, py, cx, cy,
     b.dir,
     ui.tileSize * 0.14,
     '#38bdf8',
+    ctx,
   )
 }
 
-export function drawSolar({ px, py }: TileFrame) {
+export function drawSolar({ ctx, px, py }: TileFrame) {
   ctx.drawImage(getBuildingSprite('solar'), px, py, ui.tileSize, ui.tileSize)
 }
 
-export function drawPlaceholder({ px, py, cx, cy }: TileFrame) {
+export function drawPlaceholder({ ctx, px, py, cx, cy }: TileFrame) {
   ctx.save()
   const size = ui.tileSize
-  drawRoundedRect(px + 2, py + 2, size - 4, size - 4, 5)
+  drawRoundedRect(px + 2, py + 2, size - 4, size - 4, 5, ctx)
   ctx.fillStyle = '#302c29'
   ctx.fill()
   ctx.strokeStyle = '#ffb54b'
@@ -158,7 +165,7 @@ export function drawPlaceholder({ px, py, cx, cy }: TileFrame) {
   ctx.restore()
 }
 
-export function drawRelay({ px, py, cx, cy }: TileFrame) {
+export function drawRelay({ ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('relay'), px, py, ui.tileSize, ui.tileSize)
   ctx.strokeStyle = '#7dd3fc'
   ctx.lineWidth = 1.5
@@ -171,7 +178,7 @@ export function drawRelay({ px, py, cx, cy }: TileFrame) {
   ctx.fill()
 }
 
-export function drawTerminal({ px, py, cx, cy }: TileFrame) {
+export function drawTerminal({ ctx, px, py, cx, cy }: TileFrame) {
   ctx.drawImage(getBuildingSprite('terminal'), px, py, ui.tileSize, ui.tileSize)
   ctx.save()
   ctx.translate(cx, cy)

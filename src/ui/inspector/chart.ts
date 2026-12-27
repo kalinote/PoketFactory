@@ -1,3 +1,4 @@
+import { fitCanvas } from '@/rendering/detail'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { requiredAt } from '@/core/collections'
@@ -79,11 +80,7 @@ export function renderBuildingStatsChart(rebuildPills = false) {
   const rect = canvas.getBoundingClientRect()
   const W = Math.max(280, Math.round(rect.width || 380))
   const H = Math.max(190, Math.round(rect.height || 214))
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = Math.round(W * dpr)
-    canvas.height = Math.round(H * dpr)
-  }
+  const dpr = fitCanvas(canvas, W, H)
   const ctx = canvasContext(canvas)
   ctx.save()
   ctx.scale(dpr, dpr)

@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest'
+import '../regression/dom'
+import {
+  CLOSE,
+  detail,
+  detailFor,
+  FINE,
+  OVERVIEW,
+  pixelRatio,
+  selectDetail,
+  STANDARD,
+} from '@/rendering/detail'
+import { TextureBank } from '@/rendering/textures'
+import { buildingThumbnail, getBuildingSprite } from '@/rendering/sprites'
+import { outcrop, oreSeam } from '@/rendering/deposits'
+import { backdrop } from '@/rendering/backdrop'
+import { cam } from '@/rendering/camera'
+import { BASE_TILE, ui } from '@/ui/state'
+import { COLS } from '@/data/balance'
+import { BIOMES } from '@/data/biomes'
+
+describe('ART 画面精度与预算', () => {
+  it('同档复用同一分辨率，放大到上限时一格仍有足够的物理像素', () => {
+    expect(BASE_TILE).toBe(38)
+    for (const [start, end, level] of [
+      [0.22, 0.5, OVERVIEW],
+      [0.50001, 1, STANDARD],
+      [1.00001, 1.6, FINE],
+      [1.60001, 2.2, CLOSE],
+    ] as const) {
+      for (const density of [1, 1.25, 1.5, 2, 2.625, 3]) {
+        const q = detailFor(end, density)
+        expect(q.level).toBe(level)
+        expect(q).toEqual(detailFor(start, density))
+        expect(q.pixels).toBeGreaterThanOrEqual(BASE_TILE * end * density)
+        expect(q.pixels).toBeLessThanOrEqual(256)
+      }
+    }
+    expect(detailFor(2.2, 2).pixels).toBe(192)
+    expect(detailFor(2.2, 3).pixels).toBe(256)
+  })
+  it('高密度手机转屏保持清晰，平板和大屏限制像素总量', () => {
+    expect(pixelRatio(390, 844, 3.5)).toBe(3)
+    expect(pixelRatio(844, 390, 3)).toBe(3)
+    expect(pixelRatio(1920, 1080, 1)).toBe(1)
+    const d = pixelRatio(1440, 900, 2)
+    expect(d).toBeGreaterThan(1.75)
+    expect(d * d * 1440 * 900).toBeLessThanOrEqual(4 * 1024 ** 2 + 1)
+    expect(pixelRatio(3840, 2160, 2)).toBe(1)
+  })
+  it('按字节淘汰最久未使用的图块，命中不会重绘', () => {
+    const q = detailFor(1, 1)
+    const bytes = 4 * q.pixels ** 2
+    const bank = new TextureBank(bytes * 2)
+    const paint = vi.fn()
+    const a = bank.get('a', q, 64, paint)
+    const b = bank.get('b', q, 64, paint)
+    expect(bank.get('a', q, 64, paint)).toBe(a)
+    bank.get('c', q, 64, paint)
+    expect(paint).toHaveBeenCalledTimes(3)
+    expect(bank.byteLength).toBe(bytes * 2)
+    expect(a.width).toBe(q.pixels)
+    expect(b.width).toBe(0)
+    expect(bank.get('b', q, 64, paint)).not.toBe(b)
+    expect(bank.byteLength).toBe(bytes * 2)
+  })
+  it('空闲时预绘高一档，切换视角后放弃过期任务', () => {
+    const idle = vi.fn()
+    vi.stubGlobal('requestIdleCallback', idle)
+    try {
+      const bank = new TextureBank(1024 ** 2)
+      const paint = vi.fn()
+      selectDetail(1, 1)
+      bank.get('ore', detail, 64, paint)
+      expect(idle).toHaveBeenCalledTimes(1)
+      idle.mock.calls[0]![0]({ timeRemaining: () => 10 })
+      expect(paint.mock.calls.map((c) => c[1])).toEqual([STANDARD, FINE])
+      bank.get('ore', detailFor(1.5, 1), 64, paint)
+      expect(paint).toHaveBeenCalledTimes(2)
+      bank.get('machine', detail, 64, paint)
+      selectDetail(0.4, 1)
+      idle.mock.calls[1]![0]({ timeRemaining: () => 10 })
+      expect(paint).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.stubGlobal('requestIdleCallback', undefined)
+    }
+  })
+  it('区分矿种、变体、矿脉方向与地貌，目录图标不随地图降级', () => {
+    selectDetail(0.4, 1)
+    const icon = buildingThumbnail('miner')
+    const far = outcrop('iron_ore', 1, BIOMES[0])
+    expect(outcrop('iron_ore', 1, BIOMES[0])).toBe(far)
+    expect(oreSeam('coal', true, 0)).not.toBe(oreSeam('coal', false, 0))
+    expect(outcrop('iron_ore', 0, BIOMES[0])).not.toBe(far)
+    expect(outcrop('copper_ore', 1, BIOMES[0])).not.toBe(far)
+    expect(outcrop('rock', 1, BIOMES[0])).not.toBe(outcrop('rock', 1, BIOMES[2]))
+    expect(getBuildingSprite('miner').width).toBe(32)
+    selectDetail(2.2, 3)
+    expect(outcrop('iron_ore', 1, BIOMES[0]).width).toBe(256)
+    expect(getBuildingSprite('miner').width).toBe(256)
+    expect(buildingThumbnail('miner')).toBe(icon)
+    expect(icon.width).toBe(128)
+  })
+  it('静止及小幅平移复用画面，修改边界格同步更新四个相邻分块', () => {
+    const paint = vi.fn()
+    Object.assign(ui, { dpr: 1, viewW: 800, viewH: 800, tileSize: 38, terrainCacheDirty: true })
+    Object.assign(cam, { zoom: 1, x: 0, y: 0 })
+    selectDetail(1, 1)
+    backdrop(paint)
+    expect(paint).toHaveBeenCalledTimes(9)
+    paint.mockClear()
+    ui.terrainCacheDirty = false
+    cam.x = -2.4
+    backdrop(paint)
+    expect(paint).not.toHaveBeenCalled()
+    ui.terrainCells.add(COLS * 9 + 9)
+    backdrop(paint)
+    expect(paint).toHaveBeenCalledTimes(4)
+    ui.terrainCells.clear()
+    paint.mockClear()
+    cam.x = -384
+    backdrop(paint)
+    expect(paint).toHaveBeenCalledTimes(3)
+    paint.mockClear()
+    ui.terrainCacheDirty = true
+    backdrop(paint)
+    expect(paint).toHaveBeenCalledTimes(9)
+    // Same output scale, different zoom band (e.g. moving between monitors).
+    ui.terrainCacheDirty = false
+    ui.viewW = ui.viewH = 400
+    ui.dpr = 2
+    cam.x = -192
+    cam.zoom = 0.5
+    selectDetail(0.5, 2)
+    paint.mockClear()
+    backdrop(paint)
+    expect(paint).toHaveBeenCalledTimes(9)
+  })
+})

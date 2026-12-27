@@ -70,7 +70,7 @@ export function drawGroundFeatures(x0: number, y0: number, x1: number, y1: numbe
   }
   const faces = structureFaces(x0, y0, x1, y1)
   const joints = corners(faces.raised)
-  castShadows(faces.raised, joints)
+  castShadows(displayWorld(), ws.follow, faces.raised, joints)
   return { ...faces, joints }
 }
 

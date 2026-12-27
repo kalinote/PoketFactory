@@ -1,4 +1,5 @@
 export interface TileFrame {
+  ctx: CanvasRenderingContext2D
   x: number
   y: number
   px: number

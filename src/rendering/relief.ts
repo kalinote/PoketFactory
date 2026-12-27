@@ -11,6 +11,7 @@ import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
 import { projectDevices } from './projection'
 import { drawWaves } from './liquidWaves'
+import { detail, FINE, OVERVIEW } from './detail'
 import { LiquidMotion } from './liquidMotion'
 
 const motion = new LiquidMotion()
@@ -28,44 +29,52 @@ function box(x: number, y: number, w: number, h: number, color: string) {
 // The surface stays orthographic. Each extra storey loses more skylight,
 // even in the centre of a broad excavation, far from the contact shadow.
 const strata = ['#796250', '#52433b', '#282426', '#252024', '#221e21', '#201b1e', '#1d191b', '#1b1719']
-let grain: HTMLCanvasElement | undefined
+// Lazily allocate only the depth bands in view. At 64 texels per tile
+// these strips stay within 2048 px, and never filter across different beds.
+const grain = new Map<number, HTMLCanvasElement>()
+const pitch = 64
 function texture(seed: number, row: number) {
-  if (!grain) {
-    grain = document.createElement('canvas')
-    grain.width = 38 * 32
-    grain.height = 38 * (strata.length + 1)
-    const g = canvasContext(grain)
+  const color = strata[row]
+  if (detail.level === OVERVIEW) {
+    if (color) box(0, 0, 38, 38, color)
+    return
+  }
+  let strip = grain.get(row)
+  if (!strip) {
+    strip = document.createElement('canvas')
+    strip.width = pitch * 32
+    strip.height = pitch
+    const g = canvasContext(strip)
     for (let u = 0; u < 32; u++) {
       const k = u * 73 + 43
       g.save()
-      g.translate(38 * u, 0)
-      for (const color of strata) {
+      g.translate(pitch * u, 0)
+      g.scale(pitch / 38, pitch / 38)
+      if (color) {
         g.fillStyle = color
         g.fillRect(0, 0, 38, 38)
         g.fillStyle = '#160f162e'
         g.fillRect(0, 0, 38, 1)
         g.fillRect(0, 1, 1, 37)
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           const a = 3 + ((k * 13 + i * 47 + i * i * 3) % 31)
           const b = 2 + ((k * 7 + i * 11 + i * i) % 33)
-          g.fillStyle = i === 2 ? '#f9daa212' : '#150d1735'
-          g.fillRect(a, b, 1 + (b % 3), 1 + (a % 2))
+          g.fillStyle = i % 3 === 2 ? '#f9daa219' : '#150d1735'
+          g.fillRect(a, b, 1 + (b % 3), 0.65 + (a % 2))
         }
-        g.translate(0, 38)
-      }
-      for (let i = 0; i < 7; i++) {
-        const x = (k * 11 + i * 17) % 29,
-          y = (k * 7 + i * 9) % 35
-        g.fillStyle = i % 3 ? '#abe4d634' : '#0a273d38'
-        g.fillRect(x, y, 3 + (x % 8), 1 + (i % 2))
+      } else {
+        for (let i = 0; i < 7; i++) {
+          const x = (k * 11 + i * 17) % 29,
+            y = (k * 7 + i * 9) % 35
+          g.fillStyle = i % 3 ? '#abe4d62a' : '#0a273d38'
+          g.fillRect(x, y, 3 + (x % 8), 0.7 + (i % 2) * 0.6)
+        }
       }
       g.restore()
     }
+    grain.set(row, strip)
   }
-  const smoothing = ctx.imageSmoothingEnabled
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(grain, (seed % 32) * 38, row * 38, 38, 38, 0, 0, 38, 38)
-  ctx.imageSmoothingEnabled = smoothing
+  ctx.drawImage(strip, (seed % 32) * pitch, 0, pitch, pitch, 0, 0, 38, 38)
 }
 // Only the lower surface receives shade. The north and west lips occlude
 // the sun. Opposite lips get a narrow contact shadow, never a raised rim.
@@ -80,6 +89,12 @@ function recess(side: number, drop: number, wet: boolean) {
   ctx.rotate((side * Math.PI) / 2)
   ctx.translate(-19, -19)
   ctx.globalAlpha = opacity
+  if (detail.level === OVERVIEW) {
+    box(0, 0, 38, reach * 0.52, '#0a081088')
+    if (wet) box(0, 0, 38, 2, '#b4f5df89')
+    ctx.restore()
+    return
+  }
   const fade = ctx.createLinearGradient(0, 0, 0, reach)
   fade.addColorStop(0, '#0a0810')
   fade.addColorStop(0.16, '#0a0810af')
@@ -96,7 +111,7 @@ function recess(side: number, drop: number, wet: boolean) {
 
 // Only exposed edges carry a lip and a bank. The top itself comes from
 // the local biome atlas, so level neighbours share one continuous surface.
-function ledge(side: number, rise: number) {
+function ledge(side: number, rise: number, seed: number) {
   ctx.save()
   ctx.translate(19, 19)
   ctx.rotate((side * Math.PI) / 2)
@@ -107,8 +122,13 @@ function ledge(side: number, rise: number) {
   box(0, 0.8, 38, h - 0.8, side === 2 ? '#745139' : side === 1 ? '#91674a' : '#af8258')
   if (!sunny) {
     box(0, h - 1.1, 38, 1.1, '#291c1a75')
-    box(6, 1, 3, 1, '#ffdc8b42')
-    box(22, h * 0.45, 5, 1, '#3f291d65')
+    if (detail.level >= FINE) {
+      const u = 4 + (seed % 17)
+      box(0, h * 0.42, 38, 0.75, '#48291677')
+      box(u, h * 0.42, 3, 1.7, '#43271f80')
+      box(u + 3, 0.7, 1.6, 0.85, '#ffdc8b72')
+      box(21 + (seed % 10), h * 0.42 + 1, 5, 0.65, '#f0b8777a')
+    }
   }
   box(0, h, 38, 1.1, sunny ? '#fcf2b29c' : '#ffeb9c56')
   ctx.restore()
@@ -119,7 +139,7 @@ function pool(
   c: Column,
   seed: number,
   current: ReturnType<LiquidMotion['sample']>,
-  project: (c: Column) => void,
+  project: ReturnType<typeof projectDevices>,
 ) {
   const { space: s } = w
   const layer = s.liquids.get(c.liquid)?.layers.at(-1)
@@ -150,16 +170,19 @@ function pool(
   box(0, 0, 38, 38, '#0d373b95')
   ctx.globalAlpha = Math.min(0.91, 0.39 + depth * 0.35) * Math.min(1, Math.sqrt(depth / 0.012))
   box(0, 0, 38, 38, tint)
-  ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105) * Math.min(1, depth * 2)
+  // Incandescent material keeps more of its own colour as depth grows.
+  // The surface sample also works for mixtures or new liquid definitions.
+  const glow = Math.min(1, Math.max(0, ((layer?.temp ?? 0) - 500) / 700))
+  ctx.globalAlpha = Math.min(0.76, 0.3 + depth * 0.105) * Math.min(1, depth * 2) * (1 - glow * 0.88)
   box(0, 0, 38, 38, '#052435')
   ctx.restore()
-  project(c)
+  project(c, tint)
   if (current && current.reach < 1) return
   const coverage = Math.min(1, depth / 0.12)
   ctx.globalAlpha = coverage
   const t = motion.time
   texture(seed, strata.length)
-  if (seed % 4 === 1) {
+  if (detail.level !== OVERVIEW && seed % 4 === 1) {
     ctx.globalAlpha *= 0.42 + Math.sin(t * 1.2 + seed) * 0.23
     const x = 10 + Math.sin(t * 1.6 + seed) * 2,
       y = 7 + (seed % 18)
@@ -248,7 +271,7 @@ export function drawRelief(
       const edge = (side: number, a: number, b: number) => {
         if (a < 0 || b < 0 || a >= COLS || b >= ROWS) return
         const near = get(a, b)
-        if (ws.follow && !wet && c.bed > 0 && c.bed > near.top && !cap) ledge(side, c.bed - near.top)
+        if (ws.follow && !wet && c.bed > 0 && c.bed > near.top && !cap) ledge(side, c.bed - near.top, seed)
         // A spreading film on a continuous floor casts no terrain shadow.
         if (near.bed === c.bed && !near.cut && (wet || near.liquid >= 0)) return
         if (near.liquid >= 0 && wet && near.depth >= 0.08 && c.depth >= 0.08) {

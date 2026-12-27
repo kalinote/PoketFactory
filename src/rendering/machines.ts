@@ -1,6 +1,6 @@
 import { isConsumerMachine } from '@/buildings/kinds'
 import type { Building } from '@/core/types/building'
-import { ctx } from '@/rendering/surface'
+import { ctx as stage } from '@/rendering/surface'
 import { ui } from '@/ui/state'
 
 import { drawChamber, drawChamberExt } from './machines/chamber'
@@ -41,13 +41,13 @@ import {
   drawSplitter,
   drawStorage,
 } from './machines/transport'
-export function drawMachineTile(x: number, y: number, b: Building, isPreview = false) {
+export function drawMachineTile(x: number, y: number, b: Building, isPreview = false, ctx = stage) {
   const px = x * ui.tileSize
   const py = y * ui.tileSize
   const cx = px + ui.tileSize / 2
   const cy = py + ui.tileSize / 2
 
-  const frame = { x, y, px, py, cx, cy, isPreview }
+  const frame = { ctx, x, y, px, py, cx, cy, isPreview }
   switch (b.type) {
     case 'pump':
       drawPump(b, frame)

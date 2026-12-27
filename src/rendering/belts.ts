@@ -1,3 +1,4 @@
+import { detail, FINE, OVERVIEW } from './detail'
 import { joint } from '@/world/space/lines'
 import { cellId } from '@/world/space/geometry'
 import { resistanceLength } from '@/data/scale'
@@ -100,8 +101,8 @@ export function drawBeltChevrons(
   const ox = cx + DX[b.dir] * half
   const oy = cy + DY[b.dir] * half
 
-  // Draw 2 moving chevrons along the belt path so motion feels continuous
-  for (let k = 0; k < 2; k++) {
+  // Keep the same animation phase when the second chevron is culled.
+  for (let k = 0; k < (detail.level === OVERVIEW ? 1 : 2); k++) {
     const t = (phase + k * 0.5) % 1
     let ax, ay
     if (inputs.length === 1 && (requiredAt(inputs, 0) + 2) % 4 !== b.dir) {
@@ -176,6 +177,23 @@ export function drawBelts(x0: number, y0: number, x1: number, y1: number, view =
       strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelOuterW, '#784918', cap, ctx)
       strokeBeltGeometry(c.x, c.y, c.b, c.inputs, tunnelBodyW, '#b47d3a', cap, ctx)
     }
+    if (detail.level >= FINE) {
+      ctx.save()
+      ctx.translate(-0.85, -0.85)
+      for (const c of beltCells) {
+        strokeBeltGeometry(
+          c.x,
+          c.y,
+          c.b,
+          c.inputs,
+          railW,
+          '#acc9d6',
+          c.inputs.length === 0 ? 'round' : 'butt',
+          ctx,
+        )
+      }
+      ctx.restore()
+    }
     // Pass A: continuous metallic outer rails
     for (const c of beltCells) {
       strokeBeltGeometry(
@@ -203,18 +221,19 @@ export function drawBelts(x0: number, y0: number, x1: number, y1: number, view =
       )
     }
     // Pass C: inner track groove & moving chevrons
-    for (const c of beltCells) {
-      strokeBeltGeometry(
-        c.x,
-        c.y,
-        c.b,
-        c.inputs,
-        treadW,
-        '#1b2436',
-        c.inputs.length === 0 ? 'round' : 'butt',
-        ctx,
-      )
-    }
+    if (detail.level !== OVERVIEW)
+      for (const c of beltCells) {
+        strokeBeltGeometry(
+          c.x,
+          c.y,
+          c.b,
+          c.inputs,
+          treadW,
+          '#1b2436',
+          c.inputs.length === 0 ? 'round' : 'butt',
+          ctx,
+        )
+      }
     for (const c of beltCells) {
       drawBeltChevrons(c.x, c.y, c.b, c.inputs, view, ctx)
     }

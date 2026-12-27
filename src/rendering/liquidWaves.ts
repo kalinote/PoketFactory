@@ -1,3 +1,4 @@
+import { detail, OVERVIEW } from './detail'
 import { UP } from '@/world/space/geometry'
 import { DIRECTIONS } from '@/core/directions'
 import { intensity, pulseOpacity, type Motion } from './liquidMotion'
@@ -24,7 +25,8 @@ export function drawWaves(
   ctx.clip()
   ctx.translate(19, 19)
   ctx.lineCap = 'round'
-  ctx.lineWidth = 1.2
+  const far = detail.level === OVERVIEW
+  ctx.lineWidth = far ? 2 : 1.2
   ctx.strokeStyle = '#f1fffa'
   const pulse = (state.pulse + seed * 0.381966) % 1
   // Offset a deterministic scattering of tapered highlights. Distant
@@ -35,7 +37,7 @@ export function drawWaves(
     const ux = state.vx / speed,
       uy = state.vy / speed
     const length = 3 + power * 8
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < (far ? 2 : 6); i++) {
       const weight = Math.min(1, 2 + power * power * 4 - i)
       if (weight <= 0) break
       const a = (state.driftX + (seed % 997) * 0.618034 + i * 0.381966 + 0.13) % 1

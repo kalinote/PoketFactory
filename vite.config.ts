@@ -25,6 +25,10 @@ export default defineConfig(({ mode }) => {
                     name: 'game-data',
                     test: /[\\/]src[\\/]data[\\/](?:species|substances|solutions|fluids|items|phase|redox|scale|balance|stages)\.ts$/,
                   },
+                  {
+                    name: 'art',
+                    test: /[\\/]src[\\/]rendering[\\/](?:detail|textures|deposits|ground|sprites)\.ts$/,
+                  },
                   { name: 'save-schema', test: /[\\/]node_modules[\\/]valibot[\\/]/ },
                 ],
               },

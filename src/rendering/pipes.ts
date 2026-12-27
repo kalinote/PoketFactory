@@ -1,3 +1,4 @@
+import { detail, FINE, OVERVIEW } from './detail'
 import { joint } from '@/world/space/lines'
 import { cellId, buildingAt, planarPortFree } from '@/world/space/geometry'
 import { game as activeGame } from '@/app/session'
@@ -18,6 +19,37 @@ import { ui } from '@/ui/state'
 import { getBuildingAt, inBounds, isHub } from '@/world/grid'
 type PipeCell = Located<Pipe> & { dirs: Direction[] }
 type HeatCell = Located<Building<'heat_pipe'>> & { dirs: Direction[] }
+
+// Outline each elbow and its arms as one silhouette. The same casing
+// lights low/high pressure, insulated and heat pipes, including projections.
+function casing(ctx: CanvasRenderingContext2D, cells: (PipeCell | HeatCell)[], width: number, color: string) {
+  const t = ui.tileSize,
+    half = t / 2
+  const layer = (offset: number, fill: string, r: number) => {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    for (const { x, y, dirs } of cells) {
+      const u = x * t + half + offset,
+        v = y * t + half + offset
+      ctx.moveTo(u + r, v)
+      ctx.arc(u, v, r, 0, Math.PI * 2)
+      for (const d of dirs) {
+        // Only offset the edge normal. The centre moves with the sleeve,
+        // and the ends remain flush against their neighbour.
+        if (d % 2) ctx.rect(d === 1 ? u : x * t - 0.5, v - r, half + 0.5 - DX[d] * offset, 2 * r)
+        else ctx.rect(u - r, d === 2 ? v : y * t - 0.5, 2 * r, half + 0.5 - DY[d] * offset)
+      }
+    }
+    ctx.fill()
+  }
+  ctx.save()
+  if (detail.level >= FINE) {
+    layer(1.65, '#111b2182', width / 2)
+    layer(-0.76, '#fffbdfaf', width / 2)
+  }
+  layer(0, color, width / 2)
+  ctx.restore()
+}
 
 export function drawPipes(
   visX0: number,
@@ -152,7 +184,7 @@ export function drawPipes(
       ctx.restore()
     }
 
-    drawPipeLayer(outerW, () => outerColor)
+    casing(ctx, cells, outerW, outerColor)
     drawPipeLayer(innerW, () => '#0f172a')
     drawPipeLayer(
       (c) => {
@@ -200,7 +232,7 @@ export function drawPipes(
         }
       }
       // Active flow highlight pulse inside moving pipes
-      if ((c.b.lastFlowLS || 0) > 0.25 && c.b.fluidType) {
+      if (detail.level !== OVERVIEW && (c.b.lastFlowLS || 0) > 0.25 && c.b.fluidType) {
         const pulse = Math.sin(game.runtime.beltAnimTime * 7 + c.x * 0.9 + c.y * 0.7) * 0.5 + 0.5
         ctx.fillStyle = '#ffffff'
         ctx.globalAlpha = 0.14 + pulse * 0.24
@@ -281,7 +313,7 @@ export function drawPipes(
       }
       ctx.restore()
     }
-    drawHeatLayer(outerW, () => '#7c2d12')
+    casing(ctx, heatPipes, outerW, '#7c2d12')
     drawHeatLayer(outerW * 0.72, () => '#c2410c')
     drawHeatLayer(coreW, (c) => heatCoreColor(typeof c.b.temp === 'number' ? c.b.temp : AMBIENT_TEMP))
     ctx.save()

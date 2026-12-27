@@ -1,7 +1,10 @@
 import type { Face, Panel, Plate } from '@/core/types/space'
 import type { visibleFaces } from '@/world/space/sections'
-import { COLS } from '@/data/balance'
-import { DOWN, UP } from '@/world/space/geometry'
+import { detail, FINE, OVERVIEW } from './detail'
+import type { WorldState } from '@/core/types/game'
+import { terrainColumn } from '@/world/space/surface'
+import { COLS, ROWS } from '@/data/balance'
+import { DOWN, UP, heightOf } from '@/world/space/geometry'
 import { ui } from '@/ui/state'
 import { ctx } from './surface'
 
@@ -22,6 +25,10 @@ function rect(x: number, y: number, w: number, h: number, color: string) {
 export function roof(p: Panel) {
   const f = finishes[p.material]
   rect(-19, -19, 38.5, 38.5, f.roof)
+  if (detail.level === OVERVIEW) {
+    rect(-19, 16, 38, 3, f.seam)
+    return
+  }
   // One overlap per sheet, with two lighter folds between courses.
   rect(-19, -19, 38, 1.5, f.lip)
   rect(-19, -17.5, 38, 4, '#ffdeb02e')
@@ -30,6 +37,14 @@ export function roof(p: Panel) {
   rect(-19, 7.5, 38, 1, '#ffcf9a32')
   rect(-19, 16, 38, 3, f.seam)
   rect(17, -19, 2, 38, '#3816184a')
+  if (detail.level >= FINE) {
+    rect(-19, -18, 1, 34, '#ffd99f50')
+    rect(-19, 12, 36, 3, '#561d1828')
+    for (const x of [-15, 12]) {
+      rect(x, -16, 2, 2, f.seam)
+      rect(x, -16, 1.4, 1, f.light)
+    }
+  }
 }
 
 // Wall centres sit on shared grid lines, leaving the cell centre free
@@ -51,6 +66,10 @@ function block(p: Panel, x: number, y: number, w: number, h: number) {
   rect(x + 1.5, y + 1.5, w - 3, h - 3, f.face)
   rect(x + 3, y + 3, w - 6, h - 6, '#50483c4a')
   rect(x + 4, y + 4, w - 8, h - 8, '#fffbe78a')
+  if (detail.level >= FINE) {
+    rect(x + 4, y + 4, w - 8, 1, '#fffbea85')
+    rect(x + w - 3, y + 3, 1, h - 6, '#37322561')
+  }
   if (p.temp > 85) rect(x + 5, y + 5, w - 10, h - 10, p.temp > 250 ? '#f47745' : '#f9c365')
 }
 
@@ -86,26 +105,60 @@ export function drawCorners(joints: Joints) {
 
 // Fill the union once per shadow band, before any machinery is drawn.
 // Overlapping walls and roofs must not leave a dark grid of extra shadows.
-export function castShadows(faces: Faces, joints: Joints) {
+export function castShadows(w: WorldState, follow: boolean, faces: Faces, joints: Joints) {
   if (!faces.length) return
-  const t = ui.tileSize
+  const casters = []
+  const reach = (panel: Panel, x: number, y: number) => {
+    const top = heightOf(panel.cell) + (panel.dir === DOWN ? 0 : 1)
+    // Sample the receiving surface towards the south-east. At the map
+    // boundary assume level ground. Limit the penumbra to the culling margin.
+    if (x >= COLS || y >= ROWS) return 1
+    const floor = terrainColumn(w, x, y, follow, true).top
+    return Math.min(2, Math.max(0, top - floor))
+  }
+  for (const { x, y, side, panel } of faces) {
+    if (side === DOWN) continue
+    const vertical = side % 2 === 1,
+      horizontal = side === 0 || side === 2
+    casters.push({
+      x: x * 38 + (vertical ? (side === 1 ? 38 : 0) - half : 0),
+      y: y * 38 + (horizontal ? (side === 2 ? 38 : 0) - half : 0),
+      width: vertical ? 2 * half : 38,
+      height: horizontal ? 2 * half : 38,
+      scale: reach(panel, x + Number(side === 1 || side === UP), y + Number(side === 2 || side === UP)),
+    })
+  }
+  for (const j of joints)
+    casters.push({
+      x: j.x,
+      y: j.y,
+      width: 2 * half,
+      height: 2 * half,
+      scale: reach(j.panel, (j.x + half) / 38, (j.y + half) / 38),
+    })
   ctx.save()
-  ctx.scale(t / 38, t / 38)
+  ctx.scale(ui.tileSize / 38, ui.tileSize / 38)
   for (const [dx, dy, color] of [
     [13, 14, '#0b191538'],
     [9, 10, '#09151750'],
     [3, 4, '#1011194a'],
   ] as const) {
+    if (detail.level === OVERVIEW && dx === 3) continue
     ctx.beginPath()
-    for (const { x, y, side } of faces) {
-      if (side === DOWN) continue
-      const left = x * 38 + dx,
-        top = y * 38 + dy
-      if (side === UP) ctx.rect(left, top, 38, 38)
-      else if (side % 2 === 1) ctx.rect(left + (side === 1 ? 38 : 0) - half, top, 2 * half, 38)
-      else ctx.rect(left, top + (side === 2 ? 38 : 0) - half, 38, 2 * half)
+    for (const { x, y, width, height, scale } of casters) {
+      if (!scale) continue
+      const u = dx * scale,
+        v = dy * scale
+      // Sweep the footprint towards the receiver so a tall, thin wall
+      // cannot cast a detached stripe with daylight at its foot.
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + width, y)
+      ctx.lineTo(x + width + u, y + v)
+      ctx.lineTo(x + width + u, y + height + v)
+      ctx.lineTo(x + u, y + height + v)
+      ctx.lineTo(x, y + height)
+      ctx.closePath()
     }
-    for (const j of joints) ctx.rect(j.x + dx, j.y + dy, 2 * half, 2 * half)
     ctx.fillStyle = color
     ctx.fill()
   }
