@@ -6,6 +6,9 @@ import { game } from '@/app/session'
 import { randomSeedString } from '@/core/random'
 import { loadGame, saveGame } from '@/persistence/local'
 import { refreshCanvasDensity, resizeCanvas } from '@/rendering/camera'
+import { FrameDensity } from '@/rendering/frame-density'
+import { pixelRatio } from '@/rendering/detail'
+import { ui } from '@/ui/state'
 import { stepParticles } from '@/rendering/particles'
 import { render } from '@/rendering/renderer'
 import { stageWrap } from '@/rendering/surface'
@@ -36,6 +39,7 @@ export function startGame() {
   window.addEventListener('resize', resize)
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
   observer?.observe(stageWrap)
+  const quality = new FrameDensity()
   let density = window.devicePixelRatio
 
   const advance = createFrameClock()
@@ -45,9 +49,11 @@ export function startGame() {
       // media-query notification. Keep the CSS camera and selection intact.
       if (density !== window.devicePixelRatio) {
         density = window.devicePixelRatio
-        refreshCanvasDensity()
         renderBuildingStatsChart()
       }
+      const full = pixelRatio(ui.viewW, ui.viewH, density)
+      const target = quality.sample(timestamp, full, game.runtime.paused || document.hidden)
+      if (target !== ui.dpr) refreshCanvasDensity(target)
       const { steps, visualDt } = advance(timestamp, game.runtime)
       for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
       // Let placement and refund effects finish even while the factory is paused.

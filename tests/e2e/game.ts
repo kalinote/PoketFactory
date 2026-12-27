@@ -16,17 +16,24 @@ export async function openEmptyFactory(page: Page, offline = false, coins = 250)
       if (/^https?:/.test(req.url())) errors.push(req.url())
     })
   }
-  await page.addInitScript((startingCoins) => {
-    const key = 'pocket_factory_v1'
-    if (!localStorage.getItem(key))
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          mapSeed: 'F-2026',
-          coins: startingCoins,
-          buildings: [],
-        }),
-      )
+  // Read storage after parsing, just before the deferred game module runs.
+  // An early file:// init script in Chromium can see a temporary empty store.
+  // Seed only the first navigation so reloads exercise the real saved game.
+  const seed = await page.addInitScript((startingCoins) => {
+    document.addEventListener(
+      'readystatechange',
+      () => {
+        const key = 'pocket_factory_v1'
+        if (!localStorage.getItem(key))
+          localStorage.setItem(
+            key,
+            JSON.stringify({ mapSeed: 'F-2026', coins: startingCoins, buildings: [] }),
+          )
+      },
+      { once: true },
+    )
+  }, coins)
+  await page.addInitScript(() => {
     // 记录真实 Web Audio 节点启动次数，保持音频引擎运行。
     const start = OscillatorNode.prototype.start
     OscillatorNode.prototype.start = function (when) {
@@ -34,8 +41,9 @@ export async function openEmptyFactory(page: Page, offline = false, coins = 250)
       const root = document.documentElement
       root.dataset.tones = String(Number(root.dataset.tones ?? 0) + 1)
     }
-  }, coins)
+  })
   await page.goto(offline ? offlineURL : '/')
+  await seed.dispose()
   await page.locator('#btnPause').click()
   await expect(page.locator('#pauseBanner')).toHaveClass(/show/)
   await expect(page.locator('#storageNotice')).toBeHidden()

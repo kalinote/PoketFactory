@@ -47,8 +47,12 @@ export function pixelRatio(width: number, height: number, device = window.device
 
 // Changing a canvas dimension also discards its pixels and transform.
 // A repeated ResizeObserver notification should not recreate GPU storage.
-export function fitCanvas(canvas: HTMLCanvasElement, width: number, height: number) {
-  const dpr = pixelRatio(width, height)
+export function fitCanvas(
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  dpr = pixelRatio(width, height),
+) {
   const w = Math.round(width * dpr),
     h = Math.round(height * dpr)
   if (canvas.width !== w) canvas.width = w

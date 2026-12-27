@@ -10,6 +10,7 @@ import {
   selectDetail,
   STANDARD,
 } from '@/rendering/detail'
+import { FrameDensity } from '@/rendering/frame-density'
 import { TextureBank } from '@/rendering/textures'
 import { buildingThumbnail, getBuildingSprite } from '@/rendering/sprites'
 import { outcrop, oreSeam } from '@/rendering/deposits'
@@ -135,5 +136,35 @@ describe('ART 画面精度与预算', () => {
     paint.mockClear()
     backdrop(paint)
     expect(paint).toHaveBeenCalledTimes(9)
+  })
+
+  it('短时卡顿不降档，连续两个慢窗口才降低地图像素比，暂停立即还原', () => {
+    const view = new FrameDensity()
+    let t = 0
+    const frame = (dt: number) => view.sample((t += dt), 3, false)
+    expect(frame(0)).toBe(3)
+    for (let i = 0; i < 25; i++) expect(frame(40)).toBe(3)
+    expect(frame(1500)).toBe(3)
+    for (let i = 0; i < 25; i++) expect(frame(40)).toBe(3)
+    for (let i = 0; i < 63; i++) expect(frame(16)).toBe(3)
+    for (let i = 0; i < 49; i++) expect(frame(40)).toBe(3)
+    expect(frame(40)).toBe(2)
+    for (let i = 0; i < 400; i++) expect(frame(25)).toBe(2)
+    expect(view.sample(t + 20, 3, true)).toBe(3)
+  })
+
+  it('升档需要持续流畅，再次遇到压力会延长等待，切屏后清空历史', () => {
+    const view = new FrameDensity()
+    let t = 0
+    expect(view.sample(t, 2, false)).toBe(2)
+    for (const seconds of [8, 16]) {
+      for (let i = 0; i < 10; i++) view.sample((t += 200), 2, false)
+      for (let i = 0; i < seconds * 63 - 1; i++) expect(view.sample((t += 16), 2, false)).toBe(1.5)
+      expect(view.sample((t += 16), 2, false)).toBe(2)
+    }
+    for (let i = 0; i < 10; i++) view.sample((t += 200), 2, false)
+    expect(view.sample((t += 20), 2, false)).toBe(1.5)
+    expect(view.sample((t += 20), 3, false)).toBe(3)
+    for (let i = 0; i < 100; i++) expect(view.sample((t += 50), 1, false)).toBe(1)
   })
 })

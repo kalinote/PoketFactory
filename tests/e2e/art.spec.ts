@@ -130,6 +130,39 @@ for (const [width, height, density] of [
   })
 }
 
+test.describe('手机动态清晰度', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  test('持续掉帧只改变画布，暂停恢复原生密度，选中同一处铜矿', async ({ page }) => {
+    test.setTimeout(60000)
+    await page.clock.install()
+    const errors = await openEmptyFactory(page)
+    const canvas = page.locator('#gameCanvas')
+    const { pan, hit, mark } = site(page, true)
+    await pan(17, 18)
+    const box = await canvas.boundingBox()
+    await expect(canvas).toHaveAttribute('width', '1170')
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000))
+    await hit('#btnPause')
+    await page.clock.fastForward(1500)
+    for (let i = 0; i < 6; i++) await page.clock.fastForward(200)
+    await expect(canvas).toHaveAttribute('width', '1170')
+    for (let i = 0; i < 6; i++) await page.clock.fastForward(200)
+    await expect(canvas).toHaveAttribute('width', '780')
+    await expect(canvas).toHaveAttribute('height', '1688')
+    expect(await canvas.boundingBox()).toEqual(box)
+    await hit('#favorites [data-tool=miner]')
+    await mark()
+    expect((await readFactory(page)).buildings).toMatchObject([{ x: 17, y: 18, t: 'miner' }])
+    await hit('#btnPause')
+    await page.clock.fastForward(20)
+    await expect(canvas).toHaveAttribute('width', '1170')
+    await expect(canvas).toHaveAttribute('height', '2532')
+    expect(await canvas.boundingBox()).toEqual(box)
+    await page.clock.resume()
+    expect(errors).toEqual([])
+  })
+})
+
 test.describe('跨屏显示', () => {
   test.use({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 1 })
   test('窗口尺寸不变时也跟随屏幕像素比，保持地图显示尺寸', async ({ page }) => {

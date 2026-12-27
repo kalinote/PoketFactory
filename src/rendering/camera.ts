@@ -130,8 +130,8 @@ export function updateZoomLabel() {
   if (btn) btn.textContent = Math.round(cam.zoom * 100) + '%'
 }
 
-export function refreshCanvasDensity() {
-  ui.dpr = fitCanvas(canvas, ui.viewW, ui.viewH)
+export function refreshCanvasDensity(dpr?: number) {
+  ui.dpr = fitCanvas(canvas, ui.viewW, ui.viewH, dpr)
   ctx.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0)
 }
 
