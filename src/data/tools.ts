@@ -81,7 +81,7 @@ export const catalog: Record<
   string,
   { label: string; sites: SiteTool[] } | { label: string; items: BuildingId[] }
 > = {
+  ...categories,
   earth: kit('地形改造', 'earth'),
   build: kit('建筑', 'build'),
-  ...categories,
 }

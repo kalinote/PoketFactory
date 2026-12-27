@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { openEmptyFactory, locateTiles } from './game'
+import { openEmptyFactory, locateTiles, readFactory } from './game'
 
 async function inspectStorage(page: Page) {
   const cancel = page.locator('[data-cat="pan"]')
@@ -133,5 +133,39 @@ for (const width of [375, 1280]) {
     await expect(page.locator('#tankObserveFooter')).toContainText('凝固 2L')
     await expect(page.locator('#tankObserveFooter')).toContainText('SL')
     expect(errors).toEqual([])
+  })
+}
+
+for (const width of [320, 1280]) {
+  test.describe('设备一级操作 ' + width, () => {
+    const touch = width === 320
+    test.use({ viewport: { width, height: touch ? 568 : 800 }, hasTouch: touch, isMobile: touch })
+    test('检查鼓风机时直接旋转、拆除并退款', async ({ page }, info) => {
+      const errors = await openEmptyFactory(page)
+      const hit = (selector: string) =>
+        touch ? page.locator(selector).tap() : page.locator(selector).click()
+      const point = (await locateTiles(page))(2.5, -0.5)
+      const press = () =>
+        touch ? page.touchscreen.tap(point.x, point.y) : page.mouse.click(point.x, point.y)
+      await hit('#allTools')
+      await hit('[data-tool=intake]')
+      await press()
+      await hit('[data-cat=pan]')
+      await press()
+      await expect(page.locator('#inspName')).toHaveText('鼓风机')
+      await expect(page.locator('#inspControls')).toBeHidden()
+      await expect(page.locator('#deviceRefund')).toHaveText('+$20')
+      for (const id of ['params', 'deviceSite', 'rotateDevice', 'copyTool', 'removeDevice'])
+        await expect(page.locator('#' + id)).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: info.outputPath('actions.png') })
+      const before = await readFactory(page)
+      await hit('#rotateDevice')
+      expect((await readFactory(page)).buildings[0]!.d).toBe((before.buildings[0]!.d + 1) % 4)
+      await expect(page.locator('#inspControls')).toBeHidden()
+      await hit('#removeDevice')
+      await expect(page.locator('#inspectorBar')).toBeHidden()
+      expect(await readFactory(page)).toMatchObject({ coins: 250, buildings: [] })
+      expect(errors).toEqual([])
+    })
   })
 }

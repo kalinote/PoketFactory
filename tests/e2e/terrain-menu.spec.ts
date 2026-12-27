@@ -54,8 +54,6 @@ for (const [width, height] of [
       const before = await savedSpace(page)
       await hit('#allTools')
       await expect(page.locator('#categories button')).toHaveText([
-        '地形改造',
-        '建筑',
         '采集',
         '加工',
         '固体',
@@ -63,6 +61,8 @@ for (const [width, height] of [
         '仓储',
         '热力',
         '电力',
+        '地形改造',
+        '建筑',
       ])
       await expect(page.locator('#categories .active')).toHaveText('采集')
       await expect(page.locator('#favorites button')).toHaveCount(4)

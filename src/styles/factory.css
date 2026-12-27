@@ -354,7 +354,7 @@ button:focus-visible {
   flex: 1 0 47px;
   min-height: 44px;
 }
-#categories button:first-child {
+#categories button[data-cat='earth'] {
   flex-basis: 70px;
 }
 #subMenu [data-site] svg {
@@ -413,10 +413,8 @@ button:focus-visible {
 #inspectorBar:not(.machine) #quickStatus {
   display: none;
 }
-#inspectorBar:not(.compact) #advice {
-  display: none;
-}
-#inspectorBar:not(.compact) #fixIssue {
+#inspectorBar:not(.compact) .inspector-advice,
+.inspector-advice:has(#advice:empty) {
   display: none;
 }
 #inspectorBar .inspector-title {
@@ -446,8 +444,28 @@ button:focus-visible {
   box-shadow: inset 0 0 0 1px #526568;
   font-size: 13px;
 }
-#copyTool {
+#params {
+  white-space: nowrap;
+  padding-inline: 7px;
+}
+#removeDevice {
   margin-left: auto;
+  padding-inline: 4px;
+  flex-direction: column;
+  gap: 0;
+  color: var(--danger);
+  background: #492e2c;
+  box-shadow: inset 0 0 0 1px #ab6156;
+}
+#deviceRefund:empty {
+  display: none;
+}
+.inspector-advice {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+#fixIssue {
+  flex: none;
 }
 #heatReport {
   margin: 0 0 8px;
@@ -476,7 +494,6 @@ button:focus-visible {
 #advice:not(:empty) {
   font-size: 14px;
   color: #ffcf7a;
-  margin: 2px 0 9px;
 }
 #inspClose,
 .close-btn,

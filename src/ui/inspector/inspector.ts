@@ -141,19 +141,25 @@ function updateInspectorImpl() {
     }
   }
 
-  if (canRotate(b)) {
-    const rotBtn = document.createElement('button')
-    rotBtn.className = 'mini-btn'
-    rotBtn.textContent = '旋转 ↻'
-    rotBtn.addEventListener('click', () => {
-      if (!turnBuilding(game, b)) return
-      game.runtime.placeDir = b.dir
-      sfxRotate()
-      saveGame(game)
-      updateHUD()
-      updateInspector()
-    })
-    controls.appendChild(rotBtn)
+  const rotate = element('rotateDevice', 'button')
+  rotate.hidden = !canRotate(b)
+  rotate.onclick = () => {
+    if (!turnBuilding(game, b)) return
+    game.runtime.placeDir = b.dir
+    sfxRotate()
+    saveGame(game)
+    updateHUD()
+    updateInspector()
+  }
+  const remove = element('removeDevice', 'button')
+  const refund = game.runtime.creativeMode ? '' : `+$${COSTS[b.type]}`
+  element('deviceRefund').textContent = refund
+  remove.title = refund ? '拆除 ' + refund : '拆除'
+  remove.setAttribute('aria-label', remove.title)
+  remove.onclick = () => {
+    if (!demolishAt(game, x, y)) return
+    ui.selectedCell = null
+    updateInspector()
   }
 
   const view = { x, y, controls, refresh: updateInspector }
@@ -199,13 +205,4 @@ function updateInspectorImpl() {
   if (b.type === 'assembler') addAssemblerControls(b, view)
 
   if (b.legacy) addRetrofit(b, view)
-  const delBtn = document.createElement('button')
-  delBtn.className = 'mini-btn danger'
-  delBtn.textContent = game.runtime.creativeMode ? '拆除' : `拆除 +$${COSTS[b.type]}`
-  delBtn.addEventListener('click', () => {
-    demolishAt(game, x, y)
-    ui.selectedCell = null
-    updateInspector()
-  })
-  controls.appendChild(delBtn)
 }

@@ -66,6 +66,7 @@ test.describe('手机触摸', () => {
     const solar = center(2.5, -0.5)
     await page.touchscreen.tap(solar.x, solar.y)
     await expect(page.locator('#inspName')).toContainText('太阳能')
+    await expect(page.locator('#rotateDevice')).toBeHidden()
     await page.locator('#inspClose').tap()
     await menuAction(page, 'btnZoomIn')
     await expect(page.locator('#btnRecenter')).not.toHaveText('100%')

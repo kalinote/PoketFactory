@@ -186,9 +186,11 @@
               <strong id="heatTitle"></strong>
               <div id="heatDetail"></div>
             </div>
-            <div id="advice"></div>
-            <div class="actions">
+            <div class="actions inspector-advice">
+              <div id="advice"></div>
               <button id="fixIssue" hidden></button>
+            </div>
+            <div class="actions">
               <button id="params">设备参数</button>
               <button
                 id="deviceSite"
@@ -197,11 +199,22 @@
                 data-glyph="layers"
               ></button>
               <button
+                id="rotateDevice"
+                title="顺时针旋转 90°"
+                aria-label="旋转设备"
+                data-glyph="rotate"
+                hidden
+              ></button>
+              <button
                 id="copyTool"
                 title="建造同类设备 (Q)"
                 aria-label="建造同类设备"
                 data-glyph="copy"
               ></button>
+              <button id="removeDevice">
+                <span data-glyph="trash"></span>
+                <small id="deviceRefund"></small>
+              </button>
             </div>
           </div>
           <div class="insp-tabs" id="inspTabs">
