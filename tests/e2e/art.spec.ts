@@ -18,7 +18,19 @@ async function observeOre(page: Page) {
       apply(fn, receiver, args) {
         const [source, x, y, w, h] = args
         if (source instanceof HTMLCanvasElement && x === 17 * 38 && y === 18 * 38 && w === 38 && h === 38) {
-          document.documentElement.dataset.oreSize = String(source.width)
+          const data = document.documentElement.dataset
+          data.oreSize = String(source.width)
+          // Read the uncomposited sprite once. A broad translucent drop
+          // shadow used to cover roughly a third of the close-up tile.
+          if (source.width >= 192 && !data.oreFringe) {
+            const { width, height } = source
+            const pixels = source.getContext('2d')!.getImageData(0, 0, width, height).data
+            let fringe = 0
+            for (let i = 3; i < pixels.length; i += 4) {
+              if (pixels[i]! > 0 && pixels[i]! < 70) fringe++
+            }
+            data.oreFringe = String(fringe / (width * height))
+          }
         }
         return Reflect.apply(fn, receiver, args)
       },
@@ -103,6 +115,8 @@ for (const [width, height, density] of [
       await zoom(page, p, touch, true)
       await expect(page.locator('#btnRecenter')).toHaveText('220%')
       await expect(page.locator('html')).toHaveAttribute('data-ore-size', touch ? '256' : '192')
+      const fringe = await page.locator('html').getAttribute('data-ore-fringe')
+      expect(Number(fringe ?? NaN)).toBeLessThan(0.06)
       const close = await sample(page, p)
       expect(close.copper).toBeGreaterThan(0.12)
       expect(close.colors).toBeGreaterThan(30)

@@ -74,7 +74,16 @@ function line(c: Paint, color: string, width: number, ...points: Point[]) {
 
 // Vary the silhouette, never the sun. In screen coordinates both the
 // key light and the bright rim of every exposed ledge face north-west.
-function chunk(c: Paint, f: Finish, level: number, x: number, y: number, size: number, seed: number) {
+function chunk(
+  c: Paint,
+  f: Finish,
+  level: number,
+  x: number,
+  y: number,
+  size: number,
+  seed: number,
+  embedded = false,
+) {
   const rng = mulberry32(seed)
   const coal = f.shape === 'coal'
   const rock = f.shape === 'rock'
@@ -91,14 +100,18 @@ function chunk(c: Paint, f: Finish, level: number, x: number, y: number, size: n
     const u = Math.cos(a) * r + v * tilt
     silhouette.push([u, v])
     const scale = rock ? 0.61 + rng() * 0.17 : 0.38 + rng() * 0.32
-    crown.push([u * scale - 0.08, v * scale - 0.19])
+    crown.push(
+      embedded
+        ? [u * (0.48 + scale * 0.49) - 0.035, v * (0.43 + scale * 0.51) - 0.09]
+        : [u * scale - 0.08, v * scale - 0.19],
+    )
   }
   c.save()
   c.translate(x, y)
   c.scale(size, size)
   c.lineJoin = 'round'
   c.lineCap = 'round'
-  if (level !== OVERVIEW) {
+  if (!embedded && level !== OVERVIEW) {
     c.save()
     c.translate(0.08, 0.13)
     face(c, '#11182072', ...silhouette)
@@ -109,7 +122,7 @@ function chunk(c: Paint, f: Finish, level: number, x: number, y: number, size: n
     c.restore()
   }
   face(c, f.shade, ...silhouette)
-  c.lineWidth = 0.13
+  c.lineWidth = embedded ? 0.055 : 0.13
   c.strokeStyle = f.edge
   c.stroke()
   if (level === OVERVIEW || size < 8) {
@@ -181,7 +194,16 @@ function chunk(c: Paint, f: Finish, level: number, x: number, y: number, size: n
 }
 
 // Galena cleaves in stepped, almost cubic crystals.
-function crystal(c: Paint, f: Finish, level: number, x: number, y: number, size: number, seed: number) {
+function crystal(
+  c: Paint,
+  f: Finish,
+  level: number,
+  x: number,
+  y: number,
+  size: number,
+  seed: number,
+  embedded = false,
+) {
   const rng = mulberry32(seed * 1153)
   const k = 0.3 + rng() * 0.29
   const top: Point = [0, -1],
@@ -198,13 +220,15 @@ function crystal(c: Paint, f: Finish, level: number, x: number, y: number, size:
   c.rotate((rng() - 0.5) * 0.72)
   c.scale(0.8 + 0.18 * rng(), 0.69 + 0.27 * rng())
   c.lineJoin = 'round'
-  c.save()
-  c.translate(0.16, 0.18)
-  face(c, '#12132075', top, right, lowR, base, lowL, left)
-  c.restore()
+  if (!embedded) {
+    c.save()
+    c.translate(0.16, 0.18)
+    face(c, '#12132075', top, right, lowR, base, lowL, left)
+    c.restore()
+  }
   face(c, f.edge, top, right, lowR, base, lowL, left)
   c.strokeStyle = f.edge
-  c.lineWidth = 0.16
+  c.lineWidth = embedded ? 0.07 : 0.16
   c.stroke()
   face(c, f.face, left, mid, base, lowL)
   face(c, f.shade, mid, right, lowR, base)
@@ -236,11 +260,164 @@ function crystal(c: Paint, f: Finish, level: number, x: number, y: number, size:
   c.restore()
 }
 
+interface Piece {
+  x: number
+  y: number
+  r: number
+  seed: number
+}
+
+function chip(c: Paint, x: number, y: number, r: number) {
+  face(
+    c,
+    '#443427ae',
+    [x - r, y],
+    [x - r * 0.32, y - r * 0.61],
+    [x + r, y - r * 0.25],
+    [x + r * 0.7, y + r * 0.43],
+    [x - r * 0.47, y + r * 0.53],
+  )
+  face(
+    c,
+    '#bba47eac',
+    [x - r, y],
+    [x - r * 0.32, y - r * 0.61],
+    [x + r, y - r * 0.25],
+    [x + r * 0.17, y + r * 0.05],
+  )
+}
+
+// The rock surrounding each exposed face picks up the local ground colour.
+// Reserve the finest cracks and gravel for the larger, legible pieces.
+function strata(c: Paint, level: number, seed: number, radius: number) {
+  const fine = level >= FINE && radius >= 12
+  const rng = mulberry32(seed * 1237)
+  const inner: Point[] = [],
+    rim: Point[] = []
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + 0.5 * rng()) * Math.PI) / 7
+    const u = Math.cos(a),
+      v = Math.sin(a) * 0.71
+    const r = 0.98 + rng() * 0.35
+    rim.push([r * u, r * v + 0.04])
+    inner.push([u * 0.92, v * 0.8 + 0.04])
+  }
+  if (fine) {
+    const dust = mulberry32(seed + 342)
+    for (let i = 0; i < rim.length; i += 2) {
+      const [u, v] = rim[i]!
+      const [x, y] = rim[(i + 1) % rim.length]!
+      const k = 1.1 + dust() * 0.25
+      face(c, '#81513256', [u * 0.85, v * 0.86], [u * k, v * k], [x * 1.07, y * 1.07], [x * 0.8, y * 0.8])
+      chip(c, u * (k - 0.06), v * (k - 0.06), 0.045 + dust() * 0.065)
+      if (i % 4 === 0)
+        line(
+          c,
+          '#32291e79',
+          0.033,
+          [x * 1.29, y * 1.27],
+          [x * 1.17 - 0.04, y * 1.16 + 0.056],
+          [x * 0.91, y * 0.92],
+        )
+    }
+  }
+  face(c, '#81553777', ...rim)
+  face(c, '#493b33c7', ...inner)
+  if (level === OVERVIEW || radius < 9) return
+  for (let i = 0; i < rim.length; i++) {
+    const j = (i + 1) % rim.length
+    const a = rim[i]!,
+      b = rim[j]!,
+      d = inner[i]!,
+      e = inner[j]!
+    const lit = a[0] * 0.5 + a[1] > 0
+    face(c, lit ? '#a68b6977' : '#51402ea5', a, b, e, d)
+    face(c, rng() > 0.6 ? '#795d40a1' : '#47332881', a, e, d)
+    if (fine && i % 2 === 0) {
+      if (i % 3 === 0) line(c, '#32291ec7', 0.042, a, d, [d[0] * 0.8, d[1] * 0.67])
+      if (i % 4 === 0) line(c, lit ? '#ffdda46d' : '#231f1a87', 0.04, a, b)
+      const u = a[0] * 0.95,
+        v = a[1] * 0.95
+      chip(c, u, v, 0.05 + rng() * 0.13)
+    }
+  }
+}
+
+function soilLip(c: Paint, rim: Point[], slope: number, h: number, rng: () => number, fine: boolean) {
+  const dirt = c.createLinearGradient(0, h - 0.31, -slope * 0.32, h)
+  dirt.addColorStop(0, '#52311f00')
+  dirt.addColorStop(1, '#4f3428bd')
+  path(c, [[-0.89, -0.2 - slope], ...rim, [0.89, -0.2 + slope]])
+  c.fillStyle = dirt
+  c.fill()
+  const foot = rim.slice(1, -1)
+  line(c, '#211c1ab0', 0.069, ...foot)
+  for (let i = 0; i < foot.length - 1; i++) {
+    const [u, v] = foot[i]!
+    const [a, b] = foot[i + 1]!
+    const r = 0.08 + rng() * 0.15
+    face(
+      c,
+      i % 2 ? '#826449af' : '#644e3dd4',
+      [u, v + 0.035],
+      [a, b + 0.035],
+      [a - r, b + r],
+      [u + r * 0.36, v + r * 0.8],
+    )
+    if (fine) {
+      chip(c, u + 0.08, v + 0.04, 0.07 + rng() * 0.115)
+      chip(c, u + 0.25, v + r * 0.94, 0.038 + rng() * 0.065)
+    }
+  }
+}
+
+// The earth under neighbouring fragments meets before we draw any of
+// the exposed faces. The broken ground line clips the lower portion of
+// each face without rotating along with a crystal's cleavage.
+function vein(c: Paint, f: Finish, level: number, pieces: Piece[]) {
+  const draw = f.shape === 'galena' ? crystal : chunk
+  for (const { x, y, r, seed } of pieces) {
+    c.save()
+    c.translate(x, y)
+    c.scale(r, r)
+    strata(c, level, seed, r)
+    c.restore()
+  }
+  for (const { x, y, r, seed } of pieces) {
+    const rng = mulberry32(seed * 19 + 67)
+    const slope = (rng() - 0.5) * 0.8
+    const h = (f.shape === 'coal' ? 0.1 : 0.16) + rng() * 0.22
+    const rim: Point[] = []
+    for (let i = 0; i < 7; i++) {
+      const u = (i - 3) * 0.34
+      rim.push([u, h + u * slope + (rng() - 0.5) * 0.3])
+    }
+    c.save()
+    c.translate(x, y)
+    c.save()
+    path(c, [
+      [-1.4 * r, -1.3 * r],
+      [-1.4 * r, 0.8 * r],
+      ...rim.map(([u, v]): Point => [u * r, v * r]),
+      [1.4 * r, 0.8 * r],
+      [1.4 * r, -1.3 * r],
+    ])
+    c.clip()
+    c.scale(1.08, 0.93)
+    draw(c, f, level, 0, 0, r, seed, true)
+    c.restore()
+    if (level !== OVERVIEW) {
+      c.scale(r, r)
+      soilLip(c, rim, slope, h, rng, level >= FINE && r >= 10)
+    }
+    c.restore()
+  }
+}
+
 function cluster(c: Paint, f: Finish, level: number, variant: number) {
   const rng = mulberry32(variant * 317 + 47)
   const rock = f.shape === 'rock'
-  const draw = f.shape === 'galena' ? crystal : chunk
-  const spread = rock ? 6 : 12
+  const spread = rock ? 6 : 9
   const cx = 31 + (rng() - 0.5) * spread,
     cy = 31 + (rng() - 0.5) * spread
   const angle = variant * 2.4
@@ -249,11 +426,12 @@ function cluster(c: Paint, f: Finish, level: number, variant: number) {
   for (let i = 0; i < count; i++) {
     const a = angle + ((i + rng() * 0.42) * Math.PI * 2) / count
     const r = rock ? 4 + rng() * 3 : 6.4 + rng() * 7
-    const distance = rock ? 24 : 17.5 + rng() * 5
-    const limit = (v: number) => Math.max(r + 2, Math.min(62 - r * 1.21, v))
+    const distance = rock ? 24 : 15 + rng() * 4
+    const limit = (v: number) =>
+      rock ? Math.max(r + 2, Math.min(62 - r * 1.21, v)) : Math.max(r * 1.38, Math.min(64 - r * 1.38, v))
     pieces.push({ x: limit(cx + distance * Math.cos(a)), y: limit(cy + distance * Math.sin(a) * 0.93), r })
   }
-  if (level !== OVERVIEW) {
+  if (rock && level !== OVERVIEW) {
     const shade = c.createRadialGradient(32, 34, 8, 32, 34, 30)
     shade.addColorStop(0, '#1017186b')
     shade.addColorStop(0.6, '#18221837')
@@ -261,7 +439,7 @@ function cluster(c: Paint, f: Finish, level: number, variant: number) {
     c.fillStyle = shade
     c.fillRect(0, 0, 64, 64)
   }
-  if (level >= FINE) {
+  if (rock && level >= FINE) {
     for (let i = 0; i < 8; i++) {
       const a = rng() * Math.PI * 2,
         u = 32 + Math.cos(a) * (17 + rng() * 12),
@@ -277,10 +455,12 @@ function cluster(c: Paint, f: Finish, level: number, variant: number) {
     }
   }
   pieces.sort((a, b) => a.y - b.y)
-  for (const [i, p] of pieces.entries()) {
-    if (level === OVERVIEW && p.r < 9) continue
-    draw(c, f, level, p.x, p.y, p.r, variant * 81 + i * 15 + 38)
-  }
+  const visible = pieces
+    .map((p, i) => ({ ...p, seed: variant * 81 + i * 15 + 38 }))
+    .filter((p) => level !== OVERVIEW || p.r >= 9)
+  if (rock) {
+    for (const { x, y, r, seed } of visible) chunk(c, f, level, x, y, r, seed)
+  } else vein(c, f, level, visible)
 }
 
 // Each common edge belongs to one cell. This spans the entire join in
@@ -288,24 +468,31 @@ function cluster(c: Paint, f: Finish, level: number, variant: number) {
 function seam(c: Paint, f: Finish, level: number, vertical: boolean, variant: number) {
   const rng = mulberry32(variant * 93 + (vertical ? 109 : 854))
   const at = (u: number, v: number): Point => (vertical ? [v, u] : [u, v])
-  const left: Point[] = [],
-    right: Point[] = []
-  for (let i = 0; i < 8; i++) {
+  // Taper the band of soil into the fragmented surface of each endpoint.
+  const outer: Point[] = [at(4, 32)],
+    inner: Point[] = [at(6, 32)]
+  for (let i = 1; i <= 6; i++) {
     const u = 5 + i * 7.7
-    left.push(at(u, 13 + rng() * 12))
-    right.unshift(at(u, 39 + rng() * 13))
+    const left = 13 + rng() * 12,
+      right = 39 + rng() * 13
+    outer.push(at(u, left))
+    outer.unshift(at(u, right))
+    inner.push(at(u, left + 3))
+    inner.unshift(at(u, right - 3))
   }
-  face(c, f.edge + '57', at(4, 32), ...left.slice(1, -1), at(58, 32), ...right.slice(1, -1))
+  face(c, '#71573c60', ...outer, at(58, 32))
+  face(c, '#54413198', ...inner, at(56, 32))
   if (level === OVERVIEW) {
     face(c, f.face, at(8, 32), at(32, 20), at(52, 34), at(36, 43))
     return
   }
-  const draw = f.shape === 'galena' ? crystal : chunk
-  for (let i = 0; i < 5; i++) {
-    const [x, y] = at(16 + i * 8, 21 + (i % 2) * 13 + rng() * 8)
-    const size = 7.7 + rng() * 4.5
-    draw(c, f, level, x, y, size, variant * 24 + i)
+  const pieces: Piece[] = []
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = at(19 + i * 7 + rng() * 6, 19 + (i % 2) * 10 + rng() * 12)
+    pieces.push({ x, y, r: 6 + rng() * 7, seed: variant * 24 + i })
   }
+  pieces.sort((a, b) => a.y - b.y)
+  vein(c, f, level, pieces)
 }
 
 export function outcrop(kind: string, variant: number, biome: WorldState['currentBiome']) {
@@ -341,11 +528,12 @@ export function junction(ore: string) {
       return
     }
     face(c, f.edge + 'cd', [0, 8], [58, 0], [63, 54], [5, 62])
-    const draw = f.shape === 'galena' ? crystal : chunk
-    draw(c, f, level, 21, 21, 14, 833)
-    draw(c, f, level, 43, 26, 12, 922)
-    draw(c, f, level, 34, 39, 15, 44)
-    draw(c, f, level, 18, 42, 9, 21)
+    vein(c, f, level, [
+      { x: 21, y: 21, r: 14, seed: 833 },
+      { x: 43, y: 26, r: 12, seed: 922 },
+      { x: 34, y: 39, r: 15, seed: 44 },
+      { x: 18, y: 42, r: 9, seed: 21 },
+    ])
   })
 }
 
