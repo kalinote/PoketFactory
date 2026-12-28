@@ -37,8 +37,8 @@ function chamberPorts(b: ChamberTile) {
     som: getChamberSolidOutMask(b),
     gom: getChamberGasOutMask(b),
     fim: getChamberFuelInMask(b),
-    sf: b.solidFilter,
-    gf: b.gasFilter,
+    sf: b.solidFilter === 'auto' ? undefined : b.solidFilter,
+    gf: b.gasFilter === 'auto' ? undefined : b.gasFilter,
   }
 }
 

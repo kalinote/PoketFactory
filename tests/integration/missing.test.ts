@@ -11,7 +11,67 @@ import { stepSimulation } from '@/simulation/step'
 import { readAir } from '@/simulation/environment/air'
 import { buildingAt, liquidAt } from '@/world/space/geometry'
 import { checkpoint, experiment } from './experiment'
-import { at, lab } from './z-helpers'
+import { at, build, lab } from './z-helpers'
+
+test('旧反应腔只清除 auto 误报，保留真实缺失、库存和手动过滤设置', async () => {
+  const { x, y } = experiment()
+  const g = restoreJson(
+    JSON.stringify({
+      buildings: [
+        { x, y, t: 'smelter', sm: { sf: 'auto', gf: 'auto' }, missing: ['auto'] },
+        {
+          x: x + 1,
+          y,
+          t: 'furnace',
+          missing: ['auto', 'old_ore'],
+          sm: { sf: 'coal', so: 1, gf: 'auto', sl: [{ t: 'coal' }], gIn: { o2: 12 } },
+        },
+        { x: x + 2, y, t: 'chamber_ext', ce: { sf: 'auto', gf: 'gone_gas' }, missing: ['auto'] },
+        { x: x + 3, y, t: 'placeholder', missing: ['auto'] },
+        { x: x + 4, y, t: 'tank', missing: ['auto'] },
+      ],
+    }),
+  )
+  for (const world of [g, ...(await checkpoint(g))]) {
+    expect(getBuildingAt(world, x, y)?.missing).toBeUndefined()
+    expect(getBuildingAt(world, x + 1, y)).toMatchObject({
+      missing: ['old_ore'],
+      solids: [{ type: 'coal' }],
+      gasesIn: { o2: 12 },
+      portFilters: { 1: ['coal'] },
+    })
+    expect(getBuildingAt(world, x + 2, y)?.missing).toEqual(['gone_gas'])
+    for (const dx of [3, 4]) expect(getBuildingAt(world, x + dx, y)?.missing).toEqual(['auto'])
+    for (const { sm, ce } of serializeGame(world).buildings) {
+      expect((sm ?? ce)?.sf).toBeUndefined()
+      expect((sm ?? ce)?.gf).toBeUndefined()
+    }
+  }
+})
+
+test('跨层 PF 导入清理扩展腔体历史标记，多次读档不再生成', async () => {
+  const original = lab()
+  build(
+    original,
+    [1, 2].map((x) => ({ action: 'dig', cell: at(x, 0, -1) })),
+  )
+  const template = serializeGame(original)
+  const buildings = [
+    { t: 'chamber_ext', x: 15, y: 20, ce: { sf: 'auto', gf: 'auto' }, missing: ['auto'] },
+    { t: 'smelter', x: 16, y: 20, sm: { sf: 'auto', gf: 'auto' } },
+  ]
+  const space = { ...(template.space as object), levels: [{ z: -1, buildings, temp: [] }] }
+  const payload = new TextEncoder().encode(JSON.stringify({ ...template, space }))
+  const restored = createGame()
+  await decodeAndApplySaveString(restored, await encodeEnvelope(Uint8Array.of(11, ...payload)))
+  for (const g of [restored, ...(await checkpoint(restored))]) {
+    for (const [i, b] of buildings.entries()) {
+      const tile = buildingAt(g.world, at(i + 1, 0, -1))
+      expect(tile?.type).toBe(b.t)
+      expect(tile?.missing).toBeUndefined()
+    }
+  }
+})
 
 test('缺失建筑原位占位，丢弃旧模块和接口，只能零收益拆除，后续设备仍可用', async () => {
   const { x, y } = experiment()

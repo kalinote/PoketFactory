@@ -1,4 +1,5 @@
 import { createBuilding } from '@/buildings/factory'
+import { isThermalChamber } from '@/buildings/kinds'
 import type { GameState } from '@/core/types/game'
 import { AREA, originalAtmosphere } from '@/data/atmosphere'
 import { COLS } from '@/data/balance'
@@ -45,6 +46,12 @@ function cleanContents(b: Row, mark: Mark) {
   function filter(obj: Row, key: string, remove: (value: unknown) => boolean) {
     const items = obj[key]
     if (Array.isArray(items)) obj[key] = items.filter((v) => !remove(v))
+  }
+  // Old saves wrote the default filter mode as a material ID. Remove stale
+  // reports before inspecting inventories, which can add genuine losses.
+  if (typeof b.t === 'string' && (isThermalChamber(b.t) || b.t === 'chamber_ext')) {
+    filter(b, 'missing', (id) => id === 'auto')
+    if (Array.isArray(b.missing) && !b.missing.length) delete b.missing
   }
   function lostMaterial(raw: unknown, depth = 0): boolean {
     const mat = row(raw)
@@ -100,7 +107,8 @@ function cleanContents(b: Row, mark: Mark) {
     [row(b.ce), 'sf', isItemId],
     [row(b.ce), 'gf', isFluidId],
   ] as const) {
-    if (absent(obj[key], valid)) delete obj[key]
+    if ((key === 'sf' || key === 'gf') && obj[key] === 'auto') delete obj[key]
+    else if (absent(obj[key], valid)) delete obj[key]
   }
   for (const field of ['sm', 'ce', 'fl', 'te', 'st', 'gs']) {
     const filters = row(row(b[field]).pf)

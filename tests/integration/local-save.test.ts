@@ -113,14 +113,16 @@ test('所有设备按相同布局在本地 JSON 和 PF 两种格式间往返', a
     }
   }
   expect(pending).toHaveLength(0)
-  const layout = () => game.world.grid.flat().map((b) => b?.type)
+  const layout = () => game.world.grid.flat().map((b) => b && [b.type, b.missing])
   const before = layout()
-  expect(saveGame(game)).toBe(true)
-  expect(loadGame(game)).toBe(true)
-  expect(layout()).toEqual(before)
-  const code = await encodeSaveString(game)
-  await decodeAndApplySaveString(game, code)
-  expect(layout()).toEqual(before)
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(saveGame(game)).toBe(true)
+    expect(loadGame(game)).toBe(true)
+    expect(layout()).toEqual(before)
+    const code = await encodeSaveString(game)
+    await decodeAndApplySaveString(game, code)
+    expect(layout()).toEqual(before)
+  }
 })
 
 test('首版工厂运行后可分别用 JSON 和 PF 继续交付，传送带在途物品不重不漏', async () => {
