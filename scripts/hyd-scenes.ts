@@ -1,11 +1,12 @@
 // Bench fixtures only. Load through benchmark-z.ts with hyd-empty,
 // hyd-bank, hyd-towers, hyd-control (hyd-local on older builds), hyd-still.
+import { workshopColumn } from './column'
 import { addGrain } from '@/simulation/space/particles'
 import { groupOf } from '@/simulation/fluid/liquids'
 import { faceKey, panelAt } from '@/world/space/geometry'
 import { screenLoad } from '@/world/space/links'
 import { CELL_L } from '@/data/scale'
-import { getObstacle, isHub } from '@/world/grid'
+import { getOre, getObstacle, isHub } from '@/world/grid'
 import { shell } from '@/world/space/edit'
 import { cellId, UP } from '@/world/space/geometry'
 import { addLiquid } from '@/simulation/space/matter'
@@ -18,6 +19,21 @@ import { metricSite } from './metric-sites'
 export function waterScene(name: string) {
   const g = metricSite()
   const s = g.world.space
+  if (name === 'proc-reflux' || name === 'proc-reflux-eight') {
+    let left = name === 'proc-reflux' ? 1 : 8
+    for (let y = 12; y < 40; y += 4)
+      for (let x = 9; x < 41; x += 5) {
+        if (
+          Array.from({ length: 6 }, (_, i) => [x + (i % 3), y + Math.floor(i / 3)] as const).some(
+            ([a, b]) => getOre(g, a, b) || getObstacle(g, a, b) || isHub(g, a, b),
+          )
+        )
+          continue
+        workshopColumn(g, x - 14, y - 20)
+        if (!--left) return g
+      }
+    throw Error('多级接触仓场地不足')
+  }
   if (name === 'hyd-empty') return g
   if (name === 'hyd-bank') {
     dam(g)

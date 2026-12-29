@@ -55,6 +55,7 @@ function machine(g: GameState, id: number, dir: Face, step: WallStep) {
   return machines.resolve(x, y, b)
 }
 
+import { recordHeat } from './process'
 function wall(g: GameState, p: Panel, dt: number, step: WallStep) {
   const w = g.world,
     s = w.space
@@ -66,6 +67,7 @@ function wall(g: GameState, p: Panel, dt: number, step: WallStep) {
   p.heat = p.otherHeat = 0
   const contact = (id: number, dir: Face) => {
     const record = (q: number) => {
+      if (s.process) recordHeat(s, p, id, q)
       if (id === p.cell) p.heat! += q / dt
       else p.otherHeat! += q / dt
     }

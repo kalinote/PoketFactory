@@ -15,6 +15,7 @@ import {
   adjacent,
   buildingAt,
   cellVolume,
+  DOWN,
   opposite,
   panelAt,
   siteOf,
@@ -65,12 +66,18 @@ export function portMedia(
         return names.join('/')
       }
     }
-    if (submerged(w, id, d, lo)) {
-      const fluid = sampleLiquid(s, id, d >= UP ? 0 : lo * cap, d === UP)
+    const raised = d === DOWN && p.fitting === 'riser'
+    if (submerged(w, id, raised ? 0 : d, lo)) {
+      const fluid = sampleLiquid(s, id, d >= UP && !raised ? 0 : lo * cap, d === UP)
       if (fluid) return main(fluid.fluids)
     }
     return main(readAir(game, id).fractions) || '无气体'
   }
+  if (p.fitting === 'spill')
+    return (
+      '液体单向下落 · ' +
+      (sampleLiquid(s, cell, p.height * cellVolume(w, cell)) ? '液位已过堰' : '等待液位过堰')
+    )
   const src = medium(cell, dir, p.fitting === 'pipe')
   const dst = medium(adjacent(s, cell, dir), opposite[dir], p.fitting !== 'valve' && !inserts[p.fitting])
   const way = p.fitting === 'inlet' ? ' ← ' : p.fitting === 'outlet' ? ' → ' : ' ⇄ '
@@ -102,6 +109,8 @@ export function portDetail(p: Panel, id = p.cell) {
 }
 function panelMessage(p: Panel, id: number) {
   const { bar, flow, gas, wet, v } = portDetail(p, id)
+  if (p.fitting === 'spill')
+    return { label: bar, rate: flow, message: p.message ?? '等待液位过堰', action: '' }
   const spec = inserts[p.fitting]
   if (spec) {
     const reason =
@@ -169,7 +178,8 @@ export function refreshFlow(id: number) {
     shown = undefined
     return
   }
-  const gate = p.fitting === 'valve'
+  const drop = p.fitting === 'spill'
+  const gate = p.fitting === 'valve' || drop
   if (p !== shown) {
     shown = p
     row.innerHTML =
@@ -179,6 +189,11 @@ export function refreshFlow(id: number) {
         : '')
     if (gate) {
       const slider = element('gateLift', 'input')
+      if (drop) {
+        slider.step = '0.01'
+        slider.setAttribute('aria-label', '降液口开度')
+        row.querySelector('button')!.dataset.act = 'measureFlow'
+      }
       slider.oninput = (event) => {
         event.stopPropagation()
         if ((p.control && !p.control.manual) || panelAt(game.world.space, id, ws.dir) !== p) return
@@ -199,12 +214,12 @@ export function refreshFlow(id: number) {
   row.querySelector('span')!.textContent = a.label
   row.querySelector('small')!.textContent = a.message
   if (gate) {
-    const percent = num(p.opening * 100, 1) + '%'
+    const percent = num(p.opening * 100, drop ? 2 : 1) + '%'
     const slider = element('gateLift', 'input')
     slider.disabled = !!p.control && !p.control.manual
     if (document.activeElement !== slider || slider.disabled) slider.value = String(p.opening * 100)
     row.querySelector('output')!.textContent = percent
-    row.querySelector('button')!.textContent = a.action
+    row.querySelector('button')!.textContent = drop ? '计量' : a.action
   }
 }
 

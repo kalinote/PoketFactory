@@ -16,7 +16,7 @@ import { addSolid } from './fusion'
 import { dissolveGas } from './solutions'
 import { salts } from '../fluid/solids'
 import { availableSolvent, splitSolvent } from '../fluid/solutions'
-import { addAmounts } from '../fluid/liquids'
+import { addAmounts, groupOf } from '../fluid/liquids'
 import { mixtureCapacity } from '../thermal/physics'
 import { addLiquid, pinAir, replaceLayer } from './matter'
 
@@ -193,6 +193,38 @@ interface DewRequest {
   amount: number
 }
 
+// On a dry face, components of a miscible film share ONE dew point.
+// The incipient film composition equals its molar deposition flux share:
+// x_i = p_i / (p*_i + b), sum(x_i) = 1. Immiscible films are independent.
+function filmActivities(air: AirSample, t: number) {
+  const groups = new Map<string, { key: string; p: number; sat: number }[]>()
+  for (const key in air.fractions) {
+    const r = vaporRules.get(key)
+    if (!r || !FLUIDS[r.liquid]?.miscible) continue
+    const p = partialPressure(air, key)
+    if (!p || p < (FLUIDS[key]!.triplePBar ?? 0) || t >= (FLUIDS[key]!.critTempC ?? Infinity)) continue
+    const group = groupOf(r.liquid)
+    let list = groups.get(group)
+    if (!list) groups.set(group, (list = []))
+    list.push({ key: r.liquid, p, sat: saturationBar(r, t) })
+  }
+  const result: Amounts = {}
+  for (const list of groups.values()) {
+    if (list.length < 2) continue
+    const sum = (b: number) => list.reduce((n, a) => n + a.p / (a.sat + b), 0)
+    if (sum(0) <= 1) continue
+    let lo = 0,
+      hi = list.reduce((n, a) => n + a.p, 0)
+    for (let step = 0; step < 32; step++) {
+      const b = (lo + hi) / 2
+      if (sum(b) > 1) lo = b
+      else hi = b
+    }
+    for (const a of list) result[a.key] = a.p / (a.sat + hi)
+  }
+  return result
+}
+
 // Candidate vapours come from the gas itself, including in a previously
 // dry cell. Energy released goes to one wall OR to the receiving liquid.
 function planDew(
@@ -220,13 +252,14 @@ function planDew(
     const critical = def.critTempC ?? Infinity,
       triple = def.triplePBar ?? 0
     if (!(vapor > 0) || t >= critical || partial < triple) continue
-    if (layer) activities ??= liquidActivity(layer.fluids)
-    const activity = activities?.[r.liquid] ?? 1
+    activities ??= layer ? liquidActivity(layer.fluids) : filmActivities(air, t)
+    const activity = activities[r.liquid] ?? (layer?.group === groupOf(r.liquid) ? 0 : 1)
     const excess = partial - activity * saturationBar(r, t)
     if (excess <= 1e-7) continue
     const heat = latentAt(r, t) + r.vaporCp * (air.temp - t)
     if (heat <= 0) continue
-    const request = Math.min(vapor / r.slPerL, air.volumeL * 0.99, excess * k * dt)
+    const transport = !layer && activity < 1 ? 40 / molesPerUnit(r.liquid) : 1
+    const request = Math.min(vapor / r.slPerL, air.volumeL * 0.99, excess * k * dt * transport)
     candidates.push({ r, vapor, partial, critical, triple, activity, heat, request, amount: 0 })
   }
   if (!candidates.length) return
@@ -366,6 +399,13 @@ export function phaseContact(g: GameState, id: number, dt: number, ratio = areaF
     setAirStock(g, top, airStock(air), air.temp + q / air.capacity)
     air = readAir(g, top)
   }
-  if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28 * ratio, dt) > 0) return
+  if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28 * ratio, dt) > 0) {
+    // A colder component can condense while another leaves the same
+    // interface. Re-read the parcel and use only its remaining enthalpy.
+    const film = g.world.space.liquids.get(id)?.layers.at(-1)
+    if (!film || film.group !== l.group || Object.keys(film.fluids).length < 2) return
+    l = film
+    air = readAir(g, top)
+  }
   evaporate(g, id, l, air, dt, ratio)
 }

@@ -740,3 +740,29 @@
     min-width: 42px;
   }
 }
+#zStage,
+#zYield {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cfe6ed;
+  font-variant-numeric: tabular-nums;
+}
+#zProcess,
+#zStage:not([hidden]) {
+  border-radius: 9px;
+  padding: 4px 9px;
+  background: #112229;
+  margin-bottom: 6px;
+}
+#zProcess summary,
+#zYield::first-line {
+  color: #7de5ce;
+}
+#zProcess .z-fields {
+  margin-top: 8px;
+}
+#zProcess button {
+  min-height: 44px;
+}

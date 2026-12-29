@@ -12,6 +12,7 @@ import type { Face, Panel } from '@/core/types/space'
 import { isDirection } from '@/core/directions'
 import { P_ATM_BAR } from '@/data/balance'
 import { liquidSocket } from '@/data/components'
+import { crossing } from './process'
 import { gasMeter, portMeter } from './meter'
 import { hasIntake, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -407,6 +408,10 @@ export function stepPorts(g: GameState, dt: number, circuit?: Circuit) {
       connect(g, from, dir, to, a, b, dt, batch)
   }
   batch.commit()
+  if (s.process)
+    for (const p of ports)
+      if (p.rates && p.fitting !== 'pipe')
+        for (const [k, n] of Object.entries(p.rates)) crossing(s, p, { [k]: 1 }, n * dt, p.medium === 'gas')
 }
 
 // Explicit release before dismantling. Never round a trace component away

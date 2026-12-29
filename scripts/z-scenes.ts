@@ -107,6 +107,13 @@ export async function scene(name: string) {
     settled = () => ids.every((id) => Math.abs(readAir(game, id).pressure / 1.01325 - 1) < 0.02)
   } else throw Error('未知场景 ' + name)
   game.emit({ type: 'restored' })
+  if (name.startsWith('proc-reflux') && game.world.space.process) {
+    const at = siteOf(game.world.space.process.splitter)
+    cam.zoom = 1
+    cam.x = ui.viewW / 2 - (at.x + 0.5) * ui.tileSize
+    cam.y = ui.viewH / 2 - (at.y + 0.5) * ui.tileSize
+    clampCamera()
+  }
   if (name === 'hyd-bank') name = 'dam'
   if (['river', 'dam', 'surge', 'all'].includes(name)) {
     const focus = name === 'all' ? [19, 20] : name === 'river' ? [26, 36] : [41, 42]

@@ -18,6 +18,7 @@ import { getEnvTemp, addEnvHeat } from '../environment/temperature'
 import { contactHeat } from '../thermal/physics'
 
 import { fluidEnthalpy, vaporOffset } from '../fluid/balance'
+import { crossing } from './process'
 import { portMeter } from './meter'
 type Node = {
   air: AirSample
@@ -352,6 +353,11 @@ export function mixSpatialAir(game: GameState) {
     record(a.flow, d, net)
     record(b.flow, opposite[d], -net)
     const panel = panelAt(s, a.air.id, d)
+    if (panel && s.process) {
+      const sign = a.air.id === panel.cell ? 1 : -1
+      crossing(s, panel, a.air.fractions, sign * forward, true)
+      crossing(s, panel, b.air.fractions, -sign * back, true)
+    }
     if (panel) panel.gasRate = (a.air.id === panel.cell ? net : -net) / MIX_STEP
     if (panel && panel.medium !== 'liquid') {
       panel.rate = panel.gasRate ?? 0

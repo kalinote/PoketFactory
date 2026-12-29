@@ -20,12 +20,15 @@ import { basin } from '@/world/space/survey'
 import { facePressure, surface } from '../space/liquid'
 import { isContainer } from '@/buildings/guards'
 import { liquidHead } from '../fluid/liquids'
+import { landing } from '@/world/space/drop'
 import { socketHeight } from './socket'
 
 // Both the inspector and control probes measure the inside of the
 // physical opening. A through-pipe contains its own fluid, independent
 // of the air or pond around it.
 export function innerPressure(g: GameState, p: Panel) {
+  if (p.fitting === 'spill' || (p.fitting === 'riser' && p.dir === DOWN))
+    return surface(g, p.cell, p.height).head
   const h = socketHeight(p)
   if (p.fitting === 'pipe') {
     const inner = buildingAt(g.world, p.cell)
@@ -37,7 +40,7 @@ export function innerPressure(g: GameState, p: Panel) {
 export function portView(g: GameState, p: Panel) {
   const w = g.world,
     s = w.space,
-    other = adjacent(s, p.cell, p.dir)
+    other = p.fitting === 'spill' ? landing(w, p) : adjacent(s, p.cell, p.dir)
   const h = socketHeight(p)
   const z = heightOf(p.cell) + h
   const { lo, hi } = slot(p)
@@ -45,8 +48,15 @@ export function portView(g: GameState, p: Panel) {
   const level = (id: number) =>
     id < 0 || solid(w, id) ? 0 : (liquidAt(s, id) + depositAt(s, id)) / cellVolume(w, id)
   const lip = p.dir >= UP ? h : lo
-  const wet = submerged(w, p.cell, p.dir, lip)
-  const farWet = other >= 0 && submerged(w, other, opposite[p.dir], lip)
+  const wet =
+    p.fitting === 'spill' || (p.fitting === 'riser' && p.dir === DOWN)
+      ? level(p.cell) > p.height
+      : submerged(w, p.cell, p.dir, lip)
+  const farWet =
+    other >= 0 &&
+    (p.fitting === 'riser' && p.dir === UP
+      ? level(other) > p.height
+      : submerged(w, other, opposite[p.dir], lip))
   const outer = buildingAt(w, other)
   const socket =
     p.fitting === 'tap' || p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'pipe'
@@ -55,7 +65,11 @@ export function portView(g: GameState, p: Panel) {
     socket && isContainer(outer)
       ? Math.max(0, P_ATM_BAR + outer.pressure - (z - heightOf(other)) * liquidHead(outer.fluids))
       : other >= 0 && !solid(w, other)
-        ? facePressure(g, other, opposite[p.dir], h)
+        ? p.fitting === 'spill'
+          ? surface(g, other).head
+          : p.fitting === 'riser' && p.dir === UP
+            ? surface(g, other, p.height).head
+            : facePressure(g, other, opposite[p.dir], h)
         : undefined
   const free =
     (socket ? (p.dir < UP && p.span ? hi - lo : 1) : aperture(p)) * clearFace(w, p.cell, p.dir, other, p)
@@ -83,8 +97,8 @@ export function portView(g: GameState, p: Panel) {
     farWet,
     inside,
     outside,
-    area: point ? undefined : free * area * (socket ? p.opening : 1),
-    wetArea: point ? undefined : wetPart * area * (socket ? p.opening : 1),
+    area: point || p.fitting === 'spill' ? undefined : free * area * (socket ? p.opening : 1),
+    wetArea: point || p.fitting === 'spill' ? undefined : wetPart * area * (socket ? p.opening : 1),
     liquid: p.medium === 'liquid' ? (p.rate ?? 0) : 0,
     gas: (p.bubbleRate ?? 0) + (p.gasRate ?? (p.medium === 'gas' ? (p.rate ?? 0) : 0)),
   }

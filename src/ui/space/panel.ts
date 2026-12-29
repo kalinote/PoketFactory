@@ -1,3 +1,4 @@
+import { meterPanel, updateProcess, updateInlets } from './process'
 import { inserts } from '@/data/interfaces'
 import { portView } from '@/simulation/hydraulics/inspection'
 import { CELL_L, L_PER_M3, METRIC } from '@/data/scale'
@@ -22,6 +23,7 @@ import { toolArt } from './toolArt'
 import { glyph } from '../icons'
 import { FLUIDS } from '@/data/fluids'
 
+const numPct = (n: number) => Number((n * 100).toFixed(2)) + '%'
 function name(t: SiteTool) {
   return siteTools[t].name
 }
@@ -51,12 +53,14 @@ function read() {
         : panel.pore
           ? panel.pore + ' μm · ' + Math.round(100 * panel.porosity!) + '%'
           : '双向留缝'
-      : panel.fitting === 'valve'
-        ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
-        : wall
-          ? '从内向外'
-          : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
-            (port ? '已接' : '未接')
+      : panel.fitting === 'spill'
+        ? '堰高 ' + numPct(panel.height) + ' · 开度 ' + numPct(panel.opening)
+        : panel.fitting === 'valve'
+          ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
+          : wall
+            ? '从内向外'
+            : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
+              (port ? '已接' : '未接')
     return {
       title,
       detail: plane() + ' · ' + d + ' · ' + info,
@@ -138,6 +142,7 @@ function number(name: string, label: string, value: number, min: number, max: nu
 }
 const options = (items: Record<string, { name: string }>, selected: string) =>
   Object.entries(items)
+    .filter(([key]) => (key === 'riser' ? ws.dir >= 4 : key !== 'spill' || ws.dir !== 4))
     .map(
       ([key, m]) =>
         '<option value="' + key + '" ' + (key === selected ? 'selected' : '') + '>' + m.name + '</option>',
@@ -175,7 +180,7 @@ function params() {
     fit = plate && ws.fitting !== 'wall'
   const driven = plate && ws.fitting === 'valve' && panelAt(s, selectedId(), ws.dir)?.control
   const insert = plate ? inserts[ws.fitting] : undefined
-  const connection = insert || (fit && ['inlet', 'outlet', 'tap', 'valve'].includes(ws.fitting))
+  const connection = insert || (fit && ['inlet', 'outlet', 'tap', 'valve', 'spill'].includes(ws.fitting))
   const choice = (id: string, label: string, items: string) =>
     '<label>' + label + '<select id="' + id + '">' + items + '</select></label>'
   const material =
@@ -196,10 +201,19 @@ function params() {
     (driven && !driven.manual
       ? '<p class="z-note">自动调节中 · 手动接管后可调开度</p>'
       : number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01)) +
-    (side
-      ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
-        number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), insert ? 0.1 : 0, 100, 0.1)
-      : '')
+    (ws.fitting === 'spill' || insert?.raised
+      ? number(
+          'zHeight',
+          (insert?.raised ? '管口高' : '堰高') + (metric() ? ' cm' : ' %'),
+          pct(ws.height),
+          0,
+          100,
+          0.01,
+        )
+      : side
+        ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
+          number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), insert ? 0.1 : 0, 100, 0.1)
+        : '')
   return (
     choice('zFitting', '面板用途', options(fittings, ws.fitting)) +
     '<p class="z-note">' +
@@ -215,7 +229,7 @@ function params() {
         (insert?.pore ? '' : controls) +
         '</div>'
       : '') +
-    (fit && side && !insert ? btn('flip', '反向 · 改从另一侧接管') : '') +
+    (fit && !insert ? btn('flip', side ? '反向 · 改从另一侧接管' : '反向 · 切换层间板的内外侧') : '') +
     (insert?.pore ? sub('开度与位置', '<div class="z-fields">' + controls + '</div>') : '') +
     sub('板材与厚度', '<div class="z-fields">' + material + '</div>')
   )
@@ -263,8 +277,8 @@ function materialFields() {
 }
 function content() {
   if (ws.page === 'section')
-    return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas><button class="spill-guide" hidden id="zSill" data-act="sill"></button>'
-  if (ws.sheet === 'probe') return '<div id="zReading"></div>'
+    return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas><div id="zStage" hidden></div><button class="spill-guide" hidden id="zSill" data-act="sill"></button>'
+  if (ws.sheet === 'probe') return meterPanel(selectedId()) + '<div id="zReading"></div>'
   if (ws.sheet === 'faces')
     return (
       '<h3>选择交会的墙面</h3>' +
@@ -390,6 +404,7 @@ export function refreshWorkshop(time = 0) {
     body.hidden = !ws.sheet && ws.page !== 'section'
     body.dataset.sheet = ws.page === 'section' ? 'section' : (ws.sheet ?? '')
     body.innerHTML = body.hidden ? '' : content()
+    if (ws.sheet === 'probe') updateInlets(selectedId())
     body.scrollTop = 0
     ws.changed = false
   }
@@ -450,5 +465,6 @@ export function refreshWorkshop(time = 0) {
   status.textContent = pv?.message ?? ''
   refreshFlow(selectedId())
   if (!body.hidden && ws.sheet === 'probe') refreshProbe()
+  if (!body.hidden && (ws.page === 'section' || ws.sheet === 'probe')) updateProcess(selectedId())
   if (!body.hidden && ws.page === 'section') drawSlice()
 }

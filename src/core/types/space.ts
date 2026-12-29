@@ -6,7 +6,18 @@ export type Face = Direction | 4 | 5
 export type Site = { x: number; y: number; z: number }
 export type Plate = 'iron' | 'copper' | 'insulated'
 export type Fitting =
-  'wall' | 'valve' | 'inlet' | 'outlet' | 'tap' | 'pipe' | 'heat' | 'sieve' | 'diffuser' | 'baffle'
+  | 'wall'
+  | 'valve'
+  | 'inlet'
+  | 'outlet'
+  | 'tap'
+  | 'pipe'
+  | 'heat'
+  | 'sieve'
+  | 'diffuser'
+  | 'baffle'
+  | 'spill'
+  | 'riser'
 export interface Panel {
   /** Cell on the inside. Facing outward from here. */
   cell: number
@@ -165,7 +176,29 @@ export interface ScaleTransfer {
   plateHeat: number
 }
 
+export interface ProcessWindow {
+  cells: number[]
+  splitter: number
+  product: number
+  reflux?: number
+  returnInlet?: number
+  inTransit?: Amounts
+  started: number
+  goal?: number
+  reached?: number
+  first?: number
+  initial: Amounts
+  initialL: number
+  feed: Amounts
+  collected: Amounts
+  returned: Amounts
+  bottoms: Amounts
+  exhaust: Amounts
+  heating: number
+  cooling: number
+}
 export interface Space {
+  process?: ProcessWindow
   transfer?: ScaleTransfer
   scale: import('@/data/scale').WorldScale
   posts: Map<number, Post>

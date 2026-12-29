@@ -86,8 +86,32 @@ const waterMap = v.object({
     v.maxLength(AREA),
   ),
 })
+const totals = v.record(v.pipe(v.string(), v.maxLength(100)), finite)
 const format = v.object({
-  version: v.picklist([1, 2, 3, 4, 5, 6, 7]),
+  process: v.optional(
+    v.object({
+      cells: v.pipe(v.array(count), v.minLength(1), v.maxLength(128)),
+      splitter: count,
+      product: count,
+      reflux: v.optional(count),
+      returnInlet: v.optional(count),
+      inTransit: v.optional(totals),
+      started: positive,
+      goal: v.optional(v.pipe(positive, v.gtValue(0))),
+      reached: v.optional(positive),
+      first: v.optional(positive),
+      initial: totals,
+      initialL: positive,
+      feed: totals,
+      collected: totals,
+      returned: totals,
+      bottoms: totals,
+      exhaust: totals,
+      heating: positive,
+      cooling: positive,
+    }),
+  ),
+  version: v.picklist([1, 2, 3, 4, 5, 6, 7, 8]),
   replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
@@ -208,6 +232,8 @@ const format = v.object({
           'pipe',
           'heat',
           'diffuser',
+          'spill',
+          'riser',
           'sieve',
           'baffle',
         ]),
@@ -307,18 +333,21 @@ export function saveSpace(
   )
   return {
     grains: s.grains.size ? [...s.grains] : undefined,
+    process: s.process,
     version:
-      s.grains.size || panels.some((p) => inserts[p.fitting])
-        ? 7
-        : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
-          ? 6
-          : s.replacedRocks?.size
-            ? 5
-            : s.scale === METRIC
-              ? 4
-              : s.hydrology
-                ? 3
-                : 2,
+      s.process || panels.some((p) => p.fitting === 'spill' || p.fitting === 'riser')
+        ? 8
+        : s.grains.size || panels.some((p) => inserts[p.fitting])
+          ? 7
+          : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
+            ? 6
+            : s.replacedRocks?.size
+              ? 5
+              : s.scale === METRIC
+                ? 4
+                : s.hydrology
+                  ? 3
+                  : 2,
     replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
@@ -351,7 +380,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 7
+    raw.version > 8
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
@@ -359,9 +388,9 @@ export function parseSpace(game: GameState, raw: unknown) {
     s = w.space
   const extended = data.version >= 5
   const hasHydraulicPanel = data.panels.some((p) => p.fitting === 'tap' || p.control || p.sensorTag)
-  if (data.version !== 7 && (data.grains || data.panels.some((p) => inserts[p.fitting])))
+  if (data.version < 7 && (data.grains || data.panels.some((p) => inserts[p.fitting])))
     throw Error('工艺构件与版本不符')
-  if (data.version !== 7 && (data.version === 6) !== hasHydraulicPanel) throw Error('水利接口与存档版本不符')
+  if (data.version < 7 && (data.version === 6) !== hasHydraulicPanel) throw Error('水利接口与存档版本不符')
   if (
     extended
       ? !data.scale || (data.version === 5 && !data.replacedRocks) || data.replacedRocks?.length === 0
@@ -482,6 +511,8 @@ export function parseSpace(game: GameState, raw: unknown) {
     const key = faceKey(s, p.cell, p.dir)
     if (!validCell(s, p.cell) || s.panels.has(key)) throw Error('板面无效或重复')
     if (!validInsert(p)) throw Error('无效的开孔率或孔径')
+    if (p.fitting === 'riser' && (data.version < 8 || p.dir < UP)) throw Error('升气孔板参数无效')
+    if (p.fitting === 'spill' && (data.version < 8 || p.dir === UP || p.span)) throw Error('降液口参数无效')
     if (p.paid > panelPrice(p.material, p.fitting, p.thickness)) throw Error('板材成本无效')
     const other = adjacent(s, p.cell, p.dir)
     if (
@@ -492,6 +523,38 @@ export function parseSpace(game: GameState, raw: unknown) {
     if (p.control && (p.fitting !== 'valve' || !p.control.probe || !validControl(p.control)))
       throw Error('闸门控制参数无效')
     s.panels.set(key, p)
+  }
+  const m = data.process
+  if (m) {
+    if (
+      data.version < 8 ||
+      m.started > s.elapsed ||
+      (m.reached !== undefined &&
+        (!m.goal ||
+          m.first === undefined ||
+          m.reached < m.first ||
+          m.reached > s.elapsed - m.started + 1e-6)) ||
+      (m.first ?? 0) > s.elapsed - m.started + 1e-6 ||
+      !m.cells.includes(m.splitter) ||
+      new Set(m.cells).size !== m.cells.length ||
+      m.cells.some((id) => !validCell(s, id)) ||
+      m.product === m.reflux ||
+      (m.returnInlet !== undefined) !== !!m.inTransit ||
+      (m.returnInlet !== undefined &&
+        (!m.cells.includes(s.panels.get(m.returnInlet)?.cell ?? -1) ||
+          m.returnInlet === m.product ||
+          m.returnInlet === m.reflux ||
+          !['tap', 'inlet'].includes(s.panels.get(m.returnInlet)?.fitting ?? ''))) ||
+      ![m.product, m.reflux].every((k) => {
+        if (k === undefined) return true
+        const p = s.panels.get(k)
+        return (
+          p && (p.cell === m.splitter || (p.fitting === 'valve' && adjacent(s, p.cell, p.dir) === m.splitter))
+        )
+      })
+    )
+      throw Error('工艺测点无效')
+    s.process = m
   }
   return data
 }

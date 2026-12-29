@@ -134,7 +134,8 @@ export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.s
   if (d >= UP) {
     const upper = d === UP ? other : id
     if (upper >= 0 && liquidAt(w.space, upper) > 0) {
-      if (p) return 0
+      if (p)
+        return mesh(p)?.raised && !submerged(w, upper, 0, p.height) ? open * roomOpening(w, id, other, d) : 0
       return (open * roomOpening(w, id, other, d) * gasVolume(w, upper)) / cellVolume(w, upper)
     }
   }

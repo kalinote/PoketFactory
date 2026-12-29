@@ -132,6 +132,10 @@ function fitting(p: Panel) {
         ctx.fillRect(v - 0.6, -4, 1.2, 8)
         ctx.fillRect(-4, v - 0.6, 8, 1.2)
       }
+    } else if (p.fitting === 'riser') {
+      ctx.fillRect(-5, 2, 10, 2)
+      ctx.fillRect(-3, -4, 2, 7)
+      ctx.fillRect(1, -4, 2, 7)
     } else if (p.fitting === 'diffuser') {
       for (const [x, y] of [
         [0, -2.6],
@@ -146,6 +150,10 @@ function fitting(p: Panel) {
       ctx.fillRect(-4, -3, 5, 2)
       ctx.fillRect(-1, 1, 5, 2)
     }
+  } else if (p.fitting === 'spill') {
+    ctx.fillStyle = color
+    ctx.fillRect(-5, -4, 6, 2)
+    arrow(2, color, 1)
   } else if (p.fitting === 'valve' || p.fitting === 'pipe') {
     ctx.beginPath()
     ctx.arc(0, 0, 3.1, 0, 2 * Math.PI)

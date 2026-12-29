@@ -239,6 +239,8 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
       )
         return fail('接口两侧需要可用空间', id)
       const { material, fitting, opening = 1, thickness = 1 } = e
+      if (fitting === 'riser' && e.dir < 4) return fail('请装在层间顶面或底面', id)
+      if (fitting === 'spill' && e.dir === 4) return fail('请从上层底面或侧面安装降液口', id)
       const sameFace =
         old && fitting === old.fitting && (inserts[fitting] || fitting === 'valve' || fitting === 'wall')
       const { cell, dir } = sameFace ? old : e
@@ -269,7 +271,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         material,
         fitting,
         height,
-        span: dir < 4 && span ? span : undefined,
+        span: fitting !== 'spill' && dir < 4 && span ? span : undefined,
         ...(insert
           ? {
               porosity: e.porosity ?? insert.porosity,
@@ -310,6 +312,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   if (preview) return { ok: true, cost, count, draft: world }
   // Preserve identity for all machinery projections.
   const previous = {
+    process: s.process,
     enabled: s.enabled,
     flows: s.flows,
     currents: s.currents,
@@ -324,6 +327,23 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     replacedRocks: s.replacedRocks,
     ledger: { ...s.ledger },
     media: new Map(root.media),
+  }
+  if (s.process) {
+    const m = s.process
+    // Any structural change at the boundary requires a fresh baseline.
+    // Adjusting an existing valve, hole or weir preserves the window.
+    if (
+      edits.some((e) => {
+        if (!m.cells.includes(e.cell) && !('dir' in e && m.cells.includes(adjacent(s, e.cell, e.dir))))
+          return false
+        if (e.action !== 'panel') return true
+        const key = faceKey(s, e.cell, e.dir),
+          old = s.panels.get(key),
+          p = space.panels.get(key)
+        return !p || old?.fitting !== p.fitting || old.cell !== p.cell
+      })
+    )
+      space.process = undefined
   }
   space.revision++
   // Meters may be sampled across several consecutive valve adjustments.

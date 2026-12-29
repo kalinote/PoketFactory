@@ -1,5 +1,6 @@
 import type { GameState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
+import { crossing } from './process'
 import { mesh, permeability } from '@/data/interfaces'
 import { FLUIDS } from '@/data/fluids'
 import { areaFactor, SIDE_M2 } from '@/data/scale'
@@ -8,7 +9,7 @@ import { aperture, clearFace, openBand, roomOpening, slot } from '@/world/space/
 import { surfaces } from '@/world/space/sections'
 import { airStock, exhaustRoom, readAir, setAirStock, storeAir } from '../environment/air'
 import { addAmounts } from '../fluid/liquids'
-import { facePressure } from './liquid'
+import { facePressure, surface } from './liquid'
 import { headspace } from './phase'
 
 // Only the part dry on the supply side and submerged on the other side
@@ -39,12 +40,19 @@ export function disperse(g: GameState, dt: number) {
     const vertical = p.dir >= UP
     const open = vertical ? aperture(p) * clearFace(w, p.cell, p.dir, other, p) : openBand(p, low, high)
     if (!open) continue
-    const h = vertical ? 0 : p.span ? (low + Math.min(slot(p).hi, high)) / 2 : p.height
+    if (spec.raised && high <= p.height) continue
+    const h = vertical
+      ? spec.raised
+        ? p.height
+        : 0
+      : p.span
+        ? (low + Math.min(slot(p).hi, high)) / 2
+        : p.height
     const dir = forward ? opposite[p.dir] : p.dir
     const a = readAir(g, source),
       b = readAir(g, target)
     if (!a.capacity || !a.volumeL || !b.volumeL) continue
-    const dp = a.pressure - facePressure(g, cell, dir, h)
+    const dp = a.pressure - (spec.raised ? surface(g, cell, h).head : facePressure(g, cell, dir, h))
     if (dp <= 0) continue
     let mu = 0
     for (const k in a.fractions) mu += a.fractions[k]! * FLUIDS[k]!.viscosity
@@ -90,6 +98,7 @@ export function disperse(g: GameState, dt: number) {
       c = (a.capacity * n) / a.amountSL
     addAmounts(stock, a.fractions, n)
     setAirStock(g, target, stock, (b.temp * b.capacity + a.temp * c) / (b.capacity + c))
+    if (s.process) crossing(s, p, a.fractions, source === p.cell ? n : -n, true)
     p.bubbleRate = ((source === p.cell ? 1 : -1) * n) / dt
     p.bubbleArea = (area * n) / dt
     extra.set(cell, (extra.get(cell) ?? 0) + p.bubbleArea / SIDE_M2)

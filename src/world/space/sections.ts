@@ -15,6 +15,7 @@ interface EdgeView {
 function indexFaces(s: Space) {
   const faces = [...s.panels.values()].sort((a, b) => faceKey(s, a.cell, a.dir) - faceKey(s, b.cell, b.dir))
   const ports: Panel[] = [],
+    drops: Panel[] = [],
     vents: Panel[] = []
   const sections = new Map<number, EdgeView[]>()
   function insert(panel: Panel, id: number, side: Face) {
@@ -34,9 +35,10 @@ function indexFaces(s: Space) {
     if (p.dir >= UP) insert(p, adjacent(s, p.cell, p.dir), opposite[p.dir])
     if (p.fitting === 'pipe' || p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'tap')
       ports.push(p)
+    if (p.fitting === 'spill') drops.push(p)
     if (p.fitting === 'valve' || inserts[p.fitting]) vents.push(p)
   }
-  return { faces, ports, vents, sections }
+  return { faces, ports, vents, drops, sections }
 }
 
 // Structural transactions replace the entire map. Temperature, flow and

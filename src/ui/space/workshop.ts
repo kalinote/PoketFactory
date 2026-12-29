@@ -45,6 +45,7 @@ import { terrainColumn, pickFaces, type FaceHit } from '@/world/space/surface'
 import { rectangle } from '@/world/space/plan'
 import { canvas } from '@/rendering/surface'
 
+import { setMeter, updateInlets } from './process'
 function show() {
   if (!ws.sheet) restoreOffset()
   ws.changed = true
@@ -353,6 +354,23 @@ function rotateWall() {
   show()
 }
 function action(key: string) {
+  if (key === 'measureFlow') {
+    const p = panelAt(game.world.space, selectedId(), ws.dir)
+    if (!p) return
+    choose({ cell: p.cell, dir: p.dir })
+    ws.sheet = 'probe'
+    show()
+    const details = document.querySelector<HTMLDetailsElement>('#zProcess')
+    if (details) details.open = true
+    frameSelection()
+    return
+  }
+  if (key === 'meter' || key === 'stopMeter') {
+    const reason = setMeter(selectedId(), key === 'stopMeter')
+    if (reason) return showToast(reason)
+    show()
+    return
+  }
   if (key === 'close') return closeWorkshop()
   if (key.startsWith('face')) {
     const hit = ws.candidates[Number(key.slice(4))]
@@ -482,7 +500,10 @@ function click(e: MouseEvent) {
 }
 function field(e: Event) {
   const el = e.target
+  if (el instanceof HTMLInputElement && el.id === 'zGoalMol') return
   if (el instanceof HTMLSelectElement) {
+    if (el.id === 'zProduct' || el.id === 'zReturn') return updateInlets(selectedId())
+    if (el.id === 'zReturnInlet') return
     if (el.id === 'zLiquid') {
       ws.feed = el.value
       ws.temperature = Number(feed().temp.toFixed(2))
@@ -491,6 +512,10 @@ function field(e: Event) {
     if (el.id === 'zFitting') {
       ws.fitting = el.value as Fitting
       const insert = inserts[ws.fitting]
+      if (ws.fitting === 'spill' || insert?.raised) {
+        ws.height = insert?.raised ? 0.05 : 0
+        ws.span = 0
+      }
       ws.pore = insert?.pore
       ws.porosity = insert?.porosity
       if (insert && ws.dir < 4) {

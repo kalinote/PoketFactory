@@ -2,9 +2,10 @@ import type { Fitting, Panel } from '@/core/types/space'
 
 // Geometric capabilities only. No product keys or target compositions.
 export const inserts: Partial<
-  Record<Fitting, { porosity: number; pore: number; screen?: boolean; disperse?: boolean }>
+  Record<Fitting, { porosity: number; pore: number; screen?: boolean; disperse?: boolean; raised?: boolean }>
 > = {
   sieve: { porosity: 0.55, pore: 100, screen: true },
+  riser: { porosity: 0.65, pore: 6000, disperse: true, raised: true },
   diffuser: { porosity: 0.3, pore: 1500, disperse: true },
   baffle: { porosity: 1, pore: 0 },
 }

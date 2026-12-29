@@ -28,6 +28,16 @@ export function plateConductance(scale: WorldScale, panel: Panel) {
 }
 
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
+  riser: {
+    name: '升气孔板',
+    price: 4,
+    hint: '装在层间。液位低于管口时留住液体并通气，淹没后需压差鼓泡，液体可向下溢流',
+  },
+  spill: {
+    name: '降液口',
+    price: 3,
+    hint: '超过堰高才排液。侧面向外一格再向下，需留空井。底面直落，背压过高会停流',
+  },
   diffuser: { name: '多孔板', price: 3, hint: '小孔增加阻力。气压克服液柱后，气泡增加接触面积' },
   sieve: { name: '滤网', price: 3, hint: '拦截不小于网孔的颗粒。溶解物随液通过，反向加压可冲洗' },
   baffle: { name: '导流板', price: 1, hint: '用留缝控制流路与溢流高度，允许双向通行' },

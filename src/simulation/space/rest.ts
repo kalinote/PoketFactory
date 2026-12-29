@@ -10,15 +10,17 @@ import { surfaces } from '@/world/space/sections'
 const rests = new WeakMap<Space, ReturnType<typeof watch>>()
 function watch(w: WorldState, dt: number) {
   const s = w.space
-  const ports = surfaces(s).vents.map((p) => ({
-    p,
-    opening: p.opening,
-    height: p.height,
-    span: p.span,
-    pore: p.pore,
-    porosity: p.porosity,
-    clog: p.clog,
-  }))
+  const ports = surfaces(s)
+    .vents.concat(surfaces(s).drops)
+    .map((p) => ({
+      p,
+      opening: p.opening,
+      height: p.height,
+      span: p.span,
+      pore: p.pore,
+      porosity: p.porosity,
+      clog: p.clog,
+    }))
   const cells = new Set<number>()
   function neighborhood(id: number) {
     if (id < 0) return
@@ -34,6 +36,7 @@ function watch(w: WorldState, dt: number) {
     neighborhood(id)
     neighborhood(adjacent(s, id, UP))
   }
+  for (const p of surfaces(s).drops) neighborhood(adjacent(s, p.cell, p.dir))
   for (const id of s.deposits.keys()) neighborhood(id)
   const inputs = [...cells].map((id) => {
     const fluid = s.liquids.get(id),

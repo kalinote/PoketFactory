@@ -1,5 +1,7 @@
+import { crossing } from './process'
 import { hydro, aboveColumn, surface } from './head'
 export { facePressure, surface } from './head'
+import { landing } from '@/world/space/drop'
 import { backwash, carryGrains, stepParticles, type Transfer } from './particles'
 import { inserts, permeability } from '@/data/interfaces'
 import { measure, accumulate, finish } from './current'
@@ -319,6 +321,7 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
     if (f.panel) {
       f.panel.rate = (f.panel.rate ?? 0) + (f.sign * moved) / dt
       f.panel.medium = 'liquid'
+      if (s.process) crossing(s, f.panel, fluids, (f.sign * moved) / liters)
       portMeter(f.panel, fluids, (f.sign * moved) / dt / liters, undefined, 0, true)
       f.panel.message = !moved ? '液位平衡' : f.sign > 0 ? '向外排液' : '向内进液'
     }
@@ -338,7 +341,7 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
       for (const id of [f.from, f.to]) {
         if (id < 0) continue
         const entering = id === f.to
-        const side = entering ? opposite[f.dir] : f.dir
+        const side = entering ? (f.panel?.fitting === 'spill' ? UP : opposite[f.dir]) : f.dir
         const rate = (entering ? moved : -moved) / dt
         const ms = s.scale === METRIC && f.wetSection ? faceSpeedMS(rate, side, f.wetSection) : undefined
         s.currents.set(id, measure(s.currents.get(id), side, rate, undefined, ms))
@@ -380,10 +383,59 @@ function swap(g: GameState, from: number, to: number, a: Sample, b: Sample, amou
   addLiquid(s, to, a.fluids, a.temp, n / a.liters)
   addLiquid(s, from, b.fluids, b.temp, n / b.liters)
 }
+// A wetted standpipe has a liquid seal. The pressure at the lower tip
+// includes the real fall, and must overcome the receiving column. All
+// branches sharing one intake compete for the parcel above their sill.
+function downcomers(g: GameState, dt: number, requests: Flow[]) {
+  const w = g.world,
+    s = w.space
+  const branches = new Map<Amounts, Flow[]>()
+  for (const p of surfaces(s).drops) {
+    const from = p.cell,
+      to = landing(w, p)
+    const h = p.height * cellVolume(w, from)
+    const sample = sampleLiquid(s, from, h)
+    p.message = !p.opening
+      ? '已关闭'
+      : to < 0
+        ? '落液通路受阻 · 检查下方净空'
+        : !sample
+          ? '未到堰高'
+          : gasVolume(w, to) <= EPS
+            ? '下层已满'
+            : '下层背压过高'
+    if (!p.opening || to < 0 || !sample || gasVolume(w, to) <= EPS) continue
+    const head = sample.density * GRAVITY_BAR
+    const abs = surface(g, from, p.height).head + (1 + p.height) * head
+    const available = (abs - surface(g, to).head) / head
+    if (available <= 0) continue
+    // Effective throat 10 cm², discharge in L/s.
+    const amount =
+      (dt * p.opening * Math.sqrt(2 * 9.81 * available) * mobility(sample.viscosity)) / Math.sqrt(p.thickness)
+    const candidates = branches.get(sample.fluids) ?? []
+    candidates.push({ dir: p.dir, from, to, panel: p, sign: 1, counter: false, amount, sample, maxAbs: abs })
+    branches.set(sample.fluids, candidates)
+  }
+  for (const group of branches.values()) {
+    group.sort((a, b) => a.sample.available - b.sample.available)
+    let total = 0
+    for (let i = 0; i < group.length; i++) {
+      const f = group[i]!
+      total += f.amount
+      if (total > f.sample.available) {
+        const scale = f.sample.available / total
+        for (let j = 0; j <= i; j++) group[j]!.amount *= scale
+        total = f.sample.available
+      }
+    }
+    requests.push(...group)
+  }
+}
 function fall(g: GameState, dt: number, previous: Momentum) {
   const w = g.world,
     s = w.space
   const requests: Flow[] = []
+  if (surfaces(s).drops.length) downcomers(g, dt, requests)
   // Order and orientation are independent of the order in which tiles were filled.
   const ids = detailedCells(s).sort((a, b) => heightOf(a) - heightOf(b) || a - b)
   for (const id of ids) {
@@ -392,7 +444,8 @@ function fall(g: GameState, dt: number, previous: Momentum) {
     const panel = panelAt(s, id, DOWN)
     const open = aperture(panel) * clearFace(w, id, DOWN, below, panel)
     if (!open) continue
-    const sample = sampleLiquid(s, id)
+    const lip = panel && inserts[panel.fitting]?.raised ? panel.height : 0
+    const sample = sampleLiquid(s, id, lip * cellVolume(w, id))
     if (!sample) continue
     const room = gasVolume(w, below)
     const cap = cellVolume(w, id)
@@ -402,7 +455,7 @@ function fall(g: GameState, dt: number, previous: Momentum) {
       continue
     }
     const head = GRAVITY_BAR * sample.density
-    const p = surface(g, id).head + (panel && inserts[panel.fitting] ? 0 : head)
+    const p = surface(g, id, lip).head + (panel && inserts[panel.fitting] ? 0 : head)
     const limit = Math.max(0, Math.min(1, (p - readAir(g, below).pressure) / head))
     if (!limit) continue
     // Falling through consecutive open layers accelerates an existing
@@ -430,7 +483,11 @@ function fall(g: GameState, dt: number, previous: Momentum) {
     const panel = panelAt(s, id, DOWN)
     const open = aperture(panel) * clearFace(w, id, DOWN, below, panel) * roomOpening(w, id, below, DOWN)
     if (!open) continue
-    const a = sampleLiquid(s, id),
+    const a = sampleLiquid(
+        s,
+        id,
+        panel && inserts[panel.fitting]?.raised ? panel.height * cellVolume(w, id) : 0,
+      ),
       b = sampleLiquid(s, below, 0, true)
     if (!a || !b || a.fluids === b.fluids) continue
     const mixing =
@@ -814,9 +871,15 @@ export function stepLiquids(game: GameState, dt: number) {
   for (const p of surfaces(s).vents) {
     const other = adjacent(s, p.cell, p.dir)
     const wet =
-      submerged(game.world, p.cell, p.dir, slot(p).lo) ||
+      submerged(game.world, p.cell, p.fitting === 'riser' && p.dir === DOWN ? 0 : p.dir, slot(p).lo) ||
       (other >= 0 &&
-        (lakeCell(game.world, other) || submerged(game.world, other, opposite[p.dir], slot(p).lo)))
+        (lakeCell(game.world, other) ||
+          submerged(
+            game.world,
+            other,
+            p.fitting === 'riser' && p.dir === UP ? 0 : opposite[p.dir],
+            slot(p).lo,
+          )))
     if (!p.opening) p.gasRate = 0
     if (wet || p.medium === 'liquid' || !p.opening) {
       p.rate = 0
@@ -824,6 +887,12 @@ export function stepLiquids(game: GameState, dt: number) {
       portMeter(p)
       p.message = !p.opening ? '已关闭' : wet ? '液位平衡' : '等待换气'
     }
+  }
+  for (const p of surfaces(s).drops) {
+    p.rate = 0
+    p.medium = 'liquid'
+    portMeter(p)
+    p.message = p.opening ? '未到堰高' : '已关闭'
   }
   if (resting || (!s.liquids.size && !s.changed.size && !s.grains.size)) return
   const steps = Math.ceil(dt * 30)
