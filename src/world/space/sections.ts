@@ -33,7 +33,13 @@ function indexFaces(s: Space) {
     insert(p, p.cell, p.dir)
     // Two possible viewpoints on a slab, one physical transfer.
     if (p.dir >= UP) insert(p, adjacent(s, p.cell, p.dir), opposite[p.dir])
-    if (p.fitting === 'pipe' || p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'tap')
+    if (
+      p.fitting === 'charge' ||
+      p.fitting === 'pipe' ||
+      p.fitting === 'inlet' ||
+      p.fitting === 'outlet' ||
+      p.fitting === 'tap'
+    )
       ports.push(p)
     if (p.fitting === 'spill') drops.push(p)
     if (p.fitting === 'valve' || inserts[p.fitting]) vents.push(p)

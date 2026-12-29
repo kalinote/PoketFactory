@@ -13,7 +13,9 @@ import { surfaces } from '@/world/space/sections'
 import { gasLink, obstruction } from '@/world/space/links'
 import { mixtureCapacity } from '../thermal/physics'
 import { readAir, scaleMixture, storeAir, type AirSample } from '../environment/air'
-import { airActivation, reactAir } from '../environment/reactions'
+import { activation as airActivation, clearReadings, reactCell } from './chemistry'
+import { account } from './reactionMeter'
+import { addMoles } from '../fluid/balance'
 import { getEnvTemp, addEnvHeat } from '../environment/temperature'
 import { contactHeat } from '../thermal/physics'
 
@@ -193,6 +195,10 @@ function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity:
     const nominal = (air.volumeL * ambient.amountSL) / ambient.volumeL
     const incoming = nominal * exchanged
     const outgoing = amount * exchanged
+    if (w.space.chemistry?.cell === id) {
+      account(w.space, id, addMoles({}, stock, exchanged), -1)
+      account(w.space, id, addMoles({}, ambient.fractions, incoming))
+    }
     const atm = w.atmosphere
     const ambientCapacity = ambient === atm.map.base ? baseCapacity : mixtureCapacity(ambient.fractions)
     const incomingHeat = incoming * ambientCapacity * ambient.tempC
@@ -264,7 +270,7 @@ function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity:
     nearBackground(stock, air.fractions, amount, 1e-10)
   ) {
     w.atmosphere.flows.set(id, flow)
-    if (active) reactAir(game, id, MIX_STEP, flow)
+
     return
   }
   // stock is the private, post-transfer inventory of this node. Reuse it
@@ -279,7 +285,6 @@ function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity:
   }
   storeAir(game, id, amount, stock, temp)
   w.atmosphere.flows.set(id, flow)
-  if (temp >= airActivation - 0.5) reactAir(game, id, MIX_STEP, flow)
 }
 
 /** Two passes over active faces. Normalise all simultaneous requests from
@@ -349,6 +354,14 @@ export function mixSpatialAir(game: GameState) {
   for (const { a, b, d, ab, ba, outside } of links) {
     const forward = deliver(a, b, ab),
       back = deliver(b, a, ba)
+    if (s.chemistry) {
+      const id = s.chemistry.cell
+      if (id === a.air.id || (!outside && id === b.air.id)) {
+        const sign = id === a.air.id ? -1 : 1
+        account(s, id, addMoles({}, a.air.fractions, forward), sign)
+        account(s, id, addMoles({}, b.air.fractions, back), -sign)
+      }
+    }
     const net = forward - back
     record(a.flow, d, net)
     record(b.flow, opposite[d], -net)
@@ -378,6 +391,10 @@ export function mixSpatialAir(game: GameState) {
   }
   const baseCapacity = mixtureCapacity(atm.map.base.fractions)
   for (const n of nodes.values()) commit(game, n, ceilings, baseCapacity)
+  clearReadings(game)
+  for (const [id, n] of nodes)
+    if ((w.media.get(id)?.tempC ?? n.air.temp) >= airActivation || s.deposits.has(id))
+      reactCell(game, id, MIX_STEP, n.flow)
   s.active = nodes.size
   atm.jets.clear()
 }

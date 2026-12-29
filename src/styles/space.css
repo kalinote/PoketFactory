@@ -740,6 +740,7 @@
     min-width: 42px;
   }
 }
+#zReact,
 #zStage,
 #zYield {
   white-space: pre-line;
@@ -749,6 +750,7 @@
   color: #cfe6ed;
   font-variant-numeric: tabular-nums;
 }
+#zChem,
 #zProcess,
 #zStage:not([hidden]) {
   border-radius: 9px;
@@ -756,6 +758,8 @@
   background: #112229;
   margin-bottom: 6px;
 }
+#zChem summary,
+#zReact::first-line,
 #zProcess summary,
 #zYield::first-line {
   color: #7de5ce;
@@ -765,4 +769,43 @@
 }
 #zProcess button {
   min-height: 44px;
+}
+#zChem :is(summary, button, select) {
+  min-height: 44px;
+  line-height: 1.5;
+}
+#zChem summary {
+  padding: 11px 0;
+  cursor: pointer;
+}
+#zChem select {
+  width: 100%;
+  min-width: 0;
+}
+#zReact {
+  margin: 6px 0;
+}
+.reaction-upgrade {
+  margin: auto;
+  background: #162933;
+  color: #e8f5f7;
+  width: min(92vw, 440px);
+  border: 1px solid #476675;
+  border-radius: 12px;
+  padding: 16px;
+}
+.reaction-upgrade::backdrop {
+  background: #04162099;
+}
+.reaction-upgrade p {
+  white-space: pre-line;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.reaction-upgrade button {
+  min-height: 44px;
+  padding: 8px 14px;
+  color: #132530;
+  background: #7de5ce;
+  border-radius: 9px;
 }

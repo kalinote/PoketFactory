@@ -1,3 +1,4 @@
+import { dryCharge } from '@/data/bed'
 import type { Amounts } from '@/core/types/material'
 import type { Deposit } from '@/core/types/space'
 import type { GameState } from '@/core/types/game'
@@ -23,6 +24,11 @@ export function addMoles(result: Amounts, stock: Amounts, factor = 1, solid = fa
     result[key] = (result[key] ?? 0) + n * factor
   }
   for (const [key, n] of Object.entries(stock)) {
+    const bed = solid && dryCharge(key)
+    if (bed) {
+      add(bed.species, (n * bed.mol) / bed.units)
+      continue
+    }
     const solution = SOLUTIONS[key]
     if (!solution) {
       add(FLUIDS[key]!.substance, n * molesPerUnit(key))

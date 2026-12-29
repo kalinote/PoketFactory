@@ -91,7 +91,18 @@ function createRecipeList() {
   for (const rule of EMERGENT_RULES) {
     const heat = rule.heatPerBatch
     const cat = rule.isPhysical ? 'phase' : heat >= 0 ? 'exothermic' : 'endothermic'
-    const condition = rule.condition + (rule.catalytic ? ' · 可用催化加速区' : '')
+    const condition =
+      rule.condition +
+      (rule.catalytic ? ' · 可用催化加速区' : '') +
+      (rule.spatial
+        ? ' · 空间反应 · ' +
+          (rule.surface
+            ? '穿板料口送入固体，保持料面露出'
+            : rule.contact || rule.liquidInputs
+              ? '气体与液面接触'
+              : '同格混合气体') +
+          (rule.spatial.catalyst ? ' · 催化面 ' + ITEMS[rule.spatial.catalyst.item]!.name : '')
+        : '')
     const tempStr = rule.useBoilPoint ? 'T≥沸点(P)' : rule.useMeltPoint ? 'T≥熔点(P)' : `T≥${rule.minTempC}°C`
     const tagPrefix = rule.isPhysical ? '物理相变' : heat >= 0 ? '放热' : '吸热'
     const badgeText = heat >= 0 ? '放热' : '吸热'

@@ -1,3 +1,5 @@
+import { ITEMS } from './items'
+import { dryCharge } from '@/data/bed'
 import { FLUIDS, PHASE_PAIRS, SOLUTIONS } from './fluids'
 import { SUBSTANCES } from './substances'
 export const WATER_HEAT_PER_L = 64000
@@ -58,6 +60,8 @@ for (const r of PHASE_RULES) {
 }
 
 export function solidName(key: string) {
+  const c = dryCharge(key)
+  if (c) return ITEMS[c.item].name
   const pure = fusionRules.get(key)
   if (pure) return pure.solidName
   const id = SOLUTIONS[key]?.solute
@@ -65,6 +69,8 @@ export function solidName(key: string) {
   return solute?.solidName ?? (solute?.name ?? FLUIDS[key]!.formula.replace('(aq)', '')) + ' · 结晶'
 }
 export function solidColor(key: string) {
+  const c = dryCharge(key)
+  if (c) return ITEMS[c.item].color
   const id = fusionRules.get(key)?.id ?? SOLUTIONS[key]?.solute
   return id ? SUBSTANCES[id]!.color.solid : FLUIDS[key]!.color
 }

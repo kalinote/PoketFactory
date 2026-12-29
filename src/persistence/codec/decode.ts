@@ -1,3 +1,4 @@
+import { checkChemistry, notifyChemistry } from '../reactionUpgrade'
 import { fuelFor } from '@/simulation/chemistry/combustion'
 import { direction } from '@/core/directions'
 import { syncLegacyChamberDirs } from '@/buildings/chambers'
@@ -64,6 +65,7 @@ import { decodeEnvelope } from './envelope'
 export async function decodeAndApplySaveString(game: GameState, rawInput: string, playable = false) {
   const body = await decodeEnvelope(rawInput)
   const { candidate, count } = decodeBody(body)
+  if (playable) checkChemistry(game, candidate, rawInput)
   if (playable) upgradeTerrain(game, candidate, rawInput)
   // Spatial imports may be substantially larger than old saves. Reserve
   // storage for the full validated candidate before changing the live state.
@@ -75,6 +77,7 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
   )
     throw Error('本地空间不足或原档受保护，已保留当前工厂')
   applyCandidate(game, candidate)
+  if (playable) notifyChemistry(game)
   const saved = spatial || saveGame(game)
   game.emit({ type: 'hud' })
   game.emit({ type: 'restored' })

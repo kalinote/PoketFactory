@@ -1,3 +1,4 @@
+import { dryCharge } from '@/data/bed'
 import type { Amounts } from '@/core/types/material'
 import type { Deposit } from '@/core/types/space'
 import { FLUIDS, SOLUTIONS } from '@/data/fluids'
@@ -45,7 +46,7 @@ export function solidStock(amounts: Amounts, temp: number): Deposit {
     capacity = 0,
     conductivity = 0
   for (const [k, v] of Object.entries(amounts)) {
-    const rule = fusionRules.get(k) ?? salts.get(k)
+    const rule = fusionRules.get(k) ?? salts.get(k) ?? dryCharge(k)
     if (!rule || !Number.isFinite(v) || !(v > 0)) throw Error('未登记的固体或数量无效 ' + k)
     liters += rule.solidRatio * v
     conductivity += rule.conductivity * rule.solidRatio * v

@@ -29,6 +29,18 @@ export interface Reaction {
   badgeColor?: string
   note?: string
   catalytic?: boolean
+  /** Explicit opt-in. Rates are fractions of the configured batch per duration. */
+  spatial?: {
+    base: number
+    maxTempC?: number
+    maxBar?: number
+    minPartial?: Amounts
+    minActivity?: Amounts
+    catalyst?: { item: string; boost: number }
+    reverseOf?: string
+    basis?: string
+    coefficient?: number
+  }
   // Positive product orders, negative reactant orders. logK is evaluated
   // at referenceK. Use a separate reverse pathway only when data supports it.
   equilibrium?: {
@@ -245,6 +257,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'water_gas_reaction',
+    spatial: { base: 1, basis: 'c' },
     catalytic: true,
     surface: { solid: 'coal', gas: 'steam', label: '蒸汽气化', halfPressure: 0.35 },
     name: '高温碳水煤气反应',
@@ -327,6 +340,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'h2_combustion',
+    spatial: { base: 1, basis: 'h2', coefficient: 2 },
     name: '氢气高温氧化燃烧',
     isPhysical: false,
     minTempC: 500,
@@ -343,6 +357,12 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'co2_h2_reduction',
+    spatial: {
+      base: 0.35,
+      basis: 'co2',
+      catalyst: { item: 'iron_ingot', boost: 1.5 },
+      reverseOf: 'water_gas_shift',
+    },
     equilibrium: {
       gas: { co: 1, steam: 1, h2: -1, co2: -1 },
       logK: 0,
@@ -421,6 +441,7 @@ export const EMERGENT_RULES: ProcessRule[] = [
   },
   {
     id: 'water_gas_shift',
+    spatial: { base: 0.35, basis: 'co', catalyst: { item: 'iron_ingot', boost: 1.5 } },
     name: '水煤气变换制氢',
     isPhysical: false,
     catalytic: true,

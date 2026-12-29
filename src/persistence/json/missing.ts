@@ -1,3 +1,4 @@
+import { dryCharge } from '@/data/bed'
 import { createBuilding } from '@/buildings/factory'
 import { isThermalChamber } from '@/buildings/kinds'
 import type { GameState } from '@/core/types/game'
@@ -273,7 +274,9 @@ export function migrateMissing(value: unknown) {
     space[key] = cells.filter((cell) => {
       if (!Array.isArray(cell)) return true
       const at = mark(cell[0])
-      const keep = (stock: unknown) => !prune(stock, at) || Object.keys(row(stock)).length > 0
+      const keep = (stock: unknown) =>
+        !prune(stock, at, key === 'deposits' ? (k) => isFluidId(k) || !!dryCharge(k) : isFluidId) ||
+        Object.keys(row(stock)).length > 0
       if (key === 'deposits') return keep(cell[1])
       if (!Array.isArray(cell[1]) || !cell[1].length) return true
       cell[1] = cell[1].filter((l: unknown) => !Array.isArray(l) || keep(l[0]))

@@ -1,3 +1,6 @@
+import { transferCharge } from './charge'
+import { account } from './reactionMeter'
+import { addMoles } from '../fluid/balance'
 import { stepHydraulics } from '../hydraulics/solve'
 import type { Circuit } from '../hydraulics/graph'
 import { trackRate } from '../fluid/meter'
@@ -388,6 +391,10 @@ export function stepPorts(g: GameState, dt: number, circuit?: Circuit) {
       continue
     }
     const other = adjacent(s, p.cell, p.dir)
+    if (p.fitting === 'charge') {
+      p.message = transferCharge(g, p)
+      continue
+    }
     if (p.fitting !== 'pipe' && !clearance(g.world, p.cell, p.dir, p)) {
       p.message = '固体封堵 · 加热或溶解'
       continue
@@ -408,6 +415,10 @@ export function stepPorts(g: GameState, dt: number, circuit?: Circuit) {
       connect(g, from, dir, to, a, b, dt, batch)
   }
   batch.commit()
+  if (s.chemistry)
+    for (const p of ports)
+      if (p.cell === s.chemistry.cell && p.rates && p.fitting !== 'pipe')
+        account(s, p.cell, addMoles({}, p.rates), -dt)
   if (s.process)
     for (const p of ports)
       if (p.rates && p.fitting !== 'pipe')

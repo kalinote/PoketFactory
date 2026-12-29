@@ -1,3 +1,4 @@
+import { syncMeter } from './space/reactionMeter'
 import { finishInclines, type BeltArrival } from './logistics/belt'
 import { propagateSpatialPressure } from './fluid/pressure'
 import { cellId } from '@/world/space/geometry'
@@ -68,6 +69,7 @@ export function stepSimulation(game: GameState, dt: number) {
     stepSpatialHeat(game, dt)
   }
   stepMedia(game, dt)
+  if (game.world.space.chemistry) syncMeter(game)
   for (const world of worlds) stepEnvironmentTemperature(atLevel(game, world.level), dt)
   if (game.world.space.meters) {
     observeStudies(game, dt)

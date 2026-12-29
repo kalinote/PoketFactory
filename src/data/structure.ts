@@ -28,6 +28,11 @@ export function plateConductance(scale: WorldScale, panel: Panel) {
 }
 
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
+  charge: {
+    name: '穿板料口',
+    price: 3,
+    hint: '从料床侧墙安装。外侧传送带指向墙内进料，背向墙外取整件。下方需封底。',
+  },
   riser: {
     name: '升气孔板',
     price: 4,

@@ -1,3 +1,4 @@
+import { checkChemistry, notifyChemistry } from './reactionUpgrade'
 import type { GameState, SaveStatus } from '@/core/types/game'
 import { initializeWatershed } from '@/world/watershed'
 import { unsupported } from '@/world/space/support'
@@ -55,6 +56,7 @@ export function loadGame(game: GameState, playable = false): boolean {
     const raw = game.storage.getItem(SAVE_KEY)
     if (raw === null) return false
     candidate = restoreJson(raw)
+    if (playable) checkChemistry(game, candidate, raw)
     if (playable && !candidate.world.space.hydrology) {
       upgradeTerrain(game, candidate, raw)
       if (!saveGame({ ...candidate, storage: game.storage })) throw Error('地形迁移空间不足')
@@ -64,6 +66,7 @@ export function loadGame(game: GameState, playable = false): boolean {
     return false
   }
   applyCandidate(game, candidate)
+  if (playable) notifyChemistry(game)
   report(game, 'ready')
   return true
 }

@@ -1,3 +1,5 @@
+import { previousChemistry } from './reactionUpgrade'
+import { dryCharge } from '@/data/bed'
 import { screenLoad } from '@/world/space/links'
 import { inserts, validInsert } from '@/data/interfaces'
 import { salts } from '@/simulation/fluid/solids'
@@ -88,6 +90,20 @@ const waterMap = v.object({
 })
 const totals = v.record(v.pipe(v.string(), v.maxLength(100)), finite)
 const format = v.object({
+  chemistryModel: v.optional(v.literal(1)),
+  chemistry: v.optional(
+    v.object({
+      cell: count,
+      started: positive,
+      reference: totals,
+      stock: totals,
+      initial: totals,
+      feed: totals,
+      lost: totals,
+      net: totals,
+      heat: totals,
+    }),
+  ),
   process: v.optional(
     v.object({
       cells: v.pipe(v.array(count), v.minLength(1), v.maxLength(128)),
@@ -111,7 +127,7 @@ const format = v.object({
       cooling: positive,
     }),
   ),
-  version: v.picklist([1, 2, 3, 4, 5, 6, 7, 8]),
+  version: v.picklist([1, 2, 3, 4, 5, 6, 7, 8, 9]),
   replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
@@ -201,7 +217,24 @@ const format = v.object({
       v.maxLength(cells),
     ),
   ),
-  deposits: v.optional(v.pipe(v.array(v.tuple([count, stock, temp])), v.maxLength(cells))),
+  deposits: v.optional(
+    v.pipe(
+      v.array(
+        v.tuple([
+          count,
+          v.record(
+            v.pipe(
+              v.string(),
+              v.guard((k): k is string => isFluidId(k) || !!dryCharge(k)),
+            ),
+            positive,
+          ),
+          temp,
+        ]),
+      ),
+      v.maxLength(cells),
+    ),
+  ),
   materials: v.optional(
     v.object({
       in: stock,
@@ -233,6 +266,7 @@ const format = v.object({
           'heat',
           'diffuser',
           'spill',
+          'charge',
           'riser',
           'sieve',
           'baffle',
@@ -333,21 +367,27 @@ export function saveSpace(
   )
   return {
     grains: s.grains.size ? [...s.grains] : undefined,
+    chemistryModel: 1 as const,
+    chemistry: s.chemistry,
     process: s.process,
     version:
-      s.process || panels.some((p) => p.fitting === 'spill' || p.fitting === 'riser')
-        ? 8
-        : s.grains.size || panels.some((p) => inserts[p.fitting])
-          ? 7
-          : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
-            ? 6
-            : s.replacedRocks?.size
-              ? 5
-              : s.scale === METRIC
-                ? 4
-                : s.hydrology
-                  ? 3
-                  : 2,
+      s.chemistry ||
+      panels.some((p) => p.fitting === 'charge') ||
+      [...s.deposits.values()].some((d) => Object.keys(d.amounts).some(dryCharge))
+        ? 9
+        : s.process || panels.some((p) => p.fitting === 'spill' || p.fitting === 'riser')
+          ? 8
+          : s.grains.size || panels.some((p) => inserts[p.fitting])
+            ? 7
+            : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
+              ? 6
+              : s.replacedRocks?.size
+                ? 5
+                : s.scale === METRIC
+                  ? 4
+                  : s.hydrology
+                    ? 3
+                    : 2,
     replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
@@ -380,12 +420,13 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 8
+    raw.version > 9
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
   const w = game.world,
     s = w.space
+  if (!data.chemistryModel && data.version < 9) previousChemistry.add(s)
   const extended = data.version >= 5
   const hasHydraulicPanel = data.panels.some((p) => p.fitting === 'tap' || p.control || p.sensorTag)
   if (data.version < 7 && (data.grains || data.panels.some((p) => inserts[p.fitting])))
@@ -511,6 +552,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     const key = faceKey(s, p.cell, p.dir)
     if (!validCell(s, p.cell) || s.panels.has(key)) throw Error('板面无效或重复')
     if (!validInsert(p)) throw Error('无效的开孔率或孔径')
+    if (p.fitting === 'charge' && (data.version < 9 || p.dir >= 4)) throw Error('穿板料口参数无效')
     if (p.fitting === 'riser' && (data.version < 8 || p.dir < UP)) throw Error('升气孔板参数无效')
     if (p.fitting === 'spill' && (data.version < 8 || p.dir === UP || p.span)) throw Error('降液口参数无效')
     if (p.paid > panelPrice(p.material, p.fitting, p.thickness)) throw Error('板材成本无效')
@@ -523,6 +565,16 @@ export function parseSpace(game: GameState, raw: unknown) {
     if (p.control && (p.fitting !== 'valve' || !p.control.probe || !validControl(p.control)))
       throw Error('闸门控制参数无效')
     s.panels.set(key, p)
+  }
+  if (data.chemistry) {
+    if (
+      data.version < 9 ||
+      !validCell(s, data.chemistry.cell) ||
+      solid(w, data.chemistry.cell) ||
+      data.chemistry.started > s.elapsed + 1e-6
+    )
+      throw Error('反应计量位置或时间无效')
+    s.chemistry = data.chemistry
   }
   const m = data.process
   if (m) {
@@ -594,6 +646,7 @@ export function restoreLevels(game: GameState, data: Snapshot) {
     setLayers(s, id, [layer({ water: liters }, temp)])
   }
   for (const [id, amounts, temp] of data.deposits ?? []) {
+    if (data.version < 9 && Object.keys(amounts).some(dryCharge)) throw Error('料床版本不符')
     const d = solidStock(amounts, temp)
     if (!validCell(s, id) || solid(w, id) || s.deposits.has(id) || d.liters > cellVolume(w, id) + 1e-7)
       throw Error('沉积物超容或重复')

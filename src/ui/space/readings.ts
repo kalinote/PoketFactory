@@ -1,3 +1,4 @@
+import { dryCharge } from '@/data/bed'
 import { game } from '@/app/session'
 import type { Amounts } from '@/core/types/material'
 import type { Panel } from '@/core/types/space'
@@ -53,14 +54,19 @@ export function layerReadings(id: number) {
   if (bed) {
     const rows = Object.entries(bed.amounts).map(([key, n]) => {
       const salt = salts.get(key)
-      const v = n * (salt ?? fusionRules.get(key)!).solidRatio
+      const c = dryCharge(key)
+      const v = n * (salt ?? c ?? fusionRules.get(key)!).solidRatio
       return (
         chip(solidColor(key)) +
         solidName(key) +
         ' ' +
         amount(v) +
         ' L' +
-        (salt ? ' · ' + amount(salt.kg * n) + ' kg' : '')
+        (salt
+          ? ' · ' + amount(salt.kg * n) + ' kg'
+          : c
+            ? ' · ' + amount(n / c.units) + ' 件 · ' + amount((n * c.kg) / c.units) + ' kg'
+            : '')
       )
     })
     html.push(

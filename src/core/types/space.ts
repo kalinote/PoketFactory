@@ -17,6 +17,7 @@ export type Fitting =
   | 'diffuser'
   | 'baffle'
   | 'spill'
+  | 'charge'
   | 'riser'
 export interface Panel {
   /** Cell on the inside. Facing outward from here. */
@@ -197,7 +198,19 @@ export interface ProcessWindow {
   heating: number
   cooling: number
 }
+export interface ReactionMeter {
+  reference: Amounts
+  stock: Amounts
+  cell: number
+  started: number
+  initial: Amounts
+  feed: Amounts
+  lost: Amounts
+  net: Amounts
+  heat: Amounts
+}
 export interface Space {
+  chemistry?: ReactionMeter
   process?: ProcessWindow
   transfer?: ScaleTransfer
   scale: import('@/data/scale').WorldScale

@@ -150,6 +150,10 @@ function fitting(p: Panel) {
       ctx.fillRect(-4, -3, 5, 2)
       ctx.fillRect(-1, 1, 5, 2)
     }
+  } else if (p.fitting === 'charge') {
+    ctx.fillStyle = color
+    ctx.fillRect(-3, -4, 6, 6)
+    ctx.fillRect(-5, 3, 10, 2)
   } else if (p.fitting === 'spill') {
     ctx.fillStyle = color
     ctx.fillRect(-5, -4, 6, 2)

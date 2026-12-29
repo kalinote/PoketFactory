@@ -1,3 +1,4 @@
+import { chemistryPanel, refreshChem } from './chemistry'
 import { meterPanel, updateProcess, updateInlets } from './process'
 import { inserts } from '@/data/interfaces'
 import { portView } from '@/simulation/hydraulics/inspection'
@@ -53,14 +54,16 @@ function read() {
         : panel.pore
           ? panel.pore + ' μm · ' + Math.round(100 * panel.porosity!) + '%'
           : '双向留缝'
-      : panel.fitting === 'spill'
-        ? '堰高 ' + numPct(panel.height) + ' · 开度 ' + numPct(panel.opening)
-        : panel.fitting === 'valve'
-          ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
-          : wall
-            ? '从内向外'
-            : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
-              (port ? '已接' : '未接')
+      : panel.fitting === 'charge'
+        ? '外侧传送带决定进出'
+        : panel.fitting === 'spill'
+          ? '堰高 ' + numPct(panel.height) + ' · 开度 ' + numPct(panel.opening)
+          : panel.fitting === 'valve'
+            ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
+            : wall
+              ? '从内向外'
+              : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
+                (port ? '已接' : '未接')
     return {
       title,
       detail: plane() + ' · ' + d + ' · ' + info,
@@ -142,7 +145,9 @@ function number(name: string, label: string, value: number, min: number, max: nu
 }
 const options = (items: Record<string, { name: string }>, selected: string) =>
   Object.entries(items)
-    .filter(([key]) => (key === 'riser' ? ws.dir >= 4 : key !== 'spill' || ws.dir !== 4))
+    .filter(([key]) =>
+      key === 'charge' ? ws.dir < 4 : key === 'riser' ? ws.dir >= 4 : key !== 'spill' || ws.dir !== 4,
+    )
     .map(
       ([key, m]) =>
         '<option value="' + key + '" ' + (key === selected ? 'selected' : '') + '>' + m.name + '</option>',
@@ -278,7 +283,8 @@ function materialFields() {
 function content() {
   if (ws.page === 'section')
     return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas><div id="zStage" hidden></div><button class="spill-guide" hidden id="zSill" data-act="sill"></button>'
-  if (ws.sheet === 'probe') return meterPanel(selectedId()) + '<div id="zReading"></div>'
+  if (ws.sheet === 'probe')
+    return chemistryPanel(selectedId()) + meterPanel(selectedId()) + '<div id="zReading"></div>'
   if (ws.sheet === 'faces')
     return (
       '<h3>选择交会的墙面</h3>' +
@@ -464,7 +470,10 @@ export function refreshWorkshop(time = 0) {
   status.classList.toggle('z-error', !!pv?.error)
   status.textContent = pv?.message ?? ''
   refreshFlow(selectedId())
-  if (!body.hidden && ws.sheet === 'probe') refreshProbe()
+  if (!body.hidden && ws.sheet === 'probe') {
+    refreshProbe()
+    refreshChem(selectedId())
+  }
   if (!body.hidden && (ws.page === 'section' || ws.sheet === 'probe')) updateProcess(selectedId())
   if (!body.hidden && ws.page === 'section') drawSlice()
 }

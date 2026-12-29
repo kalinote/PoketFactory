@@ -108,6 +108,8 @@ export function portDetail(p: Panel, id = p.cell) {
   return { bar, flow, gas, wet, diff, v }
 }
 function panelMessage(p: Panel, id: number) {
+  if (p.fitting === 'charge')
+    return { label: '整件进出', rate: '料床', message: p.message ?? '面外接传送带', action: '' }
   const { bar, flow, gas, wet, v } = portDetail(p, id)
   if (p.fitting === 'spill')
     return { label: bar, rate: flow, message: p.message ?? '等待液位过堰', action: '' }

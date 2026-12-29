@@ -119,6 +119,7 @@ export interface RuntimeState {
 }
 
 export type GameEvent =
+  | { type: 'reaction-upgrade'; sites: string[] }
   | { type: 'storage'; status: SaveStatus }
   | { type: 'save' | 'hud' | 'tick' | 'telemetry' | 'goals' | 'reset-view' | 'restored' }
   | { type: 'terrain'; cells?: ReadonlySet<number> }

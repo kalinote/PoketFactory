@@ -24,6 +24,26 @@ import { ui } from '@/ui/state'
 
 export function handleEvent(event: GameEvent) {
   switch (event.type) {
+    case 'reaction-upgrade': {
+      const dialog = document.createElement('dialog')
+      dialog.className = 'reaction-upgrade'
+      const title = document.createElement('h3'),
+        body = document.createElement('p'),
+        close = document.createElement('button')
+      title.textContent = '旧厂已暂停 · 空间反应更新'
+      body.textContent =
+        '以下位置已满足反应条件，继续运行后将共同分配原料和热量。' +
+        (game.storage ? '已自动备份原存档。' : '') +
+        '\n\n' +
+        event.sites.join('\n')
+      close.textContent = '查看工厂'
+      close.onclick = () => dialog.close()
+      dialog.onclose = () => dialog.remove()
+      dialog.append(title, body, close)
+      document.body.append(dialog)
+      dialog.showModal()
+      break
+    }
     case 'storage': {
       const notice = element('storageNotice', 'button')
       notice.hidden = event.status === 'ready'

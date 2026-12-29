@@ -1,3 +1,5 @@
+import { contactFace, refreshChem } from './chemistry'
+import { measureReactions } from '@/simulation/space/reactionMeter'
 import { inserts } from '@/data/interfaces'
 import { feed } from './materials'
 import { game } from '@/app/session'
@@ -354,6 +356,33 @@ function rotateWall() {
   show()
 }
 function action(key: string) {
+  if (key === 'locateChem') {
+    const face = contactFace(
+      selectedId(),
+      document.querySelector<HTMLButtonElement>('[data-act="locateChem"]')!.dataset.reason ?? '',
+    )
+    if (face) {
+      change(heightOf(face.cell))
+      choose(face)
+      show()
+      frameSelection()
+    }
+    return
+  }
+  if (key === 'chemMeter' || key === 'chemStop') {
+    const prev = document.querySelector<HTMLSelectElement>('#zRoute')?.value
+    if (key === 'chemStop') game.world.space.chemistry = undefined
+    else measureReactions(game, selectedId())
+    ws.undo = null
+    show()
+    const route = document.querySelector<HTMLSelectElement>('#zRoute')
+    if (route && prev) {
+      route.value = prev
+      refreshChem(selectedId())
+    }
+    game.emit({ type: 'save' })
+    return
+  }
   if (key === 'measureFlow') {
     const p = panelAt(game.world.space, selectedId(), ws.dir)
     if (!p) return
@@ -502,6 +531,7 @@ function field(e: Event) {
   const el = e.target
   if (el instanceof HTMLInputElement && el.id === 'zGoalMol') return
   if (el instanceof HTMLSelectElement) {
+    if (el.id === 'zRoute') return refreshChem(selectedId())
     if (el.id === 'zProduct' || el.id === 'zReturn') return updateInlets(selectedId())
     if (el.id === 'zReturnInlet') return
     if (el.id === 'zLiquid') {
@@ -511,6 +541,10 @@ function field(e: Event) {
     if (el.id === 'zMaterial') ws.material = el.value as Plate
     if (el.id === 'zFitting') {
       ws.fitting = el.value as Fitting
+      if (ws.fitting === 'charge') {
+        ws.opening = 1
+        ws.span = 0
+      }
       const insert = inserts[ws.fitting]
       if (ws.fitting === 'spill' || insert?.raised) {
         ws.height = insert?.raised ? 0.05 : 0
