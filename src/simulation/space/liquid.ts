@@ -1,3 +1,7 @@
+import { hydro, aboveColumn, surface } from './head'
+export { facePressure, surface } from './head'
+import { backwash, carryGrains, stepParticles, type Transfer } from './particles'
+import { inserts, permeability } from '@/data/interfaces'
 import { measure, accumulate, finish } from './current'
 import { drive, transfer, landingHead, type Momentum } from './momentum'
 import { stepChannels, detailedCells, coalesced, openColumn } from './channel'
@@ -8,7 +12,7 @@ import type { Amounts } from '@/core/types/material'
 import type { Face, LiquidCurrent, Panel } from '@/core/types/space'
 import type { GameState, WorldState } from '@/core/types/game'
 import { DIRECTIONS } from '@/core/directions'
-import { METRIC, faceSpeedMS } from '@/data/scale'
+import { METRIC, stepLength, faceSpeedMS } from '@/data/scale'
 import { AREA } from '@/data/atmosphere'
 import { ROWS, P_ATM_BAR } from '@/data/balance'
 import {
@@ -52,67 +56,6 @@ const lake = layer(reservoir.background.fractions, reservoir.refillC ?? 20)
 const lakeSource: Sample = { ...lake, available: Infinity }
 const EPS = 1e-8
 const gasDirs = [4, 0, 1, 2, 3, 5] as const
-
-// Integrate only the column above the aperture, including all overlying layers.
-function hydro(w: WorldState, id: number, height: number) {
-  const cap = cellVolume(w, id)
-  let lower = depositAt(w.space, id) / cap,
-    head = 0
-  const cell = w.space.liquids.get(id)
-  if (cell)
-    for (const l of cell.layers) {
-      const upper = lower + l.liters / cap
-      head += Math.max(0, upper - Math.max(height, lower)) * l.density * GRAVITY_BAR
-      lower = upper
-    }
-  return head
-}
-// Only the next open cell of the same riser can receive the surface.
-function aboveColumn(w: WorldState, id: number) {
-  const s = w.space,
-    next = adjacent(s, id, UP)
-  return next < 0 ||
-    solid(w, next) ||
-    s.deposits.has(next) ||
-    panelAt(s, id, UP) ||
-    !roomOpening(w, id, next, UP)
-    ? -1
-    : next
-}
-export function surface(game: GameState, base: number, height = 0) {
-  const w = game.world,
-    s = w.space
-  let id = base,
-    depth = 0,
-    column = 0,
-    source = base
-  for (;;) {
-    const cap = cellVolume(w, id)
-    const n = liquidAt(s, id)
-    if (n > EPS) source = id
-    column += hydro(w, id, id === base ? height : 0)
-    const occupied = n + depositAt(s, id)
-    depth += occupied / cap
-    // The lateral solve may just have taken a thin film from a full
-    // column. A gap below 0.1 mL under contiguous liquid is still wet for
-    // the head calculation. Its actual gas and liquid remain on the books.
-    if (!n || occupied < cap * (1 - 1e-7)) break
-    const next = aboveColumn(w, id)
-    if (next < 0 || (occupied < cap - EPS && !liquidAt(s, next))) break
-    id = next
-  }
-  const air = readAir(game, id)
-  const pressure = air.volumeL > EPS ? air.pressure : P_ATM_BAR
-  return { source, id, pressure, depth, column, head: pressure + column }
-}
-
-/** Pressure at the actual aperture. An exposed port sees gas. A wet port
- * sees the connected headspace plus only the fluid lying above the hole. */
-export function facePressure(g: GameState, id: number, dir: Face, height: number) {
-  if (!submerged(g.world, id, dir, height)) return readAir(g, id).pressure
-  const level = dir === UP ? 1 : dir === DOWN ? 0 : height
-  return surface(g, id, level).head
-}
 
 function moveGas(g: GameState, a: AirSample, b: AirSample, liters: number) {
   if (!a.amountSL || !a.volumeL || b.volumeL <= EPS) return
@@ -342,6 +285,7 @@ interface Flow {
 function distribute(game: GameState, flows: Flow[], dt: number) {
   const w = game.world,
     s = w.space
+  const grains: Transfer[] = []
   const outgoing = new Map<Amounts, number>(),
     incoming = new Map<number, number>()
   for (const f of flows) {
@@ -379,6 +323,14 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
       f.panel.message = !moved ? '液位平衡' : f.sign > 0 ? '向外排液' : '向内进液'
     }
     if (moved > EPS) {
+      if (s.grains.has(f.from))
+        grains.push({
+          from: f.from,
+          to: f.to,
+          panel: f.panel,
+          group: f.sample.group,
+          fraction: moved / liters,
+        })
       if (f.impulse && s.momentum) {
         const { key, factor } = f.impulse
         s.momentum.set(key, (s.momentum.get(key) ?? 0) + factor * moved)
@@ -395,6 +347,7 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
       if (f.to >= 0) s.flows.set(f.to, (s.flows.get(f.to) ?? 0) + moved / dt)
     }
   }
+  if (grains.length) carryGrains(game, grains)
 }
 
 // Equal-volume exchange also works for two completely full cells. This
@@ -443,13 +396,13 @@ function fall(g: GameState, dt: number, previous: Momentum) {
     if (!sample) continue
     const room = gasVolume(w, below)
     const cap = cellVolume(w, id)
-    const speed = mobility(sample.viscosity)
+    const speed = permeability(panel, sample.viscosity, sample.density) * mobility(sample.viscosity)
     if (room <= EPS) {
       // Resolve swaps after the pending transfers to keep their snapshots intact.
       continue
     }
     const head = GRAVITY_BAR * sample.density
-    const p = surface(g, id).head + head
+    const p = surface(g, id).head + (panel && inserts[panel.fitting] ? 0 : head)
     const limit = Math.max(0, Math.min(1, (p - readAir(g, below).pressure) / head))
     if (!limit) continue
     // Falling through consecutive open layers accelerates an existing
@@ -480,12 +433,14 @@ function fall(g: GameState, dt: number, previous: Momentum) {
     const a = sampleLiquid(s, id),
       b = sampleLiquid(s, below, 0, true)
     if (!a || !b || a.fluids === b.fluids) continue
+    const mixing =
+      open * permeability(panel, Math.max(a.viscosity, b.viscosity), Math.max(a.density, b.density))
     if (a.group === b.group) {
       // Diffusion within a continuous miscible column, even at equal heads.
       if (different(a, b))
-        swap(g, id, below, a, b, Math.min(0.5, dt * 0.6) * open * Math.min(a.liters, b.liters))
+        swap(g, id, below, a, b, Math.min(0.5, dt * 0.6) * mixing * Math.min(a.liters, b.liters))
     } else if (a.density > b.density) {
-      swap(g, id, below, a, b, dt * open * cellVolume(w, id) * mobility(Math.max(a.viscosity, b.viscosity)))
+      swap(g, id, below, a, b, dt * mixing * cellVolume(w, id) * mobility(Math.max(a.viscosity, b.viscosity)))
     }
   }
 }
@@ -612,7 +567,12 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
     // Legacy reservoirs impose a fixed head and contain no moving donor.
     // Carrying inertia across that boundary would pump liquid above its sill.
     const prior = lake ? 0 : (previous.get(key) ?? 0) * orientation
-    const velocity = drive(prior, diff / GRAVITY_BAR, dt)
+    // A perforated plate dissipates incoming momentum locally. The
+    // orifice discharge uses pressure head and actual wetted area once.
+    const insert = panel && inserts[panel.fitting]
+    const velocity = insert
+      ? (Math.sign(diff) * Math.sqrt((2 * 9.81 * Math.abs(diff)) / GRAVITY_BAR)) / stepLength(s)
+      : drive(prior, diff / GRAVITY_BAR, dt)
     if (Math.abs(velocity) < 1e-8) return
     const src = velocity > 0 ? a : b,
       dst = velocity > 0 ? b : a
@@ -647,11 +607,18 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
       // preserving the pressure-displacement scheme of the original pools.
       const top = src.source !== from && src.source >= 0 ? sampleLiquid(s, src.source, 0, true) : undefined
       const useTop =
-        top && top.group === part.group && !different(top, part) && Math.abs(top.temp - part.temp) < 1e-6
+        top &&
+        !s.grains.has(from) &&
+        !s.grains.has(src.source) &&
+        top.group === part.group &&
+        !different(top, part) &&
+        Math.abs(top.temp - part.temp) < 1e-6
       const sample = useTop ? top : part
       const donor = src.source === -1 || useTop ? src.source : from
-      const scale = Math.max(1, Math.ceil(src.depth))
-      const speed = mobility(sample.viscosity) / sample.density
+      const scale = insert ? 1 : Math.max(1, Math.ceil(src.depth))
+      const speed =
+        (permeability(panel, sample.viscosity, sample.density) * mobility(sample.viscosity)) /
+        (insert ? Math.sqrt(sample.density) : sample.density)
       const amount = Math.min(
         sample.available,
         (cap * transfer(velocity * speed, wet, dt) * open * share) / scale,
@@ -664,12 +631,15 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
         // only L/s there. Co-moving phases share the same wet section.
         wetSection: panel
           ? panel.span
-            ? Math.min(open, wet * roomOpening(w, id, other, d))
+            ? insert
+              ? open * share
+              : Math.min(open, wet * roomOpening(w, id, other, d))
             : undefined
           : Math.min(1 - bed, wet) * roomOpening(w, id, other, d),
-        impulse: lake
-          ? undefined
-          : { key, factor: (orientation * Math.sign(velocity) * scale) / (dt * cap * speed) },
+        impulse:
+          lake || insert
+            ? undefined
+            : { key, factor: (orientation * Math.sign(velocity) * scale) / (dt * cap * speed) },
         from: donor,
         to: dst.id,
         amount,
@@ -703,9 +673,11 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
       const a = sampleLiquid(s, id, h),
         b = sampleLiquid(s, other, h)
       if (!a || !b) continue
+      const mixing =
+        open * permeability(p, Math.max(a.viscosity, b.viscosity), Math.max(a.density, b.density))
       if (a.group === b.group) {
         if (different(a, b))
-          swap(g, id, other, a, b, Math.min(0.5, dt * 0.6) * open * Math.min(a.liters, b.liters))
+          swap(g, id, other, a, b, Math.min(0.5, dt * 0.6) * mixing * Math.min(a.liters, b.liters))
       } else if (!p) {
         // A broad face can exchange a dense bottom stream and a light
         // return stream even if neither full cell has free space.
@@ -831,8 +803,9 @@ function exchangeBoundaries(game: GameState, dt: number) {
 }
 export function stepLiquids(game: GameState, dt: number) {
   const s = game.world.space
+  if (dt > 0 && s.grains.size) backwash(game, dt)
   if (dt > 0) exchangeBoundaries(game, dt)
-  const resting = dt > 0 && !s.hydrology && hydraulicsAtRest(game.world, dt)
+  const resting = dt > 0 && !s.grains.size && !s.hydrology && hydraulicsAtRest(game.world, dt)
   s.flows.clear()
   s.currents.clear()
   if (!(dt > 0)) return
@@ -852,7 +825,7 @@ export function stepLiquids(game: GameState, dt: number) {
       p.message = !p.opening ? '已关闭' : wet ? '液位平衡' : '等待换气'
     }
   }
-  if (resting || (!s.liquids.size && !s.changed.size)) return
+  if (resting || (!s.liquids.size && !s.changed.size && !s.grains.size)) return
   const steps = Math.ceil(dt * 30)
   const totals = steps > 1 ? new Map<number, LiquidCurrent>() : undefined
   for (let i = 0; i < steps; i++) {
@@ -863,6 +836,7 @@ export function stepLiquids(game: GameState, dt: number) {
       relaxSurface(game, dt / steps)
       levelLiquids(game, dt / steps, previous)
     }
+    if (s.grains.size || s.deposits.size) stepParticles(game, dt / steps)
     if (totals) accumulate(s, totals, steps)
   }
   if (totals) finish(s, totals)

@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import type { Face, Panel, Space } from '@/core/types/space'
 import { adjacent, cellId, faceKey, opposite, siteOf, UP } from './geometry'
 
@@ -33,7 +34,7 @@ function indexFaces(s: Space) {
     if (p.dir >= UP) insert(p, adjacent(s, p.cell, p.dir), opposite[p.dir])
     if (p.fitting === 'pipe' || p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'tap')
       ports.push(p)
-    if (p.fitting === 'valve') vents.push(p)
+    if (p.fitting === 'valve' || inserts[p.fitting]) vents.push(p)
   }
   return { faces, ports, vents, sections }
 }

@@ -1,4 +1,6 @@
-import { filmHeat } from '../thermal/immersion'
+import { disperse } from './bubbles'
+import { wallBand, openBand } from '@/world/space/links'
+import { Contacts } from './contacts'
 import { detailedCells, surfaceContacts } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { Face, Panel } from '@/core/types/space'
@@ -10,6 +12,7 @@ import {
   adjacent,
   buildingAt,
   cellVolume,
+  depositAt,
   DOWN,
   gasVolume,
   opposite,
@@ -23,12 +26,12 @@ import { atLevel } from '@/world/space/levels'
 import { aperture, boundary, roomOpening, clearFace } from '@/world/space/links'
 import { readAir, storeAir } from '../environment/air'
 import { createThermalNodes } from '../thermal/nodes'
-import { contactHeat } from '../thermal/physics'
+import { contactHeat, gasPressure } from '../thermal/physics'
 import { vaporRules } from '@/data/phase'
 import { FLUIDS } from '@/data/fluids'
 import { dissolveSolids } from './solutions'
 import { exchangeSolids } from './fusion'
-import { condense, phaseContact } from './phase'
+import { DewContacts, phaseContact } from './phase'
 
 type ThermalStock = import('@/core/types/space').LiquidLayer | import('@/core/types/space').Deposit
 function meter(g: GameState, q: number) {
@@ -36,14 +39,23 @@ function meter(g: GameState, q: number) {
   if (q > 0) l.heatIn += q
   else l.heatOut -= q
 }
-function machine(g: GameState, id: number, dir: Face) {
+class WallStep {
+  contacts = new Contacts()
+  air = new Map<number, { stock: ReturnType<typeof readAir>; film: number; dew: boolean; changed: boolean }>()
+  machines = new Map<number, ReturnType<typeof createThermalNodes>>()
+  dew: ((contacts: DewContacts) => void)[] = []
+  after: (() => void)[] = []
+}
+function machine(g: GameState, id: number, dir: Face, step: WallStep) {
   const b = buildingAt(g.world, id)
   if (!b || isPortClosed(b, dir)) return null
   const { x, y, z } = siteOf(id)
-  return createThermalNodes(atLevel(g, z)).resolve(x, y, b)
+  let machines = step.machines.get(z)
+  if (!machines) step.machines.set(z, (machines = createThermalNodes(atLevel(g, z))))
+  return machines.resolve(x, y, b)
 }
 
-function wall(g: GameState, p: Panel, dt: number) {
+function wall(g: GameState, p: Panel, dt: number, step: WallStep) {
   const w = g.world,
     s = w.space
   const ratio = areaFactor(s, p.dir)
@@ -51,38 +63,53 @@ function wall(g: GameState, p: Panel, dt: number) {
   const k = plateConductance(s.scale, p)
   const other = adjacent(s, p.cell, p.dir)
   let coupled = 0
+  p.heat = p.otherHeat = 0
   const contact = (id: number, dir: Face) => {
+    const record = (q: number) => {
+      if (id === p.cell) p.heat! += q / dt
+      else p.otherHeat! += q / dt
+    }
+    const transfer = (q: number) => {
+      p.temp -= q / cap
+      record(q)
+    }
     if (id < 0 || solid(w, id)) {
       // Unmodelled bedrock beyond the plate is a metered thermal boundary.
-      const q = contactHeat(p.temp - AMBIENT_TEMP, cap, 2200, Math.min(4 * ratio, k), dt)
-      p.temp -= q / cap
-      meter(g, -q)
-      return q
+      step.contacts.add(p, {}, p.temp, AMBIENT_TEMP, cap, 2200, Math.min(4 * ratio, k), dt, (q) => {
+        transfer(q)
+        meter(g, -q)
+      })
+      return
     }
     if (p.fitting === 'heat') {
-      const device = machine(g, id, dir)
+      const device = machine(g, id, dir, step)
       if (device) {
         coupled++
-        const q = contactHeat(p.temp - device.getT(), cap, device.cap, k * p.opening, dt)
-        p.temp -= q / cap
-        device.setT(device.getT() + q / device.cap)
-        meter(g, -q)
-        return q
+        step.contacts.add(p, device, p.temp, device.getT(), cap, device.cap, k * p.opening, dt, (q) => {
+          transfer(q)
+          device.setT(device.getT() + q / device.cap)
+          meter(g, -q)
+        })
+        return
       }
     }
     const cell = s.liquids.get(id),
       bed = s.deposits.get(id)
     const volume = cellVolume(w, id)
-    const area = p.fitting === 'valve' ? 1 - p.opening * 0.2 : 1
-    let total = 0,
-      wet = 0
+
+    let wet = 0
     const part = (body: ThermalStock, fraction: number) => {
+      const area = p.fitting === 'wall' ? fraction : wallBand(p, wet, wet + fraction)
       wet += fraction
-      if (!(fraction > 0)) return
-      const q = filmHeat(p.temp - body.temp, cap, body, k * fraction * area, dt)
-      p.temp -= q / cap
-      body.temp += q / body.capacity
-      total += q
+      if (!(fraction > 0) || body.temp === p.temp) return
+      // The stock conductivity sets the film resistance in series
+      // with the plate. Calibrated at unit thickness and reference film.
+      const film = Math.max(0, Math.sqrt(0.6 / body.conductivity) - 1)
+      const u = k / (1 + film / p.thickness)
+      step.contacts.add(p, body, p.temp, body.temp, cap, body.capacity, area * u, dt, (q) => {
+        transfer(q)
+        body.temp += q / body.capacity
+      })
     }
     if (dir === DOWN) {
       const floor = bed ?? cell?.layers[0]
@@ -92,48 +119,52 @@ function wall(g: GameState, p: Panel, dt: number) {
       if (ceiling && gasVolume(w, id) <= 1e-7) part(ceiling, 1)
     } else {
       if (bed) part(bed, bed.liters / volume)
+      if (s.grains.size) wet = depositAt(s, id) / volume
       if (cell) for (const l of cell.layers) part(l, l.liters / volume)
     }
-    if (wet < 1 && gasVolume(w, id) > 1e-7) {
-      const air = readAir(g, id)
-      const factor = (1 - wet) * area
-      let conductivity = 0
-      for (const key in air.fractions) conductivity += air.fractions[key]! * (FLUIDS[key]?.conductivity ?? 0)
-      const q = Math.min(
-        (4000 - air.temp) * air.capacity,
-        contactHeat(
-          p.temp - air.temp,
-          cap,
-          air.capacity,
-          Math.min(k, 12 * ratio * Math.sqrt(conductivity / 0.026)) * factor,
-          dt,
-        ),
-      )
-      if (Math.abs(q) > 1e-8) {
-        p.temp -= q / cap
-        storeAir(g, id, air.amountSL, air.fractions, air.temp + q / air.capacity)
-        air.temp += q / air.capacity
-        air.pressure = (air.pressure * (air.temp + 273.15)) / (air.temp + 273.15 - q / air.capacity)
-        total += q
+    if (wet >= 1) return
+    let film = step.air.get(id)
+    if (!film) {
+      const stock = readAir(g, id)
+      let conductivity = 0,
+        dew = false
+      for (const key in stock.fractions) {
+        conductivity += stock.fractions[key]! * FLUIDS[key]!.conductivity
+        if (vaporRules.has(key)) dew = true
       }
-      const before = p.temp
-      condense(g, air, p, cap, p.temp, factor * ratio * 0.06, dt)
-      total += (before - p.temp) * cap
+      film = { stock, film: 12 * Math.sqrt(conductivity / 0.026), dew, changed: false }
+      step.air.set(id, film)
     }
-    return total
+    const { stock } = film
+    if (stock.volumeL <= 1e-7) return
+    const factor = p.fitting === 'wall' ? 1 - wet : wallBand(p, wet, 1)
+    const u = Math.min(k, ratio * film.film)
+    const local = film
+    if (p.temp !== stock.temp)
+      step.contacts.add(p, stock, p.temp, stock.temp, cap, stock.capacity, u * factor, dt, (q) => {
+        q = Math.min((4000 - stock.temp) * stock.capacity, q)
+        if (Math.abs(q) <= 1e-8) return
+        transfer(q)
+        stock.temp += q / stock.capacity
+        local.changed = true
+      })
+    if (film.dew && factor)
+      step.dew.push((contacts) => contacts.add(g, id, p, cap, factor * ratio * 0.06, dt, record, stock))
   }
   contact(other, opposite[p.dir])
-  p.heat = contact(p.cell, p.dir) / dt
+  contact(p.cell, p.dir)
   if (p.fitting === 'heat')
-    p.message = !p.opening
-      ? '热桥已断开'
-      : !coupled
-        ? '未接触热源或导热管'
-        : Math.abs(p.heat) < 1
-          ? '等待温差'
-          : p.heat > 0
-            ? '向内传热'
-            : '向外传热'
+    step.after.push(() => {
+      p.message = !p.opening
+        ? '热桥已断开'
+        : !coupled
+          ? '未接触热源或导热管'
+          : Math.abs(p.heat!) < 1
+            ? '等待温差'
+            : p.heat! > 0
+              ? '向内传热'
+              : '向外传热'
+    })
 }
 
 function exchange(a: ThermalStock, b: ThermalStock, mixing: number, dt: number) {
@@ -170,12 +201,19 @@ function convection(g: GameState, dt: number) {
           b = right.layers[0]!
         exchange(a, b, ratio * open * (a.temp > b.temp ? 0.8 : 0.08), dt)
       } else {
-        let low = bed?.liters ?? 0
+        let low = depositAt(s, id)
         for (const a of layers) {
-          let base = s.deposits.get(next)?.liters ?? 0
+          let base = depositAt(s, next)
           for (const b of right.layers) {
-            const overlap = Math.min(low + a.liters, base + b.liters) - Math.max(low, base)
-            if (overlap > 0) exchange(a, b, (open * 0.08 * overlap) / Math.min(a.liters, b.liters), dt)
+            const bottom = Math.max(low, base),
+              top = Math.min(low + a.liters, base + b.liters)
+            if (top > bottom) {
+              const cap = cellVolume(w, id)
+              const shared = panel?.span
+                ? cap * openBand(panel, bottom / cap, top / cap) * roomOpening(w, id, next, dir)
+                : open * (top - bottom)
+              if (shared > 0) exchange(a, b, (0.08 * shared) / Math.min(a.liters, b.liters), dt)
+            }
             base += b.liters
           }
           low += a.liters
@@ -204,18 +242,34 @@ export function stepSpatialHeat(g: GameState, dt: number) {
     for (const key in local.fractions) if (vaporRules.has(key)) return false
     return true
   }
+  const step = new WallStep()
   for (const p of surfaces(s).faces) {
     if (p.fitting === 'wall' && p.temp === AMBIENT_TEMP && idle(p.cell) && idle(adjacent(s, p.cell, p.dir))) {
-      p.heat = 0
+      p.otherHeat = p.heat = 0
       continue
     }
-    wall(g, p, dt)
+    wall(g, p, dt, step)
   }
+  step.contacts.commit()
+  // Every face saw the same gas parcel. Publish its net heat once before
+  // reserving any vapour, including the resulting change in pressure.
+  for (const { stock, changed } of step.air.values())
+    if (changed) {
+      storeAir(g, stock.id, stock.amountSL, stock.fractions, stock.temp)
+      stock.pressure = gasPressure(stock.amountSL, stock.volumeL, stock.temp)
+    }
+  if (step.dew.length) {
+    const dew = new DewContacts()
+    for (const request of step.dew) request(dew)
+    dew.commit()
+  }
+  for (const finish of step.after) finish()
   convection(g, dt)
+  const areas = disperse(g, dt)
   for (const id of new Set([...detailedCells(s, false), ...s.deposits.keys()])) {
     dissolveSolids(g, id)
     exchangeSolids(g, id, dt)
-    phaseContact(g, id, dt)
+    phaseContact(g, id, dt, areaFactor(s, UP) + (areas?.get(id) ?? 0))
   }
   for (const id of surfaceContacts(s)) phaseContact(g, id, dt)
 }

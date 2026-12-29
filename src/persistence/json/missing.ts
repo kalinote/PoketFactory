@@ -253,6 +253,20 @@ export function migrateMissing(value: unknown) {
       } else for (const key of Object.keys(left)) left[key] = Number(left[key]) / sum
     }
   }
+  if (Array.isArray(space.grains))
+    space.grains = space.grains.filter((cell) => {
+      if (!Array.isArray(cell) || !Array.isArray(cell[1]) || !cell[1].length) return true
+      const at = mark(cell[0])
+      cell[1] = cell[1].filter((value: unknown) => {
+        const grain = row(value)
+        if (!identifier(grain.key) || isFluidId(grain.key)) return true
+        if (typeof grain.amount !== 'number' || !(grain.amount > 0) || !Number.isFinite(grain.amount))
+          throw Error('颗粒数量无效')
+        at(grain.key)
+        return false
+      })
+      return cell[1].length > 0
+    })
   for (const key of ['liquids', 'deposits']) {
     const cells = space[key]
     if (!Array.isArray(cells)) continue

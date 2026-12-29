@@ -1,3 +1,6 @@
+import { screenLoad } from '@/world/space/links'
+import { inserts, validInsert } from '@/data/interfaces'
+import { salts } from '@/simulation/fluid/solids'
 import { METRIC } from '@/data/scale'
 import { join, postPrice } from '@/world/space/lines'
 import { applyChannel, watershedProfile } from '@/world/watershed'
@@ -84,7 +87,7 @@ const waterMap = v.object({
   ),
 })
 const format = v.object({
-  version: v.picklist([1, 2, 3, 4, 5, 6]),
+  version: v.picklist([1, 2, 3, 4, 5, 6, 7]),
   replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
@@ -148,6 +151,32 @@ const format = v.object({
       v.maxLength(cells),
     ),
   ),
+  grains: v.optional(
+    v.pipe(
+      v.array(
+        v.tuple([
+          count,
+          v.pipe(
+            v.array(
+              v.object({
+                key: v.string(),
+                group: v.pipe(v.string(), v.maxLength(150)),
+                um: finite,
+                amount: positive,
+                temp,
+                face: v.optional(count),
+                settled: v.optional(v.literal(true)),
+                line: v.optional(v.literal(true)),
+              }),
+            ),
+            v.minLength(1),
+            v.maxLength(4096),
+          ),
+        ]),
+      ),
+      v.maxLength(cells),
+    ),
+  ),
   deposits: v.optional(v.pipe(v.array(v.tuple([count, stock, temp])), v.maxLength(cells))),
   materials: v.optional(
     v.object({
@@ -170,11 +199,24 @@ const format = v.object({
         cell: count,
         dir: v.picklist([0, 1, 2, 3, 4, 5]),
         material: v.picklist(['iron', 'copper', 'insulated']),
-        fitting: v.picklist(['wall', 'valve', 'inlet', 'outlet', 'tap', 'pipe', 'heat']),
+        fitting: v.picklist([
+          'wall',
+          'valve',
+          'inlet',
+          'outlet',
+          'tap',
+          'pipe',
+          'heat',
+          'diffuser',
+          'sieve',
+          'baffle',
+        ]),
         sensorTag,
         control: signalControl,
         height: ratio,
         span: v.optional(ratio),
+        porosity: v.optional(ratio),
+        pore: v.optional(finite),
         opening: ratio,
         temp,
         thickness: v.pipe(finite, v.minValue(0.25), v.maxValue(4)),
@@ -231,7 +273,22 @@ export function saveSpace(
   }
   const panels = Array.from(
     s.panels.values(),
-    ({ cell, dir, material, fitting, opening, height, span, temp, thickness, paid, sensorTag, control }) => ({
+    ({
+      cell,
+      dir,
+      material,
+      fitting,
+      opening,
+      height,
+      span,
+      pore,
+      porosity,
+      temp,
+      thickness,
+      paid,
+      sensorTag,
+      control,
+    }) => ({
       cell,
       sensorTag,
       control: control && signal(control),
@@ -241,21 +298,27 @@ export function saveSpace(
       opening,
       height,
       span,
+      pore,
+      porosity,
       temp,
       thickness,
       paid,
     }),
   )
   return {
-    version: panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
-      ? 6
-      : s.replacedRocks?.size
-        ? 5
-        : s.scale === METRIC
-          ? 4
-          : s.hydrology
-            ? 3
-            : 2,
+    grains: s.grains.size ? [...s.grains] : undefined,
+    version:
+      s.grains.size || panels.some((p) => inserts[p.fitting])
+        ? 7
+        : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
+          ? 6
+          : s.replacedRocks?.size
+            ? 5
+            : s.scale === METRIC
+              ? 4
+              : s.hydrology
+                ? 3
+                : 2,
     replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
@@ -288,7 +351,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 6
+    raw.version > 7
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
@@ -296,7 +359,9 @@ export function parseSpace(game: GameState, raw: unknown) {
     s = w.space
   const extended = data.version >= 5
   const hasHydraulicPanel = data.panels.some((p) => p.fitting === 'tap' || p.control || p.sensorTag)
-  if ((data.version === 6) !== hasHydraulicPanel) throw Error('水利接口与存档版本不符')
+  if (data.version !== 7 && (data.grains || data.panels.some((p) => inserts[p.fitting])))
+    throw Error('工艺构件与版本不符')
+  if (data.version !== 7 && (data.version === 6) !== hasHydraulicPanel) throw Error('水利接口与存档版本不符')
   if (
     extended
       ? !data.scale || (data.version === 5 && !data.replacedRocks) || data.replacedRocks?.length === 0
@@ -416,6 +481,7 @@ export function parseSpace(game: GameState, raw: unknown) {
   for (const p of data.panels) {
     const key = faceKey(s, p.cell, p.dir)
     if (!validCell(s, p.cell) || s.panels.has(key)) throw Error('板面无效或重复')
+    if (!validInsert(p)) throw Error('无效的开孔率或孔径')
     if (p.paid > panelPrice(p.material, p.fitting, p.thickness)) throw Error('板材成本无效')
     const other = adjacent(s, p.cell, p.dir)
     if (
@@ -470,6 +536,29 @@ export function restoreLevels(game: GameState, data: Snapshot) {
       throw Error('沉积物超容或重复')
     s.deposits.set(id, d)
   }
+  for (const [id, list] of data.grains ?? []) {
+    if (!validCell(s, id) || solid(w, id) || s.grains.has(id)) throw Error('颗粒位置无效')
+    let liters = 0
+    for (const a of list) {
+      if (!salts.get(a.key)?.particles || !(a.um >= 1 && a.um <= 10000 && a.amount > 0))
+        throw Error('无效的悬浮颗粒')
+      if (a.settled && (a.face !== undefined || a.line)) throw Error('重复的颗粒状态')
+      if (a.face !== undefined) {
+        const p = s.panels.get(a.face)
+        if (
+          a.line ||
+          !p ||
+          !inserts[p.fitting]?.screen ||
+          (id !== p.cell && adjacent(s, p.cell, p.dir) !== id)
+        )
+          throw Error('滤饼位置无效')
+      }
+      liters += a.amount
+    }
+    if (liters > gasVolume(w, id) + 1e-7) throw Error('颗粒超容')
+    s.grains.set(id, list)
+  }
+  for (const p of s.panels.values()) if (inserts[p.fitting]?.screen) screenLoad(s, p)
   for (const [id, parts] of data.liquids ?? []) {
     if (!validCell(s, id) || solid(w, id) || s.liquids.has(id)) throw Error('液体位置无效或重复')
     const layers = parts.map(([map, t]) => layer(map, t))

@@ -1,3 +1,5 @@
+import { carryGrains, type Transfer } from '../space/particles'
+import { groupOf } from '../fluid/liquids'
 import { type GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import { P_ATM_BAR } from '@/data/balance'
@@ -215,6 +217,49 @@ function deliver(g: GameState, c: Circuit, src: Supply, o: Delivery, dt: number)
     return
   }
   rate = moved / dt
+  // Entrained crystals ride only continuous, fully primed circuits.
+  // Charge each line from its predecessor's pre-displacement stock.
+  const space = g.world.space
+  if (space.grains.size && !breach && !sink.prime && !wheelCount && sink.receiver !== undefined) {
+    const transfers: Transfer[] = []
+    let to = sink.receiver
+    for (const { n } of route) {
+      const volume = getLiquidTotal(n.pipe.fluids)
+      if (volume)
+        for (const a of new Set(
+          space.grains
+            .get(n.id)
+            ?.filter((a) => a.line)
+            .map((a) => a.group),
+        ))
+          transfers.push({
+            from: n.id,
+            to,
+            group: a,
+            fraction: moved / volume,
+            fromLine: true,
+            toLine: to !== sink.receiver,
+          })
+      to = n.id
+    }
+    const from = src.panel?.cell ?? ('cell' in feed ? feed.cell : undefined)
+    if (typeof from === 'number') {
+      const total = getLiquidTotal(feed.fluids)
+      for (const layer of space.liquids.get(from)?.layers ?? []) {
+        let amount = 0
+        for (const [k, v] of Object.entries(feed.fluids)) if (groupOf(k) === layer.group) amount += v
+        if (amount && total)
+          transfers.push({
+            from,
+            to,
+            group: layer.group,
+            fraction: (moved * amount) / total / layer.liters,
+            toLine: true,
+          })
+      }
+    }
+    carryGrains(g, transfers)
+  }
   if (g.world.space.meters && !breach && sink.receiver !== undefined) {
     // Evidence of a continuous source-to-receiver displacement. Exclude
     // priming, pressure calculations, draining residual stock and gas breaks.

@@ -8,9 +8,9 @@ import {
   buildingAt,
   cellId,
   cellVolume,
-  depositAt,
   FACES,
   gasVolume,
+  solidVolume,
   liquidAt,
   siteOf,
   solid,
@@ -99,9 +99,9 @@ export function previewMetricCopy(game: GameState) {
     largest = '',
     needL = 0,
     maxExcess = 0
-  for (const id of new Set([...s.liquids.keys(), ...s.deposits.keys()])) {
+  for (const id of new Set([...s.liquids.keys(), ...s.deposits.keys(), ...s.grains.keys()])) {
     const liquid = liquidAt(s, id),
-      bed = depositAt(s, id)
+      bed = solidVolume(s, id)
     report.liquidL += liquid
     report.solidL += bed
     const excess = liquid + bed - CELL_L

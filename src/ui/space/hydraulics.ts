@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import { game } from '@/app/session'
 import { isContainer } from '@/buildings/guards'
 import type { Amounts } from '@/core/types/material'
@@ -71,13 +72,20 @@ export function portMedia(
     return main(readAir(game, id).fractions) || '无气体'
   }
   const src = medium(cell, dir, p.fitting === 'pipe')
-  const dst = medium(adjacent(s, cell, dir), opposite[dir], p.fitting !== 'valve')
+  const dst = medium(adjacent(s, cell, dir), opposite[dir], p.fitting !== 'valve' && !inserts[p.fitting])
   const way = p.fitting === 'inlet' ? ' ← ' : p.fitting === 'outlet' ? ' → ' : ' ⇄ '
   return '内侧 ' + src + way + '外侧 ' + dst
 }
 
-export function portDetail(p: Panel) {
+export function portDetail(p: Panel, id = p.cell) {
   const v = portView(game, p)
+  if (id !== p.cell && v.outside !== undefined) {
+    const inside = v.inside
+    v.inside = v.outside
+    v.outside = inside
+    v.liquid *= -1
+    v.gas *= -1
+  }
   const direction = (n: number) => (n > 0 ? '向外 ' : n < 0 ? '向内 ' : '')
   const flow = direction(v.liquid) + num(Math.abs(v.liquid), 2) + ' L/s'
   const gas = direction(v.gas) + num(Math.abs(v.gas), 2) + ' SL/s'
@@ -92,8 +100,28 @@ export function portDetail(p: Panel) {
   const bar = '绝压 · 内 ' + num(v.inside, 4) + '　外 ' + outside + ' bar'
   return { bar, flow, gas, wet, diff, v }
 }
-function panelMessage(p: Panel) {
-  const { bar, flow, gas, wet, v } = portDetail(p)
+function panelMessage(p: Panel, id: number) {
+  const { bar, flow, gas, wet, v } = portDetail(p, id)
+  const spec = inserts[p.fitting]
+  if (spec) {
+    const reason =
+      !v.area && v.area !== undefined
+        ? p.clog === 1
+          ? '已堵塞 · 从下游反冲洗'
+          : !p.opening || !p.porosity
+            ? '已关闭 · 调大开度'
+            : '沉积封住开口'
+        : p.bubbleArea
+          ? '鼓泡接触 ' + num(p.bubbleArea, 3) + ' m²'
+          : p.clog
+            ? '滤网积料 · 反向供液可冲洗'
+            : spec.disperse && v.wetArea
+              ? '鼓泡需克服液柱压力'
+              : v.liquid || v.gas
+                ? '双向通行 · 随压差流动'
+                : '等待液位或压差变化'
+    return { label: wet, rate: flow + '　' + gas, message: reason, action: '' }
+  }
   const drive = p.control
   const live = drive && !drive.manual
   let status = p.message
@@ -166,7 +194,7 @@ export function refreshFlow(id: number) {
       }
     }
   }
-  const a = panelMessage(p)
+  const a = panelMessage(p, id)
   row.querySelector('strong')!.textContent = a.rate
   row.querySelector('span')!.textContent = a.label
   row.querySelector('small')!.textContent = a.message

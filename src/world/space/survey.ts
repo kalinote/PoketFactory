@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import { FLUIDS } from '@/data/fluids'
 import { vaporRules } from '@/data/phase'
 import type { WorldState } from '@/core/types/game'
@@ -98,8 +99,13 @@ export function faults(w: WorldState) {
     if (p.fitting === 'wall' || !p.opening) continue
     const id = p.cell
     const alert = (reason: string) => list.push({ id, dir: p.dir, reason })
-    if (
-      (p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'tap' || p.fitting === 'valve') &&
+    if (p.clog === 1) alert('滤网堵塞 · 从下游反冲洗')
+    else if (
+      (inserts[p.fitting] ||
+        p.fitting === 'inlet' ||
+        p.fitting === 'outlet' ||
+        p.fitting === 'tap' ||
+        p.fitting === 'valve') &&
       !clearance(w, id, p.dir, p)
     )
       alert('固体封堵 · 加热或溶解')

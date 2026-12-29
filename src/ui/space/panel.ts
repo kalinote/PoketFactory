@@ -1,3 +1,5 @@
+import { inserts } from '@/data/interfaces'
+import { portView } from '@/simulation/hydraulics/inspection'
 import { CELL_L, L_PER_M3, METRIC } from '@/data/scale'
 import { feed, feeds } from './materials'
 import { game } from '@/app/session'
@@ -41,10 +43,15 @@ function read() {
     const title = wall
       ? plates[panel.material].name + (panel.dir < 4 ? '墙' : panel.dir === 4 ? '顶盖' : '底板')
       : fittings[panel.fitting].name
-    const d = faceNames[panel.dir] + '面'
+    const d = faceNames[ws.dir] + '面'
     const port = buildingAt(w, adjacent(w.space, panel.cell, panel.dir))
-    const info =
-      panel.fitting === 'valve'
+    const info = inserts[panel.fitting]
+      ? panel.clog
+        ? '堵塞 ' + Math.round(panel.clog * 100) + '%'
+        : panel.pore
+          ? panel.pore + ' μm · ' + Math.round(100 * panel.porosity!) + '%'
+          : '双向留缝'
+      : panel.fitting === 'valve'
         ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
         : wall
           ? '从内向外'
@@ -167,7 +174,8 @@ function params() {
     side = ws.dir < 4,
     fit = plate && ws.fitting !== 'wall'
   const driven = plate && ws.fitting === 'valve' && panelAt(s, selectedId(), ws.dir)?.control
-  const connection = fit && ['inlet', 'outlet', 'tap', 'valve'].includes(ws.fitting)
+  const insert = plate ? inserts[ws.fitting] : undefined
+  const connection = insert || (fit && ['inlet', 'outlet', 'tap', 'valve'].includes(ws.fitting))
   const choice = (id: string, label: string, items: string) =>
     '<label>' + label + '<select id="' + id + '">' + items + '</select></label>'
   const material =
@@ -184,6 +192,14 @@ function params() {
   if (!plate)
     return '<div class="z-fields">' + material + z + (['wall', 'rim'].includes(t) ? prop : '') + '</div>'
   const pct = (x: number) => Number((x * 100).toFixed(3))
+  const controls =
+    (driven && !driven.manual
+      ? '<p class="z-note">自动调节中 · 手动接管后可调开度</p>'
+      : number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01)) +
+    (side
+      ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
+        number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), insert ? 0.1 : 0, 100, 0.1)
+      : '')
   return (
     choice('zFitting', '面板用途', options(fittings, ws.fitting)) +
     '<p class="z-note">' +
@@ -192,16 +208,15 @@ function params() {
     '</p>' +
     (connection
       ? '<div class="z-fields">' +
-        (driven && !driven.manual
-          ? '<p class="z-note">自动调节中 · 手动接管后可调开度</p>'
-          : number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01)) +
-        (side
-          ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
-            number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), 0, 100, 0.1)
+        (insert?.pore
+          ? number('zPore', '孔径 μm', ws.pore ?? insert.pore, 1, 10000, 1) +
+            number('zPorosity', '开孔率 %', pct(ws.porosity ?? insert.porosity), 0, 100, 0.1)
           : '') +
+        (insert?.pore ? '' : controls) +
         '</div>'
       : '') +
-    (fit && side ? btn('flip', '反向 · 改从另一侧接管') : '') +
+    (fit && side && !insert ? btn('flip', '反向 · 改从另一侧接管') : '') +
+    (insert?.pore ? sub('开度与位置', '<div class="z-fields">' + controls + '</div>') : '') +
     sub('板材与厚度', '<div class="z-fields">' + material + '</div>')
   )
 }
@@ -379,7 +394,14 @@ export function refreshWorkshop(time = 0) {
     ws.changed = false
   }
   const medium = body.querySelector('#zMedia')
-  if (medium && ws.focus) medium.textContent = portMedia(selectedId(), ws.dir, ws)
+  if (medium && ws.focus) {
+    const draft = ws.preview?.draft && panelAt(ws.preview.draft.space, selectedId(), ws.dir)
+    medium.textContent =
+      portMedia(selectedId(), ws.dir, ws) +
+      (draft && inserts[draft.fitting]
+        ? ' · 净开口 ' + (portView(game, draft).area ?? 0).toFixed(3) + ' m²'
+        : '')
+  }
   const a = dock()
   const pv = ws.preview
   const target = element('zTarget', 'button')

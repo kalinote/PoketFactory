@@ -57,6 +57,8 @@ const initial = () => ({
   opening: 1,
   height: 0.05,
   span: 0,
+  pore: undefined as number | undefined,
+  porosity: undefined as number | undefined,
   thickness: 1,
   layers: 1,
   target: -1,

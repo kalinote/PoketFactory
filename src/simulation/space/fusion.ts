@@ -1,3 +1,5 @@
+import { takeSolid } from './sediment'
+export { takeSolid } from './sediment'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { Space } from '@/core/types/space'
@@ -36,16 +38,6 @@ export function injectSolid(g: GameState, id: number, key: string, liters: numbe
     log[key] = (log[key] ?? 0) + n
   }
   return v
-}
-
-export function takeSolid(s: Space, id: number, key: string, n: number, temp: number) {
-  const d = s.deposits.get(id)!
-  const amounts = { ...d.amounts }
-  const left = amounts[key]! - n
-  if (left > 0) amounts[key] = left
-  else delete amounts[key]
-  if (Object.keys(amounts).length) s.deposits.set(id, solidStock(amounts, temp))
-  else s.deposits.delete(id)
 }
 
 export function exchangeSolids(g: GameState, id: number, dt: number) {

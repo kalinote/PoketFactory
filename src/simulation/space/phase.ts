@@ -43,9 +43,8 @@ interface Flux {
 // A free interface and its gas pocket exchange one parcel containing
 // all volatile species. Trial amounts share the same heat and headroom.
 // This makes the result independent of the order of the species catalog.
-function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt: number) {
+function evaporate(g: GameState, id: number, l: LiquidLayer, air: AirSample, dt: number, ratio: number) {
   if (!air.volumeL || !l.capacity) return
-  const ratio = areaFactor(g.world.space, UP)
   const fractions = liquidActivity(l.fluids)
   const fluxes: Flux[] = []
   let bubble = 0
@@ -196,7 +195,7 @@ interface DewRequest {
 
 // Candidate vapours come from the gas itself, including in a previously
 // dry cell. Energy released goes to one wall OR to the receiving liquid.
-export function condense(
+function planDew(
   g: GameState,
   air: AirSample,
   wall: Panel | undefined,
@@ -205,7 +204,7 @@ export function condense(
   k: number,
   dt: number,
 ) {
-  if (!air.volumeL || !cap || !k || !(dt > 0)) return 0
+  if (!air.volumeL || !cap || !k || !(dt > 0)) return
   const s = g.world.space
   const layer = wall ? undefined : s.liquids.get(air.id)?.layers.at(-1)
   let activities: Amounts | undefined
@@ -230,62 +229,106 @@ export function condense(
     const request = Math.min(vapor / r.slPerL, air.volumeL * 0.99, excess * k * dt)
     candidates.push({ r, vapor, partial, critical, triple, activity, heat, request, amount: 0 })
   }
-  if (!candidates.length) return 0
-  // Advance to the first dew point, then spend any remaining contact time
-  // on the vapours that are still supersaturated. Each round either consumes
-  // all remaining time, runs out of room, or retires at least one species.
-  let active = candidates
-  let sum = 0,
-    gained = 0,
-    capacity = cap,
-    remaining = 1
-  while (active.length && remaining > 0) {
-    let volume = 0,
-      heat = 0,
-      added = 0
-    for (const f of active) {
-      volume += f.request
-      heat += f.request * f.heat
-      if (!wall) added += f.request * f.r.liquidCp
+  if (!candidates.length) return
+  return (gasShare: number, coldShare: number) => {
+    const room = air.volumeL * gasShare
+    for (const f of candidates) {
+      f.vapor *= gasShare
+      f.request = Math.min(f.request, f.vapor / f.r.slPerL, room * 0.99)
     }
-    if (!(volume > 0)) break
-    const available = Math.min(remaining, (air.volumeL * 0.99 - sum) / volume)
-    const valid = (f: DewRequest, x: number) => {
-      const temp = t + (gained + x * heat) / (capacity + x * added)
-      const n = f.amount + x * f.request
-      const pressure = (f.partial * (1 - (n * f.r.slPerL) / f.vapor)) / (1 - (sum + x * volume) / air.volumeL)
-      return (
-        temp < f.critical &&
-        temp <= 10000 &&
-        pressure >= f.triple &&
-        pressure >= f.activity * saturationBar(f.r, temp)
-      )
+    // Advance to the first dew point, then spend any remaining contact time
+    // on the vapours that are still supersaturated. Each round either consumes
+    // all remaining time, runs out of room, or retires at least one species.
+    let active = candidates
+    let sum = 0,
+      gained = 0,
+      capacity = cap * coldShare,
+      remaining = 1
+    while (active.length && remaining > 0) {
+      let volume = 0,
+        heat = 0,
+        added = 0
+      for (const f of active) {
+        volume += f.request
+        heat += f.request * f.heat
+        if (!wall) added += f.request * f.r.liquidCp
+      }
+      if (!(volume > 0)) break
+      const available = Math.min(remaining, (room * 0.99 - sum) / volume)
+      const valid = (f: DewRequest, x: number) => {
+        const temp = t + (gained + x * heat) / (capacity + x * added)
+        const n = f.amount + x * f.request
+        const pressure = (f.partial * (1 - (n * f.r.slPerL) / f.vapor)) / (1 - (sum + x * volume) / room)
+        return (
+          temp < f.critical &&
+          temp <= 10000 &&
+          pressure >= f.triple &&
+          pressure >= f.activity * saturationBar(f.r, temp)
+        )
+      }
+      const scale = limitToEquilibrium(available, (x) => active.every((f) => valid(f, x)))
+      const next = scale < available ? active.filter((f) => valid(f, scale + available * 1e-6)) : []
+      for (const f of active) f.amount += scale * f.request
+      sum += scale * volume
+      gained += scale * heat
+      capacity += scale * added
+      remaining -= scale
+      if (next.length === active.length) break
+      active = next
     }
-    const scale = limitToEquilibrium(available, (x) => active.every((f) => valid(f, x)))
-    const next = scale < available ? active.filter((f) => valid(f, scale + available * 1e-6)) : []
-    for (const f of active) f.amount += scale * f.request
-    sum += scale * volume
-    gained += scale * heat
-    capacity += scale * added
-    remaining -= scale
-    if (next.length === active.length) break
-    active = next
+    if (!(sum > 0)) return 0
+    const stock = airStock(gasShare === 1 ? air : readAir(g, air.id))
+    const liquid: Amounts = {}
+    for (const { r, amount } of candidates) {
+      if (!amount) continue
+      stock[r.gas] = Math.max(0, (stock[r.gas] ?? 0) - amount * r.slPerL)
+      liquid[r.liquid] = amount
+      account(g, air.id, r, -amount, dt)
+    }
+    setAirStock(g, air.id, stock, air.temp)
+    if (wall) wall.temp += gained / cap
+    const outTemp = wall ? t : t + gained / capacity
+    if (layer) layer.temp = outTemp
+    addLiquid(s, air.id, liquid, outTemp)
+    return sum
   }
-  if (!(sum > 0)) return 0
-  const stock = airStock(air)
-  const liquid: Amounts = {}
-  for (const { r, vapor, amount } of candidates) {
-    if (!amount) continue
-    stock[r.gas] = Math.max(0, vapor - amount * r.slPerL)
-    liquid[r.liquid] = amount
-    account(g, air.id, r, -amount, dt)
+}
+export function condense(...args: Parameters<typeof planDew>) {
+  return planDew(...args)?.(1, 1) ?? 0
+}
+
+// Competing cold faces reserve the common vapour inventory and plate
+// heat capacity by active area. A dry or warm face reserves nothing.
+export class DewContacts {
+  private gas = new Map<number, number>()
+  private cold = new Map<Panel, number>()
+  private actions: (() => void)[] = []
+  add(
+    g: GameState,
+    id: number,
+    p: Panel,
+    cap: number,
+    k: number,
+    dt: number,
+    record: (q: number) => void,
+    air = readAir(g, id),
+  ) {
+    const apply = planDew(g, air, p, cap, p.temp, k, dt)
+    if (!apply) return
+    this.gas.set(id, (this.gas.get(id) ?? 0) + k)
+    this.cold.set(p, (this.cold.get(p) ?? 0) + k)
+    this.actions.push(() => {
+      const before = p.temp
+      apply(k / this.gas.get(id)!, k / this.cold.get(p)!)
+      record((before - p.temp) * cap)
+    })
   }
-  setAirStock(g, air.id, stock, air.temp)
-  if (wall) wall.temp += gained / cap
-  const outTemp = wall ? t : t + gained / capacity
-  if (layer) layer.temp = outTemp
-  addLiquid(s, air.id, liquid, outTemp)
-  return sum
+  commit() {
+    for (const apply of this.actions) apply()
+    this.actions.length = 0
+    this.gas.clear()
+    this.cold.clear()
+  }
 }
 
 export function headspace(g: GameState, id: number) {
@@ -305,12 +348,11 @@ export function headspace(g: GameState, id: number) {
   return top
 }
 
-export function phaseContact(g: GameState, id: number, dt: number) {
+export function phaseContact(g: GameState, id: number, dt: number, ratio = areaFactor(g.world.space, UP)) {
   let l = g.world.space.liquids.get(id)?.layers.at(-1)
-  if (!l || !(dt > 0)) return
+  if (!l || !(dt > 0) || !(ratio > 0)) return
   const top = headspace(g, id)
   if (top < 0) return
-  const ratio = areaFactor(g.world.space, UP)
   // Surface rate constants are per reference face. Inventory and time
   // remain extensive / physical, including the equilibrium caps.
   l = dissolveGas(g, id, top, l, dt * ratio)
@@ -325,5 +367,5 @@ export function phaseContact(g: GameState, id: number, dt: number) {
     air = readAir(g, top)
   }
   if (top === id && condense(g, air, undefined, l.capacity, l.temp, 0.28 * ratio, dt) > 0) return
-  evaporate(g, id, l, air, dt)
+  evaporate(g, id, l, air, dt, ratio)
 }

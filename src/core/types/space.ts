@@ -5,7 +5,8 @@ import type { WorldState } from './game'
 export type Face = Direction | 4 | 5
 export type Site = { x: number; y: number; z: number }
 export type Plate = 'iron' | 'copper' | 'insulated'
-export type Fitting = 'wall' | 'valve' | 'inlet' | 'outlet' | 'tap' | 'pipe' | 'heat'
+export type Fitting =
+  'wall' | 'valve' | 'inlet' | 'outlet' | 'tap' | 'pipe' | 'heat' | 'sieve' | 'diffuser' | 'baffle'
 export interface Panel {
   /** Cell on the inside. Facing outward from here. */
   cell: number
@@ -16,6 +17,14 @@ export interface Panel {
   height: number
   /** Vertical span of a side opening. Omitted/zero for a point sample. */
   span?: number
+  /** Open fraction and pore diameter in micrometres. */
+  porosity?: number
+  pore?: number
+  /** Derived from attached solids, not a second inventory. */
+  clog?: number
+  bubbleRate?: number
+  bubbleArea?: number
+  otherHeat?: number
   temp: number
   thickness: number
   paid: number
@@ -64,6 +73,17 @@ export interface LiquidCell {
 }
 /** Solids rest on the cell floor. Amounts are equivalent L of the original
  * liquid or loaded solution, distinct from actual occupied litres. */
+export interface Grain {
+  key: string
+  um: number
+  amount: number
+  temp: number
+  group: string
+  /** Retained at a shared face on this side, otherwise suspended. */
+  face?: number
+  line?: boolean
+  settled?: boolean
+}
 export interface Deposit {
   conductivity: number
   amounts: Amounts
@@ -166,6 +186,7 @@ export interface Space {
   panels: Map<number, Panel>
   liquids: Map<number, LiquidCell>
   deposits: Map<number, Deposit>
+  grains: Map<number, Grain[]>
   materials: MaterialLedger
   phaseLimit: Map<number, string>
   ledger: SpaceLedger

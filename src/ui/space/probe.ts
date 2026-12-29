@@ -5,6 +5,7 @@ import { occupiedLevels } from '@/world/space/levels'
 import { needsDrain } from '@/world/placement'
 import { P_ATM_BAR } from '@/data/balance'
 import { BUILDING_NAMES } from '@/data/buildings'
+import { solidName } from '@/data/phase'
 import { FLUIDS } from '@/data/fluids'
 import { faceNames, fittings, formatLevel, plates } from '@/data/structure'
 import { readAir } from '@/simulation/environment/air'
@@ -26,6 +27,8 @@ import {
   solid,
   liquidAt,
 } from '@/world/space/geometry'
+import { compartment, residence } from '@/world/space/compartments'
+import { grainVolume } from '@/world/space/geometry'
 import { aperture, traceRegion, clearance } from '@/world/space/links'
 import { basin, faults, type Fault } from '@/world/space/survey'
 import { element } from '../dom'
@@ -39,7 +42,7 @@ export function selectedId() {
 function geometry(id: number) {
   const w = game.world,
     s = w.space
-  const shell = traceRegion(w, id, 'shell')
+  const shell = compartment(w, id)
   const survey = shell.escape ? traceRegion(w, id) : shell
   const pool = shell.escape ? basin(w, id) : null
   const cells = pool?.cells.length ? pool.cells : shell.escape ? [id] : shell.cells
@@ -59,6 +62,7 @@ function region(id: number) {
   const s = game.world.space
   if (
     s.deposits.size ||
+    s.grains.size ||
     cached?.id !== id ||
     cached?.s !== s ||
     cached.rev !== s.revision ||
@@ -186,6 +190,12 @@ function diagnose(id: number) {
       num(a.pressure - P_ATM_BAR, 3) + ' bar · ' + num(Math.abs(phase), 3) + ' L/s',
     ),
   ]
+  if (!survey.escape && total) {
+    const seconds = residence(w, included)
+    rows.push(
+      stat('分仓 · ' + included.size + ' 格 · 估算停留', seconds === null ? '停滞' : num(seconds, 1) + ' s'),
+    )
+  }
   if (metric) {
     const center = cellCenterM(siteOf(id))
     rows.push(stat('本格液体 · 沉积', num(liquidAt(s, id), 1) + ' / ' + num(depositAt(s, id), 1) + ' L'))
@@ -219,7 +229,7 @@ function diagnose(id: number) {
       ? '阀孔已开 · 气路被液封或隔板阻断'
       : '已围合 · 无开放面'
   const spill = showSpill(id)
-  const portView = p && p.fitting !== 'wall' && p.fitting !== 'heat' ? portDetail(p) : null
+  const portView = p && p.fitting !== 'wall' && p.fitting !== 'heat' ? portDetail(p, id) : null
   const port = p
     ? '<strong>' +
       faceNames[ws.dir] +
@@ -231,15 +241,15 @@ function diagnose(id: number) {
       '　' +
       num(p.temp) +
       ' °C<br>' +
-      (p.message ?? '') +
+      (id === p.cell ? (p.message ?? '') : (portView?.flow ?? '')) +
       (p.fitting === 'wall' || p.fitting === 'heat'
-        ? ' · 向内热流 ' + num(p.heat ?? 0) + ' /s'
+        ? ' · 向内热流 ' + num((p.cell === id ? p.heat : p.otherHeat) ?? 0) + ' /s'
         : ' · ' +
           num((p.opening ?? 1) * 100, 2) +
           '% · ' +
-          num(p.rate ?? 0, 2) +
+          num((p.cell === id ? 1 : -1) * (p.rate ?? 0), 2) +
           (p.medium === 'liquid' ? ' L/s' : ' SL/s')) +
-      portRates(p) +
+      portRates(p, id) +
       (p.span && p.dir < 4 ? ' · 畅通截面 ' + num(100 * clearance(w, p.cell, p.dir, p), 1) + '%' : '') +
       (p.fitting === 'tap' || p.fitting === 'valve' || p.fitting === 'inlet' || p.fitting === 'outlet'
         ? ' · 孔位绝压 ' + num(facePressure(game, id, ws.dir, p.height), 3) + ' bar'
@@ -260,11 +270,32 @@ function diagnose(id: number) {
         '<br>' +
         portView.wet +
         '<br>' +
-        portMedia(p!.cell, p!.dir, p!) +
+        portMedia(id, ws.dir, p!) +
+        (p?.bubbleArea ? '<br>鼓泡接触 ' + num(p.bubbleArea, 3) + ' m²' : '') +
         '</div>'
       : '') +
     (spill
       ? '<button class="z-link" data-act="sill">' + spill.levels + '<br>' + spill.tip + ' ›</button>'
+      : '') +
+    (s.grains.has(id)
+      ? '<div class="z-block">颗粒 ' +
+        num(grainVolume(s, id), 4) +
+        ' L<br>' +
+        s.grains
+          .get(id)!
+          .map(
+            (a) =>
+              (a.face !== undefined ? '截留' : a.line ? '管内' : a.settled ? '沉降' : '悬浮') +
+              ' · ' +
+              solidName(a.key) +
+              ' · ' +
+              a.um +
+              ' μm · ' +
+              num(a.amount, 4) +
+              ' L',
+          )
+          .join('<br>') +
+        '</div>'
       : '') +
     layerReadings(id) +
     '<div class="z-stats">' +

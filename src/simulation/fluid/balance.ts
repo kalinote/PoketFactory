@@ -6,7 +6,7 @@ import { SUBSTANCES } from '@/data/substances'
 import { fusionRules, liquidRules, vaporRules } from '@/data/phase'
 import { readAir } from '../environment/air'
 import { mixtureCapacity } from '../thermal/physics'
-import { salts } from './solids'
+import { salts, solidStock } from './solids'
 
 // The calibrated SL/L of a pair takes precedence over its tabulated gas
 // density (notably for compressed refrigerants). Never add SL and L directly.
@@ -75,6 +75,11 @@ export function spatialBalance(g: GameState, ids: Iterable<number>) {
     for (const l of s.liquids.get(id)?.layers ?? []) {
       addMoles(moles, l.fluids)
       heat += fluidEnthalpy(l.fluids, l.temp)
+    }
+    for (const a of s.grains.get(id) ?? []) {
+      const stock = { [a.key]: a.amount / salts.get(a.key)!.solidRatio }
+      addMoles(moles, stock, 1, true)
+      heat += depositEnthalpy(solidStock(stock, a.temp))
     }
     const d = s.deposits.get(id)
     if (!d) continue

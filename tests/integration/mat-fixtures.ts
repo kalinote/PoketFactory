@@ -43,6 +43,10 @@ vi.mock('@/data/species', async (original) => {
           density: 1.15,
           precipitation: {
             solventL: 0.9,
+            particles: [
+              [40, 0.35],
+              [240, 0.65],
+            ],
             molarMass: 100,
             heat: 0,
             solubility: [

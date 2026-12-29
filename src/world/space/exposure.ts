@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import type { GameState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
 import { readAir } from '@/simulation/environment/air'
@@ -47,13 +48,16 @@ export function exposure(
     if (!old) continue
     if (e.action === 'remove' || old.material !== e.material) hot = Math.max(hot, old.temp)
     const removing = e.action === 'remove'
-    const release = !removing && (e.fitting === 'valve' || e.fitting === 'outlet' || e.fitting === 'tap')
+    const release =
+      !removing &&
+      (inserts[e.fitting] || e.fitting === 'valve' || e.fitting === 'outlet' || e.fitting === 'tap')
     const before =
       old.fitting === 'outlet' || old.fitting === 'tap' || old.fitting === 'valve' ? old.opening : 0
     if (removing || (release && (e.opening ?? 1) > (old.fitting === e.fitting ? before : 0))) {
       const height = removing ? 0 : (e.height ?? 0.05)
       inspect(e.cell, e.dir, height)
-      if (removing || e.fitting === 'valve') inspect(adjacent(s, e.cell, e.dir), opposite[e.dir], height)
+      if (removing || inserts[e.fitting] || e.fitting === 'valve')
+        inspect(adjacent(s, e.cell, e.dir), opposite[e.dir], height)
     }
   }
   return [

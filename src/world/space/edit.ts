@@ -1,3 +1,6 @@
+import { screenLoad } from '@/world/space/links'
+import { inserts, validInsert } from '@/data/interfaces'
+import { invalidatePartitions } from './compartments'
 import { makePost, postAt } from './lines'
 import { displaceFill, invalidateFlow } from './displacement'
 import type { GameState, WorldState } from '@/core/types/game'
@@ -32,6 +35,8 @@ export type FaceEdit = {
   fitting: Fitting
   height?: number
   span?: number
+  pore?: number
+  porosity?: number
   opening?: number
   thickness?: number
 }
@@ -83,6 +88,7 @@ export function blockReason(w: WorldState, id: number, fill: boolean) {
       return '旧水域需先升级为有限库存'
   }
   if (fill) {
+    if (s.grains.has(id)) return '先清除悬浮物或冲洗滤网'
     if (s.deposits.has(id)) return '先移除固体沉积再填充'
     if (postAt(s, id) !== undefined) return '不能掩埋支架'
     if (s.panels.size)
@@ -127,6 +133,8 @@ function orientationEqual(a: Panel, b: Panel) {
     a.fitting === b.fitting &&
     a.thickness === b.thickness &&
     a.height === b.height &&
+    a.pore === b.pore &&
+    a.porosity === b.porosity &&
     (a.span ?? 0) === (b.span ?? 0) &&
     a.opening === b.opening &&
     (a.cell === b.cell || a.fitting === 'wall' || a.fitting === 'valve' || a.fitting === 'pipe')
@@ -142,6 +150,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     ...s,
     enabled: true,
     panels: new Map(s.panels),
+    grains: new Map(s.grains),
     posts: new Map(s.posts),
     changed: new Set(s.changed),
     replacedRocks: s.replacedRocks && new Set(s.replacedRocks),
@@ -204,6 +213,18 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     if (!('dir' in e)) continue
     const key = faceKey(space, id, e.dir)
     const old = space.panels.get(key)
+    // A screen occupies its upstream cell. Dismantling releases the
+    // captured volume in place, even in a full compartment.
+    if (old && inserts[old.fitting]?.screen && (e.action === 'remove' || e.fitting !== old.fitting)) {
+      for (const side of [id, adjacent(space, id, e.dir)]) {
+        const list = space.grains.get(side)
+        if (list)
+          space.grains.set(
+            side,
+            list.map((a) => (a.face === key ? { ...a, face: undefined } : a)),
+          )
+      }
+    }
     if (e.action === 'remove') {
       if (!old) continue
       retirePlate(space, old)
@@ -217,7 +238,17 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         !(e.fitting === 'valve' && lakeCell(world, other))
       )
         return fail('接口两侧需要可用空间', id)
-      const { cell, dir, material, fitting, height = 0.05, span = 0, opening = 1, thickness = 1 } = e
+      const { material, fitting, opening = 1, thickness = 1 } = e
+      const sameFace =
+        old && fitting === old.fitting && (inserts[fitting] || fitting === 'valve' || fitting === 'wall')
+      const { cell, dir } = sameFace ? old : e
+      const insert = inserts[fitting]
+      const {
+        height = insert ? (insert.pore ? 0.5 : 0.875) : 0.05,
+        span = insert ? (insert.pore ? 1 : 0.25) : 0,
+      } = e
+      if (insert && dir < 4 && !span) return fail('开口高度需要大于零', id)
+      if (insert && !validInsert(e)) return fail('检查孔径和开孔率', id)
       if (!(
         height >= 0 &&
         height <= 1 &&
@@ -239,6 +270,13 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         fitting,
         height,
         span: dir < 4 && span ? span : undefined,
+        ...(insert
+          ? {
+              porosity: e.porosity ?? insert.porosity,
+              pore: e.pore ?? insert.pore,
+              clog: sameFace ? old.clog : undefined,
+            }
+          : {}),
         opening,
         thickness,
         paid,
@@ -251,6 +289,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         p.driveRatio = old.driveRatio
       }
       if (old && orientationEqual(old, p)) continue
+      if (insert?.screen) screenLoad(space, p)
       if (!game.runtime.creativeMode) cost += paid
       space.panels.set(key, p)
     }
@@ -278,6 +317,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     phaseLimit: s.phaseLimit,
     phaseRates: s.phaseRates,
     liquids: s.liquids,
+    grains: s.grains,
     panels: s.panels,
     posts: s.posts,
     changed: s.changed,
@@ -293,6 +333,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   for (const [id, p] of world.media) root.media.set(id, p)
   game.economy.coins -= cost
   const changedCells = new Set(edits.map((e) => e.cell))
+  invalidatePartitions(s, changedCells)
   const driveFloors = new Set<number>()
   for (const e of edits)
     if ('dir' in e) {
@@ -322,6 +363,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     root.media.clear()
     for (const [id, p] of media) root.media.set(id, p)
     s.revision++
+    invalidatePartitions(s, changedCells)
     game.economy.coins += cost
     for (const z of driveFloors) recomputePowerGrid(atLevel(game, z))
     game.emit({ type: 'terrain', cells: changedCells })

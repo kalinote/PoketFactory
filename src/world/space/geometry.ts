@@ -23,6 +23,7 @@ export function createSpace(scale: WorldScale = 'legacy'): Space {
     panels: new Map(),
     liquids: new Map(),
     deposits: new Map(),
+    grains: new Map(),
     materials: {
       in: {},
       solidIn: {},
@@ -165,7 +166,13 @@ export function cellVolume(w: WorldState, id: number) {
   )
 }
 export function depositAt(s: Space, id: number) {
-  return s.deposits.get(id)?.liters ?? 0
+  let v = s.deposits.get(id)?.liters ?? 0
+  if (s.grains.size) for (const a of s.grains.get(id) ?? []) if (a.settled) v += a.amount
+  return v
+}
+// Every particle displaces volume once. Only settled particles raise the sill.
+export function solidVolume(s: Space, id: number) {
+  return (s.deposits.get(id)?.liters ?? 0) + grainVolume(s, id)
 }
 export function liquidAt(s: Space, id: number) {
   return s.liquids.get(id)?.liters ?? 0
@@ -186,10 +193,17 @@ export function intakePoint(w: WorldState, id: number) {
 // A smaller residual gap cannot transport a gas parcel through a face.
 // Keep the geometric volume / inventory of real sealed pockets separate.
 export const MIN_VENT_L = 1e-7
+// Dispersed solids and captured cake displace their actual crystal
+// volume. They are not an impermeable slab at the bottom of a cell.
+export function grainVolume(s: Space, id: number) {
+  let v = 0
+  if (s.grains.size) for (const a of s.grains.get(id) ?? []) v += a.amount
+  return v
+}
 export function gasVolume(w: WorldState, id: number) {
   if (solid(w, id)) return 0
   const cap = cellVolume(w, id)
-  const remaining = cap - liquidAt(w.space, id) - depositAt(w.space, id)
+  const remaining = cap - liquidAt(w.space, id) - solidVolume(w.space, id)
   // A full column can differ by a few ULPs after splitting a mixed parcel.
   // Do not allocate background air in that rounding residue.
   return remaining > 4 * Number.EPSILON * cap ? remaining : 0

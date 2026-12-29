@@ -47,8 +47,14 @@ export function dissolveSolids(g: GameState, id: number) {
   if (!layers) return
   for (const l of layers) {
     const bed = layers[0] === l ? s.deposits.get(id) : undefined
-    if (!bed && !Object.keys(l.fluids).some((key) => salts.has(key))) continue
-    const { moves, expansion } = saltTransfers(l.fluids, bed?.amounts, l.temp, receivingRoom(g, id, 12))
+    const grains = s.grains
+      .get(id)
+      ?.filter((a) => !a.line && a.face === undefined && (a.settled ? layers[0] === l : l.group === a.group))
+    if (!grains?.length && !bed && !Object.keys(l.fluids).some((key) => salts.has(key))) continue
+    const dry = grains?.length ? { ...bed?.amounts } : bed?.amounts
+    if (grains && dry)
+      for (const a of grains) dry[a.key] = (dry[a.key] ?? 0) + a.amount / salts.get(a.key)!.solidRatio
+    const { moves, expansion } = saltTransfers(l.fluids, dry, l.temp, receivingRoom(g, id, 12))
     if (!moves.some((m) => m.n)) continue
     const fluids = { ...l.fluids }
     let heat = 0,
@@ -59,13 +65,35 @@ export function dissolveSolids(g: GameState, id: number) {
       added += Math.max(0, n) * rule.solidCp
       heat += n * rule.heat
     }
-    const temp = (l.capacity * l.temp + added * (bed?.temp ?? 0) + heat) / (l.capacity + added)
+    const fractions = new Map(
+      moves.filter((m) => m.n > 0).map(({ rule, n }) => [rule.key, Math.min(1, n / dry![rule.key]!)]),
+    )
+    let sensible = added * (bed?.temp ?? 0)
+    if (grains)
+      for (const a of grains) {
+        const salt = salts.get(a.key)!
+        sensible +=
+          (((fractions.get(a.key) ?? 0) * a.amount) / salt.solidRatio) *
+          salt.solidCp *
+          (a.temp - (bed?.temp ?? 0))
+      }
+    const temp = (l.capacity * l.temp + sensible + heat) / (l.capacity + added)
     if (!(temp >= -273 && temp <= 10000)) continue
     if (expansion > 0) reserveVolume(g, id, expansion, 12)
     if (expansion) pinAir(g, id)
     // Withdraw old solids first. Deposits formed this pass cannot be used
     // again until the next pass or supply heat to their own dissolution.
-    for (const { rule, n } of moves) if (n > 0) takeSolid(s, id, rule.key, n, bed!.temp)
+    if (bed)
+      for (const [key, f] of fractions) {
+        const amount = bed.amounts[key]
+        if (amount) takeSolid(s, id, key, f * amount, bed.temp)
+      }
+    if (grains?.length && fractions.size) {
+      for (const a of grains) a.amount *= 1 - (fractions.get(a.key) ?? 0)
+      const left = s.grains.get(id)!.filter((a) => a.amount > 0)
+      if (left.length) s.grains.set(id, left)
+      else s.grains.delete(id)
+    }
     for (const { rule, n } of moves) {
       if (!n) continue
       if (n < 0) addSolid(s, id, rule.key, -n, temp)

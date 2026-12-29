@@ -15,7 +15,7 @@ import {
   solid,
   UP,
 } from '@/world/space/geometry'
-import { aperture, slot, submerged, clearFace, roomOpening } from '@/world/space/links'
+import { openBand, aperture, slot, submerged, clearFace, roomOpening } from '@/world/space/links'
 import { basin } from '@/world/space/survey'
 import { facePressure, surface } from '../space/liquid'
 import { isContainer } from '@/buildings/guards'
@@ -65,7 +65,16 @@ export function portView(g: GameState, p: Panel) {
       ? wet || farWet
         ? free
         : 0
-      : Math.min(free, Math.max(0, Math.min(hi, Math.max(level(p.cell), level(other))) - (hi - free)))
+      : socket
+        ? Math.min(free, Math.max(0, Math.min(hi, Math.max(level(p.cell), level(other))) - (hi - free)))
+        : openBand(
+            p,
+            Math.max(
+              depositAt(s, p.cell) / cellVolume(w, p.cell),
+              depositAt(s, other) / cellVolume(w, other),
+            ),
+            Math.max(level(p.cell), level(other)),
+          )
   return {
     other,
     z,
@@ -77,7 +86,7 @@ export function portView(g: GameState, p: Panel) {
     area: point ? undefined : free * area * (socket ? p.opening : 1),
     wetArea: point ? undefined : wetPart * area * (socket ? p.opening : 1),
     liquid: p.medium === 'liquid' ? (p.rate ?? 0) : 0,
-    gas: p.gasRate ?? (p.medium === 'gas' ? (p.rate ?? 0) : 0),
+    gas: (p.bubbleRate ?? 0) + (p.gasRate ?? (p.medium === 'gas' ? (p.rate ?? 0) : 0)),
   }
 }
 

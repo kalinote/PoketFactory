@@ -1,3 +1,5 @@
+import { permeability } from '@/data/interfaces'
+import { FLUIDS } from '@/data/fluids'
 import { areaFactor } from '@/data/scale'
 import { detailedCells } from './channel'
 import type { GameState } from '@/core/types/game'
@@ -305,7 +307,9 @@ export function mixSpatialAir(game: GameState) {
   for (const [id, spec] of atm.spaces) if (spec.tempC >= airActivation - 0.5) active.add(id)
   for (const id of detailedCells(s, false)) active.add(id)
   for (const id of s.deposits.keys()) active.add(id)
+  let porous = false
   for (const p of surfaces(s).vents) {
+    if (p.pore) porous = true
     p.gasRate = 0
     if (p.medium !== 'liquid') {
       p.rate = 0
@@ -329,7 +333,15 @@ export function mixSpatialAir(game: GameState) {
       const open = gasLink(w, id, d, next)
       if (!open) continue
       const b = next < 0 ? frame(game, readAir(game, id, true), -1, true) : node(next)
-      const link = request(a, b, d, open * areaFactor(s, d), next < 0)
+      const p = porous ? panelAt(s, id, d) : undefined
+      let conductance = open
+      if (p?.pore) {
+        const gas = a.air.pressure >= b.air.pressure ? a.air : b.air
+        let mu = 0
+        for (const k in gas.fractions) mu += gas.fractions[k]! * FLUIDS[k]!.viscosity
+        conductance *= permeability(p, mu, gas.density / 1000)
+      }
+      const link = request(a, b, d, conductance * areaFactor(s, d), next < 0)
       if (link) links.push(link)
     }
   }

@@ -28,6 +28,9 @@ export function plateConductance(scale: WorldScale, panel: Panel) {
 }
 
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
+  diffuser: { name: '多孔板', price: 3, hint: '小孔增加阻力。气压克服液柱后，气泡增加接触面积' },
+  sieve: { name: '滤网', price: 3, hint: '拦截不小于网孔的颗粒。溶解物随液通过，反向加压可冲洗' },
+  baffle: { name: '导流板', price: 1, hint: '用留缝控制流路与溢流高度，允许双向通行' },
   wall: { name: '封板', price: 0, hint: '隔开气液，热量经板材传递' },
   valve: { name: '开孔阀', price: 2, hint: '两侧直接连通。浸水部分过液，露出部分通气，可手调或自动开闸' },
   tap: { name: '双向液口', price: 2, hint: '池内向外接管，压高侧送液。可回流，露出液面时停止取液' },

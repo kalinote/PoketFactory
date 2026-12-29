@@ -30,7 +30,7 @@ export async function scene(name: string) {
     }
     for (let z = s.minZ; z <= s.maxZ; z++) atLevel(game, z)
     if (game.world.space.levels.size) throw Error('观察空层产生了设备层')
-  } else if (name.startsWith('hyd-')) {
+  } else if (name.startsWith('hyd-') || name.startsWith('proc-')) {
     const { waterScene } = await import('./hyd-scenes')
     applyCandidate(game, waterScene(name))
   } else if (['river', 'dam', 'surge'].includes(name)) {

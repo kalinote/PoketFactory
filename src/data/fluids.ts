@@ -65,6 +65,16 @@ export function compileFluids(
   substances: Readonly<Record<string, SubstanceDefinition>>,
   mixtures: Readonly<Record<string, Solution>>,
 ) {
+  for (const [key, solution] of Object.entries(mixtures)) {
+    const sizes = solution.precipitation?.particles
+    if (
+      sizes &&
+      (!sizes.length ||
+        sizes.some(([d, f]) => !(d >= 1 && d <= 10000 && f > 0 && Number.isFinite(f))) ||
+        Math.abs(sizes.reduce((n, a) => n + a[1], 0) - 1) > 1e-8)
+    )
+      throw Error(key + ' 颗粒粒径或质量分数无效')
+  }
   const fluids: Record<string, FluidDefinition> = Object.create(null)
   const absorptionPairs = new Set<string>()
   const color = /^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})$/

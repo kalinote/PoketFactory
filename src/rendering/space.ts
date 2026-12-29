@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import { METRIC } from '@/data/scale'
 import { isEarth } from '@/world/space/plan'
 import { heightOf, naturalRock } from '@/world/space/geometry'
@@ -105,7 +106,15 @@ function fitting(p: Panel) {
     ctx.translate(0, -18)
   } else ctx.translate(p.dir === UP ? 7 : -7, p.dir === UP ? -7 : 7)
   const color =
-    p.fitting === 'heat' ? '#ffb66b' : !p.opening ? '#ff8079' : p.fitting === 'pipe' ? '#bdb6ff' : '#72f4ca'
+    p.clog && p.clog > 0.75
+      ? '#ff935e'
+      : p.fitting === 'heat'
+        ? '#ffb66b'
+        : !p.opening
+          ? '#ff8079'
+          : p.fitting === 'pipe'
+            ? '#bdb6ff'
+            : '#72f4ca'
   ctx.fillStyle = '#0d2027'
   ctx.strokeStyle = color
   ctx.lineWidth = 1.6
@@ -116,6 +125,27 @@ function fitting(p: Panel) {
   if (!p.opening && p.fitting !== 'heat') {
     ctx.fillStyle = color
     ctx.fillRect(-4, -1, 8, 2)
+  } else if (inserts[p.fitting]) {
+    ctx.fillStyle = color
+    if (p.fitting === 'sieve') {
+      for (const v of [-2, 2]) {
+        ctx.fillRect(v - 0.6, -4, 1.2, 8)
+        ctx.fillRect(-4, v - 0.6, 8, 1.2)
+      }
+    } else if (p.fitting === 'diffuser') {
+      for (const [x, y] of [
+        [0, -2.6],
+        [-2.6, 2],
+        [2.6, 2],
+      ] as const) {
+        ctx.beginPath()
+        ctx.arc(x, y, 1.55, 0, 2 * Math.PI)
+        ctx.fill()
+      }
+    } else {
+      ctx.fillRect(-4, -3, 5, 2)
+      ctx.fillRect(-1, 1, 5, 2)
+    }
   } else if (p.fitting === 'valve' || p.fitting === 'pipe') {
     ctx.beginPath()
     ctx.arc(0, 0, 3.1, 0, 2 * Math.PI)
@@ -257,6 +287,7 @@ function cursor() {
       if (d < 4 && panel && panel.fitting !== 'wall') {
         tile(f.x, f.y)
         arrow(d, tint, -31)
+        if (inserts[panel.fitting]) arrow(((d + 2) % 4) as Face, tint, 31)
         ctx.restore()
       }
       const text = faceNames[d] + '面 · ' + formatLevel(ws.z)

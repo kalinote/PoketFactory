@@ -1,3 +1,4 @@
+import { inserts } from '@/data/interfaces'
 import { feed } from './materials'
 import { game } from '@/app/session'
 import { drainAt } from '@/simulation/space/ports'
@@ -256,6 +257,8 @@ function start(tool: 'panel' | 'remove' | 'pour') {
     ws.thickness = panel.thickness
     ws.opening = panel.opening
     ws.fitting = panel.fitting === 'wall' ? 'inlet' : panel.fitting
+    ws.porosity = panel.porosity
+    ws.pore = panel.pore
     ws.span = panel.span ?? 0
     ws.height = panel.height
     if (panel.fitting !== 'wall') ws.sheet = 'params'
@@ -487,6 +490,13 @@ function field(e: Event) {
     if (el.id === 'zMaterial') ws.material = el.value as Plate
     if (el.id === 'zFitting') {
       ws.fitting = el.value as Fitting
+      const insert = inserts[ws.fitting]
+      ws.pore = insert?.pore
+      ws.porosity = insert?.porosity
+      if (insert && ws.dir < 4) {
+        ws.span = insert.pore ? 1 : 0.25
+        ws.height = insert.pore ? 0.5 : 0.875
+      }
       if (
         ws.fitting === 'valve' &&
         ws.dir < 4 &&
@@ -518,6 +528,8 @@ function field(e: Event) {
       const link = document.querySelector<HTMLInputElement>(el.id === 'zRange' ? '#zLayers' : '#zRange')
       if (link) link.value = String(ws.layers)
     }
+    if (el.id === 'zPore') ws.pore = n
+    if (el.id === 'zPorosity') ws.porosity = n / 100
     if (el.id === 'zThickness') ws.thickness = n
     if (el.id === 'zHeight') ws.height = n / 100
     if (el.id === 'zSpan') ws.span = n / 100

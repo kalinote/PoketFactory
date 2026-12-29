@@ -25,6 +25,8 @@ export interface Work {
   material: Plate
   opening: number
   span: number
+  pore?: number
+  porosity?: number
   height: number
   fitting: Fitting
 }
@@ -68,7 +70,19 @@ export function plan(w: WorldState, job: Work) {
     keys.add(key)
     if (tool === 'remove') edits.push({ action: 'remove', cell: id, dir })
     else if (tool === 'panel')
-      edits.push({ action: 'panel', cell: id, dir, material, thickness, fitting, opening, span, height })
+      edits.push({
+        action: 'panel',
+        cell: id,
+        dir,
+        material,
+        thickness,
+        fitting,
+        opening,
+        span,
+        height,
+        pore: job.pore,
+        porosity: job.porosity,
+      })
     else if (!s.panels.has(key))
       edits.push({ action: 'panel', cell: id, dir, material, thickness, fitting: 'wall' })
     else skipped.add(id)

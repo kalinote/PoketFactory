@@ -114,11 +114,11 @@ export function layerReadings(id: number) {
   return html.reverse().join('')
 }
 
-export function portRates(p: Panel) {
+export function portRates(p: Panel, id = p.cell) {
   return Object.entries(p.rates ?? {})
     .filter(([, n]) => Math.abs(n) > 1e-7)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-    .map(([key, n]) => ' · ' + name(key) + ' ' + amount(n) + unit(key) + '/s')
+    .map(([key, n]) => ' · ' + name(key) + ' ' + amount(id === p.cell ? n : -n) + unit(key) + '/s')
     .join('')
 }
 

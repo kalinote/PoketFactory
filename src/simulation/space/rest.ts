@@ -10,7 +10,15 @@ import { surfaces } from '@/world/space/sections'
 const rests = new WeakMap<Space, ReturnType<typeof watch>>()
 function watch(w: WorldState, dt: number) {
   const s = w.space
-  const ports = surfaces(s).vents.map((p) => ({ p, opening: p.opening, height: p.height, span: p.span }))
+  const ports = surfaces(s).vents.map((p) => ({
+    p,
+    opening: p.opening,
+    height: p.height,
+    span: p.span,
+    pore: p.pore,
+    porosity: p.porosity,
+    clog: p.clog,
+  }))
   const cells = new Set<number>()
   function neighborhood(id: number) {
     if (id < 0) return
@@ -72,7 +80,13 @@ export function hydraulicsAtRest(w: WorldState, dt: number) {
     prev.liquids === s.liquids.size &&
     prev.deposits === s.deposits.size &&
     prev.ports.every(
-      ({ p, height, span, opening }) => p.opening === opening && p.height === height && p.span === span,
+      ({ p, height, span, opening, pore, porosity, clog }) =>
+        p.pore === pore &&
+        p.porosity === porosity &&
+        p.clog === clog &&
+        p.opening === opening &&
+        p.height === height &&
+        p.span === span,
     ) &&
     prev.inputs.every((i) => {
       const air = w.media.get(i.id) ?? boundary(w, i.id)

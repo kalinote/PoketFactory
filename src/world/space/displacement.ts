@@ -10,10 +10,10 @@ import {
   adjacent,
   buildingAt,
   cellVolume,
-  depositAt,
   DOWN,
   FACES,
   gasVolume,
+  solidVolume,
   panelAt,
   solid,
   UP,
@@ -95,7 +95,7 @@ export function displaceFill(g: GameState, cells: Set<number>, touched: Set<numb
       } else {
         let free = air.volumeL
         if (liquid.length) {
-          liquid = liftOverflow(s, id, cellVolume(w, id) - depositAt(s, id), liquid)
+          liquid = liftOverflow(s, id, cellVolume(w, id) - solidVolume(s, id), liquid)
           free = gasVolume(w, id)
         }
         const pressure = gasPressure(amount, free, temp)

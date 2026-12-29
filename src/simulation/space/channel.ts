@@ -264,6 +264,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     fringe: number[] = []
   const dirty = blocked.slice()
   for (const id of s.deposits.keys()) dirty[id % AREA] = 1
+  for (const id of s.grains.keys()) dirty[id % AREA] = 1
   // An open column has a free path to ambient air. Use the same
   // residual tolerances as the sky solver. Even a trace component is
   // accounted for at the boundary, rather than silently replaced.

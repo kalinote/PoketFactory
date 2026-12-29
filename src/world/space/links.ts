@@ -1,5 +1,7 @@
+import { areaFactor } from '@/data/scale'
+import { mesh } from '@/data/interfaces'
 import type { WorldState } from '@/core/types/game'
-import type { Face, Panel } from '@/core/types/space'
+import type { Face, Space, Panel } from '@/core/types/space'
 import { AREA, airPassage } from '@/data/atmosphere'
 import {
   adjacent,
@@ -7,6 +9,7 @@ import {
   cellVolume,
   DOWN,
   depositAt,
+  faceKey,
   FACES,
   gasVolume,
   MIN_VENT_L,
@@ -20,6 +23,11 @@ import {
 
 export function aperture(p: Panel | undefined) {
   if (!p) return 1
+  const m = mesh(p)
+  if (m) {
+    const { lo, hi } = slot(p)
+    return (p.span && p.dir < UP ? hi - lo : 1) * p.opening * m.porosity * (1 - (p.clog ?? 0))
+  }
   if (p.fitting !== 'valve') return 0
   if (!p.span || p.dir >= UP) return p.opening
   const { lo, hi } = slot(p)
@@ -37,6 +45,21 @@ export function slot(p: Opening) {
   const hi = p.fitting === 'valve' && p.dir < UP ? lo + (top - lo) * p.opening : top
   return { lo, hi }
 }
+// Fraction of a whole face open inside a vertical band. Wet and dry
+// regions share the same sill, obstruction, porosity and valve travel.
+export function openBand(p: Panel, low: number, high: number) {
+  if (high <= low) return 0
+  if (!p.span || p.dir >= UP) return p.dir >= UP || (low <= p.height && p.height < high) ? aperture(p) : 0
+  const { lo, hi } = slot(p)
+  return hi > lo ? (aperture(p) * Math.max(0, Math.min(hi, high) - Math.max(lo, low))) / (hi - lo) : 0
+}
+export function wallBand(p: Panel, low: number, high: number) {
+  const band = Math.max(0, high - low)
+  if (p.dir >= UP) return band * (1 - aperture(p))
+  // Historical point valves have a calibrated throat, not a full window.
+  if (!p.span) return band * (1 - 0.2 * aperture(p))
+  return Math.max(0, band - openBand(p, low, high))
+}
 export function clearance(w: WorldState, id: number, dir: Face, p: Opening) {
   if (!p.span || dir >= UP) return buried(w, id, dir, p.height) ? 0 : 1
   const { lo, hi } = slot(p)
@@ -51,7 +74,7 @@ export function buried(w: WorldState, id: number, dir: Face, height: number) {
   return dir === DOWN || bed >= cellVolume(w, id) * (dir === UP ? 1 : height) - 1e-9
 }
 export function clearFace(w: WorldState, id: number, dir: Face, other: number, p: Panel | undefined) {
-  if (!w.space.deposits.size) return 1
+  if (!w.space.deposits.size && !w.space.grains.size) return 1
   if (p) return Math.min(clearance(w, id, dir, p), other >= 0 ? clearance(w, other, opposite[dir], p) : 1)
   if (dir >= UP) {
     return buried(w, id, dir, 0) || (other >= 0 && buried(w, other, opposite[dir], 0)) ? 0 : 1
@@ -101,7 +124,7 @@ export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.s
   const p = panelAt(s, id, d)
   // A bare, dry face needs just two terrain checks. Empty equipment
   // space has positive volume and no aperture or liquid seal to sample.
-  if (!p && other >= 0 && !s.deposits.size && !s.liquids.has(id) && !s.liquids.has(other)) {
+  if (!p && other >= 0 && !s.deposits.size && !s.grains.size && !s.liquids.has(id) && !s.liquids.has(other)) {
     return solid(w, id) || solid(w, other) ? 0 : roomOpening(w, id, other, d)
   }
   const open = aperture(p) * clearFace(w, id, d, other, p)
@@ -116,11 +139,9 @@ export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.s
     }
   }
   if (d < 4 && p?.span) {
-    const { lo, hi } = slot(p)
     const level = (cell: number) =>
       cell < 0 ? 0 : (liquidAt(w.space, cell) + depositAt(w.space, cell)) / cellVolume(w, cell)
-    const dry = Math.max(0, hi - Math.max(lo, level(id), level(other))) / (hi - lo)
-    return dry * aperture(p) * roomOpening(w, id, other, d)
+    return openBand(p, Math.max(level(id), level(other)), 1) * roomOpening(w, id, other, d)
   }
   if (d < 4 && p && (submerged(w, id, d, p.height) || (other >= 0 && submerged(w, other, d, p.height))))
     return 0
@@ -192,4 +213,16 @@ export function traceRegion(w: WorldState, start: number, kind: 'gas' | 'geometr
     }
   }
   return { escape, capacity, water, ports, cells: queue }
+}
+
+export function screenLoad(s: Space, p: Panel) {
+  const key = faceKey(s, p.cell, p.dir)
+  let held = 0
+  for (const id of [p.cell, adjacent(s, p.cell, p.dir)])
+    for (const grain of s.grains.get(id) ?? []) if (grain.face === key) held += grain.amount
+  // Bed depth equivalent to 2 mm per unit thickness of the insert.
+  const span = p.dir < 4 && p.span ? slot(p).hi - slot(p).lo : 1
+  const capacity = 3 * areaFactor(s, p.dir) * span * (mesh(p)?.porosity ?? 1) * p.thickness
+  p.clog = held ? Math.min(1, held / Math.max(1e-12, capacity)) : 0
+  return { held, capacity }
 }

@@ -1,5 +1,9 @@
 // Bench fixtures only. Load through benchmark-z.ts with hyd-empty,
 // hyd-bank, hyd-towers, hyd-control (hyd-local on older builds), hyd-still.
+import { addGrain } from '@/simulation/space/particles'
+import { groupOf } from '@/simulation/fluid/liquids'
+import { faceKey, panelAt } from '@/world/space/geometry'
+import { screenLoad } from '@/world/space/links'
 import { CELL_L } from '@/data/scale'
 import { getObstacle, isHub } from '@/world/grid'
 import { shell } from '@/world/space/edit'
@@ -20,9 +24,10 @@ export function waterScene(name: string) {
     for (let i = 0; i < 30 * 180; i++) stepLiquids(g, 1 / 30)
     return g
   }
-  const still = name === 'hyd-still'
+  const process = ['proc-single', 'proc-eight', 'proc-still', 'proc-screens'].includes(name)
+  const still = name === 'hyd-still' || process
   if (!still && !['hyd-towers', 'hyd-control', 'hyd-local'].includes(name)) throw Error(name)
-  let left = still ? 64 : 8
+  let left = name === 'proc-single' ? 1 : name === 'proc-eight' ? 8 : still ? 64 : 8
   const width = still ? 2 : 5
   const depth = still ? 2 : 3
   for (let y = 8; y < 44; y += depth + 1)
@@ -34,7 +39,56 @@ export function waterScene(name: string) {
         }
       if (!clear) continue
       const at = (i = 0, j = 0, z = 0) => cellId(x + i, y + j, z)
-      if (still) {
+      if (process) {
+        const screen = name === 'proc-screens',
+          quiet = name === 'proc-still'
+        build(g, [
+          ...shell(at(), 2, 2, 2),
+          ...[0, 1].map((j) => ({
+            action: 'panel' as const,
+            cell: at(0, j),
+            dir: 1 as const,
+            material: 'iron' as const,
+            fitting: screen
+              ? ('sieve' as const)
+              : quiet
+                ? ('wall' as const)
+                : j
+                  ? ('baffle' as const)
+                  : ('diffuser' as const),
+            height: j ? 0.75 : 0.25,
+            span: 0.5,
+          })),
+          ...[0, 1].map((j) => ({
+            action: 'panel' as const,
+            cell: at(0, j, 1),
+            dir: 1 as const,
+            material: 'iron' as const,
+            fitting: 'wall' as const,
+          })),
+        ])
+        for (const j of [0, 1]) {
+          for (const i of [0, 1])
+            addLiquid(
+              s,
+              at(i, j),
+              { water: CELL_L * (quiet || screen ? 0.5 : i ? 0.2 : 0.8) },
+              quiet || screen || i ? 25 : 65,
+            )
+          if (screen) {
+            const id = at(0, j)
+            addGrain(s, id, {
+              key: 'feso4',
+              group: groupOf('water'),
+              amount: 1,
+              um: 240,
+              temp: 25,
+              face: faceKey(s, id, 1),
+            })
+            screenLoad(s, panelAt(s, id, 1)!)
+          }
+        }
+      } else if (still) {
         build(g, shell(at(), 2, 2, 2))
         for (const i of [0, 1]) for (const j of [0, 1]) addLiquid(s, at(i, j), { water: CELL_L / 2 }, 25)
       } else {

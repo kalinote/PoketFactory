@@ -13,6 +13,8 @@ export interface Solution {
   /** One L of nominal stock carries solventL of solvent and the remaining
    * volume as solute. Limit in kg solute / kg solvent at each temperature (°C). */
   precipitation?: {
+    /** Crystal diameters (µm) and shares by mass, from fine to coarse. */
+    particles?: readonly (readonly [number, number])[]
     solventL: number
     molarMass: number
     solubility: readonly (readonly [number, number])[]
@@ -37,6 +39,10 @@ const solutions = {
     // 1 L feed unit: 0.9 kg solvent + 0.25 kg salt in a nominal litre.
     precipitation: {
       solventL: 0.9,
+      particles: [
+        [40, 0.35],
+        [240, 0.65],
+      ],
       molarMass: 151.91,
       solubility: [
         [0, 0.15],

@@ -178,6 +178,8 @@ try {
               liquids: game.world.space?.liquids?.size ?? 0,
               riverCells: game.world.space?.hydrology?.channel.size ?? 0,
               deposits: game.world.space?.deposits?.size ?? 0,
+              panels: game.world.space?.panels?.size ?? 0,
+              grainCells: game.world.space?.grains?.size ?? 0,
               maxGap: round(maxGap),
               frameP95: round(gaps[Math.floor(0.95 * gaps.length)]!),
               renderMedian: round(renderTimes[Math.floor(renderTimes.length / 2)]!),
