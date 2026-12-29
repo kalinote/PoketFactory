@@ -11,11 +11,11 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-R6L8ys1d.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/game-data-C2LjeUwt.js">
-    <link rel="modulepreload" crossorigin href="./assets/art-Bg4fAe-y.js">
+    <script type="module" crossorigin src="./assets/index-DTpXE2WD.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/game-data-BxIjpnHv.js">
+    <link rel="modulepreload" crossorigin href="./assets/art-DcTG9BvM.js">
     <link rel="modulepreload" crossorigin href="./assets/save-schema-BRr-TLsc.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-Cl4fCggN.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-CGugMjGb.css">
   </head>
   <body>
     <div class="app">
@@ -94,7 +94,10 @@
           </button>
           <div id="zScale" class="plate" hidden></div>
         </nav>
+        <button id="engineeringCard" class="plate" hidden><strong></strong><small></small></button>
+        <aside id="signalDock" class="plate" aria-label="地图选点" hidden></aside>
         <aside id="zWorkshop" aria-label="现场操作" hidden>
+          <div id="zFlow" class="plate" hidden></div>
           <div id="zBody" class="plate" hidden></div>
           <div id="zBar" class="plate">
             <button id="zInventory" aria-label="切换建造工具" hidden></button>
@@ -238,6 +241,7 @@
               <div class="rate-meta" id="inspRate">0.0 个/分</div>
             </div>
             <div id="wallReading" hidden></div>
+            <button class="mini-btn" id="lineTrace" hidden></button>
             <div class="reaction-box" id="reactionBox"></div>
             <div class="storage-inv-box" id="storageInvBox"></div>
             <div class="inspector-controls" id="inspControls"></div>
