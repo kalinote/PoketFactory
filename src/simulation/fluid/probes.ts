@@ -1,0 +1,188 @@
+import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
+import { getTankStats } from '@/buildings/tanks'
+import type { Building, Position, Probe, Signal, SignalControl } from '@/core/types/building'
+import type { GameState } from '@/core/types/game'
+import type { Panel } from '@/core/types/space'
+import { P_ATM_BAR } from '@/data/balance'
+import { BUILDING_NAMES } from '@/data/buildings'
+import { faceNames, fittings, formatLevel } from '@/data/structure'
+import {
+  buildingAt,
+  cellId,
+  cellVolume,
+  depositAt,
+  gasVolume,
+  inside,
+  liquidAt,
+  panelAt,
+  solid,
+} from '@/world/space/geometry'
+import { atLevel, occupiedLevels } from '@/world/space/levels'
+import { readAir } from '../environment/air'
+import { surface } from '../space/liquid'
+import { innerPressure } from '../hydraulics/inspection'
+import { sampleLiquid } from '../space/matter'
+import { getFluidCap, getLiquidTotal } from './properties'
+
+export type Point = Probe & Position
+export type Reading = { value: number | null; reason?: string }
+const gauge = { min: -P_ATM_BAR, max: 500, low: 0.05, high: 0.15 }
+const temp = { unit: '°C', min: -273.15, max: 10000, low: 20, high: 25 }
+const level = { unit: 'm', min: -32, max: 33, low: 1, high: 1.8 }
+const flow = { min: -1e7, max: 1e7, low: 1, high: 10 }
+export const signals = {
+  temperature: { name: '设备 / 壁温', ...temp },
+  pressure: { name: '表压', unit: 'bar', ...gauge },
+  absolute: { name: '绝压', unit: 'bar', ...gauge, min: 0, low: 1.06325, high: 1.16325 },
+  level: { name: '充满率', unit: '%', min: 0, max: 100, low: 20, high: 80 },
+  depth: { name: '探头液深', ...level, min: 0, max: 65 },
+  surface: { name: '液面标高', ...level },
+  liquidTemp: { name: '接触液温', ...temp },
+  airTemp: { name: '气温', ...temp },
+  headspace: { name: '顶部气体绝压', unit: 'bar', min: 0, max: 500, low: 1, high: 1.5 },
+  liquidFlow: { name: '液体流量', unit: 'L/s', ...flow },
+  gasFlow: { name: '气体流量', unit: 'SL/s', ...flow },
+} satisfies Record<
+  Signal,
+  { name: string; unit: string; min: number; max: number; low: number; high: number }
+>
+
+export const isFlow = (signal: Signal) => signal === 'liquidFlow' || signal === 'gasFlow'
+export function readingText(signal: Signal, v: number) {
+  return (
+    (v > 0 && isFlow(signal) ? '+' : '') +
+    Number(v.toFixed(signals[signal].unit === 'bar' || signals[signal].unit === 'm' ? 5 : 2)) +
+    ' ' +
+    signals[signal].unit
+  )
+}
+export function controlPoint(c: SignalControl, z: number): Point {
+  return { x: c.x, y: c.y, ...(c.probe ?? { kind: 'device', z }) }
+}
+export function targetAt(g: GameState, p: Point) {
+  if (!inside(g.world.space, p)) return
+  const id = cellId(p.x, p.y, p.z)
+  if (p.kind === 'device') return buildingAt(g.world, id) ?? undefined
+  if (p.kind === 'panel' && p.face !== undefined) return panelAt(g.world.space, id, p.face)
+  return undefined
+}
+
+// Identity is assigned only when the player confirms a binding. Include
+// dangling references in the sequence so rebuilding at X/Y/Z cannot revive
+// an old wire, even after a save/load or undo.
+function nextTag(g: GameState) {
+  let max = 0
+  function check(b: Building | Panel) {
+    max = Math.max(max, b.sensorTag ?? 0, 'control' in b ? (b.control?.probe?.tag ?? 0) : 0)
+  }
+  for (const world of occupiedLevels(g.world))
+    for (const row of world.grid) for (const b of row) if (b) check(b)
+  for (const panel of g.world.space.panels.values()) check(panel)
+  return max + 1
+}
+export function bindProbe(g: GameState, p: Point): Probe {
+  const probe: Probe = { kind: p.kind, z: p.z, face: p.face }
+  if (p.kind !== 'cell') {
+    const target = targetAt(g, p)
+    if (!target || (p.tag && target.sensorTag !== p.tag)) throw Error('测点已失效，请重新选取')
+    probe.tag = target.sensorTag ??= nextTag(g)
+  }
+  return probe
+}
+
+export function pointName(g: GameState, p: Point) {
+  const b = targetAt(g, p)
+  const name =
+    p.kind === 'cell'
+      ? '空间'
+      : !b || (p.tag && p.tag !== b.sensorTag)
+        ? '测点失效'
+        : 'fitting' in b
+          ? fittings[b.fitting].name
+          : BUILDING_NAMES[b.type]
+  const direction = p.face === undefined ? '' : '·' + faceNames[p.face] + '面'
+  return `${name}${direction} ${formatLevel(p.z)} (${p.x + 1},${p.y + 1})`
+}
+
+export function optionsAt(g: GameState, p: Point): Signal[] {
+  if (!inside(g.world.space, p)) return []
+  if (p.kind === 'cell')
+    return solid(g.world, cellId(p.x, p.y, p.z))
+      ? []
+      : ['depth', 'surface', 'liquidTemp', 'airTemp', 'pressure', 'absolute', 'headspace', 'liquidFlow']
+  const b = targetAt(g, p)
+  if (!b || (p.tag && b.sensorTag !== p.tag)) return []
+  if ('fitting' in b) {
+    const list: Signal[] = ['temperature', 'pressure', 'absolute']
+    if (b.fitting !== 'wall' && b.fitting !== 'heat') {
+      list.unshift('liquidFlow')
+      if (b.fitting !== 'tap') list.push('gasFlow')
+    }
+    return list
+  }
+  if (isChamber(b)) return ['temperature', 'pressure', 'absolute']
+  if (isContainer(b)) return ['level', 'pressure', 'absolute', 'temperature', 'liquidFlow', 'gasFlow']
+  if (b.type === 'pump' || b.type === 'steam_trap' || b.type === 'hydro_turbine') return ['liquidFlow']
+  if (b.type === 'intake' || b.type === 'vent' || b.type === 'turbine') return ['gasFlow']
+  if (b.type === 'heat_exchanger' && b.isolated) return []
+  return 'temp' in b && typeof b.temp === 'number' ? ['temperature'] : []
+}
+
+function pressure(signal: Signal, abs: number) {
+  return { value: signal === 'pressure' ? abs - P_ATM_BAR : abs }
+}
+export function measure(g: GameState, p: Point, signal: Signal): Reading {
+  const w = g.world,
+    s = w.space
+  const invalid = { value: null, reason: '测点已失效 · 请重新选取' }
+  if (!inside(s, p)) return invalid
+  const id = cellId(p.x, p.y, p.z)
+  if (p.kind === 'cell') {
+    if (solid(w, id)) return invalid
+    const hasLiquid = liquidAt(s, id) > 1e-8
+    const bed = depositAt(s, id)
+    if (signal === 'liquidTemp') {
+      const layer = sampleLiquid(s, id, bed)
+      return layer ? { value: layer.temp } : { value: null, reason: '探头未接触液体' }
+    }
+    if (signal === 'airTemp')
+      return gasVolume(w, id) > 1e-7 ? { value: readAir(g, id).temp } : { value: null, reason: '探头已淹没' }
+    if (signal === 'liquidFlow') return { value: -(s.currents.get(id)?.faces?.[p.face ?? 1] ?? 0) || 0 }
+    const column = surface(g, id)
+    if (signal === 'pressure' || signal === 'absolute') return pressure(signal, column.head)
+    if (signal === 'headspace')
+      return gasVolume(w, column.id) > 1e-7
+        ? { value: column.pressure }
+        : { value: null, reason: '顶部无气相' }
+    const reason = hasLiquid ? undefined : '探头干燥'
+    if (signal === 'depth')
+      return { value: hasLiquid ? Math.max(0, column.depth - bed / cellVolume(w, id)) : 0, reason }
+    if (signal === 'surface') return { value: hasLiquid ? p.z + column.depth : null, reason }
+    return invalid
+  }
+  const b = targetAt(g, p)
+  if (!b || (p.tag && p.tag !== b.sensorTag) || !optionsAt(g, p).includes(signal)) return invalid
+  if ('fitting' in b) {
+    if (signal === 'temperature') return { value: b.temp }
+    if (signal === 'liquidFlow') return { value: b.medium === 'liquid' ? (b.rate ?? 0) : 0 }
+    if (signal === 'gasFlow') return { value: b.gasRate ?? (b.medium === 'gas' ? (b.rate ?? 0) : 0) }
+    if (solid(w, b.cell)) return invalid
+    return pressure(signal, innerPressure(g, b))
+  }
+  if (isChamber(b))
+    return signal === 'temperature' ? { value: b.chamberTemp } : pressure(signal, b.chamberPress + P_ATM_BAR)
+  if (signal === 'temperature' && 'temp' in b) return { value: b.temp ?? null }
+  if (isContainer(b)) {
+    if (signal === 'pressure' || signal === 'absolute') return pressure(signal, b.pressure + P_ATM_BAR)
+    if (isFlow(signal))
+      return { value: (signal === 'liquidFlow' ? b.faceRates : b.gasFaceRates)?.[p.face ?? b.dir] ?? 0 }
+    const cap = isTankBuilding(b) ? getTankStats(atLevel(g, p.z), p.x, p.y).capL : getFluidCap(b.type)
+    return { value: Math.min(100, (100 * (getLiquidTotal(b.fluids) + getLiquidTotal(b.held ?? {}))) / cap) }
+  }
+  if (b.type === 'pump') return { value: b.lastWaterLS ?? 0 }
+  if (b.type === 'steam_trap') return { value: b.lastDrainLS }
+  if (b.type === 'hydro_turbine') return { value: b.lastFlowLS ?? 0 }
+  if (b.type === 'vent') return { value: b.ventRate }
+  if (b.type === 'intake' || b.type === 'turbine') return { value: b.lastFlowSLs ?? 0 }
+  return invalid
+}

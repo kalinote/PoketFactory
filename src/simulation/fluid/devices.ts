@@ -1,3 +1,4 @@
+import type { Circuit } from '../hydraulics/graph'
 import { getBuildingPowerDemand } from '@/buildings/kinds'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
@@ -13,7 +14,7 @@ import { stepVent } from '@/simulation/fluid/vent'
 import { stepElectrolyzer } from '@/simulation/production/electrolyzer'
 import { getBuildingAt } from '@/world/grid'
 
-export function updateDevices(game: GameState, dt: number) {
+export function updateDevices(game: GameState, dt: number, circuit?: Circuit) {
   // Pass 2c: Compressor, Regulator, Turbine, Heat Exchanger (2-pass symmetric), Gas Separator, Electrolyzer, Steam Trap, Vent
   let regulatorPowerChanged = false
   const thermalConduits = []
@@ -33,7 +34,7 @@ export function updateDevices(game: GameState, dt: number) {
       } else if (b.type === 'cell') {
         if (stepCell(game, x, y, b, dt)) regulatorPowerChanged = true
       } else if (b.type === 'hydro_turbine') {
-        if (stepHydro(game, x, y, b, dt)) regulatorPowerChanged = true
+        if (stepHydro(game, x, y, b, dt, circuit?.wheels.get(b))) regulatorPowerChanged = true
       } else if (b.type === 'heat_exchanger' || b.type === 'heat_pipe') {
         thermalConduits.push({ x, y, b })
       } else if (b.type === 'membrane') {
@@ -47,7 +48,7 @@ export function updateDevices(game: GameState, dt: number) {
       } else if (b.type === 'vent') {
         stepVent(game, x, y, b, dt)
       } else if (b.type === 'steam_trap') {
-        stepTrap(game, x, y, b, dt)
+        stepTrap(game, x, y, b, dt, circuit?.drains.get(b))
       }
     }
   }

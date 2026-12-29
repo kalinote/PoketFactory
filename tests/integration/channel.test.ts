@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { COLS } from '@/data/balance'
 import { createGame } from '@/core/state'
 import { restoreJson } from '@/persistence/json/restore'
 import { serializeGame } from '@/persistence/json/serialize'
@@ -192,4 +193,40 @@ test('T10/T14 跨层换液和多股退流不会把微量空气封在已满的液
     }
   }
   expect(trapped).toEqual([])
+})
+
+test('同层四面来流合并后，各方向溶质量与显热仍按真实来量计入', () => {
+  const g = river(2250)
+  earthworks(g, false)
+  const s = g.world.space,
+    id = cellId(26, 31, -2)
+  const stock = (x: number, y: number, share: number, temp: number, liters = 1300) => {
+    addLiquid(s, cellId(x, y, -2), { water: liters * (1 - share), carbonated_water: liters * share }, temp)
+  }
+  stock(26, 31, 0.001, 25, 200)
+  stock(25, 31, 0.0015, 24.99)
+  stock(27, 31, 0.002, 25.008)
+  stock(26, 30, 0.0025, 25.005)
+  stock(26, 32, 0.003, 24.995)
+  const before = new Map(s.liquids)
+  stepChannels(g.world, 1 / 30)
+  const center = s.liquids.get(id)!.layers[0]!
+  const faces = s.currents.get(id)!.faces!
+  const original = before.get(id)!.layers[0]!
+  let energy = fluidEnthalpy(original.fluids, original.temp)
+  let solute = original.fluids.carbonated_water!
+  let volume = original.liters
+  for (const [d, offset] of [-COLS, 1, COLS, -1].entries()) {
+    const amount = faces[d]! / 30
+    expect(amount).toBeGreaterThan(0)
+    const from = before.get(id + offset)!.layers[0]!
+    const fraction = amount / from.liters
+    energy += fluidEnthalpy(from.fluids, from.temp) * fraction
+    solute += from.fluids.carbonated_water! * fraction
+    volume += amount
+  }
+  expect(center.liters).toBeCloseTo(volume, 9)
+  expect(center.fluids.carbonated_water).toBeCloseTo(solute, 9)
+  expect(center.fluids.water).toBeCloseTo(volume - solute, 9)
+  expect(fluidEnthalpy(center.fluids, center.temp)).toBeCloseTo(energy, 6)
 })

@@ -86,7 +86,7 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
     eff = Math.min(100, Math.round((kw / Math.max(1, TURBINE_MAX_KW)) * 100))
     work = kw > 0 ? 1 : 0
   } else if (b.type === 'hydro_turbine') {
-    kw = Math.round(b.genKW || 0)
+    kw = b.genKW || 0
     press = +(b.lastInPress || 0).toFixed(2)
     flow = +(b.lastFlowLS || 0).toFixed(1)
     eff = Math.min(100, Math.round((kw / Math.max(1, HYDRO_MAX_KW)) * 100))

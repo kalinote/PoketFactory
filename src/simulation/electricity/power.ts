@@ -1,7 +1,10 @@
+import { siteOf } from '@/world/space/geometry'
+import { surfaces } from '@/world/space/sections'
+import type { Panel } from '@/core/types/space'
 import { getBuildingPowerDemand, isConsumerMachine, isPowerFacility } from '@/buildings/kinds'
 import { requiredAt } from '@/core/collections'
 import type { GameState, PowerNetwork, PowerNode } from '@/core/types/game'
-import { COLS, ROWS } from '@/data/balance'
+import { COLS, GATE_KW, ROWS } from '@/data/balance'
 import { RELAY_RANGE, SOLAR_OUTPUT, TERMINAL_LINK_RANGE, TERMINAL_SUPPLY_RADIUS } from '@/data/buildings'
 import { getBuildingAt } from '@/world/grid'
 import { readyToDischarge } from './electrochem'
@@ -92,7 +95,7 @@ export function recomputePowerGrid(game: GameState) {
         supply += SOLAR_OUTPUT
         baseSupply += SOLAR_OUTPUT
       } else if (n.b.type === 'regulator' || n.b.type === 'turbine' || n.b.type === 'hydro_turbine') {
-        const g = Math.round(n.b.genKW || 0)
+        const g = n.b.type === 'hydro_turbine' ? n.b.genKW : Math.round(n.b.genKW || 0)
         supply += g
         baseSupply += g
       } else if (n.b.type === 'cell') {
@@ -159,6 +162,29 @@ export function recomputePowerGrid(game: GameState) {
 
   let totalSupply = 0
   let totalDemand = 0
+  // The signal receiver draws standby power from the same terminal
+  // coverage as an ordinary machine. Unwired gates remain wholly passive.
+  const drives: { gate: Panel; net: PowerNetwork }[] = []
+  if (game.world.space.panels.size)
+    for (const gate of surfaces(game.world.space).vents) {
+      const { x, y, z } = siteOf(gate.cell)
+      if (z !== game.world.level) continue
+      gate.driveRatio = 0
+      if (!gate.control || gate.control.manual) continue
+      let best: PowerNetwork | undefined
+      for (const net of networks)
+        if (
+          (!best || net.supply > best.supply) &&
+          net.terminals.some((t) => circleIntersectsTile(t.x + 0.5, t.y + 0.5, TERMINAL_SUPPLY_RADIUS, x, y))
+        )
+          best = net
+      if (!best) totalDemand += GATE_KW
+      else {
+        best.baseDemand += GATE_KW
+        best.demand += GATE_KW
+        drives.push({ gate, net: best })
+      }
+    }
   for (const net of networks) {
     // A full 140 kW cell at 30 Hz can produce 139.99999999999997 kW.
     // Round only the arithmetic noise at balance, never a real power deficit.
@@ -181,6 +207,7 @@ export function recomputePowerGrid(game: GameState) {
     totalSupply += net.supply
     totalDemand += net.demand
   }
+  for (const { gate, net } of drives) gate.driveRatio = net.ratio
   // Unpowered consumers also count toward global demand display
   for (const c of consumers) {
     if (c.b.powered && c.b.netId >= 0) {

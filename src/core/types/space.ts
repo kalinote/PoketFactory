@@ -1,11 +1,11 @@
 import type { Amounts } from './material'
-import type { Direction } from './building'
+import type { Direction, SignalControl } from './building'
 import type { WorldState } from './game'
 
 export type Face = Direction | 4 | 5
 export type Site = { x: number; y: number; z: number }
 export type Plate = 'iron' | 'copper' | 'insulated'
-export type Fitting = 'wall' | 'valve' | 'inlet' | 'outlet' | 'pipe' | 'heat'
+export type Fitting = 'wall' | 'valve' | 'inlet' | 'outlet' | 'tap' | 'pipe' | 'heat'
 export interface Panel {
   /** Cell on the inside. Facing outward from here. */
   cell: number
@@ -19,8 +19,15 @@ export interface Panel {
   temp: number
   thickness: number
   paid: number
+  sensorTag?: number
+  control?: SignalControl
+  signalValue?: number | null
+  driveRatio?: number
+  targetOpening?: number
   /** Last measured rates, derived and not persisted. */
   rate?: number
+  /** A partly submerged slit can simultaneously vent its dry section. */
+  gasRate?: number
   heat?: number
   medium?: 'liquid' | 'gas'
   steamRate?: number
@@ -164,11 +171,15 @@ export interface Space {
   ledger: SpaceLedger
   elapsed: number
   revision: number
+  /** Changes of gate connectivity without a construction transaction. */
+  gateRevision?: number
   /** Signed discharge retained between hydraulic steps. */
   momentum?: Map<number, number>
   /** Derived diagnostics. */
   active: number
   flows: Map<number, number>
+  /** Optional, single-step samples from accepted transfers while the player tracks a project. */
+  meters?: import('./engineering').FluidMeter[]
   /** Strongest current, plus the horizontal faces that actually received liquid this tick. */
   currents: Map<number, LiquidCurrent>
   phaseRates: Map<number, number>

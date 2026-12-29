@@ -1,3 +1,4 @@
+import { isStopped } from '@/buildings/kinds'
 import { blocksPlanar } from '@/world/space/geometry'
 import { castingDie } from '@/data/components'
 import { channelTemperature } from '../thermal/wall'
@@ -20,6 +21,8 @@ import { getTankHost, refreshTankLimits } from '@/buildings/tanks'
 import type { DirectIntake, DirectSource } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
+import { rotate } from '@/core/directions'
+import { trackTransfer } from './meter'
 import { AMBIENT_TEMP, PIPE_CAP_L } from '@/data/balance'
 import { FLUIDS } from '@/data/fluids'
 import { emitGas } from '../environment/media'
@@ -97,7 +100,7 @@ export function pushFluidToTarget(
     }
     return moved
   }
-  const fromDir = (outDir + 2) % 4
+  const fromDir = rotate(outDir, 2)
   if (isPortClosed(dst, fromDir)) return 0
 
   // 1. Exhaust vent (gas only)
@@ -116,14 +119,18 @@ export function pushFluidToTarget(
     const th = getTankHost(game, tx, ty)
     if (!th || getPressureTier(th.b.type) !== outTier) return 0
     refreshTankLimits(game, th.x, th.y, th.b)
-    return admit(th.b, srcMap, totalSend, addTemp, preview)
+    const moved = admit(th.b, srcMap, totalSend, addTemp, preview)
+    if (mode === 'deliver') trackTransfer(th.b, fromDir, -moved, srcKind === 'gas')
+    return moved
   }
   if (isContainer(dst)) {
     if (getPressureTier(dst.type) !== outTier) return 0
     if (dst.type === 'valve' && (!dst.open || dst.dir !== outDir)) return 0
     if (isTankBuilding(dst)) refreshTankLimits(game, tx, ty, dst)
     const vMult = dst.type === 'valve' ? (dst.flowRate ?? 1.0) : 1.0
-    return admit(dst, srcMap, totalSend * vMult, addTemp, preview)
+    const moved = admit(dst, srcMap, totalSend * vMult, addTemp, preview)
+    if (mode === 'deliver') trackTransfer(dst, fromDir, -moved, srcKind === 'gas')
+    return moved
   }
 
   // 3. Direct push into Thermal Chamber (smelter / furnace / chamber_ext)
@@ -203,7 +210,7 @@ export function pushFluidToTarget(
   }
 
   // 5. Direct serial chaining into fluid machines via built-in intake manifold (inFluids)
-  if ('control' in dst && dst.control && !dst.control.running) return 0
+  if (isStopped(dst)) return 0
   if (!hasIntake(dst)) return 0
   const inCap = directCapacity(dst, fromDir, outTier, srcKind)
   if (!inCap) return 0

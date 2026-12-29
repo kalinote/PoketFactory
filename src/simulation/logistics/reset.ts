@@ -1,3 +1,4 @@
+import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { COLS, ROWS } from '@/data/balance'
 import { recordBuildingWork } from '@/simulation/telemetry'
@@ -9,6 +10,11 @@ export function resetMovement(game: GameState, dt: number) {
     for (let x = 0; x < COLS; x++) {
       const b = getBuildingAt(game, x, y)
       if (!b) continue
+      if (isContainer(b)) {
+        b.meterDt = dt
+        b.faceRates = undefined
+        b.gasFaceRates = undefined
+      }
       if (b.flowWarning) b.flowWarning = undefined
       if (b.type === 'vent') {
         b.venting = false

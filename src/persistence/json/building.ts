@@ -234,9 +234,16 @@ export function restoreBuilding(record: ParsedBuilding): Building {
     if (hasRotor(b)) {
       b.smoothKW = r.stage.rotor
       const part = generators[b.type]
-      if (part.spinRate && b.smoothKW)
-        b.genKW = Math.round(Math.min(part.ratedKW * 1.25, b.smoothKW * part.efficiency))
+      if (part.spinRate && b.smoothKW) {
+        const power = Math.min(part.ratedKW * 1.25, b.smoothKW * part.efficiency)
+        b.genKW = b.type === 'hydro_turbine' ? power : Math.round(power)
+      }
     }
+  }
+  if (r.sensorTag) b.sensorTag = r.sensorTag
+  if (r.manualStop) {
+    if (!isActuator(b) || b.type === 'valve' || r.ctrl) throw Error('手动停机状态无效')
+    b.manualStop = true
   }
   if (isActuator(b) && r.ctrl) {
     if (!validControl(r.ctrl)) throw new Error('自动控制阈值无效')

@@ -33,6 +33,7 @@ export function setupStarterFactory(
   game.progress.orderProgress = 0
   game.progress.stageIndex = 0
   game.progress.stageProg = {}
+  game.progress.studies = undefined
   game.progress.activePerks = []
   game.progress.pendingPerkChoices = []
   game.progress.freeContracts = []

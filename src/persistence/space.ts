@@ -7,7 +7,8 @@ import { layer } from '@/simulation/fluid/liquids'
 import { setLayers } from '@/simulation/space/matter'
 import { solidStock } from '@/simulation/fluid/solids'
 import * as v from 'valibot'
-import type { Building } from '@/core/types/building'
+import { validControl } from '@/simulation/fluid/control'
+import type { Building, SignalControl } from '@/core/types/building'
 import type { GameState, RuntimeState, WorldState } from '@/core/types/game'
 import { AREA } from '@/data/atmosphere'
 import { COLS, PUMP_RATE_LS } from '@/data/balance'
@@ -33,7 +34,7 @@ import {
 } from '@/world/space/geometry'
 import { getBuildingAt, setBuildingAt, getOre, isHub } from '@/world/grid'
 import { restoreAir, saveAir } from './air'
-import { building, type SavedBuilding } from './json/schema'
+import { building, sensorTag, signalControl, type SavedBuilding } from './json/schema'
 import { restoreBuilding } from './json/building'
 import { restoreModules, saveModules } from './modules'
 
@@ -83,7 +84,7 @@ const waterMap = v.object({
   ),
 })
 const format = v.object({
-  version: v.picklist([1, 2, 3, 4, 5]),
+  version: v.picklist([1, 2, 3, 4, 5, 6]),
   replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
@@ -169,7 +170,9 @@ const format = v.object({
         cell: count,
         dir: v.picklist([0, 1, 2, 3, 4, 5]),
         material: v.picklist(['iron', 'copper', 'insulated']),
-        fitting: v.picklist(['wall', 'valve', 'inlet', 'outlet', 'pipe', 'heat']),
+        fitting: v.picklist(['wall', 'valve', 'inlet', 'outlet', 'tap', 'pipe', 'heat']),
+        sensorTag,
+        control: signalControl,
         height: ratio,
         span: v.optional(ratio),
         opening: ratio,
@@ -201,6 +204,7 @@ export function saveSpace(
   w: WorldState,
   runtime: RuntimeState,
   save: (b: Building, x: number, y: number) => SavedBuilding,
+  signal: (c: SignalControl) => SignalControl,
 ) {
   const s = w.space
   if (!s.enabled) return
@@ -227,8 +231,10 @@ export function saveSpace(
   }
   const panels = Array.from(
     s.panels.values(),
-    ({ cell, dir, material, fitting, opening, height, span, temp, thickness, paid }) => ({
+    ({ cell, dir, material, fitting, opening, height, span, temp, thickness, paid, sensorTag, control }) => ({
       cell,
+      sensorTag,
+      control: control && signal(control),
       dir,
       material,
       fitting,
@@ -241,7 +247,15 @@ export function saveSpace(
     }),
   )
   return {
-    version: s.replacedRocks?.size ? 5 : s.scale === METRIC ? 4 : s.hydrology ? 3 : 2,
+    version: panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
+      ? 6
+      : s.replacedRocks?.size
+        ? 5
+        : s.scale === METRIC
+          ? 4
+          : s.hydrology
+            ? 3
+            : 2,
     replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
@@ -274,14 +288,20 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 5
+    raw.version > 6
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
   const w = game.world,
     s = w.space
-  const extended = data.version === 5
-  if (extended ? !data.replacedRocks?.length || !data.scale : data.replacedRocks !== undefined)
+  const extended = data.version >= 5
+  const hasHydraulicPanel = data.panels.some((p) => p.fitting === 'tap' || p.control || p.sensorTag)
+  if ((data.version === 6) !== hasHydraulicPanel) throw Error('水利接口与存档版本不符')
+  if (
+    extended
+      ? !data.scale || (data.version === 5 && !data.replacedRocks) || data.replacedRocks?.length === 0
+      : data.replacedRocks !== undefined
+  )
     throw Error('地表材质与存档版本不符')
   if (
     data.version === 4 || (extended && data.scale === METRIC)
@@ -403,6 +423,8 @@ export function parseSpace(game: GameState, raw: unknown) {
       (solid(w, p.cell) || (solid(w, other) && !(p.fitting === 'valve' && lakeCell(w, other))))
     )
       throw Error('接口与地形冲突')
+    if (p.control && (p.fitting !== 'valve' || !p.control.probe || !validControl(p.control)))
+      throw Error('闸门控制参数无效')
     s.panels.set(key, p)
   }
   return data

@@ -1,4 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { stepHydraulics } from '@/simulation/hydraulics/solve'
+import { row } from './hyd-helpers'
 import { drySite } from '../../scripts/metric-sites'
 import { addLiquid } from '@/simulation/space/matter'
 import { expect, test } from 'vitest'
@@ -46,6 +48,13 @@ test('D1–D5 实际物质库、送液链路、相界、管口筛选、跨版本
   expect(melt.id).toBe(id)
   expect(pair?.gas).toBe(gas)
   if (gas) expect(GAS_KEYS).toContain(gas)
+  // The randomly named registry trial also goes through the physical
+  // liquid socket. No test-only substance table in the hydraulic solver.
+  const rig = row(0, 0)
+  addLiquid(rig.s, at(), { [key]: 1200 }, 25)
+  stepHydraulics(rig.g, 1 / 30)
+  expect(rig.a.fluids[key]).toBeGreaterThan(0)
+  expect(rig.a.fluids[key]! + liquidAt(rig.s, at())).toBeCloseTo(1200, 7)
   const g = lab(),
     cell = at(),
     upper = at(0, 0, 1)

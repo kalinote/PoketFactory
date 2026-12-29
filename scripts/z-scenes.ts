@@ -30,6 +30,9 @@ export async function scene(name: string) {
     }
     for (let z = s.minZ; z <= s.maxZ; z++) atLevel(game, z)
     if (game.world.space.levels.size) throw Error('观察空层产生了设备层')
+  } else if (name.startsWith('hyd-')) {
+    const { waterScene } = await import('./hyd-scenes')
+    applyCandidate(game, waterScene(name))
   } else if (['river', 'dam', 'surge'].includes(name)) {
     const g = river()
     if (name === 'river') earthworks(g)
@@ -104,6 +107,7 @@ export async function scene(name: string) {
     settled = () => ids.every((id) => Math.abs(readAir(game, id).pressure / 1.01325 - 1) < 0.02)
   } else throw Error('未知场景 ' + name)
   game.emit({ type: 'restored' })
+  if (name === 'hyd-bank') name = 'dam'
   if (['river', 'dam', 'surge', 'all'].includes(name)) {
     const focus = name === 'all' ? [19, 20] : name === 'river' ? [26, 36] : [41, 42]
     cam.zoom = name === 'river' ? 0.65 : 1

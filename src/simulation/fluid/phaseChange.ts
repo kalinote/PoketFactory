@@ -90,8 +90,12 @@ export function exchangePhases(
   // A short pipe can flash its entire charge. Tanks exchange across a limited surface.
   const rate = spec.phaseRate * dt
   const headspace = (deltaL: number) => Math.max(spec.minHeadspaceL, cap - occupied + deltaL)
+  // A continuous column can be under suction at its crest. Retain the
+  // previous hydraulic boundary for the flash calculation. Tanks and
+  // ordinary free-draining lines keep their atmospheric lower bound.
+  const floor = !tank && b.head?.filled ? Math.max(-P_ATM_BAR, Math.min(0, b.pressure)) : 0
   const pressure = (sl: number, temp = b.temp, deltaL = 0) =>
-    Math.min(maxBar, Math.max(0, gasPressure(sl, headspace(deltaL), temp) - P_ATM_BAR))
+    Math.min(maxBar, Math.max(floor, gasPressure(sl, headspace(deltaL), temp) - P_ATM_BAR))
   const gauge = () => (tank ? pressure(gas) : Math.max(pressure(gas), b.pressure || 0))
   const absolute = () => gauge() + P_ATM_BAR
   const batches = [

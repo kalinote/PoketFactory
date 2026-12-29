@@ -29,6 +29,10 @@ export function bindUiInspectorTabs() {
   }
   element('fixIssue').onclick = () => {
     const action = element('fixIssue').dataset.action
+    if (action === 'trace') {
+      element('lineTrace', 'button').click()
+      return
+    }
     if (action === 'air') {
       element('btnAirView', 'button').click()
       return

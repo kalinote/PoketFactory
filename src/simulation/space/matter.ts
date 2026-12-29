@@ -2,6 +2,7 @@ import type { GameState, WorldState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { LiquidLayer, Space, WaterBoundary } from '@/core/types/space'
 import { depositAt, intakePoint } from '@/world/space/geometry'
+import { mixtureCapacity } from '../thermal/physics'
 import { fluidEnthalpy } from '../fluid/balance'
 import { readAir, storeAir } from '../environment/air'
 import { addAmounts, byDensity, layer, liquidLayers, scaled } from '../fluid/liquids'
@@ -48,14 +49,8 @@ export function addLiquid(s: Space, id: number, fluids: Amounts, temp: number, s
   setLayers(s, id, layers)
 }
 
-export interface Sample {
-  fluids: Amounts
-  temp: number
-  liters: number
+export interface Sample extends LiquidLayer {
   available: number
-  viscosity: number
-  density: number
-  group: string
 }
 
 // Height expressed as L above the floor. A point outlet samples the layer
@@ -100,6 +95,7 @@ export function bookBoundary(
   addAmounts(b.stock, fluids, n / total)
   addAmounts(s.materials[out ? 'out' : 'in'], fluids, n / total)
   s.ledger[out ? 'lakeOut' : 'lakeIn'] += n
+  if (b.kind !== 'legacy') s.meters?.push({ kind: 'source', id: b.xy, liters: out ? -n : n })
   s.ledger[out ? 'carriedOut' : 'carriedIn'] += energy
 }
 export function pumpSample(w: WorldState, id: number) {
@@ -134,7 +130,14 @@ export function takeLiquid(g: GameState, id: number, part: Sample, liters: numbe
     if (remaining <= before * 1e-14) delete left[key]
     else left[key] = remaining
   }
-  replaceLayer(s, id, current, left, current.temp)
+  // A closed loop may have returned hot liquid since this draw was
+  // sampled. Debit the sampled heat too, keeping the return heat here.
+  const remaining = current.temp === part.temp ? 0 : mixtureCapacity(left)
+  const temp =
+    remaining > 1e-10
+      ? current.temp + ((current.temp - part.temp) * ((part.capacity * n) / part.liters)) / remaining
+      : current.temp
+  replaceLayer(s, id, current, left, temp)
   return n
 }
 
@@ -145,8 +148,10 @@ export function recordLiquid(
   liters: number,
   total: number,
   temp: number,
+  id?: number,
 ) {
   if (!(liters > 0)) return
+  if (id !== undefined) s.meters?.push({ kind: 'pipe', id, liters: dir === 'in' ? liters : -liters })
   addAmounts(s.materials[dir], part, liters / total)
   s.ledger[dir === 'in' ? 'carriedIn' : 'carriedOut'] += (fluidEnthalpy(part, temp) * liters) / total
   if (dir === 'in') s.ledger.pipeIn += liters

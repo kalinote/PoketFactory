@@ -2,7 +2,7 @@ import { pixelRatio } from '@/rendering/detail'
 import { METRIC, stepLength, SLOPE_DEG } from '@/data/scale'
 import { pathMetrics } from '@/world/space/lines'
 import { profileSegment } from '@/rendering/route-section'
-import { estimatePressure } from '@/world/routing/estimate'
+import { routeHead } from '@/world/routing/estimate'
 import { game } from '@/app/session'
 import { isBeltType, isDragPipeTool } from '@/buildings/kinds'
 import { formatLevel } from '@/data/structure'
@@ -54,7 +54,7 @@ export function review(route: RoutePlan | null) {
   refreshReview()
 }
 
-function plot(route: RoutePlan) {
+function plot(route: RoutePlan, crest?: number, limit?: number) {
   const o = route.order!
   const c = element('routeProfile', 'canvas')
   c.hidden = !o.ids.length
@@ -108,10 +108,31 @@ function plot(route: RoutePlan) {
   ctx.lineWidth = 2
   ctx.setLineDash([4, 4])
   ctx.stroke()
+  ctx.setLineDash([])
   for (const i of [0, points.length - 1]) {
     ctx.beginPath()
     ctx.fillStyle = '#fff8cd'
     ctx.arc(x(i), y(points[i]!.z + 0.25), 3, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (const [id, color] of [
+    [crest, '#ffcd71'],
+    [limit, '#ff998a'],
+  ] as const) {
+    if (id === undefined) continue
+    const i = o.ids.indexOf(id)
+    if (i < 0) continue
+    const cx = x(i),
+      cy = y(points[i]!.z + 0.25)
+    ctx.beginPath()
+    ctx.fillStyle = color
+    if (color === '#ffcd71') {
+      ctx.moveTo(cx, Math.max(cy - 3, 9))
+      ctx.lineTo(cx - 5, Math.max(cy - 11, 1))
+      ctx.lineTo(cx + 5, Math.max(cy - 11, 1))
+    } else {
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2)
+    }
     ctx.fill()
   }
 }
@@ -137,12 +158,17 @@ export function refreshReview() {
     line.textContent = pieces.join(' · ')
     summary.appendChild(line)
   }
-  const head = !error && estimatePressure(game, o)
+  const head = error ? undefined : routeHead(game, o)
   if (head) {
     const line = document.createElement('span')
     line.className = 'route-hydraulics'
-    line.textContent =
-      head.warning ?? Math.round(head.flow!) + ' L/s · 预计余压 ' + head.remaining!.toFixed(2) + ' bar'
+    const parts = ['最高 ' + formatLevel(heightOf(head.highest))]
+    if (head.warning)
+      parts.push(head.warning + (head.limit !== undefined ? ' ' + formatLevel(heightOf(head.limit)) : ''))
+    else if (head.flow !== undefined)
+      parts.push(Math.round(head.flow) + ' L/s · 预计余压 ' + head.remaining!.toFixed(2) + ' bar')
+    else if (head.available !== undefined) parts.push('静压差 ' + head.available.toFixed(3) + ' bar')
+    line.textContent = parts.join(' · ')
     line.classList.toggle('limited', !!head.warning)
     summary.appendChild(line)
   }
@@ -150,5 +176,5 @@ export function refreshReview() {
   const ok = element('routeConfirm', 'button')
   ok.disabled = !!error
   ok.textContent = '铺设' + (o.cost ? ' $' + o.cost : '')
-  plot(route)
+  plot(route, head?.highest, head?.limit)
 }

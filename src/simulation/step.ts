@@ -2,17 +2,20 @@ import { finishInclines, type BeltArrival } from './logistics/belt'
 import { propagateSpatialPressure } from './fluid/pressure'
 import { cellId } from '@/world/space/geometry'
 import { stepSpatialHeat } from './space/thermal'
+import { stepHydraulics } from './hydraulics/solve'
+import type { Circuit } from './hydraulics/graph'
 import { stepPorts } from './space/ports'
 import { stepLiquids } from './space/liquid'
 import { atLevel, occupiedLevels } from '@/world/space/levels'
 import type { GameState } from '@/core/types/game'
+import { observeStudies } from '@/progression/engineering'
 import { tickStageSteadyGoals } from '@/progression/stages'
 import { recoverFunds } from '@/simulation/economy'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { stepMedia } from './environment/media'
 import { updateIntakes } from '@/simulation/environment/intake'
 import { stepEnvironmentTemperature } from '@/simulation/environment/temperature'
-import { sampleControls } from '@/simulation/fluid/control'
+import { sampleAllControls } from '@/simulation/fluid/control'
 import { updateDevices } from '@/simulation/fluid/devices'
 import { transferFluids } from '@/simulation/fluid/flow'
 import { applyPressureHeat, propagatePressure, updatePressure } from '@/simulation/fluid/pressure'
@@ -32,9 +35,12 @@ export function stepSimulation(game: GameState, dt: number) {
   game.runtime.beltAnimTime += dt
   recoverFunds(game, dt)
   const worlds = occupiedLevels(game.world)
+  if (game.progress.studies?.length) game.world.space.meters = []
+  for (const world of sampleAllControls(game, worlds, dt)) recomputePowerGrid(atLevel(game, world.level))
   const ready = []
   const seeds: number[] = []
   const arrivals: BeltArrival[] = []
+  const pumpReports = new Map<number, () => void>()
   for (const world of worlds) {
     const local = atLevel(game, world.level)
     // Suppress positional effects belonging to a hidden slice.
@@ -47,20 +53,26 @@ export function stepSimulation(game: GameState, dt: number) {
               if (!('x' in event)) source.emit(event)
             },
           }
-    const prev = prepareMachinery(plane, dt, seeds, arrivals)
+    const prev = prepareMachinery(plane, dt, seeds, arrivals, pumpReports)
     ready.push({ plane, prev })
   }
   if (arrivals.length) finishInclines(game, arrivals, dt)
-  if (seeds.length) propagateSpatialPressure(game, seeds)
-  for (const { plane, prev } of ready) stepMachinery(plane, dt, prev)
+  if (seeds.length) propagateSpatialPressure(game, seeds.slice())
+  const circuit = stepHydraulics(game, dt, pumpReports.keys())
+  for (const finish of pumpReports.values()) finish()
+  for (const { plane, prev } of ready) stepMachinery(plane, dt, prev, circuit)
   if (game.world.space.enabled) {
     if (game.world.space.joints.size) conductInclines(game, dt)
-    stepPorts(game, dt)
+    stepPorts(game, dt, circuit)
     stepLiquids(game, dt)
     stepSpatialHeat(game, dt)
   }
   stepMedia(game, dt)
   for (const world of worlds) stepEnvironmentTemperature(atLevel(game, world.level), dt)
+  if (game.world.space.meters) {
+    observeStudies(game, dt)
+    game.world.space.meters = undefined
+  }
   tickStageSteadyGoals(game, dt)
   game.runtime.telemetryAccum += dt
   if (game.runtime.telemetryAccum >= 1) {
@@ -71,13 +83,18 @@ export function stepSimulation(game: GameState, dt: number) {
   game.emit({ type: 'tick' })
 }
 
-function prepareMachinery(game: GameState, dt: number, seeds: number[], arrivals: BeltArrival[]) {
+function prepareMachinery(
+  game: GameState,
+  dt: number,
+  seeds: number[],
+  arrivals: BeltArrival[],
+  pumpReports: Map<number, () => void>,
+) {
   resetMovement(game, dt)
   // One row-major pass per stage. A cell can observe a neighbour changed earlier this tick.
   updateProduction(game, dt, arrivals)
   const prevPressures = updatePressure(game, dt)
-  if (sampleControls(game)) recomputePowerGrid(game)
-  const pressureSeeds = pumpWater(game, dt)
+  const pressureSeeds = pumpWater(game, dt, pumpReports)
   updateIntakes(game, dt)
   if (game.world.space.enabled) {
     for (const { x, y } of pressureSeeds) seeds.push(cellId(x, y, game.world.level))
@@ -85,8 +102,13 @@ function prepareMachinery(game: GameState, dt: number, seeds: number[], arrivals
   return prevPressures
 }
 
-function stepMachinery(game: GameState, dt: number, prevPressures: ReturnType<typeof updatePressure>) {
-  const { thermalConduits, regulatorPowerChanged } = updateDevices(game, dt)
+function stepMachinery(
+  game: GameState,
+  dt: number,
+  prevPressures: ReturnType<typeof updatePressure>,
+  circuit?: Circuit,
+) {
+  const { thermalConduits, regulatorPowerChanged } = updateDevices(game, dt, circuit)
   solveConduction(game, thermalConduits, dt)
   if (regulatorPowerChanged) {
     recomputePowerGrid(game)

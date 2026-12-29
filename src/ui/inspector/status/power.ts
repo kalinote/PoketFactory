@@ -64,11 +64,24 @@ export function showPowerStatus(b: Building, { x, y, el, effEl, tagEl, rateEl }:
     tagEl.textContent = b.stateTag || '待机'
     rateEl.textContent = `+${formatPower(kw)} / 最高 ${formatPower(TURBINE_MAX_KW)}`
   } else if (b.type === 'hydro_turbine') {
-    const kw = Math.round(b.genKW || 0)
+    const kw = b.genKW || 0
+    if (b.runner) {
+      const h = b.runner
+      const used = b.energy?.usedKW ?? 0
+      const net = used - h.pumpKW
+      el.textContent = h.rate
+        ? `实流 ${h.rate.toFixed(1)} L/s · 轮前后压差 ${(h.inlet - h.outlet).toFixed(3)} bar · 发电 ${formatPower(kw)}`
+        : h.reason
+      effEl.textContent = h.rate ? '低水头' : kw ? '滑行' : '停流'
+      effEl.className = 'eff-pill ' + (net > 0 ? 'eff-high' : 'eff-mid')
+      tagEl.textContent = `带载 ${formatPower(used)} · 同管泵耗 ${formatPower(h.pumpKW)}`
+      rateEl.textContent = `净功率 ${net < 0 ? '−' : ''}${formatPower(Math.abs(net))}`
+      return
+    }
     el.textContent =
       kw > 0
         ? `进液 ${(b.lastInPress || 0).toFixed(1)}bar · 压差发电 +${formatPower(kw)}`
-        : '后接高压液管 · 前接低压液管或兼容水体'
+        : '后接高位池液管 · 箭头朝下游管或水池'
     effEl.textContent = Math.round((kw / HYDRO_MAX_KW) * 100) + '%'
     effEl.className = 'eff-pill ' + (kw >= 25 ? 'eff-high' : kw > 0 ? 'eff-mid' : 'eff-low')
     tagEl.textContent = b.stateTag || '待机'

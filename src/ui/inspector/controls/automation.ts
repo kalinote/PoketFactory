@@ -1,14 +1,12 @@
+import { isStopped } from '@/buildings/kinds'
 import { game } from '@/app/session'
-import type { Actuator, Building, Signal, SignalControl } from '@/core/types/building'
-import { COLS, ROWS } from '@/data/balance'
-import { BUILDING_NAMES } from '@/data/buildings'
+import type { Actuator, Building } from '@/core/types/building'
+import { wire } from '@/ui/wiring'
 import { saveGame } from '@/persistence/local'
 import { render } from '@/rendering/renderer'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
-import { readSignal, sampleControl, signals, SIGNAL_LIST, validControl } from '@/simulation/fluid/control'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { showToast, updateHUD } from '@/ui/hud'
-import { getBuildingAt } from '@/world/grid'
 import type { ControlContext } from './context'
 
 function commit({ refresh }: ControlContext) {
@@ -64,111 +62,20 @@ export function addFlowMode(b: Building<'regulator' | 'heat_exchanger'>, view: C
 }
 
 export function addAutomation(b: Actuator, view: ControlContext) {
-  const current = b.control
-  const toggle = button(current ? '已启用自动控制' : '自动控制', !!current)
-  toggle.setAttribute('aria-expanded', 'false')
-  view.controls.appendChild(toggle)
-  const form = document.createElement('div')
-  form.className = 'signal-editor'
-  form.hidden = true
-  view.controls.appendChild(form)
-  toggle.onclick = () => {
-    form.hidden = !form.hidden
-    toggle.setAttribute('aria-expanded', String(!form.hidden))
-    if (form.hidden) return
-    form.replaceChildren()
-    const field = (name: string, tag: 'input' | 'select') => {
-      const label = document.createElement('label')
-      label.textContent = name
-      const el = document.createElement(tag)
-      el.setAttribute('aria-label', name)
-      label.appendChild(el)
-      form.appendChild(label)
-      return el
-    }
-    const kind = field('信号', 'select') as HTMLSelectElement
-    for (const key of SIGNAL_LIST) kind.add(new Option(signals[key].name, key))
-    kind.value =
-      current?.signal ??
-      (b.type === 'steam_trap' || b.type === 'pump'
-        ? 'level'
-        : b.type === 'regulator'
-          ? 'pressure'
-          : 'temperature')
-    const sensor = field('监测设备', 'select') as HTMLSelectElement
-    const polarity = field('启停条件', 'select') as HTMLSelectElement
-    polarity.add(new Option('高启低停', 'high'))
-    polarity.add(new Option('低启高停', 'low'))
-    polarity.value = (current?.above ?? b.type !== 'pump') ? 'high' : 'low'
-    const low = field('下限', 'input') as HTMLInputElement
-    const high = field('上限', 'input') as HTMLInputElement
-    const hint = document.createElement('small')
-    form.appendChild(hint)
-    function listSources() {
-      const signal = kind.value as Signal
-      const def = signals[signal]
-      const options = []
-      for (let y = 0; y < ROWS; y++)
-        for (let x = 0; x < COLS; x++) {
-          const src = getBuildingAt(game, x, y)
-          if (!src || src === b) continue
-          const v = readSignal(game, x, y, signal)
-          if (v === null) continue
-          options.push({
-            x,
-            y,
-            d: Math.abs(x - view.x) + Math.abs(y - view.y),
-            label: `${BUILDING_NAMES[src.type]} (${x + 1},${y + 1}) · ${+v.toFixed(1)}${def.unit}`,
-          })
-        }
-      sensor.replaceChildren()
-      for (const o of options.sort((a, b) => a.d - b.d))
-        sensor.add(new Option(o.label, String(o.y * COLS + o.x)))
-      if (current?.signal === signal) sensor.value = String(current.y * COLS + current.x)
-      for (const input of [low, high]) {
-        input.type = 'number'
-        input.step = '0.1'
-        input.min = String(def.min)
-        input.max = String(def.max)
-      }
-      low.value = String(current?.signal === signal ? current.low : def.low)
-      high.value = String(current?.signal === signal ? current.high : def.high)
-      hint.textContent = options.length
-        ? `单位 ${def.unit} · 两个阈值之间保持原状态`
-        : '请先建造能提供此信号的设备'
-    }
-    kind.onchange = listSources
-    listSources()
-    const apply = button('应用控制', true)
-    apply.onclick = () => {
-      const n = Number(sensor.value)
-      const c: SignalControl = {
-        signal: kind.value as Signal,
-        x: n % COLS,
-        y: Math.floor(n / COLS),
-        above: polarity.value === 'high',
-        low: low.valueAsNumber,
-        high: high.valueAsNumber,
-        running: current?.running ?? false,
-      }
-      if (sensor.value === '' || readSignal(game, c.x, c.y, c.signal) === null)
-        return showToast('请选择有效的监测设备')
-      if (!validControl(c)) return showToast('下限须小于上限，且最多保留一位小数')
-      if (b.type === 'valve' && !b.flowRate) b.flowRate = b.lastOpenRate || 1
-      b.control = c
-      sampleControl(game, b)
+  const toggle = button(
+    b.control ? (b.control.manual ? '自动控制已暂停' : '已启用自动控制') : '自动控制',
+    !!b.control,
+  )
+  toggle.onclick = () => wire(b, { x: view.x, y: view.y, z: game.world.level }, () => view.refresh())
+  view.controls.append(toggle)
+  if (b.type !== 'valve' && (!b.control || b.control.manual)) {
+    const stopped = isStopped(b)
+    const manual = button(stopped ? '手动启动' : '手动停机', stopped)
+    manual.onclick = () => {
+      if (b.control) b.control.running = stopped
+      else b.manualStop = stopped ? undefined : true
       commit(view)
     }
-    form.appendChild(apply)
-    if (current) {
-      const disable = button('恢复手动')
-      disable.onclick = () => {
-        b.control = undefined
-        b.signalValue = undefined
-        commit(view)
-      }
-      form.appendChild(disable)
-    }
-    form.scrollIntoView({ block: 'nearest' })
+    view.controls.append(manual)
   }
 }

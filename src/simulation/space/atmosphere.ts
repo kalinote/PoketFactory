@@ -306,6 +306,7 @@ export function mixSpatialAir(game: GameState) {
   for (const id of detailedCells(s, false)) active.add(id)
   for (const id of s.deposits.keys()) active.add(id)
   for (const p of surfaces(s).vents) {
+    p.gasRate = 0
     if (p.medium !== 'liquid') {
       p.rate = 0
       p.medium = 'gas'
@@ -339,8 +340,9 @@ export function mixSpatialAir(game: GameState) {
     record(a.flow, d, net)
     record(b.flow, opposite[d], -net)
     const panel = panelAt(s, a.air.id, d)
-    if (panel) {
-      panel.rate = (a.air.id === panel.cell ? net : -net) / MIX_STEP
+    if (panel) panel.gasRate = (a.air.id === panel.cell ? net : -net) / MIX_STEP
+    if (panel && panel.medium !== 'liquid') {
+      panel.rate = panel.gasRate ?? 0
       panel.medium = 'gas'
       const sign = (a.air.id === panel.cell ? 1 : -1) / MIX_STEP
       portMeter(panel, a.air.fractions, sign * forward, b.air.fractions, -sign * back)

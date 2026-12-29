@@ -1,3 +1,4 @@
+import { validStudy } from '@/progression/engineering'
 import { waterMount } from '@/world/space/lines'
 import { parseSpace, restoreLevels } from '../space'
 import { createGame } from '@/core/state'
@@ -75,6 +76,14 @@ export function restoreJson(raw: string) {
   if (data.atmosphere !== undefined) restoreAir(candidate, data.atmosphere)
   for (const { id, ...p } of data.media ?? []) restoreParcel(candidate, id, p)
   if (space) restoreLevels(candidate, space)
+  if (data.studies) {
+    if (
+      new Set(data.studies.map((p) => p.kind)).size !== data.studies.length ||
+      !data.studies.every((p) => validStudy(world.space, p))
+    )
+      throw Error('工程观测数据无效')
+    progress.studies = data.studies
+  }
   placeMissing(candidate, missing)
   return candidate
 }

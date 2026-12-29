@@ -67,9 +67,9 @@ export function stepTurbine(game: GameState, x: number, y: number, b: Building<'
     }
     if (moved > 0) {
       input.debit(moved)
+      const flow = moved / dt
+      b.lastFlowSLs = flow
       if (driving) {
-        const flow = moved / dt
-        b.lastFlowSLs = flow
         b.lastThermalKW = +(flow * sensible).toFixed(1)
         b.lastPressKW = +(flow * head).toFixed(1)
         work = flow * (sensible + head)

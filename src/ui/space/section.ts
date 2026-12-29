@@ -5,7 +5,8 @@ import { joint, lineFamily, postAt } from '@/world/space/lines'
 import { GRAVITY_BAR } from '@/simulation/fluid/liquids'
 import { readAir } from '@/simulation/environment/air'
 import { surface } from '@/simulation/space/liquid'
-import { aperture, clearFace, roomOpening } from '@/world/space/links'
+import { showSpill } from './hydraulics'
+import { aperture, clearFace, roomOpening, slot } from '@/world/space/links'
 import { FLUIDS } from '@/data/fluids'
 import {
   adjacent,
@@ -235,8 +236,9 @@ export function drawSlice() {
           ctx.fillStyle = panel.opening ? '#89ffb7' : '#ff826b'
           if (d >= 4) ctx.fillRect(x + dx / 2 - 5, yy - 2, 10, 8)
           else {
-            const height = Math.max(6, (panel.span ?? 0) * dy)
-            ctx.fillRect(edge - 2, y + (1 - panel.height) * dy - height / 2, 8, height)
+            const { lo, hi } = slot(panel)
+            const height = Math.max(6, (hi - lo) * dy)
+            ctx.fillRect(edge - 2, y + (1 - (lo + hi) / 2) * dy - height / 2, 8, height)
           }
         }
       }
@@ -254,6 +256,28 @@ export function drawSlice() {
       ctx.strokeStyle = '#ffcd77'
       ctx.lineWidth = 2
       ctx.strokeRect(pad, y + 1, cols * dx, dy - 2)
+    }
+  }
+  const spill = showSpill(cellId(f.x, f.y, w.level))
+  const note = element('zSill')
+  note.hidden = !spill
+  if (spill) {
+    note.textContent = spill.levels + ' · ' + spill.tip + ' ›'
+    note.title = spill.address
+    const axis = ws.axis
+    const cross = axis === 'x' ? 'y' : 'x'
+    const offset = spill.pos[axis] - pos(0)[axis]
+    if (spill.pos[cross] === f[cross] && offset >= 0 && offset < cols) {
+      const sx =
+        pad + (offset + (spill.sill.dir === sides[0] ? 0 : spill.sill.dir === sides[1] ? 1 : 0.5)) * dx
+      const sy = (top + 1 - spill.height) * dy
+      ctx.fillStyle = '#ffce6d'
+      ctx.beginPath()
+      ctx.moveTo(sx, sy)
+      ctx.lineTo(sx - 10, sy - 14)
+      ctx.lineTo(sx + 10, sy - 14)
+      ctx.fill()
+      ctx.fillRect(sx - 13, sy - 2, 26, 4)
     }
   }
   // Draw real connections after all cell fills so an adjacent slope

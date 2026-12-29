@@ -1,3 +1,5 @@
+import { refreshProjects } from '@/ui/projects'
+import { updateSelection } from '@/ui/selection'
 import { refreshWorkshop } from '@/ui/space/panel'
 import { refreshAirPanel } from '@/ui/air'
 import { frameStarter, frameStructures } from '@/ui/guidance'
@@ -61,6 +63,8 @@ export function startGame() {
       render(visualDt)
       refreshAirPanel(timestamp)
       refreshWorkshop(timestamp)
+      updateSelection(timestamp)
+      refreshProjects(timestamp)
       renderObservation(visualDt)
     } catch (error) {
       console.error('[loop]', error)

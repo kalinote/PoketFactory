@@ -1,3 +1,4 @@
+import { trackTransfer } from './meter'
 import { blocksPlanar } from '@/world/space/geometry'
 import { resolveFluidSourceAcrossBridge, resolveThroughBridge } from '@/buildings/connections'
 import { getTankHost } from '@/buildings/tanks'
@@ -87,7 +88,10 @@ export function stagePorts(game: GameState, x: number, y: number, b: IntakeMachi
       if (left < 1e-8) delete source.fluids[key]
       else source.fluids[key] = left
     }
-    if (!source.isDirect) syncLegacyFluidFields(source)
+    if (!source.isDirect) {
+      trackTransfer(source, b.dir, total * fraction, kind === 'gas')
+      syncLegacyFluidFields(source)
+    }
   }
   return {
     source,

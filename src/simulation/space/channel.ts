@@ -18,7 +18,7 @@ import {
 } from '@/world/space/geometry'
 import { getFluidPhasePoints } from '../fluid/properties'
 import { drive, transfer, landingHead, type Momentum } from './momentum'
-import { mobility, layer, scaled } from '../fluid/liquids'
+import { mobility, layer, scaled, addAmounts } from '../fluid/liquids'
 import { absorption } from '../fluid/solutions'
 import { measure } from './current'
 import { addLiquid } from './matter'
@@ -179,6 +179,35 @@ function resize(s: Space, c: Column) {
   if (c.variable) delta = -(c.sent ?? 0)
   else if (c.incoming) for (const parcel of c.incoming) delta -= parcel.liters
   let n = (c.dry ? 0 : fluid.liters) + delta
+  // Most surface transfers stay within a single miscible layer. Mix
+  // the immutable incoming parcels with the retained fraction once,
+  // rather than sorting and rebuilding the same cell for every face.
+  // Cross-storey transfers still split at the actual floor and ceiling.
+  if (c.incoming && !c.dry && n >= 0 && n < cap) {
+    let total = n
+    for (const part of c.incoming) {
+      if (part.fluid.group !== fluid.group) {
+        total = Infinity
+        break
+      }
+      total += part.liters
+    }
+    if (total <= cap && total > 0) {
+      const stock = n > 0 ? scaled(fluid.fluids, n / fluid.liters) : {}
+      let temp = fluid.temp,
+        capacity = fluid.capacity * (n / fluid.liters)
+      for (const part of c.incoming) {
+        const ratio = part.liters / part.fluid.liters
+        const heat = part.fluid.capacity * ratio
+        addAmounts(stock, part.fluid.fluids, ratio)
+        capacity += heat
+        temp += ((part.fluid.temp - temp) * heat) / capacity
+      }
+      const mixed = layer(stock, temp)
+      s.liquids.set(id, { liters: mixed.liters, layers: [mixed] })
+      return
+    }
+  }
   if (delta) {
     if (n <= 0) {
       s.liquids.delete(id)

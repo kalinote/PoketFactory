@@ -1,8 +1,11 @@
+import { game } from '@/app/session'
 import { describeBlend } from '@/buildings/ports'
 import { getFluidTotal } from '@/simulation/fluid/properties'
 import { HEAT_TO_KW } from '@/data/balance'
 import { ITEMS } from '@/data/items'
 import { isChamber, isConduit, isTankBuilding } from '@/buildings/guards'
+import { formatLevel } from '@/data/structure'
+import { controlPoint, measure } from '@/simulation/fluid/probes'
 import { isActuator, signals } from '@/simulation/fluid/control'
 import type { Building, StreamReading, ThermalReport } from '@/core/types/building'
 import { FLUIDS } from '@/data/fluids'
@@ -125,9 +128,15 @@ export function updateHeatReport(b: Building) {
     const { name, unit } = signals[c.signal]
     panel.hidden = false
     const value = b.signalValue
-    const reading = value === null ? '信号丢失' : value === undefined ? '等待读数' : +value.toFixed(1) + unit
+    const origin = controlPoint(c, game.world.level)
+    const reading =
+      value === null
+        ? (measure(game, origin, c.signal).reason ?? '信号丢失')
+        : value === undefined
+          ? '等待读数'
+          : +value.toFixed(unit === 'bar' ? 4 : 2) + unit
     element('heatTitle').textContent =
-      `${name} (${c.x + 1},${c.y + 1}) · ${reading} · ${c.running ? '允许运行' : '自动停止'}`
+      `${name} ${formatLevel(origin.z)} (${c.x + 1},${c.y + 1}) · ${reading} · ${c.manual ? '手动接管' : c.running ? '允许运行' : '自动停止'}`
     element('heatDetail').textContent = c.above
       ? `≥ ${c.high}${unit} 启动 · ≤ ${c.low}${unit} 停止`
       : `≤ ${c.low}${unit} 启动 · ≥ ${c.high}${unit} 停止`
@@ -168,7 +177,8 @@ export function updateHeatReport(b: Building) {
       if (e.generationKW) power.push('发电 ' + rate(e.generationKW) + ' kW')
       if (e.curtailedKW && e.curtailedKW > 0.05)
         power.push('用电 ' + rate(e.usedKW ?? 0) + ' · 弃电 ' + rate(e.curtailedKW) + ' kW')
-      if (e.heatKW) power.push('余热 ' + rate(e.heatKW) + ' kW')
+      if (e.fluidHeatKW) power.push('入液热 ' + rate(e.fluidHeatKW) + ' kW')
+      if (e.heatKW) power.push((b.type === 'pump' ? '散热 ' : '余热 ') + rate(e.heatKW) + ' kW')
       for (const [k, v] of Object.entries(e.products)) {
         const fluid = FLUIDS[k]
         notes.push(

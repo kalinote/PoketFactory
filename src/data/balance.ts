@@ -50,6 +50,7 @@ export const CHAMBER_BASE_VOL_L = 1200
 export const CHAMBER_EXT_VOL_L = 800
 // L per extension module
 export const PUMP_RATE_LS = 200
+export const GATE_KW = 0.1
 
 export const INTAKE_RATE_LS = 600
 

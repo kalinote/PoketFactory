@@ -1,9 +1,12 @@
 import { CELL_L, TILE_M, LEVEL_M } from '@/data/scale'
 import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
+import { waterworks, waterDiagram, tracking } from './waterworks'
+import { projects } from '@/progression/engineering'
+import { chooseStudy } from '../projects'
 
-// Only explanatory data and drawing primitives. The handbook has no world,
-// tool selection, storage or sample-loading dependencies.
+// The diagrams are explanatory only. A tracker requests explicit
+// measurement points after the book is closed and cannot place anything.
 const guides = [
   [
     '蓄水池',
@@ -78,9 +81,11 @@ const guides = [
     '在剖面里点选管段看高度，再到设备参数查看浸没和热流。若要运货，液底用隧道传送带，每走一格最多升降一层。',
     `抽水上坡每升一层约少 0.10 bar。先查供电、最高点压力和排口背压。排液口最多通过 ${STEAM_TRAP_RATE_LS} L/s。`,
   ],
+  ...waterworks,
 ] as const
 
 function diagram(i: number, mini = false) {
+  if (i >= 8) return waterDiagram(i, mini)
   const heat = [2, 4, 5, 6].includes(i),
     open = i === 0 || i === 6,
     ink = '#b6ccce',
@@ -233,9 +238,11 @@ export function bindStructureBook() {
       ' m。挖空一格可装 ' +
       CELL_L.toLocaleString('zh-CN') +
       ' L。旧厂按检查中的格容计算。</p>' +
+      '<button id="waterIndex">水利工程 · 选址、供液与取功　↓</button>' +
       guides
         .map(
           ([name, sub], i) =>
+            (i === 8 ? '<h3 id="waterGuides">水利工程</h3>' : '') +
             '<button class="structure-entry" data-article="' +
             i +
             '"><span>' +
@@ -282,18 +289,30 @@ export function bindStructureBook() {
       '</ol><p class="structure-tip"><strong>调试提示</strong> ' +
       parts.at(-1) +
       '</p>'
+    const project = tracking[i]
+    if (project) {
+      const watch = document.createElement('button')
+      watch.id = 'trackProject'
+      watch.textContent = '追踪目标 · ' + projects[project].name
+      watch.onclick = () => {
+        book.close()
+        chooseStudy(project)
+      }
+      body.append(watch)
+    }
     body.scrollTop = 0
     back.focus({ preventScroll: true })
   }
   body.onclick = (e) => {
     if (e.target instanceof Element) {
+      if (e.target.closest('#waterIndex')) element('waterGuides').scrollIntoView({ block: 'start' })
       const entry = e.target.closest<HTMLElement>('[data-article]')
       if (entry) detail(Number(entry.dataset.article))
     }
   }
   back.onclick = () => {
     index()
-    body.querySelectorAll('button')[last]?.focus({ preventScroll: true })
+    body.querySelectorAll<HTMLElement>('[data-article]')[last]?.focus({ preventScroll: true })
   }
   element('readStructures').onclick = () => {
     element('recipesModal').classList.remove('show')

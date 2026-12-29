@@ -10,6 +10,7 @@ import { drawCargo } from '@/rendering/items'
 import { drawMachineTile } from '@/rendering/machines'
 import { drawAirOverlay } from './air'
 import { drawOverlays, drawDemolitionOverlay } from '@/rendering/overlays'
+import { drawMeasurements } from './measurements'
 import { drawParticles } from '@/rendering/particles'
 import { drawPipes } from '@/rendering/pipes'
 import { ctx } from '@/rendering/surface'
@@ -76,6 +77,7 @@ export function render(visualDt = 0) {
     drawParticles()
   }
   drawStructure(structure)
+  drawMeasurements()
   if (!ui.airView) drawDemolitionOverlay(w)
   ctx.restore()
 }

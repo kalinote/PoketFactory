@@ -1,7 +1,7 @@
 import { refreshReview } from './routes'
 import { nextTask } from './guidance'
 import { game } from '@/app/session'
-import { formatPower } from '@/core/format'
+import { powerSummary } from '@/core/format'
 import { BAILOUT_COIN_FLOOR, BAILOUT_INTERVAL_SEC, DIR_ARROWS } from '@/data/balance'
 import { MAIN_STAGES } from '@/data/stages'
 import { formatGoalProgressText, getStageSummary, isGoalComplete } from '@/progression/stages'
@@ -50,9 +50,8 @@ export function updateHUD() {
   const pEl = element('powerDisplay')
   if (pEl) {
     const { totalSupply, totalDemand } = game.world.powerState
-    const supply = formatPower(totalSupply),
-      demand = formatPower(totalDemand)
-    pEl.textContent = (supply.slice(-2) === demand.slice(-2) ? supply.slice(0, -2) : supply) + ' / ' + demand
+    const { supply, demand, caption } = powerSummary(totalSupply, totalDemand)
+    pEl.textContent = caption
     const label = game.world.space.levels.size ? '本层电网图层' : '电网图层'
     const network = element('btnPowerView')
     network.setAttribute('aria-label', `${label}，供电 ${supply}，需求 ${demand}`)

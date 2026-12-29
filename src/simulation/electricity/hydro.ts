@@ -1,3 +1,4 @@
+import type { Runner } from '../hydraulics/graph'
 import { stepPressureStage } from './regulator'
 import { generateFromWork } from './energy'
 import type { Building } from '@/core/types/building'
@@ -10,7 +11,26 @@ import { stagePorts } from '../fluid/stage'
 import { pushFluidToTarget } from '../fluid/transfer'
 import { expansion } from '../thermal/physics'
 
-export function stepHydro(game: GameState, x: number, y: number, b: Building<'hydro_turbine'>, dt: number) {
+export function stepHydro(
+  game: GameState,
+  x: number,
+  y: number,
+  b: Building<'hydro_turbine'>,
+  dt: number,
+  runner?: Runner,
+) {
+  b.runner = runner
+  if (runner) {
+    const previous = b.genKW
+    b.lastInPress = runner.inlet
+    b.lastFlowLS = runner.rate
+    b.stream = undefined
+    generateFromWork(game, x, y, b, dt, runner.work)
+    b.rotorSpeed = Math.min(1, b.genKW / generators.hydro_turbine.ratedKW)
+    const tag = runner.work ? '落差发电' : b.genKW ? '惯性续转' : runner.reason
+    recordBuildingWork(b, dt, runner.work > 0 || b.genKW > 0, tag)
+    return previous !== b.genKW
+  }
   if (b.expander) return stepPressureStage(game, x, y, b, dt)
   b.stream = undefined
   const prevKW = b.genKW

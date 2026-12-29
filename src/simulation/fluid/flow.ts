@@ -1,3 +1,5 @@
+import { trackRate } from './meter'
+import { opposite } from '@/world/space/geometry'
 import { pipeLiquidRate, hydraulic } from './liquids'
 import { resolveThroughBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
@@ -34,8 +36,8 @@ export function transferFluids(game: GameState, dt: number) {
       const a = getBuildingAt(game, x, y)
       if (a?.type === 'vent' && a.dischargedSL && dt > 0) a.ventRate += a.dischargedSL / dt
       if (!a || !isContainer(a)) continue
-      let flowed = false
-      let outVolTick = 0,
+      let flowed = !!a.head?.flowLS
+      let outVolTick = (a.head?.flowLS ?? 0) * dt,
         gasSent = 0
       const initTot = syncLegacyFluidFields(a)
       const aKind = getFluidMapKind(a.fluids)
@@ -77,6 +79,7 @@ export function transferFluids(game: GameState, dt: number) {
                 syncLegacyFluidFields(a)
                 flowed = true
                 outVolTick += moved
+                trackRate(a, d, moved / dt, sendKind === 'gas')
                 if (sendKind === 'gas') gasSent += moved
                 if (resolved.bridges && resolved.bridges.length) {
                   const pKey = getPrimaryFluidKey(a.fluids) || a.fluidType
@@ -105,7 +108,7 @@ export function transferFluids(game: GameState, dt: number) {
             } else if (b === a) {
               continue
             }
-            if (!isContainer(b)) continue
+            if (!isContainer(b) || (a.head && b.head)) continue
             if (getPressureTier(a.type) !== getPressureTier(b.type)) continue
             if (rawB.type === 'valve' && (!rawB.open || d !== rawB.dir)) continue
 
@@ -142,6 +145,8 @@ export function transferFluids(game: GameState, dt: number) {
                     if ((source[k] ?? 0) <= 0) delete source[k]
                   }
                   syncLegacyFluidFields(a)
+                  trackRate(a, d, moved / dt, phaseKind === 'gas')
+                  trackRate(b, opposite[d], -moved / dt, phaseKind === 'gas')
                   if (resolved.bridges.length > 0) {
                     const pKey = getPrimaryFluidKey(subMap)
                     const col =

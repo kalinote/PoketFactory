@@ -84,6 +84,13 @@ export function generateFromWork(
   // smoothKW is the mechanical rotor state. Keep fractional kW for
   // energy accounting and round only at the legacy grid interface.
   if (part.spinRate) b.smoothKW = rotorKW < 1e-6 ? 0 : rotorKW
-  b.genKW = part.spinRate ? Math.round(energy.generationKW) : energy.generationKW
+  b.genKW =
+    b.type === 'hydro_turbine'
+      ? b.smoothKW === 0
+        ? 0
+        : energy.generationKW
+      : part.spinRate
+        ? Math.round(energy.generationKW)
+        : energy.generationKW
   settleEnergy(game, x, y, b, dt, { ...energy, heatKW: energy.heatKW + releasedHeat })
 }

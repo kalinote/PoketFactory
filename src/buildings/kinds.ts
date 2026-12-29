@@ -25,9 +25,14 @@ export function isConsumerMachine(type: BuildingId) {
   return (POWER_DEMAND[type] || 0) > 0
 }
 
+export function isStopped(b: Building) {
+  if ('control' in b && b.control) return !b.control.running
+  return 'manualStop' in b && !!b.manualStop
+}
+
 export function getBuildingPowerDemand(b: Building) {
   if (!b) return 0
-  if ((b.type === 'compressor' || b.type === 'pump') && b.control && !b.control.running) return 0
+  if ((b.type === 'compressor' || b.type === 'pump') && isStopped(b)) return 0
   if ((b.type === 'compressor' || b.type === 'electrolyzer') && b.energy?.requestKW !== undefined)
     return b.energy.requestKW
   const base = POWER_DEMAND[b.type] || 0

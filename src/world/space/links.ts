@@ -19,17 +19,28 @@ import {
 } from './geometry'
 
 export function aperture(p: Panel | undefined) {
-  return !p ? 1 : p.fitting === 'valve' ? p.opening : 0
+  if (!p) return 1
+  if (p.fitting !== 'valve') return 0
+  if (!p.span || p.dir >= UP) return p.opening
+  const { lo, hi } = slot(p)
+  return hi - lo
 }
 // Height is the centre line. A finite vertical slit is clipped to its
 // panel. Deposits mask only the portion that they actually cover.
-export function slot(p: Panel) {
+type Opening = Pick<Panel, 'dir' | 'height' | 'span' | 'opening' | 'fitting'>
+export function slot(p: Opening) {
   const half = (p.span ?? 0) / 2
-  return { lo: Math.max(0, p.height - half), hi: Math.min(1, p.height + half) }
+  const lo = Math.max(0, p.height - half),
+    top = Math.min(1, p.height + half)
+  // A sluice lifts from its sill. Keep point valves and pipe sockets at
+  // their old sampling elevation, with a separately throttled section.
+  const hi = p.fitting === 'valve' && p.dir < UP ? lo + (top - lo) * p.opening : top
+  return { lo, hi }
 }
-export function clearance(w: WorldState, id: number, dir: Face, p: Panel) {
+export function clearance(w: WorldState, id: number, dir: Face, p: Opening) {
   if (!p.span || dir >= UP) return buried(w, id, dir, p.height) ? 0 : 1
   const { lo, hi } = slot(p)
+  if (hi <= lo) return 0
   return Math.max(0, (hi - Math.max(lo, depositAt(w.space, id) / cellVolume(w, id))) / (hi - lo))
 }
 // Deposits occupy the bottom slab. Side sockets lie at one exact elevation.

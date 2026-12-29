@@ -3,7 +3,7 @@ import { vaporRules } from '@/data/phase'
 import type { WorldState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
 import { adjacent, cellVolume, DOWN, FACES, heightOf, lakeCell, panelAt, solid, liquidAt } from './geometry'
-import { aperture, clearance, clearFace, roomOpening } from './links'
+import { aperture, clearance, clearFace, roomOpening, slot } from './links'
 
 /** Flood in order of increasing rim height. The first route to a mapped
  * shore or the outdoor boundary fixes the spill elevation. Count only
@@ -17,13 +17,25 @@ export function basin(w: WorldState, start: number) {
     if (solid(w, next) || !aperture(panelAt(s, base, DOWN)) || !roomOpening(w, base, next, DOWN)) break
     base = next
   }
+  const exits = new Map(
+    s.hydrology?.boundaries.filter((b) => b.kind === 'outflow' && b.limit > 0).map((b) => [b.xy, b.level]),
+  )
+  type Rim = { from: number; to: number; dir: Face }
+  const crossing = new Map<number, Rim>()
   const entry = new Map<number, number>()
   const pending = new Map<number, Set<number>>()
-  function enqueue(id: number, rim: number) {
+  function enqueue(id: number, rim: number, step?: Rim) {
     const old = entry.get(id)
     if (old !== undefined && old <= rim) return
     if (old !== undefined) pending.get(old)?.delete(id)
     entry.set(id, rim)
+    if (step) {
+      const old = crossing.get(step.from)
+      const raised = rim > (entry.get(step.from) ?? -Infinity)
+      // The first horizontal crossing of a new crest is the useful marker,
+      // rather than the top of the upstream vertical column.
+      crossing.set(id, !old || raised || (old.dir === 4 && step.dir < 4) ? step : old)
+    }
     let bucket = pending.get(rim)
     if (!bucket) {
       bucket = new Set()
@@ -41,7 +53,7 @@ export function basin(w: WorldState, start: number) {
       capacity += cellVolume(w, id) * part
       cells.push(id)
     }
-    return { height, cells, capacity }
+    return { height, cells, capacity, sill: crossing.get(-1) }
   }
   enqueue(base, heightOf(base))
   while (pending.size) {
@@ -50,17 +62,21 @@ export function basin(w: WorldState, start: number) {
     for (const id of bucket) {
       if (id < 0) return spill(rim)
       const z = heightOf(id)
+      if (z === -1 && exits.size) {
+        const lip = exits.get(adjacent(s, id, 4))
+        if (lip !== undefined) enqueue(-1, Math.max(rim, lip), { from: id, to: -1, dir: 4 })
+      }
       for (const d of FACES) {
         if (z === s.minZ && d === DOWN) continue
         const next = adjacent(s, id, d)
         const p = panelAt(s, id, d)
         if (!aperture(p) || !roomOpening(w, id, next, d) || !clearFace(w, id, d, next, p)) continue
-        const edge = Math.max(rim, z + (d === 4 ? 1 : d < 4 ? (p?.height ?? 0) : 0))
+        const edge = Math.max(rim, z + (d === 4 ? 1 : d < 4 ? (p ? slot(p).lo : 0) : 0))
         if (next < 0 || lakeCell(w, next)) {
-          enqueue(-1, Math.max(edge, 0))
+          enqueue(-1, Math.max(edge, 0), { from: id, to: next, dir: d })
           continue
         }
-        if (!solid(w, next)) enqueue(next, edge)
+        if (!solid(w, next)) enqueue(next, edge, { from: id, to: next, dir: d })
       }
     }
     pending.delete(rim)
@@ -73,11 +89,17 @@ export function faults(w: WorldState) {
   const s = w.space,
     list: Fault[] = []
   for (const p of s.panels.values()) {
+    if (p.control && !p.control.manual && (p.signalValue === null || !p.driveRatio))
+      list.push({
+        id: p.cell,
+        dir: p.dir,
+        reason: p.signalValue === null ? '闸门测点失效 · 重选测点' : '闸门失电 · 检查同层输电端',
+      })
     if (p.fitting === 'wall' || !p.opening) continue
     const id = p.cell
     const alert = (reason: string) => list.push({ id, dir: p.dir, reason })
     if (
-      (p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'valve') &&
+      (p.fitting === 'inlet' || p.fitting === 'outlet' || p.fitting === 'tap' || p.fitting === 'valve') &&
       !clearance(w, id, p.dir, p)
     )
       alert('固体封堵 · 加热或溶解')
@@ -106,7 +128,9 @@ export function faults(w: WorldState) {
     } else if (
       !p.rate &&
       p.message &&
-      /未接|堵塞|不足|过高|两侧需要|已满|检查水源|检查阀门|无料|浸没|等级不同|面外请接/.test(p.message)
+      /未接|堵塞|不足|过高|两侧需要|已满|检查水源|检查阀门|无料|浸没|露出|封堵|背压|失效|等级不同|面外请接/.test(
+        p.message,
+      )
     )
       alert(p.message)
   }

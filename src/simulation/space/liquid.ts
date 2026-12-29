@@ -35,12 +35,13 @@ import {
   addLiquid,
   bookBoundary,
   recordLiquid,
+  replaceLayer,
   sampleLiquid,
   sampleSlit,
   takeLiquid,
   type Sample,
 } from './matter'
-import { addAmounts, GRAVITY_BAR, hydraulic, layer, liquidHead, mobility } from '../fluid/liquids'
+import { addAmounts, GRAVITY_BAR, hydraulic, layer, liquidHead, mobility, scaled } from '../fluid/liquids'
 import { lake as reservoir } from '../environment/boundaries'
 import { FLUIDS } from '@/data/fluids'
 import { type AirSample, airStock, readAir, scaleMixture, setAirStock, storeAir } from '../environment/air'
@@ -295,7 +296,7 @@ export function injectLiquid(
     temp,
     absolute - column.column,
   )
-  recordLiquid(w.space, 'in', fluids, amount, total, temp)
+  recordLiquid(w.space, 'in', fluids, amount, total, temp, id)
   return amount
 }
 
@@ -401,9 +402,28 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
 function swap(g: GameState, from: number, to: number, a: Sample, b: Sample, amount: number) {
   const n = Math.min(amount, a.available, b.available)
   if (n <= EPS) return
+  const s = g.world.space
+  // Both samples were taken at this face immediately before exchange.
+  // Compatible liquids stay in one layer per cell. Commit each mixed
+  // layer once, with the heat capacities of the retained and incoming
+  // volumes, instead of creating and sorting two intermediate layers.
+  if (a.group === b.group) {
+    const mix = (id: number, out: Sample, incoming: Sample) => {
+      const old = s.liquids.get(id)!.layers.find((l) => l.fluids === out.fluids)!
+      const keep = 1 - n / out.liters
+      const take = n / incoming.liters
+      const fluids = scaled(out.fluids, keep)
+      addAmounts(fluids, incoming.fluids, take)
+      const heat = incoming.capacity * take
+      const temp = out.temp + ((incoming.temp - out.temp) * heat) / (out.capacity * keep + heat)
+      replaceLayer(s, id, old, fluids, temp)
+    }
+    mix(from, a, b)
+    mix(to, b, a)
+    return
+  }
   takeLiquid(g, from, a, n, true)
   takeLiquid(g, to, b, n, true)
-  const s = g.world.space
   addLiquid(s, to, a.fluids, a.temp, n / a.liters)
   addLiquid(s, from, b.fluids, b.temp, n / b.liters)
 }
@@ -642,7 +662,11 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
         dir: velocity > 0 ? d : opposite[d],
         // A point valve has a calibrated flow but no known width. Report
         // only L/s there. Co-moving phases share the same wet section.
-        wetSection: panel ? undefined : Math.min(1 - bed, wet) * roomOpening(w, id, other, d),
+        wetSection: panel
+          ? panel.span
+            ? Math.min(open, wet * roomOpening(w, id, other, d))
+            : undefined
+          : Math.min(1 - bed, wet) * roomOpening(w, id, other, d),
         impulse: lake
           ? undefined
           : { key, factor: (orientation * Math.sign(velocity) * scale) / (dt * cap * speed) },
@@ -673,7 +697,9 @@ function levelLiquids(g: GameState, dt: number, previous: Momentum) {
       const p = panelAt(s, id, d)
       const open = aperture(p) * roomOpening(w, id, other, d) * clearFace(w, id, d, other, p)
       if (!open) continue
-      const h = p ? p.height * cellVolume(w, id) : Math.max(depositAt(s, id), depositAt(s, other))
+      const h = p
+        ? (p.span ? (slot(p).lo + slot(p).hi) / 2 : p.height) * cellVolume(w, id)
+        : Math.max(depositAt(s, id), depositAt(s, other))
       const a = sampleLiquid(s, id, h),
         b = sampleLiquid(s, other, h)
       if (!a || !b) continue
@@ -772,18 +798,34 @@ function exchangeBoundaries(game: GameState, dt: number) {
       const amount = (n * a.amountSL) / a.volumeL
       addAmounts(out ? w.atmosphere.imported : w.atmosphere.exported, a.fractions, amount)
       s.ledger.atmosphericHeat += (out ? 1 : -1) * fluidEnthalpy(a.fractions, a.tempC) * amount
-    } else
-      n = donor
-        ? takeLiquid(game, head.source, donor, volume)
-        : receiveLiquid(
-            game,
-            head.id,
-            fluids,
-            total,
-            volume,
-            temp,
-            head.pressure + density * GRAVITY_BAR * gap,
-          )
+    } else if (donor) n = takeLiquid(game, head.source, donor, volume)
+    else {
+      // A wall makes the column use the finite-air solver. If the gate
+      // passes even a trickle, a single-cell admission would only replace
+      // that film each tick and pin the reservoir at the rim forever.
+      const lift = density * GRAVITY_BAR
+      const pressure = head.pressure + lift * gap
+      const plan =
+        volume > gasVolume(w, head.id) ? planInlet(game, head, pressure + head.column, lift) : undefined
+      const request = Math.min(volume, plan?.room ?? volume)
+      n = receiveLiquid(game, head.id, fluids, total, request, temp, pressure)
+      const upper = plan?.upper
+      if (
+        upper &&
+        request - n > EPS &&
+        gasVolume(w, head.id) <= EPS &&
+        aboveColumn(w, head.id) === upper.column.id
+      )
+        n += receiveLiquid(
+          game,
+          upper.column.id,
+          fluids,
+          total,
+          request - n,
+          temp,
+          upper.pressure - upper.column.column,
+        )
+    }
     bookBoundary(s, b, fluids, total, temp, n)
   }
 }
@@ -802,6 +844,7 @@ export function stepLiquids(game: GameState, dt: number) {
       submerged(game.world, p.cell, p.dir, slot(p).lo) ||
       (other >= 0 &&
         (lakeCell(game.world, other) || submerged(game.world, other, opposite[p.dir], slot(p).lo)))
+    if (!p.opening) p.gasRate = 0
     if (wet || p.medium === 'liquid' || !p.opening) {
       p.rate = 0
       p.medium = wet ? 'liquid' : 'gas'

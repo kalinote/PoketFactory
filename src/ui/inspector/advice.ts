@@ -1,8 +1,8 @@
 import { game } from '@/app/session'
 import { ui } from '@/ui/state'
 import { intakeWarning } from './environment'
-import { isChamber, isTankBuilding } from '@/buildings/guards'
-import { getBuildingPowerDemand } from '@/buildings/kinds'
+import { isContainer, isChamber, isTankBuilding } from '@/buildings/guards'
+import { getBuildingPowerDemand, isStopped } from '@/buildings/kinds'
 import type { Building } from '@/core/types/building'
 import { ITEMS, type ItemId } from '@/data/items'
 import { ASSEMBLER_RECIPES } from '@/data/recipes'
@@ -12,10 +12,22 @@ import { hasPortConfig } from './tabState'
 function diagnose(b: Building) {
   if (b.type === 'placeholder') return ['原内容已移除。拆除方块后可重新建造。']
   if (b.missing?.length) return ['缺失物质已由占位方块标记，其他库存保留。']
-  if ('control' in b && b.control && b.signalValue === null)
-    return ['信号源失效，已停止 · 请重选监测设备', '设备参数', 'info']
+  if ('control' in b && b.control && !b.control.manual && b.signalValue === null)
+    return ['测点无读数，已停止 · 请检查介质或重选测点', '设备参数', 'info']
+  if (isStopped(b) && (!('control' in b) || !b.control || b.control.manual))
+    return ['手动停机 · 可在设备参数中重新启动', '设备参数', 'info']
   if (b.type === 'belt' && b.stateTag === '轨面浸液')
     return ['退水后自动恢复，也可换用隧道带', '隧道带', 'insulated_belt']
+  if (isContainer(b) && b.head) {
+    const h = b.head
+    if (h.reason) return [h.reason, h.limit !== undefined ? '定位受限段' : '查看管线', 'trace']
+    if (h.flowLS > 0)
+      return [
+        (h.pumped ? '泵送' : '自流') + ' · ' + Number(h.flowLS.toFixed(2)) + ' L/s',
+        '查看最高点',
+        'trace',
+      ]
+  }
   if (b.flowWarning) return [b.flowWarning, hasPortConfig(b.type) ? '检查接口' : '', 'ports']
   if (b.type === 'membrane' && !b.flux) return [b.stateTag + '。背面接有压气管，正面和右侧分别接管']
   if (b.type === 'cell' && b.cellMode === 'electrolysis' && /出口|积压/.test(b.stateTag))

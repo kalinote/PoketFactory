@@ -103,11 +103,60 @@ export function drawCorners(joints: Joints) {
   ctx.restore()
 }
 
+interface Caster {
+  x: number
+  y: number
+  width: number
+  height: number
+  scale: number
+}
+const bands = [
+  [13, 14, '#0b191538'],
+  [9, 10, '#09151750'],
+  [3, 4, '#1011194a'],
+] as const
+let shadow: { casters: Caster[]; paths: Path2D[] } | undefined
+
+// Reuse only the geometry. Receiver heights, the slice and terrain can
+// all change between frames. Compare every projected footprint before
+// reusing it, and keep at most one viewport of paths. Canvas filling
+// implicitly closes each polygon, even across disjoint subpaths.
+function shadowPaths(casters: Caster[]) {
+  const prev = shadow
+  if (
+    prev &&
+    prev.casters.length === casters.length &&
+    casters.every((v, i) => {
+      const a = prev.casters[i]!
+      return v.x === a.x && v.y === a.y && v.width === a.width && v.height === a.height && v.scale === a.scale
+    })
+  )
+    return prev.paths
+  const paths = bands.map(([dx, dy]) => {
+    const path = new Path2D()
+    for (const { x, y, width, height, scale } of casters) {
+      if (!scale) continue
+      const u = dx * scale,
+        v = dy * scale
+      // Sweep from the footprint to keep thin walls attached to their shadows.
+      path.moveTo(x, y)
+      path.lineTo(x + width, y)
+      path.lineTo(x + width + u, y + v)
+      path.lineTo(x + width + u, y + height + v)
+      path.lineTo(x + u, y + height + v)
+      path.lineTo(x, y + height)
+    }
+    return path
+  })
+  shadow = { casters, paths }
+  return paths
+}
+
 // Fill the union once per shadow band, before any machinery is drawn.
 // Overlapping walls and roofs must not leave a dark grid of extra shadows.
 export function castShadows(w: WorldState, follow: boolean, faces: Faces, joints: Joints) {
   if (!faces.length) return
-  const casters = []
+  const casters: Caster[] = []
   const reach = (panel: Panel, x: number, y: number) => {
     const top = heightOf(panel.cell) + (panel.dir === DOWN ? 0 : 1)
     // Sample the receiving surface towards the south-east. At the map
@@ -138,29 +187,11 @@ export function castShadows(w: WorldState, follow: boolean, faces: Faces, joints
     })
   ctx.save()
   ctx.scale(ui.tileSize / 38, ui.tileSize / 38)
-  for (const [dx, dy, color] of [
-    [13, 14, '#0b191538'],
-    [9, 10, '#09151750'],
-    [3, 4, '#1011194a'],
-  ] as const) {
+  const paths = shadowPaths(casters)
+  for (const [i, [dx, , color]] of bands.entries()) {
     if (detail.level === OVERVIEW && dx === 3) continue
-    ctx.beginPath()
-    for (const { x, y, width, height, scale } of casters) {
-      if (!scale) continue
-      const u = dx * scale,
-        v = dy * scale
-      // Sweep the footprint towards the receiver so a tall, thin wall
-      // cannot cast a detached stripe with daylight at its foot.
-      ctx.moveTo(x, y)
-      ctx.lineTo(x + width, y)
-      ctx.lineTo(x + width + u, y + v)
-      ctx.lineTo(x + width + u, y + height + v)
-      ctx.lineTo(x + u, y + height + v)
-      ctx.lineTo(x, y + height)
-      ctx.closePath()
-    }
     ctx.fillStyle = color
-    ctx.fill()
+    ctx.fill(paths[i]!)
   }
   ctx.restore()
 }

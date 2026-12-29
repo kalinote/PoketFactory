@@ -86,6 +86,7 @@ function needsExactPhases(...maps: (Amounts | undefined)[]) {
 export async function encodeSaveString(game: GameState) {
   game = atLevel(game, 0)
   const exact =
+    !!game.progress.studies?.length ||
     game.world.space.enabled ||
     game.world.grid.some((row) =>
       row.some(
@@ -93,6 +94,8 @@ export async function encodeSaveString(game: GameState) {
           b &&
           (b.type === 'placeholder' ||
             b.missing?.length ||
+            b.sensorTag ||
+            (isActuator(b) && (b.manualStop || b.control?.probe || b.control?.manual || b.control?.delay)) ||
             (isContainer(b) && needsExactPhases(b.fluids, b.held, b.frozen)) ||
             (hasIntake(b) && needsExactPhases(b.inFluids)) ||
             (b.type === 'bottler' && needsExactPhases(b.fluids))),

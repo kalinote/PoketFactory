@@ -7,6 +7,7 @@ import { element } from '../dom'
 import { workshop as ws } from './state'
 import { drawSlice, sliceDetail } from './section'
 import { refreshProbe, selectedId } from './probe'
+import { refreshFlow, portMedia } from './hydraulics'
 import { toolMenu } from './toolMenu'
 import { editing } from './editor'
 
@@ -42,10 +43,13 @@ function read() {
       : fittings[panel.fitting].name
     const d = faceNames[panel.dir] + '面'
     const port = buildingAt(w, adjacent(w.space, panel.cell, panel.dir))
-    const info = wall
-      ? '从内向外'
-      : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
-        (port ? '已接' : '未接')
+    const info =
+      panel.fitting === 'valve'
+        ? '开度 ' + Number((panel.opening * 100).toFixed(1)) + '%'
+        : wall
+          ? '从内向外'
+          : (panel.dir < 4 ? '孔高 ' + Math.round(panel.height * 100) + holeUnit() + ' · ' : '') +
+            (port ? '已接' : '未接')
     return {
       title,
       detail: plane() + ' · ' + d + ' · ' + info,
@@ -162,7 +166,8 @@ function params() {
   const plate = t === 'panel',
     side = ws.dir < 4,
     fit = plate && ws.fitting !== 'wall'
-  const connection = fit && ['inlet', 'outlet', 'valve'].includes(ws.fitting)
+  const driven = plate && ws.fitting === 'valve' && panelAt(s, selectedId(), ws.dir)?.control
+  const connection = fit && ['inlet', 'outlet', 'tap', 'valve'].includes(ws.fitting)
   const choice = (id: string, label: string, items: string) =>
     '<label>' + label + '<select id="' + id + '">' + items + '</select></label>'
   const material =
@@ -183,10 +188,13 @@ function params() {
     choice('zFitting', '面板用途', options(fittings, ws.fitting)) +
     '<p class="z-note">' +
     fittings[ws.fitting].hint +
+    (connection || ws.fitting === 'pipe' ? '<br><strong id="zMedia"></strong>' : '') +
     '</p>' +
     (connection
       ? '<div class="z-fields">' +
-        number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01) +
+        (driven && !driven.manual
+          ? '<p class="z-note">自动调节中 · 手动接管后可调开度</p>'
+          : number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01)) +
         (side
           ? number('zHeight', metric() ? '中心高 cm' : '孔高 %', pct(ws.height), 0, 100, 0.1) +
             number('zSpan', metric() ? '开口高 cm' : '孔径 %', pct(ws.span), 0, 100, 0.1)
@@ -239,7 +247,8 @@ function materialFields() {
   )
 }
 function content() {
-  if (ws.page === 'section') return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas>'
+  if (ws.page === 'section')
+    return '<canvas id="zSlice" role="img" aria-label="点击剖面定位高度"></canvas><button class="spill-guide" hidden id="zSill" data-act="sill"></button>'
   if (ws.sheet === 'probe') return '<div id="zReading"></div>'
   if (ws.sheet === 'faces')
     return (
@@ -369,6 +378,8 @@ export function refreshWorkshop(time = 0) {
     body.scrollTop = 0
     ws.changed = false
   }
+  const medium = body.querySelector('#zMedia')
+  if (medium && ws.focus) medium.textContent = portMedia(selectedId(), ws.dir, ws)
   const a = dock()
   const pv = ws.preview
   const target = element('zTarget', 'button')
@@ -415,6 +426,7 @@ export function refreshWorkshop(time = 0) {
   status.hidden = !pv?.message
   status.classList.toggle('z-error', !!pv?.error)
   status.textContent = pv?.message ?? ''
+  refreshFlow(selectedId())
   if (!body.hidden && ws.sheet === 'probe') refreshProbe()
   if (!body.hidden && ws.page === 'section') drawSlice()
 }

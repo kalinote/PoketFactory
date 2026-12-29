@@ -46,6 +46,7 @@ export function updatePressure(game: GameState, dt: number) {
       const tot = syncLegacyFluidFields(b)
       if (isTankBuilding(b)) updateTankPressure(game, x, y, b, dt)
       else updatePipePressure(game, x, y, b, dt, tot)
+      b.head = undefined
     }
   }
 

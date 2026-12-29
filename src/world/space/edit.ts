@@ -21,6 +21,7 @@ import {
 import { refreshTerraces } from './surface'
 import { unsupported } from './support'
 import { keyOf } from '../grid'
+import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { atLevel } from './levels'
 
 export type FaceEdit = {
@@ -243,6 +244,12 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         paid,
         temp: sameSlab ? old.temp : 25,
       }
+      if (sameSlab && old.fitting === fitting && old.cell === cell) {
+        if (old.control && !old.control.manual) p.opening = old.opening
+        p.sensorTag = old.sensorTag
+        p.control = old.control
+        p.driveRatio = old.driveRatio
+      }
       if (old && orientationEqual(old, p)) continue
       if (!game.runtime.creativeMode) cost += paid
       space.panels.set(key, p)
@@ -286,6 +293,13 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
   for (const [id, p] of world.media) root.media.set(id, p)
   game.economy.coins -= cost
   const changedCells = new Set(edits.map((e) => e.cell))
+  const driveFloors = new Set<number>()
+  for (const e of edits)
+    if ('dir' in e) {
+      const p = previous.panels.get(faceKey(s, e.cell, e.dir))
+      if (p?.control) driveFloors.add(siteOf(p.cell).z)
+    }
+  for (const z of driveFloors) recomputePowerGrid(atLevel(game, z))
   const balance = game.economy.coins
   const revision = s.revision,
     time = s.elapsed,
@@ -309,6 +323,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
     for (const [id, p] of media) root.media.set(id, p)
     s.revision++
     game.economy.coins += cost
+    for (const z of driveFloors) recomputePowerGrid(atLevel(game, z))
     game.emit({ type: 'terrain', cells: changedCells })
     game.emit({ type: 'save' })
     game.emit({ type: 'hud' })

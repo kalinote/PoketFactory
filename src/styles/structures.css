@@ -166,6 +166,7 @@
   #structureBook {
     inset: var(--top) var(--right) var(--btm) auto;
     margin: 0;
+    height: calc(100dvh - var(--top) - var(--btm));
     max-height: none;
     width: min(412px, 65%);
     border-radius: 16px;
@@ -192,6 +193,24 @@
   }
   .resources {
     max-width: calc(100% - 218px);
+  }
+}
+/* Keep room for the balance when a watt-scale gate shares a grid
+   with a kW source. Long labels can wrap at the slash. */
+@media (max-width: 409px) {
+  .resources [data-glyph='coin'] {
+    display: none;
+  }
+  .resources #powerDisplay {
+    max-width: 64px;
+    white-space: normal;
+    text-align: center;
+  }
+  .resources #btnPowerView,
+  .resources .balance {
+    gap: 2px;
+    padding: 0 4px;
+    font-size: 12px;
   }
 }
 @media (max-width: 369px) {

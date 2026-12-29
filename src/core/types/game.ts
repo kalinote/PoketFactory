@@ -92,6 +92,7 @@ export interface Stage {
   isEndless?: boolean
 }
 export interface ProgressState {
+  studies?: import('./engineering').Study[]
   orderIndex: number
   orderProgress: number
   currentOrder: { num: number; item: ItemId; target: number; reward: number } | null

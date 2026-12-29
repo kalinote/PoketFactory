@@ -1,5 +1,6 @@
 import { element } from '@/ui/dom'
 import { closeMenus } from '@/input/toolbar'
+import { cancelSelection } from '@/ui/selection'
 import { back } from '@/ui/space/workshop'
 import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
@@ -95,7 +96,7 @@ export function bindInputSecondary() {
     (e) => {
       if (e.button !== 2 || document.querySelector('dialog[open], .modal-backdrop.show')) return
       e.preventDefault()
-      if (closeMenus()) return
+      if (cancelSelection() || closeMenus()) return
       if (workshop.open || !element('zScale').hidden) {
         back()
         return

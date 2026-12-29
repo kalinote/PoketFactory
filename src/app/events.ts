@@ -1,4 +1,5 @@
 import { frameStructures } from '@/ui/guidance'
+import { endSelection } from '@/ui/selection'
 import { resetWorkshop } from '@/ui/space/state'
 import { renderHubStats } from '@/ui/dialogs/hub'
 import { recordIncome } from '@/ui/income'
@@ -94,6 +95,7 @@ export function handleEvent(event: GameEvent) {
         ui.selectedCell = null
       break
     case 'reset-view':
+      endSelection(false)
       resetWorkshop()
       selectTool('pan')
       ui.incomeLog = []

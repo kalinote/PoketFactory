@@ -152,7 +152,7 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
     botTxt = b.stream ? streamText(b.stream) : b.stateTag
   } else if (b.type === 'turbine' || b.type === 'hydro_turbine') {
     topTxt = `${b.type === 'turbine' ? '气轮转子' : '水轮转子'}转速 ${Math.round((b.rotorSpeed || 0) * 100)}%`
-    botTxt = `当前发电：+${formatPower(Math.round(b.genKW || 0))} · 入口 ${Math.round(b.type === 'turbine' ? b.lastInTemp : (b.inTemp ?? AMBIENT_TEMP))}°C / ${(b.lastInPress || 0).toFixed(1)}bar`
+    botTxt = `当前发电：+${formatPower(b.genKW || 0)} · 入口 ${Math.round(b.type === 'turbine' ? b.lastInTemp : (b.inTemp ?? AMBIENT_TEMP))}°C / ${(b.lastInPress || 0).toFixed(1)}bar`
     if (b.expander) {
       topTxt = '膨胀级 · ' + formatPower(b.genKW)
       botTxt = b.stream ? streamText(b.stream) : b.stateTag
@@ -277,6 +277,6 @@ export function drawEquipmentView(b: Building, { ctx, W, H, gx, gy, t, setFooter
   setFooter(
     `<strong>模式：</strong>${b.stateTag || (active ? '运转中' : '待机')}`,
     active ? '运行正常' : '空闲',
-    'genKW' in b && b.genKW ? `+${formatPower(Math.round(b.genKW))}` : '',
+    'genKW' in b && b.genKW ? `+${formatPower(b.genKW)}` : '',
   )
 }

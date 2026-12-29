@@ -1,4 +1,5 @@
-import type { Building, Chamber, ChamberTile, Tank } from '@/core/types/building'
+import { controlPoint, isFlow, measure } from '@/simulation/fluid/probes'
+import type { Building, Chamber, ChamberTile, Tank, SignalControl } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Amounts, Item } from '@/core/types/material'
 import { getChamberFuelInMask, getChamberGasOutMask, getChamberSolidOutMask } from '@/buildings/chambers'
@@ -54,6 +55,8 @@ function reactor(b: Chamber | Tank) {
 function serializeBuilding(b: Building, x: number, y: number, spatial = false): SavedBuilding {
   const record: SavedBuilding = { x, y, t: b.type, d: b.dir }
   if (b.missing?.length) record.missing = b.missing
+  if (b.sensorTag) record.sensorTag = b.sensorTag
+  if (isActuator(b) && b.manualStop && !b.control) record.manualStop = true
   if (hasIntake(b) && ((b.inFluids && getFluidTotal(b.inFluids)) || (hasRotor(b) && b.smoothKW)))
     record.stage = { f: b.inFluids, t: b.inTemp, p: b.inPress, rotor: hasRotor(b) ? b.smoothKW : undefined }
   const cm = b.closedMask ?? 0
@@ -216,7 +219,6 @@ function serializeBuilding(b: Building, x: number, y: number, spatial = false): 
         }
         break
     }
-  if (isActuator(b) && b.control) record.ctrl = { ...b.control }
   if (b.type === 'heat_exchanger' && b.isolated) record.isolated = 1
   if (b.type === 'regulator' && b.throttle) record.throttle = 1
   return record
@@ -239,10 +241,25 @@ export function needsMatterPrecision({ world }: Pick<GameState, 'world'>) {
   )
 }
 
-export function serializeGame({ world, progress, economy, runtime }: GameState): SaveData {
-  world = ground(world)
+export function serializeGame(game: GameState): SaveData {
+  const { progress, economy, runtime } = game
+  const world = ground(game.world)
   const precise = needsMatterPrecision({ world })
-  const record = (b: Building, x: number, y: number) => serializeBuilding(b, x, y, precise)
+  function signal(c: SignalControl) {
+    const copy = { ...c }
+    if (
+      c.probe &&
+      (isFlow(c.signal) ||
+        (c.probe.kind === 'device' && (c.signal === 'pressure' || c.signal === 'absolute')))
+    )
+      copy.resume = c.resume ?? measure(game, controlPoint(c, 0), c.signal).value ?? undefined
+    return copy
+  }
+  const record = (b: Building, x: number, y: number) => {
+    const r = serializeBuilding(b, x, y, precise)
+    if (isActuator(b) && b.control) r.ctrl = signal(b.control)
+    return r
+  }
   const buildings: SavedBuilding[] = []
   for (const [y, row] of world.grid.entries()) {
     for (const [x, b] of row.entries()) if (b) buildings.push(record(b, x, y))
@@ -255,6 +272,7 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     orderProgress: progress.orderProgress,
     stageIndex: progress.stageIndex,
     stageProg: progress.stageProg,
+    ...(progress.studies?.length ? { studies: progress.studies } : {}),
     activePerks: progress.activePerks,
     freeContracts: progress.freeContracts,
     selectedContractIdx: progress.selectedContractIdx,
@@ -263,7 +281,7 @@ export function serializeGame({ world, progress, economy, runtime }: GameState):
     deliveredFluids: economy.deliveredFluids,
     creativeMode: runtime.creativeMode,
     atmosphere: saveAir(world),
-    space: saveSpace(world, runtime, record),
+    space: saveSpace(world, runtime, record, signal),
     modules: saveModules(world),
     media: world.media.size ? Array.from(world.media, ([id, p]) => ({ id, ...p })) : undefined,
     mixingTime: world.mixingTime,

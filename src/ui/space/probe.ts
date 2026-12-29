@@ -29,6 +29,7 @@ import {
 import { aperture, traceRegion, clearance } from '@/world/space/links'
 import { basin, faults, type Fault } from '@/world/space/survey'
 import { element } from '../dom'
+import { portDetail, portMedia, showSpill } from './hydraulics'
 import { workshop as ws } from './state'
 
 export function selectedId() {
@@ -45,6 +46,7 @@ function geometry(id: number) {
   return {
     s,
     rev: s.revision,
+    gates: s.gateRevision,
     id,
     cells,
     capacity: pool?.capacity || (!shell.escape ? shell.capacity : 0),
@@ -55,7 +57,13 @@ function geometry(id: number) {
 let cached: ReturnType<typeof geometry> | undefined
 function region(id: number) {
   const s = game.world.space
-  if (s.deposits.size || cached?.id !== id || cached?.s !== s || cached.rev !== s.revision)
+  if (
+    s.deposits.size ||
+    cached?.id !== id ||
+    cached?.s !== s ||
+    cached.rev !== s.revision ||
+    cached.gates !== s.gateRevision
+  )
     cached = geometry(id)
   return cached
 }
@@ -210,6 +218,8 @@ function diagnose(id: number) {
     : hasOpening
       ? '阀孔已开 · 气路被液封或隔板阻断'
       : '已围合 · 无开放面'
+  const spill = showSpill(id)
+  const portView = p && p.fitting !== 'wall' && p.fitting !== 'heat' ? portDetail(p) : null
   const port = p
     ? '<strong>' +
       faceNames[ws.dir] +
@@ -231,7 +241,7 @@ function diagnose(id: number) {
           (p.medium === 'liquid' ? ' L/s' : ' SL/s')) +
       portRates(p) +
       (p.span && p.dir < 4 ? ' · 畅通截面 ' + num(100 * clearance(w, p.cell, p.dir, p), 1) + '%' : '') +
-      (p.fitting === 'valve' || p.fitting === 'inlet' || p.fitting === 'outlet'
+      (p.fitting === 'tap' || p.fitting === 'valve' || p.fitting === 'inlet' || p.fitting === 'outlet'
         ? ' · 孔位绝压 ' + num(facePressure(game, id, ws.dir, p.height), 3) + ' bar'
         : '') +
       (p.back != null ? ' · 背压 ' + num(p.back, 3) + ' bar' : '')
@@ -239,6 +249,23 @@ function diagnose(id: number) {
   return (
     (alert ? '<div class="z-alert">' + alert + '</div>' : '') +
     (warning ? portFocus(warning) : '') +
+    (portView
+      ? '<div class="z-block">' +
+        portView.bar +
+        portView.diff +
+        '<br>' +
+        portView.flow +
+        ' · ' +
+        portView.gas +
+        '<br>' +
+        portView.wet +
+        '<br>' +
+        portMedia(p!.cell, p!.dir, p!) +
+        '</div>'
+      : '') +
+    (spill
+      ? '<button class="z-link" data-act="sill">' + spill.levels + '<br>' + spill.tip + ' ›</button>'
+      : '') +
     layerReadings(id) +
     '<div class="z-stats">' +
     rows.join('') +

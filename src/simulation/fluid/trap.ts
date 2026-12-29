@@ -1,3 +1,6 @@
+import { isStopped } from '@/buildings/kinds'
+import { trackRate } from './meter'
+import { rotate } from '@/core/directions'
 import { blocksPlanar } from '@/world/space/geometry'
 import { resolveFluidSourceAcrossBridge } from '@/buildings/connections'
 import { isContainer, isTankBuilding } from '@/buildings/guards'
@@ -24,11 +27,23 @@ import { hydraulic, mobility, liquidHead } from './liquids'
 import { dischargePoint, returnWater } from '../environment/media'
 import { getBuildingAt, inBounds } from '@/world/grid'
 
-export function stepTrap(game: GameState, x: number, y: number, b: Building<'steam_trap'>, dt: number) {
-  if (isPortClosed(b, b.dir) || (b.control && !b.control.running)) {
+export function stepTrap(
+  game: GameState,
+  x: number,
+  y: number,
+  b: Building<'steam_trap'>,
+  dt: number,
+  supplied?: number,
+) {
+  if (isPortClosed(b, b.dir) || isStopped(b)) {
     b.draining = false
     b.lastDrainLS = 0
-    recordBuildingWork(b, dt, false, '自动停排')
+    recordBuildingWork(
+      b,
+      dt,
+      false,
+      isPortClosed(b, b.dir) ? '出口已关闭' : b.control && !b.control.manual ? '自动停排' : '手动停机',
+    )
     return
   }
   // Automatically drains condensate from adjacent low-P pipes out b.dir to prevent steam liquid-lock
@@ -39,7 +54,7 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
   const point = blocked ? undefined : dischargePoint(game, ox, oy)
   b.flowWarning = undefined
   const { destination } = outletState(game, x, y, b.dir)
-  let drained = 0
+  let drained = (supplied ?? 0) * dt
   function drain(source: Amounts, liquids: Amounts, temp: number, gauge: number) {
     if (blocked) {
       b.flowWarning = '出口被墙面或线路阻挡'
@@ -98,8 +113,14 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     const trapSrc = resolveFluidSourceAcrossBridge(game, x, y, d)
     if (!trapSrc) continue
     const src = trapSrc.b
-    if (!src || !isContainer(src) || getPressureTier(src.type) !== 'low') continue
-    const out = (d + 2) % 4
+    if (
+      !src ||
+      !isContainer(src) ||
+      (supplied !== undefined && src.head) ||
+      getPressureTier(src.type) !== 'low'
+    )
+      continue
+    const out = rotate(d, 2)
     if (isPortClosed(trapSrc.portObj ?? src, out) || (src.type === 'valve' && (!src.open || src.dir !== out)))
       continue
     const source = src.held && getLiquidTotal(src.held) ? src.held : src.fluids
@@ -109,7 +130,9 @@ export function stepTrap(game: GameState, x: number, y: number, b: Building<'ste
     const gauge = isTankBuilding(src)
       ? getTankPortPressure(src, out, trapSrc.portObj)
       : src.pressure || (!src.volL ? 1.5 * Math.min(1, getLiquidTotal(source) / getFluidCap(src.type)) : 0)
+    const before = drained
     drain(source, getPhaseSubMap(selected, 'liquid'), src.temp, gauge)
+    trackRate(src, out, (drained - before) / dt)
     syncLegacyFluidFields(src)
   }
   b.draining = drained > 1e-5

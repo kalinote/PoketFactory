@@ -29,7 +29,8 @@ export function plateConductance(scale: WorldScale, panel: Panel) {
 
 export const fittings: Record<Fitting, { name: string; price: number; hint: string }> = {
   wall: { name: '封板', price: 0, hint: '隔开气液，热量经板材传递' },
-  valve: { name: '开孔阀', price: 2, hint: '在板上开可控孔。液面没过孔时排液，否则通气' },
+  valve: { name: '开孔阀', price: 2, hint: '两侧直接连通。浸水部分过液，露出部分通气，可手调或自动开闸' },
+  tap: { name: '双向液口', price: 2, hint: '池内向外接管，压高侧送液。可回流，露出液面时停止取液' },
   inlet: { name: '进料口', price: 2, hint: '从面外的管道向所选格注液或进气' },
   outlet: { name: '出料口', price: 2, hint: '从所选格取样，接面外的管道或轮机' },
   pipe: { name: '穿板管', price: 2, hint: '在管道之间接通。竖管用上、下表面，墙外不漏气' },

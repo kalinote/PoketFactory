@@ -1,3 +1,6 @@
+import { stepHydraulics } from '../hydraulics/solve'
+import type { Circuit } from '../hydraulics/graph'
+import { trackRate } from '../fluid/meter'
 import { pipeSpan } from '../fluid/head'
 import { METRIC } from '@/data/scale'
 import { inclines } from '@/world/space/lines'
@@ -8,6 +11,7 @@ import type { Amounts } from '@/core/types/material'
 import type { Face, Panel } from '@/core/types/space'
 import { isDirection } from '@/core/directions'
 import { P_ATM_BAR } from '@/data/balance'
+import { liquidSocket } from '@/data/components'
 import { gasMeter, portMeter } from './meter'
 import { hasIntake, isContainer, isTankBuilding } from '@/buildings/guards'
 import { isPortClosed } from '@/buildings/masks'
@@ -77,7 +81,12 @@ function source(g: GameState, b: Container, id: number, d: Face) {
 }
 function quantity(gas: boolean, dp: number, dt: number, viscosity = 1) {
   if (!(dp > 1e-6)) return 0
-  return dt * (gas ? Math.min(2400, 850 * dp) : Math.min(80, 600 * dp * mobility(viscosity)))
+  return (
+    dt *
+    (gas
+      ? Math.min(2400, 850 * dp)
+      : Math.min(liquidSocket.maxRate, liquidSocket.conductance * dp * mobility(viscosity)))
+  )
 }
 
 function through(g: GameState, p: Panel, other: number, dt: number, batch: PortBatch) {
@@ -162,6 +171,8 @@ function connect(
           return
         }
         stream.debit(moved)
+        trackRate(a, dir, moved / dt, gas)
+        trackRate(b, opposite[dir], -moved / dt, gas)
         // A sealed pipe sleeve still carries liquid. Include its measured
         // throughput in the next head-loss pass, just like an open slope.
         if (!p || physical) a.lastFlowLS = (a.lastFlowLS ?? 0) + moved / dt
@@ -241,6 +252,7 @@ function inlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBat
         gasMeter(w.space, 'in', parts, moved, stream.temp)
       }
       stream.debit(moved)
+      trackRate(b, opposite[p.dir], moved / dt, gas)
       p.rate = -moved / dt
       portMeter(p, stream.fluids, p.rate / stream.total)
       p.message = moved ? (gas ? '进气' : '补液') : '空间不足或背压过高'
@@ -340,10 +352,11 @@ function outlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBa
         }
         if (liquid) {
           const n = takeLiquid(g, p.cell, liquid, moved)
-          recordLiquid(s, 'out', map, n, liquid.liters, liquid.temp)
+          recordLiquid(s, 'out', map, n, liquid.liters, liquid.temp, p.cell)
         } else {
           gasMeter(s, 'out', air.fractions, withdrawAir(g, readAir(g, p.cell), moved), air.temp)
         }
+        if (isContainer(b)) trackRate(b, opposite[p.dir], -moved / dt, !wet)
         p.rate = (p.rate ?? 0) + moved / dt
         portMeter(p, liquid?.fluids ?? air.fractions, moved / dt / (liquid?.liters ?? 1), undefined, 0, true)
         p.message = wet ? '出液' : '排气'
@@ -356,13 +369,15 @@ function outlet(g: GameState, p: Panel, other: number, dt: number, batch: PortBa
 
 /** Process each shared fitting once in a stable order. Every receiver
  * admits a specific amount before a debit, including concurrent outlets. */
-export function stepPorts(g: GameState, dt: number) {
+export function stepPorts(g: GameState, dt: number, circuit?: Circuit) {
   if (!(dt > 0)) return
   const s = g.world.space
   const ports = surfaces(s).ports
   if (!ports.length && !s.joints.size) return
+  if (!circuit && ports.some((p) => p.fitting === 'tap')) circuit = stepHydraulics(g, dt)
   const batch = new PortBatch()
   for (const p of ports) {
+    if (circuit?.panels.has(p)) continue
     p.rate = 0
     p.medium = undefined
     portMeter(p)
@@ -383,7 +398,12 @@ export function stepPorts(g: GameState, dt: number) {
   for (const { from, to, dir } of inclines(s)) {
     const a = buildingAt(g.world, from),
       b = buildingAt(g.world, to)
-    if (isContainer(a) && isContainer(b) && getPressureTier(a.type) === getPressureTier(b.type))
+    if (
+      isContainer(a) &&
+      isContainer(b) &&
+      !(a.head && b.head) &&
+      getPressureTier(a.type) === getPressureTier(b.type)
+    )
       connect(g, from, dir, to, a, b, dt, batch)
   }
   batch.commit()

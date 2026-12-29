@@ -380,7 +380,7 @@ export const BLUEPRINTS = {
     caption: '用换热器把高温腔的余热导给水管。把排液口接在蒸汽管旁，箭头朝向储罐。积液时检查储罐余量与背压。',
   },
   hydro_power: {
-    title: '高压水流做功与排水',
+    title: '泵送回路与水轮取功',
     cols: 4,
     rows: 1,
     terrains: [
@@ -388,15 +388,15 @@ export const BLUEPRINTS = {
       { c: 3, r: 0, kind: 'water' },
     ],
     tiles: [
-      { c: 0, r: 0, type: 'pump', dir: 1, name: '液体泵', state: '置于水域 · 建立 2.8bar 水头' },
-      { c: 1, r: 0, type: 'pipe', fluidColor: '#38bdf8', name: '低压管道', state: '输送高压水流' },
+      { c: 0, r: 0, type: 'pump', dir: 1, name: '液体泵', state: '置于水域 · 消耗电力增压' },
+      { c: 1, r: 0, type: 'pipe', fluidColor: '#38bdf8', name: '低压管道', state: '输送有压液体' },
       {
         c: 2,
         r: 0,
         type: 'hydro_turbine',
         dir: 1,
         name: '水轮发电机',
-        state: '利用压差 ΔP≥0.25bar 稳定发电',
+        state: '液体实际流过后回收部分能量',
       },
       {
         c: 3,
@@ -407,7 +407,8 @@ export const BLUEPRINTS = {
         state: '前方直排水域或接低压管回流',
       },
     ],
-    caption: '水轮发电机后方接入高水压管道或满液储罐底口，前方直排水域或接低压管，利用水压差稳定输出电能。',
+    caption:
+      '这个回路用来比较泵耗和发电量。若要用落差供电，改从高池的低位双向液口供液，出口通向低池。详见「结构建议 → 小水电」。',
   },
   waste_distillation: {
     title: '用蒸汽尾热分离水和甲醇',

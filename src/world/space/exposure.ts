@@ -2,7 +2,7 @@ import type { GameState } from '@/core/types/game'
 import type { Face } from '@/core/types/space'
 import { readAir } from '@/simulation/environment/air'
 import { facePressure } from '@/simulation/space/liquid'
-import { aperture, submerged } from './links'
+import { submerged } from './links'
 import { adjacent, opposite, panelAt, solid } from './geometry'
 import type { Edit } from './edit'
 
@@ -47,8 +47,9 @@ export function exposure(
     if (!old) continue
     if (e.action === 'remove' || old.material !== e.material) hot = Math.max(hot, old.temp)
     const removing = e.action === 'remove'
-    const release = !removing && (e.fitting === 'valve' || e.fitting === 'outlet')
-    const before = old.fitting === 'outlet' ? old.opening : aperture(old)
+    const release = !removing && (e.fitting === 'valve' || e.fitting === 'outlet' || e.fitting === 'tap')
+    const before =
+      old.fitting === 'outlet' || old.fitting === 'tap' || old.fitting === 'valve' ? old.opening : 0
     if (removing || (release && (e.opening ?? 1) > (old.fitting === e.fitting ? before : 0))) {
       const height = removing ? 0 : (e.height ?? 0.05)
       inspect(e.cell, e.dir, height)

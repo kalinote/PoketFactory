@@ -29,15 +29,49 @@ export interface Snapshot {
   work: number
 }
 
-export type Signal = 'temperature' | 'pressure' | 'level'
+export const SIGNALS = [
+  'temperature',
+  'pressure',
+  'level',
+  'depth',
+  'surface',
+  'liquidTemp',
+  'airTemp',
+  'absolute',
+  'headspace',
+  'liquidFlow',
+  'gasFlow',
+] as const
+export type Signal = (typeof SIGNALS)[number]
+export interface Probe {
+  z: number
+  kind: 'device' | 'cell' | 'panel'
+  face?: import('./space').Face
+  /** Bound only on confirmation. Replacement at the same position is a different object. */
+  tag?: number
+}
 export interface SignalControl extends Position {
   signal: Signal
   low: number
   high: number
   above: boolean
   running: boolean
+  probe?: Probe
+  manual?: boolean
+  /** Last requested automatic position, independent of fail-safe travel. */
+  latch?: boolean
+  failOpen?: number
+  delay?: number
+  remaining?: number
+  average?: boolean
+  last?: number
+  changes?: number
+  /** One saved, completed-frame sample until the live meters update. */
+  resume?: number
 }
 interface Controlled {
+  /** Unwired stop. Wired take-over uses control.running and keeps its hysteresis latch. */
+  manualStop?: boolean
   control?: SignalControl
   signalValue?: number | null
 }
@@ -49,6 +83,9 @@ export interface StreamReading {
   dir: Direction
 }
 export interface EnergyReading {
+  // Heat already carried away by the pumped fluid. Do not also emit
+  // this amount into the surroundings as motor heat.
+  fluidHeatKW?: number
   drawKW: number
   workKW: number
   generationKW: number
@@ -68,6 +105,7 @@ export interface EnergyReading {
   requestKW?: number
 }
 interface BuildingBase {
+  sensorTag?: number
   missing?: string[]
   legacy?: boolean
   minPurity?: Record<number, number>
@@ -94,7 +132,33 @@ export interface FluidVolume {
   volL: number
   temp: number
 }
+/** Derived at the last liquid displacement, never a second inventory. */
+export interface HydroReading {
+  rate: number
+  inlet: number
+  outlet: number
+  work: number
+  pumpKW: number
+  pumpIds?: number[]
+  reason: string
+}
+export interface HeadReading {
+  filled: boolean
+  highest: number
+  limit?: number
+  reason?: string
+  availableBar?: number
+  lossBar?: number
+  pumped?: boolean
+  purge?: boolean
+  flowLS: number
+}
 interface Vessel extends FluidVolume {
+  head?: HeadReading
+  /** Outward signed L/s or SL/s for each face. */
+  meterDt?: number
+  faceRates?: number[]
+  gasFaceRates?: number[]
   // Solid inventory in liquid-equivalent litres, keyed by the corresponding liquid.
   frozen?: Amounts
   // Incompatible mobile phase held in a single-phase pipe until drained.
@@ -321,7 +385,7 @@ interface Fields {
     lastPressKW?: number
     lastThermalKW?: number
   }
-  hydro_turbine: Generator & { lastFlowLS?: number }
+  hydro_turbine: Generator & { lastFlowLS?: number; runner?: HydroReading }
   membrane: DirectIntake & {
     film: import('@/data/membranes').Film
     area: number

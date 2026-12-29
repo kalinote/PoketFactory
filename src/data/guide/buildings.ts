@@ -1,4 +1,5 @@
 import { TILE_M, SLOPE_DEG } from '@/data/scale'
+import { pressureStages } from '@/data/components'
 import { moduleLimits } from '@/data/membranes'
 import { formatPower } from '@/core/format'
 import {
@@ -62,9 +63,9 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     catName: '生产',
     name: '液体泵',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
-    spec: `${PUMP_RATE_LS}L/s · 扬程 2.8bar`,
+    spec: `最高 ${PUMP_RATE_LS} L/s · 最大压升 2.8 bar`,
     desc: '从天然水域或人工容器的底层取液，保留成分和温度。入口遇到沉积物会停止输送。',
-    tip: '满电出口表压 2.8 bar。水每升一层约消耗 0.10 bar，重液需要更高的压力。长管与浸没的出口还会减少余压。',
+    tip: '最高流量和最大压升分开看。水每升一层约消耗 0.10 bar，重液需要更高压力。长管和尾水也会降低流量。跨墙虹吸要先灌注排气。',
     bp: BLUEPRINTS.furnace_steam,
   },
   {
@@ -462,9 +463,9 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
     catName: '电力',
     name: '水轮发电机',
     pwr: `最高 +${formatPower(HYDRO_MAX_KW)}`,
-    spec: '液态水 ΔP≥0.25bar',
-    desc: '利用液态水流压强差驱动水轮发电，自带转子惯性，前方可直排水域或接低压管回流。',
-    tip: '膨胀级需要高压液体与低压接收端。普通水轮可向水域回排，排向空地会停流。',
+    spec: `低水头通流 · 最高 ${pressureStages.hydro_turbine.maxLiquid} L/s`,
+    desc: '从背面接高池供液管，正面接低池。管路充满后，流过叶轮的液体用压差做功。尾水升高会减小输出。',
+    tip: `低水头接法见「结构建议 → 小水电」。直接泵送的普通级要求压差达到 ${pressureStages.hydro_turbine.minDrop} bar。接负载，比较发电和泵耗。`,
     bp: BLUEPRINTS.hydro_power,
   },
   {

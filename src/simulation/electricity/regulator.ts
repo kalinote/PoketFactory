@@ -1,3 +1,4 @@
+import { isStopped } from '@/buildings/kinds'
 import { generateFromWork } from './energy'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -26,8 +27,8 @@ export function stepPressureStage(
   const stage = pressureStages.regulator
   b.stream = undefined
   let work = 0
-  const stopped = b.type === 'regulator' && b.control && !b.control.running
-  let tag = stopped ? '自动关闭' : '等待高压源'
+  const stopped = b.type === 'regulator' && isStopped(b)
+  let tag = stopped ? (b.control && !b.control.manual ? '自动关闭' : '手动停机') : '等待高压源'
   const input = !stopped && dt > 0 ? stagePorts(game, x, y, b) : null
   b.lastInPress = input?.pressure ?? 0
   if (b.type === 'turbine') {

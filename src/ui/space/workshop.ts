@@ -25,6 +25,8 @@ import { selectTool, setCatalog } from '../toolbar'
 import { editing, previewEdit, submitEdit, undoEdit } from './editor'
 import { primary, refreshWorkshop } from './panel'
 import { isSiteTool, siteTools, type SiteTool } from '@/data/tools'
+import { wire } from '../wiring'
+import { showSpill } from './hydraulics'
 import { selectedId } from './probe'
 import { pickSlice } from './section'
 import {
@@ -68,7 +70,12 @@ export function frameSelection() {
     y = base.top + cam.y + r.top * size
   const width = (r.right - r.left + 1) * size,
     height = (r.bottom - r.top + 1) * size
-  const sheet = body.hidden ? null : body.getBoundingClientRect()
+  const flow = element('zFlow')
+  const sheet = !flow.hidden
+    ? flow.getBoundingClientRect()
+    : body.hidden
+      ? null
+      : body.getBoundingClientRect()
   const left = base.left + 8,
     right = base.right - 8 - width
   const clampX = right < left ? x : Math.min(right, Math.max(left, x))
@@ -96,7 +103,7 @@ export function frameSelection() {
   cam.x += dx
   cam.y += dy
   clampCamera()
-  if (ws.sheet && ws.page !== 'section' && (before.x !== cam.x || before.y !== cam.y)) {
+  if ((ws.sheet || !flow.hidden) && ws.page !== 'section' && (before.x !== cam.x || before.y !== cam.y)) {
     ws.offset = { from: ws.offset?.from ?? before, to: { x: cam.x, y: cam.y } }
   }
 }
@@ -348,7 +355,21 @@ function action(key: string) {
     const hit = ws.candidates[Number(key.slice(4))]
     if (hit) choose(hit)
   } else if (key === 'section') return section()
-  else if (key === 'probe') {
+  else if (key === 'wire') {
+    const p = panelAt(game.world.space, selectedId(), ws.dir)
+    if (p?.fitting === 'valve') wire(p, siteOf(p.cell), show)
+    return
+  } else if (key === 'sill') {
+    const site = showSpill(selectedId())
+    if (!site) return
+    change(site.pos.z)
+    ws.focus = { x: site.pos.x, y: site.pos.y }
+    ws.dir = site.sill.dir
+    ws.hit = !!panelAt(game.world.space, site.sill.from, ws.dir)
+    if (ws.page === 'section') ws.axis = ws.dir === 0 || ws.dir === 2 ? 'y' : 'x'
+    else ws.sheet = null
+    showToast('最低溢流处 · ' + site.address)
+  } else if (key === 'probe') {
     element('toast').classList.remove('show')
     ws.sheet = 'probe'
   } else if (key === 'flip') {
@@ -464,7 +485,18 @@ function field(e: Event) {
       ws.temperature = Number(feed().temp.toFixed(2))
     }
     if (el.id === 'zMaterial') ws.material = el.value as Plate
-    if (el.id === 'zFitting') ws.fitting = el.value as Fitting
+    if (el.id === 'zFitting') {
+      ws.fitting = el.value as Fitting
+      if (
+        ws.fitting === 'valve' &&
+        ws.dir < 4 &&
+        !ws.span &&
+        panelAt(game.world.space, selectedId(), ws.dir)?.fitting === 'wall'
+      ) {
+        ws.height = 0.5
+        ws.span = 1
+      }
+    }
   } else if (el instanceof HTMLInputElement) {
     if (!Number.isFinite(el.valueAsNumber)) {
       if (e.type === 'change') {

@@ -1,0 +1,360 @@
+/* Field gauges stay attached to the selected face. */
+#zFlow,
+#signalDock {
+  border: 1px solid #607782;
+  border-bottom: 3px solid #0d1920;
+  background: linear-gradient(145deg, #283f4b, #13232f 86%);
+  border-radius: 15px;
+  font-size: 14px;
+  padding: 10px 13px;
+  box-shadow: 0 5px 14px #040c1166;
+  color: #f1f6ea;
+  font-variant-numeric: tabular-nums;
+}
+.flow-readout {
+  display: grid;
+  gap: 3px;
+  color: #cadbe3;
+  font-size: 13px;
+}
+.flow-readout strong {
+  color: #81ebde;
+  font-size: 15px;
+}
+.flow-readout small {
+  color: #ffd388;
+  font-size: 12px;
+}
+.gate-controls,
+.gate-controls label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.gate-controls {
+  margin-top: 5px;
+}
+.gate-controls label {
+  flex: 1;
+  min-width: 0;
+}
+.gate-controls input {
+  flex: 1;
+  min-width: 54px;
+  width: 100%;
+  height: 42px;
+  accent-color: #6cdfc3;
+  touch-action: pan-y;
+}
+.gate-controls output {
+  width: 51px;
+  color: #fff3c9;
+  font-weight: 700;
+}
+#zFlow button,
+#signalDock button,
+#zBody .spill-guide {
+  color: #99ece0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 10px;
+  border: 1px solid #506773;
+  padding: 6px 10px;
+  background: #162832;
+  min-height: 42px;
+}
+#zBody .spill-guide {
+  margin-top: 5px;
+  width: 100%;
+  font-size: 12px;
+  color: #ffdc99;
+}
+@media (max-height: 420px) {
+  #zFlow {
+    padding: 5px 10px;
+    max-height: 37dvh;
+    overflow: auto;
+  }
+  .gate-controls {
+    margin: 0;
+  }
+  .flow-readout {
+    gap: 0;
+    font-size: 12px;
+  }
+}
+
+/* The height selector and clock stay available during a map pick. */
+.map-select :is(.dock, .mission, #pauseBanner, #zWorkshop, #inspectorBar, #undoRoute, #engineeringCard) {
+  display: none !important;
+}
+.map-select :is(#menuToggle, #structureHelp, #btnPowerView) {
+  visibility: hidden;
+}
+.map-select #gameCanvas {
+  cursor: crosshair !important;
+}
+#signalDock {
+  position: absolute;
+  bottom: var(--btm);
+  left: var(--left);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100% - var(--btm) - 75px);
+  width: min(390px, calc(100% - var(--left) - var(--right)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 12px 10px;
+  pointer-events: auto;
+}
+#signalDock .map-heading,
+#signalDock.picking,
+.wire-actions {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#signalDock .map-heading strong {
+  font-size: 16px;
+  color: #ffda96;
+}
+#signalDock .map-heading button {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  min-width: 42px;
+}
+#signalDock .wire-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#signalDock label,
+#signalDock small {
+  color: #b5cdd3;
+  font-size: 13px;
+  line-height: 1.4;
+  min-width: 0;
+}
+#signalDock output {
+  align-self: center;
+  color: #8beadc;
+  font-size: 14px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+#signalDock output[data-warning='true'] {
+  color: #ffcb82;
+}
+#signalDock :is(select, input) {
+  display: block;
+  box-sizing: border-box;
+  user-select: text;
+  background: #11212b;
+  color: #f4f6ea;
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  border: 1px solid #49616d;
+  padding: 6px;
+  border-radius: 8px;
+}
+#signalDock :is(small, details, .wire-source) {
+  grid-column: 1/-1;
+}
+#signalDock .wire-source {
+  padding-right: 68px;
+}
+#signalDock .wire-source + button {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  align-self: end;
+}
+#signalDock .wire-source {
+  grid-row: 2;
+}
+#signalDock summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #a0d8d7;
+}
+/* Layer selection belongs to the pick step. Keep the editor unobstructed. */
+.map-select:has(#signalDock .wire-editor) #zRail {
+  display: none;
+}
+#signalDock .wire-timing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+#signalDock .wire-timing > label:only-child {
+  grid-column: 1 / -1;
+}
+#signalDock details[open] summary {
+  padding-bottom: 6px;
+}
+#signalDock details[open] small {
+  display: block;
+  margin: 6px 0;
+  color: #fbd292;
+}
+#signalDock .map-pick {
+  background: #234850;
+  border-color: #60b9af;
+}
+#signalDock .wire-actions button {
+  flex: 1;
+  padding-inline: 3px;
+}
+#signalDock .wire-confirm {
+  color: #102b31;
+  background: linear-gradient(#a4f8da, #65cdb9);
+  border-color: #96eedb;
+}
+#signalDock.picking {
+  width: max-content;
+  max-width: calc(100% - var(--left) - var(--right));
+  padding: 7px 10px;
+}
+#signalDock.picking button {
+  flex-shrink: 0;
+}
+@media (max-width: 360px), (max-height: 460px) {
+  #signalDock {
+    gap: 3px;
+    padding: 3px 8px 7px;
+    font-size: 13px;
+  }
+  #signalDock .wire-editor {
+    gap: 5px;
+  }
+  #signalDock .wire-actions button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  #signalDock:not(.picking) {
+    left: auto;
+    right: var(--right);
+    width: min(62%, 380px);
+    max-height: calc(100% - var(--btm) - 62px);
+  }
+}
+
+#waterIndex,
+#trackProject {
+  border-radius: 11px;
+  border: 1px solid #477c7e;
+  width: 100%;
+  min-height: 46px;
+  color: #97f0dc;
+  background: #223d45;
+  font-weight: 700;
+}
+#trackProject {
+  color: #102c35;
+  background: linear-gradient(#a1f1db, #65cdb9);
+  font-size: 15px;
+}
+#structureContent #waterGuides {
+  padding-block: 14px 4px;
+  color: #ffcf74;
+}
+#engineeringCard {
+  text-align: left;
+  color: #fbdd9d;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 11px 10px;
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--top) + 75px);
+  right: var(--right);
+  width: min(268px, calc(100% - 142px));
+  min-height: 48px;
+  overflow: hidden;
+}
+#engineeringCard::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 0 0;
+  width: var(--progress);
+  height: 3px;
+  background: #89eacf;
+}
+#engineeringCard small {
+  display: block;
+  color: #c8e2e1;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+#signalDock .project-pick {
+  display: grid;
+  gap: 5px;
+  color: #a3e6da;
+}
+#signalDock .project-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.app:has(
+    #catalog:not([hidden]),
+    #systemMenu:not([hidden]),
+    #taskDrawer:not([hidden]),
+    #inspectorBar.show,
+    #airView:not([hidden]),
+    #routeReview:not([hidden])
+  )
+  #engineeringCard,
+.z-active #engineeringCard {
+  display: none;
+}
+.map-select #zRail {
+  z-index: 20;
+}
+@media (max-width: 1000px) {
+  #engineeringCard {
+    top: calc(var(--top) + 132px);
+    font-size: 12px;
+  }
+  body.map-select:not(.z-active) #zRail {
+    top: calc(var(--top) + 62px);
+  }
+}
+@media (max-height: 520px) {
+  #engineeringCard {
+    top: calc(var(--top) + 125px);
+    max-width: 210px;
+  }
+  body.map-select:not(.z-active) #zRail {
+    top: calc(var(--top) + 54px);
+  }
+}
+#inspectorBar.compact #lineTrace {
+  display: none;
+}
+#inspectorBar #lineTrace {
+  max-width: 100%;
+  min-height: 40px;
+  font-size: 13px;
+  color: #a0edde;
+  border: 1px solid #53757a;
+  border-radius: 10px;
+  background: #142b34;
+}

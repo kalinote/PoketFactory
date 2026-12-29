@@ -1,3 +1,4 @@
+import { isStopped } from '@/buildings/kinds'
 import { motorLoad, motorRatio } from '../electricity/energy'
 import type { Building } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
@@ -11,9 +12,17 @@ import { pushFluidToTarget } from './transfer'
 export function stepCompressor(game: GameState, x: number, y: number, b: Building<'compressor'>, dt: number) {
   b.stream = undefined
   const power = motorRatio(game, b)
-  const stopped = b.control && !b.control.running
+  const stopped = isStopped(b)
   const input = power > 0 && !stopped && dt > 0 ? stagePorts(game, x, y, b) : null
-  let tag = stopped ? '自动停机' : !b.powered ? '未供电' : power <= 0 ? '电网停电' : '等待低压源'
+  let tag = stopped
+    ? b.control && !b.control.manual
+      ? '自动停机'
+      : '手动停机'
+    : !b.powered
+      ? '未供电'
+      : power <= 0
+        ? '电网停电'
+        : '等待低压源'
   let load = 0,
     rejectedKW = 0
   if (input && !input.front) tag = '需后接低压源/前接高压设备'

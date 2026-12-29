@@ -1,4 +1,5 @@
 import { review } from '@/ui/routes'
+import { cancelSelection, selection } from '@/ui/selection'
 import { workshopKey } from '@/ui/space/workshop'
 import { sfxRotate } from '@/audio/effects'
 import { handleRightClickCancel } from '@/input/secondary'
@@ -9,6 +10,11 @@ import { ui } from '@/ui/state'
 
 export function bindInputKeyboard() {
   window.addEventListener('keydown', (e) => {
+    if (selection && e.key === 'Escape') {
+      e.preventDefault()
+      cancelSelection()
+      return
+    }
     const tag = e.target instanceof Element ? e.target.tagName : ''
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
@@ -23,6 +29,7 @@ export function bindInputKeyboard() {
       document.getElementById('routeConfirm')?.click()
       return
     }
+    if (selection && !['PageUp', 'PageDown', 'Home', ' '].includes(e.key)) return
     if (workshopKey(e)) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key.toLowerCase() === 'a') document.getElementById('btnAirView')?.click()

@@ -1,3 +1,5 @@
+import { trackRate } from './meter'
+import { rotate } from '@/core/directions'
 import { portLayer, sampleAir } from '../environment/air'
 import { isContainer } from '@/buildings/guards'
 import { DIRECTIONS } from '@/core/directions'
@@ -32,11 +34,15 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
     if (!src) continue
     const { x: nx, y: ny, b: nb, portObj } = src
     if (!nb || !isContainer(nb)) continue
-    const out = (d + 2) % 4
+    const out = rotate(d, 2)
     const source = nb.held && getGasTotal(nb.held) ? nb.held : nb.fluids
     const gases = getPhaseSubMap(filterTankPortFluidMap(game, nx, ny, nb, portObj, out, source), 'gas')
     const tot = getFluidTotal(gases)
-    if (tot > 0.01) {
+    if (nb.head && nb.held === source && !nb.head.purge) {
+      b.flowWarning = '负压进气 · 先开泵灌注，再封住高点'
+      continue
+    }
+    if (tot > (nb.head ? 1e-7 : 0.01)) {
       const take = emitGas(game, x, y, gases, Math.min(tot, VENT_RATE_SLS * dt), nb.temp)
       if (take + 1e-7 < Math.min(tot, VENT_RATE_SLS * dt)) blocked = true
       if (!take) continue
@@ -47,6 +53,7 @@ export function stepVent(game: GameState, x: number, y: number, b: Building<'ven
         else source[k] = left
       }
       syncLegacyFluidFields(nb)
+      trackRate(nb, out, take / dt, true)
       vented += take
     }
   }

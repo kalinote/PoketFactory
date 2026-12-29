@@ -1,4 +1,6 @@
 import * as v from 'valibot'
+import { PROJECTS } from '@/core/types/engineering'
+import { SIGNALS } from '@/core/types/building'
 import type { Material } from '@/core/types/material'
 import { COLS, ROWS, PACKER_MAX_ITEMS, STORAGE_CAP } from '@/data/balance'
 import { isBuildingId, type BuildingId } from '@/data/buildings'
@@ -145,6 +147,35 @@ const storageItem = v.union([
   itemKey,
   v.object({ type: itemKey, c: maybeNumber, mt: v.nullish(material) }),
 ])
+export const sensorTag = v.optional(v.pipe(count, v.minValue(1), v.maxValue(1e12)))
+export const signalControl = v.optional(
+  v.object({
+    x: v.pipe(count, v.maxValue(COLS - 1)),
+    y: v.pipe(count, v.maxValue(ROWS - 1)),
+    signal: v.picklist(SIGNALS),
+    low: number,
+    high: number,
+    above: v.boolean(),
+    running: v.boolean(),
+    probe: v.optional(
+      v.object({
+        z: v.pipe(number, v.safeInteger(), v.minValue(-32), v.maxValue(32)),
+        kind: v.picklist(['device', 'cell', 'panel']),
+        face: v.optional(v.picklist([0, 1, 2, 3, 4, 5])),
+        tag: sensorTag,
+      }),
+    ),
+    manual: v.optional(v.boolean()),
+    latch: v.optional(v.boolean()),
+    failOpen: v.optional(v.pipe(amount, v.maxValue(1))),
+    delay: v.optional(v.pipe(amount, v.maxValue(60))),
+    remaining: v.optional(v.pipe(amount, v.maxValue(60))),
+    average: v.optional(v.boolean()),
+    last: maybeNumber,
+    resume: maybeNumber,
+    changes: v.optional(count),
+  }),
+)
 export const building = v.object({
   missing: v.optional(v.array(identifier)),
   isolated: flag,
@@ -152,17 +183,9 @@ export const building = v.object({
     v.object({ f: fluids, t: maybeNumber, p: v.optional(amount), rotor: v.optional(amount) }),
   ),
   throttle: flag,
-  ctrl: v.optional(
-    v.object({
-      x: v.pipe(count, v.maxValue(COLS - 1)),
-      y: v.pipe(count, v.maxValue(ROWS - 1)),
-      signal: v.picklist(['temperature', 'pressure', 'level']),
-      low: number,
-      high: number,
-      above: v.boolean(),
-      running: v.boolean(),
-    }),
-  ),
+  ctrl: signalControl,
+  manualStop: v.optional(v.boolean()),
+  sensorTag,
   x: v.pipe(count, v.maxValue(COLS - 1)),
   y: v.pipe(count, v.maxValue(ROWS - 1)),
   t: v.custom<BuildingId>((s) => typeof s === 'string' && isBuildingId(s)),
@@ -250,7 +273,25 @@ export const building = v.object({
   bt: v.optional(v.object({ md: key, fm: fluids, c: maybeNumber, oq: queue })),
   fl: v.optional(vessel),
 })
+const study = v.object({
+  kind: v.picklist(PROJECTS),
+  points: v.pipe(v.array(count), v.minLength(1), v.maxLength(4)),
+  low: v.optional(amount),
+  high: v.optional(amount),
+  seconds: amount,
+  best: amount,
+  done: v.boolean(),
+  liters: amount,
+  steam: amount,
+  netKJ: number,
+  baseline: amount,
+  sampled: amount,
+  gap: amount,
+  recovered: v.boolean(),
+  dry: v.boolean(),
+})
 const save = v.object({
+  studies: v.optional(v.pipe(v.array(study), v.minLength(1), v.maxLength(PROJECTS.length))),
   schemaVersion: v.optional(v.literal(SAVE_VERSION)),
   mapSeed: v.optional(v.string()),
   coins: v.optional(amount),

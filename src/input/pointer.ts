@@ -2,6 +2,7 @@ import { modeFor, review, toggleMode, refreshReview } from '@/ui/routes'
 import { inspectLevel, placementView, visibleMachine } from '@/ui/space/target'
 import { cellId } from '@/world/space/geometry'
 import { grabCut, rotateCut } from '@/ui/space/section'
+import { selection } from '@/ui/selection'
 import { cancelEdit, focusSpace, hoverSurface } from '@/ui/space/workshop'
 import { beginSelection, updateSelection, finishSelection } from '@/ui/space/gestures'
 import { workshop, closeWorkshop } from '@/ui/space/state'
@@ -108,7 +109,8 @@ function endPointer(e: PointerEvent) {
     else finishRoute(route)
   } else if (ui.activeTool === 'pan') {
     if (!ui.dragMoved && tile) {
-      if (workshop.open && workshop.page === 'section') focusSpace(tile, e)
+      if (selection) selection.pick?.(tile, e)
+      else if (workshop.open && workshop.page === 'section') focusSpace(tile, e)
       else if (ui.airView) {
         ui.airView.pinned = { x: tile.x, y: tile.y }
         sfxRotate()
@@ -344,6 +346,7 @@ export function bindInputPointer() {
     ui.downTile = tile
     ui.route = null
 
+    if (selection) return
     if (!middlePan && grabCut(tile)) return
     if (editing() && tile && !middlePan) {
       beginSelection(e, tile)

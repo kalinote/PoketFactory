@@ -28,28 +28,35 @@ export function clampCamera() {
   const shop = element('zWorkshop')
   const air = ui.airView ? element('airProbe').getBoundingClientRect() : null
   const portrait = air && air.width > ui.viewW * 0.7
-  const inset = air
-    ? portrait
-      ? 0
-      : ui.viewW - air.left
-    : side.classList.contains('show') && side.offsetWidth < ui.viewW * 0.8
-      ? side.offsetWidth + 36
-      : 0
+  const tray = element('signalDock')
+  const sideTray = !tray.hidden && !tray.classList.contains('picking') && tray.offsetWidth < ui.viewW * 0.65
+  const trayWidth = sideTray ? tray.offsetWidth + 32 : 0
+  const leftTray = sideTray && tray.offsetLeft < 40 ? trayWidth : 0
+  const inset = sideTray
+    ? trayWidth - leftTray
+    : air
+      ? portrait
+        ? 0
+        : ui.viewW - air.left
+      : side.classList.contains('show') && side.offsetWidth < ui.viewW * 0.8
+        ? side.offsetWidth + 36
+        : 0
   const bottomMargin = portrait
     ? ui.viewH - air.top + 20
     : Math.max(
         !shop.hidden ? ui.viewH - shop.getBoundingClientRect().top + 22 : 110,
         getActiveInspectorBottomOcclusion() + 44,
+        !tray.hidden && !sideTray ? tray.offsetHeight + 45 : 0,
       )
   const topMargin = !shop.hidden
     ? 124
     : portrait
       ? element('airTools').getBoundingClientRect().bottom + 16
       : 148
-  if (mapW <= ui.viewW - inset) {
-    cam.x = (ui.viewW - inset - mapW) / 2
+  if (mapW <= ui.viewW - inset - leftTray) {
+    cam.x = (ui.viewW - inset + leftTray - mapW) / 2
   } else {
-    cam.x = Math.min(margin, Math.max(ui.viewW - inset - mapW - margin, cam.x))
+    cam.x = Math.min(margin + leftTray, Math.max(ui.viewW - inset - mapW - margin, cam.x))
   }
   if (mapH + bottomMargin + (portrait ? topMargin : 0) <= ui.viewH) {
     const idealY = portrait
