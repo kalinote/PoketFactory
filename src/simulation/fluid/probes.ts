@@ -3,10 +3,11 @@ import { getTankStats } from '@/buildings/tanks'
 import type { Building, Position, Probe, Signal, SignalControl } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
-import { P_ATM_BAR } from '@/data/balance'
+import { COLS, ROWS, P_ATM_BAR } from '@/data/balance'
 import { BUILDING_NAMES } from '@/data/buildings'
 import { faceNames, fittings, formatLevel } from '@/data/structure'
 import {
+  MAX_HEIGHT,
   buildingAt,
   cellId,
   cellVolume,
@@ -241,4 +242,47 @@ export function measure(g: GameState, p: Point, signal: Signal, component?: stri
   if (b.type === 'vent') return { value: b.ventRate }
   if (b.type === 'intake' || b.type === 'turbine') return { value: b.lastFlowSLs ?? 0 }
   return invalid
+}
+
+// Body 1–9 control indices are fixed. Extended probes use the named
+// local / PF 11 representation instead of reinterpreting a historic bit.
+export const SIGNAL_LIST: readonly Signal[] = ['temperature', 'pressure', 'level']
+
+export function validControl(c: SignalControl) {
+  if (needsComponent(c.signal) && (!c.component || !Object.hasOwn(FLUIDS, c.component))) return false
+  const p = c.probe
+  if (
+    !Object.hasOwn(signals, c.signal) ||
+    !Number.isInteger(c.x) ||
+    !Number.isInteger(c.y) ||
+    c.x < 0 ||
+    c.y < 0 ||
+    c.x >= COLS ||
+    c.y >= ROWS
+  )
+    return false
+  if (p) {
+    if (!Number.isInteger(p.z) || Math.abs(p.z) > MAX_HEIGHT) return false
+    if (p.kind === 'panel' && p.face === undefined) return false
+    if (p.kind !== 'cell' && (!p.tag || !Number.isSafeInteger(p.tag) || p.tag < 1)) return false
+    if (p.kind === 'cell' && p.tag !== undefined) return false
+    if (p.face !== undefined && (!Number.isInteger(p.face) || p.face < 0 || p.face > 5)) return false
+    if (c.average && !isFlow(c.signal)) return false
+  } else if (!SIGNAL_LIST.includes(c.signal)) return false
+  if (
+    (c.remaining ?? 0) > (c.delay ?? 0) ||
+    (c.remaining ?? 0) < 0 ||
+    (c.delay ?? 0) > 60 ||
+    (c.delay ?? 0) < 0
+  )
+    return false
+  if (c.failOpen !== undefined && !(c.failOpen >= 0 && c.failOpen <= 1)) return false
+  const { min, max } = signals[c.signal]
+  const precision = p ? 1e5 : 10
+  return (
+    c.low >= min &&
+    c.low < c.high &&
+    c.high <= max &&
+    [c.low, c.high].every((v) => Math.abs(Math.round(v * precision) - v * precision) < 1e-6)
+  )
 }

@@ -9,6 +9,10 @@ import { addMoles } from '@/simulation/fluid/balance'
 import { sum } from '@/simulation/space/process'
 import { paths } from '@/simulation/space/chemistry'
 import { mesh } from '@/data/interfaces'
+import { distill } from '@/simulation/space/trialEvents'
+export { produced } from '@/simulation/space/trialEvents'
+export { recordTrial } from '@/simulation/space/process'
+
 export const trials = {
   filter: '滤清与复流',
   first: '第一批馏出物',
@@ -17,7 +21,6 @@ export const trials = {
   guard: '自动守护',
 }
 const eps = 1e-7
-const distill = (p: Trial) => p.kind === 'first' || p.kind === 'purify'
 function charge(s: Space, cell: number) {
   const a: Amounts = {}
   for (const l of s.liquids.get(cell)?.layers ?? []) addMoles(a, l.fluids)
@@ -105,40 +108,6 @@ export function beginTrial(
   if (extra) p.tags.push(tag(g, extra))
   s.projects = [p, ...(s.projects ?? []).filter((q) => q.kind !== kind)]
   return p
-}
-// Signed accepted boundary transfers only. An output must have a local
-// production witness as well. Neither old inventory nor recirculation
-// creates condensation or a positive net reaction extent.
-export function recordTrial(s: Space, key: number, stock: Amounts, amount: number, gas: boolean) {
-  for (const p of s.projects ?? []) {
-    if (p.done || p.invalid || p.recorded) continue
-    if (distill(p)) {
-      if (gas) continue
-      if (key === p.second && !s.process?.inTransit) {
-        const panel = s.panels.get(key)!
-        const net = panel.cell === s.process?.splitter ? amount : -amount
-        p.reflux += sum(addMoles({}, stock, net))
-        continue
-      }
-    }
-    if (key !== p.outlet) continue
-    if (p.kind === 'filter' && gas) continue
-    const signed = distill(p) && s.panels.get(key)?.cell !== s.process?.splitter ? -amount : amount
-    const mol = addMoles({}, stock, signed)
-    p.out += sum(mol)
-    if (p.kind === 'convert') {
-      const path = paths.find((x) => x.rule.id === p.rule)
-      if (path) for (const [k, n] of Object.entries(mol)) if ((path.nu[k] ?? 0) > 0) p.product += n
-    } else p.product += mol[p.target] ?? 0
-  }
-}
-export function produced(s: Space, cell: number, species: string, n: number, rule?: string) {
-  for (const p of s.projects ?? []) {
-    if (p.done || p.invalid || p.recorded) continue
-    if (distill(p) && !rule && cell === s.process?.splitter && p.target === species) p.created += n
-    if (p.kind === 'guard' && cell === p.source && p.target === species) p.created += n
-    if (p.kind === 'convert' && cell === p.source && p.rule === rule && species === p.target) p.created -= n
-  }
 }
 export function sample(s: Space, p: Trial): Sample | undefined {
   if (distill(p)) {

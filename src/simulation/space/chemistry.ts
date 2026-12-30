@@ -1,4 +1,4 @@
-import { produced } from '@/progression/trials'
+import { produced } from './trialEvents'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { AirFlow } from '@/core/types/air'

@@ -1,18 +1,13 @@
 import { logicSnapshot } from './logic'
-import { needsComponent } from './probes'
-import { FLUIDS } from '@/data/fluids'
-import type { Actuator, Building, Signal, SignalControl } from '@/core/types/building'
+import type { Actuator, Building, Signal } from '@/core/types/building'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
-import { COLS, ROWS } from '@/data/balance'
-import { heightOf, MAX_HEIGHT } from '@/world/space/geometry'
+import { heightOf } from '@/world/space/geometry'
 import { surfaces } from '@/world/space/sections'
-import { controlPoint, isFlow, measure, signals } from './probes'
+import { controlPoint, measure, signals } from './probes'
 
 export { signals }
-// Body 1–9 control indices are fixed. Extended probes use the named
-// local / PF 11 representation instead of reinterpreting a historic bit.
-export const SIGNAL_LIST: readonly Signal[] = ['temperature', 'pressure', 'level']
+export { SIGNAL_LIST, validControl } from './probes'
 
 export function isActuator(b: Building): b is Actuator {
   return (
@@ -25,45 +20,6 @@ export function isActuator(b: Building): b is Actuator {
 }
 export function readSignal(game: GameState, x: number, y: number, signal: Signal) {
   return measure(game, { x, y, z: game.world.level, kind: 'device' }, signal).value
-}
-
-export function validControl(c: SignalControl) {
-  if (needsComponent(c.signal) && (!c.component || !Object.hasOwn(FLUIDS, c.component))) return false
-  const p = c.probe
-  if (
-    !Object.hasOwn(signals, c.signal) ||
-    !Number.isInteger(c.x) ||
-    !Number.isInteger(c.y) ||
-    c.x < 0 ||
-    c.y < 0 ||
-    c.x >= COLS ||
-    c.y >= ROWS
-  )
-    return false
-  if (p) {
-    if (!Number.isInteger(p.z) || Math.abs(p.z) > MAX_HEIGHT) return false
-    if (p.kind === 'panel' && p.face === undefined) return false
-    if (p.kind !== 'cell' && (!p.tag || !Number.isSafeInteger(p.tag) || p.tag < 1)) return false
-    if (p.kind === 'cell' && p.tag !== undefined) return false
-    if (p.face !== undefined && (!Number.isInteger(p.face) || p.face < 0 || p.face > 5)) return false
-    if (c.average && !isFlow(c.signal)) return false
-  } else if (!SIGNAL_LIST.includes(c.signal)) return false
-  if (
-    (c.remaining ?? 0) > (c.delay ?? 0) ||
-    (c.remaining ?? 0) < 0 ||
-    (c.delay ?? 0) > 60 ||
-    (c.delay ?? 0) < 0
-  )
-    return false
-  if (c.failOpen !== undefined && !(c.failOpen >= 0 && c.failOpen <= 1)) return false
-  const { min, max } = signals[c.signal]
-  const precision = p ? 1e5 : 10
-  return (
-    c.low >= min &&
-    c.low < c.high &&
-    c.high <= max &&
-    [c.low, c.high].every((v) => Math.abs(Math.round(v * precision) - v * precision) < 1e-6)
-  )
 }
 
 type Target = Actuator | Panel

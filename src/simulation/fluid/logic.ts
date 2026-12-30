@@ -3,9 +3,16 @@ import type { SignalControl, Actuator } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
 import { occupiedLevels } from '@/world/space/levels'
-import { controlPoint, measure, signals, pointName, readingText, needsComponent } from './probes'
+import {
+  controlPoint,
+  measure,
+  signals,
+  pointName,
+  readingText,
+  needsComponent,
+  validControl,
+} from './probes'
 import { FLUIDS } from '@/data/fluids'
-import { validControl } from './control'
 
 type Bit = boolean | null
 export function outputs(g: GameState) {

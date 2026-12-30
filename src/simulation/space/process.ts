@@ -1,4 +1,5 @@
-import { recordTrial } from '@/progression/trials'
+import { distill } from './trialEvents'
+import { paths } from './chemistry'
 import type { GameState } from '@/core/types/game'
 import type { Space, Panel, ProcessWindow } from '@/core/types/space'
 import type { Amounts } from '@/core/types/material'
@@ -165,5 +166,32 @@ export function results(m: ProcessWindow, target: string) {
     recovery: available > 0 && out > 0 ? sold / available : null,
     ratio: out > 0 ? back / out : null,
     unitHeat: out > 0 ? m.heating / out : null,
+  }
+}
+
+// Signed accepted boundary transfers only. An output must have a local
+// production witness as well. Neither old inventory nor recirculation
+// creates condensation or a positive net reaction extent.
+export function recordTrial(s: Space, key: number, stock: Amounts, amount: number, gas: boolean) {
+  for (const p of s.projects ?? []) {
+    if (p.done || p.invalid || p.recorded) continue
+    if (distill(p)) {
+      if (gas) continue
+      if (key === p.second && !s.process?.inTransit) {
+        const panel = s.panels.get(key)!
+        const net = panel.cell === s.process?.splitter ? amount : -amount
+        p.reflux += sum(addMoles({}, stock, net))
+        continue
+      }
+    }
+    if (key !== p.outlet) continue
+    if (p.kind === 'filter' && gas) continue
+    const signed = distill(p) && s.panels.get(key)?.cell !== s.process?.splitter ? -amount : amount
+    const mol = addMoles({}, stock, signed)
+    p.out += sum(mol)
+    if (p.kind === 'convert') {
+      const path = paths.find((x) => x.rule.id === p.rule)
+      if (path) for (const [k, n] of Object.entries(mol)) if ((path.nu[k] ?? 0) > 0) p.product += n
+    } else p.product += mol[p.target] ?? 0
   }
 }
