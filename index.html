@@ -11,11 +11,11 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='27'%3E◈%3C/text%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="./assets/index-BAXfqrPR.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/game-data-1ppk8iqD.js">
+    <script type="module" crossorigin src="./assets/index-D68f5qF8.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/game-data-CcjnkOEl.js">
     <link rel="modulepreload" crossorigin href="./assets/art-D9I5jLsR.js">
     <link rel="modulepreload" crossorigin href="./assets/save-schema-BRr-TLsc.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-D8ZLR9TM.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-UEa2L_zf.css">
   </head>
   <body>
     <div class="app">
@@ -31,8 +31,9 @@
         <button
           class="plate"
           id="structureHelp"
-          aria-label="结构建议"
-          title="指南 · 结构建议"
+          aria-label="目标与生产指南 · 结构"
+          aria-controls="recipesModal"
+          title="目标与生产指南 · 结构"
           data-glyph="book"
         ></button>
         <div class="clock plate">
@@ -52,7 +53,7 @@
         ></button>
         <section class="plate" id="systemMenu" hidden>
           <strong>工厂菜单</strong>
-          <button id="btnRecipes"><span data-glyph="book"></span>生产指南</button>
+          <button id="btnRecipes"><span data-glyph="book"></span>目标与生产指南</button>
           <button id="btnAirView" title="空气图层 (A)" aria-pressed="false">
             <span data-glyph="wind"></span>空气图层
           </button>
@@ -318,28 +319,25 @@
       </footer>
     </div>
 
-    <dialog id="structureBook" aria-labelledby="structureTitle">
-      <header>
-        <button id="structureBack" hidden aria-label="返回结构建议">‹</button>
-        <span id="structureMark" data-glyph="book"></span>
-        <strong id="structureTitle">指南</strong>
-        <button id="closeStructureBook" data-glyph="close" aria-label="关闭指南"></button>
-      </header>
-      <div id="structureContent" tabindex="0"></div>
-    </dialog>
     <!-- Goals, Recipes & Guide Modal -->
-    <div class="modal-backdrop" id="recipesModal">
+    <div
+      class="modal-backdrop"
+      id="recipesModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="guideTitle"
+    >
       <div class="modal-card guide-card">
         <div class="modal-header" style="margin-bottom: 8px; flex-shrink: 0">
-          <div class="modal-title">目标与生产指南</div>
-          <button id="readStructures">结构建议 ›</button>
-          <button class="close-btn" id="closeRecipes">✕</button>
+          <div class="modal-title" id="guideTitle">目标与生产指南</div>
+          <button class="close-btn" id="closeRecipes" aria-label="关闭指南">✕</button>
         </div>
         <div class="guide-tabs" id="guideTabs">
           <button class="guide-tab active" data-tab="goals">目标</button>
           <button class="guide-tab" data-tab="recipes">配方树</button>
           <button class="guide-tab" data-tab="wiki">百科</button>
           <button class="guide-tab" data-tab="guide">建筑</button>
+          <button class="guide-tab" id="readStructures" data-tab="structures">结构</button>
         </div>
         <div class="guide-body">
           <!-- Tab 1: Goals & Milestones -->
@@ -348,6 +346,10 @@
             <details class="process-projects">
               <summary>工艺工程 · 自选目标</summary>
               <div id="processGoals"></div>
+            </details>
+            <details class="hydro-projects">
+              <summary>水利工程 · 自选目标</summary>
+              <div id="hydroGoals"></div>
             </details>
             <div id="activePerksSection" style="display: none; margin: 4px 0 8px">
               <div style="font-size: 11px; font-weight: 700; color: #93a4c3">本局已激活工程专精</div>
@@ -424,16 +426,28 @@
                 id="guideSearchInput"
                 placeholder="搜索建筑名称、功能或推荐结构..."
               />
-              <div class="filter-pills" id="guideFilters">
-                <button class="filter-pill active" data-gcat="all">全部</button>
-                <button class="filter-pill" data-gcat="prod">生产</button>
-                <button class="filter-pill" data-gcat="craft">制造</button>
-                <button class="filter-pill" data-gcat="logi">物流</button>
-                <button class="filter-pill" data-gcat="fluid">流体</button>
-                <button class="filter-pill" data-gcat="power">电力</button>
-              </div>
+              <div class="filter-pills" id="guideFilters"></div>
             </div>
             <div class="recipe-list" id="dynamicGuideList"></div>
+          </div>
+          <div class="guide-panel" id="panelStructures">
+            <div class="filter-bar">
+              <input
+                type="search"
+                id="structureSearch"
+                class="search-input"
+                placeholder="查结构、部件或工程目标"
+                aria-label="搜索结构建议"
+              />
+              <div class="filter-pills" id="structureFilters">
+                <button class="filter-pill active" data-group="all">全部</button>
+                <button class="filter-pill" data-group="basic">基础</button>
+                <button class="filter-pill" data-group="water" id="waterIndex">水利</button>
+                <button class="filter-pill" data-group="process">工艺</button>
+              </div>
+            </div>
+            <div class="book-index" id="dynamicStructureList"></div>
+            <article class="book-detail" id="structureDetail"></article>
           </div>
         </div>
       </div>
