@@ -1,3 +1,4 @@
+import { ports } from './pathways'
 import { isBuildable } from '@/data/buildings'
 import { selectTool } from '@/ui/toolbar'
 import { game } from '@/app/session'
@@ -40,6 +41,11 @@ export function bindUiGuideTabs() {
     if (!(e.target instanceof Element)) return
     const button = e.target.closest('button')
     if (!button) return
+    if (button.dataset.turn) {
+      const p = button.closest<HTMLElement>('.port-guide')
+      if (p) p.outerHTML = ports(button.dataset.turn, (Number(p.dataset.orient) + 1) % 4, button.dataset.path)
+      return
+    }
     const { toRecipe, toWiki, build } = button.dataset
     if (build && isBuildable(build)) {
       recipesModal.classList.remove('show')

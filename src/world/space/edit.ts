@@ -286,7 +286,7 @@ export function editSpace(game: GameState, edits: readonly Edit[], preview = fal
         temp: sameSlab ? old.temp : 25,
       }
       if (sameSlab && old.fitting === fitting && old.cell === cell) {
-        if (old.control && !old.control.manual) p.opening = old.opening
+        if (old.control && (!old.control.manual || old.control.logic)) p.opening = old.opening
         p.sensorTag = old.sensorTag
         p.control = old.control
         p.driveRatio = old.driveRatio

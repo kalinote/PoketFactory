@@ -189,7 +189,7 @@ function updateInspectorImpl() {
   if (b.type === 'membrane') addMembraneControls(b, view)
   if ((b.type === 'turbine' || b.type === 'hydro_turbine') && !b.legacy) addRotorControls(b, view)
   if ((b.type === 'regulator' && b.legacy) || b.type === 'heat_exchanger') addFlowMode(b, view)
-  if (b.type === 'valve' && (!b.control || b.control.manual)) addValveControls(b, view)
+  if (b.type === 'valve' && (!b.control || (b.control.manual && !b.control.logic))) addValveControls(b, view)
   if (isActuator(b)) addAutomation(b, view)
   if (isTankBuilding(b)) addTankControls(b, view)
   if (b.type === 'tank_ext') addTankExtControls(b, view)

@@ -71,7 +71,7 @@ export function stepSimulation(game: GameState, dt: number) {
   stepMedia(game, dt)
   if (game.world.space.chemistry) syncMeter(game)
   for (const world of worlds) stepEnvironmentTemperature(atLevel(game, world.level), dt)
-  if (game.world.space.meters) {
+  if (game.world.space.meters || game.world.space.projects?.length) {
     observeStudies(game, dt)
     game.world.space.meters = undefined
   }

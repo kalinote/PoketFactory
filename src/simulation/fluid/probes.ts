@@ -20,7 +20,8 @@ import {
 import { atLevel, occupiedLevels } from '@/world/space/levels'
 import { readAir } from '../environment/air'
 import { surface } from '../space/liquid'
-import { innerPressure } from '../hydraulics/inspection'
+import { FLUIDS } from '@/data/fluids'
+import { innerPressure, portView } from '../hydraulics/inspection'
 import { sampleLiquid } from '../space/matter'
 import { getFluidCap, getLiquidTotal } from './properties'
 
@@ -41,13 +42,18 @@ export const signals = {
   airTemp: { name: '气温', ...temp },
   headspace: { name: '顶部气体绝压', unit: 'bar', min: 0, max: 500, low: 1, high: 1.5 },
   liquidFlow: { name: '液体流量', unit: 'L/s', ...flow },
+  fraction: { name: '组分体积分数', unit: '%', min: 0, max: 100, low: 10, high: 50 },
+  differential: { name: '面内外压差', unit: 'bar', ...gauge, min: -500 },
+  componentLiquid: { name: '组分净流量 · 液', unit: 'L/s', ...flow },
+  componentGas: { name: '组分净流量 · 气', unit: 'SL/s', ...flow },
   gasFlow: { name: '气体流量', unit: 'SL/s', ...flow },
 } satisfies Record<
   Signal,
   { name: string; unit: string; min: number; max: number; low: number; high: number }
 >
 
-export const isFlow = (signal: Signal) => signal === 'liquidFlow' || signal === 'gasFlow'
+export const isFlow = (signal: Signal) =>
+  signal === 'liquidFlow' || signal === 'gasFlow' || signal === 'componentLiquid' || signal === 'componentGas'
 export function readingText(signal: Signal, v: number) {
   return (
     (v > 0 && isFlow(signal) ? '+' : '') +
@@ -78,6 +84,9 @@ function nextTag(g: GameState) {
   for (const world of occupiedLevels(g.world))
     for (const row of world.grid) for (const b of row) if (b) check(b)
   for (const panel of g.world.space.panels.values()) check(panel)
+  for (const n of g.world.space.nodes ?? []) max = Math.max(max, n.sensor?.probe?.tag ?? 0)
+  for (const p of g.world.space.projects ?? [])
+    max = Math.max(max, ...p.tags, p.kind === 'guard' ? (p.second ?? 0) : 0)
   return max + 1
 }
 export function bindProbe(g: GameState, p: Point): Probe {
@@ -109,7 +118,17 @@ export function optionsAt(g: GameState, p: Point): Signal[] {
   if (p.kind === 'cell')
     return solid(g.world, cellId(p.x, p.y, p.z))
       ? []
-      : ['depth', 'surface', 'liquidTemp', 'airTemp', 'pressure', 'absolute', 'headspace', 'liquidFlow']
+      : [
+          'depth',
+          'surface',
+          'liquidTemp',
+          'airTemp',
+          'pressure',
+          'absolute',
+          'headspace',
+          'liquidFlow',
+          'fraction',
+        ]
   const b = targetAt(g, p)
   if (!b || (p.tag && b.sensorTag !== p.tag)) return []
   if ('fitting' in b) {
@@ -118,10 +137,14 @@ export function optionsAt(g: GameState, p: Point): Signal[] {
       list.unshift('liquidFlow')
       if (b.fitting !== 'tap') list.push('gasFlow')
     }
+    if (list.includes('liquidFlow')) list.push('componentLiquid')
+    if (list.includes('gasFlow')) list.push('componentGas')
+    list.push('differential')
     return list
   }
   if (isChamber(b)) return ['temperature', 'pressure', 'absolute']
-  if (isContainer(b)) return ['level', 'pressure', 'absolute', 'temperature', 'liquidFlow', 'gasFlow']
+  if (isContainer(b))
+    return ['level', 'pressure', 'absolute', 'temperature', 'liquidFlow', 'gasFlow', 'fraction']
   if (b.type === 'pump' || b.type === 'steam_trap' || b.type === 'hydro_turbine') return ['liquidFlow']
   if (b.type === 'intake' || b.type === 'vent' || b.type === 'turbine') return ['gasFlow']
   if (b.type === 'heat_exchanger' && b.isolated) return []
@@ -131,12 +154,39 @@ export function optionsAt(g: GameState, p: Point): Signal[] {
 function pressure(signal: Signal, abs: number) {
   return { value: signal === 'pressure' ? abs - P_ATM_BAR : abs }
 }
-export function measure(g: GameState, p: Point, signal: Signal): Reading {
+export function needsComponent(signal: Signal) {
+  return signal === 'fraction' || signal === 'componentGas' || signal === 'componentLiquid'
+}
+export function measure(g: GameState, p: Point, signal: Signal, component?: string): Reading {
   const w = g.world,
     s = w.space
   const invalid = { value: null, reason: '测点已失效 · 请重新选取' }
   if (!inside(s, p)) return invalid
   const id = cellId(p.x, p.y, p.z)
+  if (needsComponent(signal)) {
+    const f = component && FLUIDS[component]
+    if (!component || !f || !optionsAt(g, p).includes(signal)) return invalid
+    const b = targetAt(g, p)
+    if (signal !== 'fraction') {
+      if (!b || !('fitting' in b) || f.kind !== (signal === 'componentGas' ? 'gas' : 'liquid')) return invalid
+      return { value: b.rates?.[component] ?? 0 }
+    }
+    const stock =
+      p.kind === 'cell'
+        ? f.kind === 'gas'
+          ? gasVolume(w, id) > 1e-7
+            ? readAir(g, id).fractions
+            : undefined
+          : s.liquids.get(id)?.layers.at(-1)?.fluids
+        : b && !('fitting' in b) && isContainer(b)
+          ? b.fluids
+          : undefined
+    let total = 0
+    if (stock) for (const [key, n] of Object.entries(stock)) if (FLUIDS[key]?.kind === f.kind) total += n
+    return total > 1e-10
+      ? { value: (100 * (stock?.[component] ?? 0)) / total }
+      : { value: null, reason: '无同相样本' }
+  }
   if (p.kind === 'cell') {
     if (solid(w, id)) return invalid
     const hasLiquid = liquidAt(s, id) > 1e-8
@@ -167,6 +217,12 @@ export function measure(g: GameState, p: Point, signal: Signal): Reading {
     if (signal === 'liquidFlow') return { value: b.medium === 'liquid' ? (b.rate ?? 0) : 0 }
     if (signal === 'gasFlow') return { value: b.gasRate ?? (b.medium === 'gas' ? (b.rate ?? 0) : 0) }
     if (solid(w, b.cell)) return invalid
+    if (signal === 'differential') {
+      const v = portView(g, b)
+      return v.outside === undefined
+        ? { value: null, reason: '外侧无压力样本' }
+        : { value: v.inside - v.outside }
+    }
     return pressure(signal, innerPressure(g, b))
   }
   if (isChamber(b))

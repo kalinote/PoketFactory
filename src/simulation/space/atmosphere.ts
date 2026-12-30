@@ -366,7 +366,7 @@ export function mixSpatialAir(game: GameState) {
     record(a.flow, d, net)
     record(b.flow, opposite[d], -net)
     const panel = panelAt(s, a.air.id, d)
-    if (panel && s.process) {
+    if (panel && (s.process || s.projects?.length)) {
       const sign = a.air.id === panel.cell ? 1 : -1
       crossing(s, panel, a.air.fractions, sign * forward, true)
       crossing(s, panel, b.air.fractions, -sign * back, true)

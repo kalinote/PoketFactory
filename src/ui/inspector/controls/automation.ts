@@ -72,7 +72,10 @@ export function addAutomation(b: Actuator, view: ControlContext) {
     const stopped = isStopped(b)
     const manual = button(stopped ? '手动启动' : '手动停机', stopped)
     manual.onclick = () => {
-      if (b.control) b.control.running = stopped
+      if (b.control?.logic) {
+        b.control.override = stopped
+        if (!b.control.locked && b.signalValue !== null) b.control.running = stopped
+      } else if (b.control) b.control.running = stopped
       else b.manualStop = stopped ? undefined : true
       commit(view)
     }

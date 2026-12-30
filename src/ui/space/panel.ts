@@ -183,7 +183,8 @@ function params() {
   const plate = t === 'panel',
     side = ws.dir < 4,
     fit = plate && ws.fitting !== 'wall'
-  const driven = plate && ws.fitting === 'valve' && panelAt(s, selectedId(), ws.dir)?.control
+  const driven =
+    plate && (ws.fitting === 'valve' || ws.fitting === 'heat') && panelAt(s, selectedId(), ws.dir)?.control
   const insert = plate ? inserts[ws.fitting] : undefined
   const connection = insert || (fit && ['inlet', 'outlet', 'tap', 'valve', 'spill'].includes(ws.fitting))
   const choice = (id: string, label: string, items: string) =>
@@ -203,7 +204,7 @@ function params() {
     return '<div class="z-fields">' + material + z + (['wall', 'rim'].includes(t) ? prop : '') + '</div>'
   const pct = (x: number) => Number((x * 100).toFixed(3))
   const controls =
-    (driven && !driven.manual
+    (driven && (!driven.manual || driven.logic)
       ? '<p class="z-note">自动调节中 · 手动接管后可调开度</p>'
       : number('zOpening', '开度 %', pct(ws.opening), 0, 100, 0.01)) +
     (ws.fitting === 'spill' || insert?.raised

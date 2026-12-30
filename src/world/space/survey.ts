@@ -86,16 +86,53 @@ export function basin(w: WorldState, start: number) {
 }
 
 export type Fault = { id: number; dir: Face; reason: string }
+// Use current signed flows, not accumulated totals. A bypass needs both
+// an alternate gas contact and a dry path actually carrying gas.
+export function processFault(w: WorldState): Fault | undefined {
+  const s = w.space,
+    m = s.process
+  if (!m) return
+  const boundary: { dir: Face; flux: number }[] = []
+  let incoming = false
+  for (const id of m.cells) {
+    let contact = false,
+      bypass: Face | undefined
+    for (const dir of FACES) {
+      const p = panelAt(s, id, dir)
+      if (!p) continue
+      const forward = p.cell === id
+      const flow = (p.gasRate ?? 0) * (forward ? 1 : -1)
+      const other = adjacent(s, id, dir)
+      if (id === m.splitter) {
+        if (flow < -1e-6 && m.cells.includes(other)) incoming = true
+        if ((p.fitting === 'heat' || p.fitting === 'wall') && !m.cells.includes(other))
+          boundary.push({ dir, flux: (forward ? p.heat : p.otherHeat) ?? 0 })
+      }
+      if (inserts[p.fitting]?.disperse && p.opening && m.cells.includes(other)) contact = true
+      if (p.fitting === 'valve' && p.opening && flow > 1e-6 && m.cells.includes(other) && !liquidAt(s, other))
+        bypass = dir
+    }
+    if (contact && bypass !== undefined) return { id, dir: bypass, reason: '气体绕行 · 关小旁路阀' }
+  }
+  if (incoming && (s.phaseRates.get(m.splitter) ?? 0) >= 0 && !boundary.some((b) => b.flux < -1e-6))
+    return { id: m.splitter, dir: boundary[0]?.dir ?? 4, reason: '冷端未带走热量 · 接入冷源' }
+  return undefined
+}
 export function faults(w: WorldState) {
   const s = w.space,
     list: Fault[] = []
   for (const p of s.panels.values()) {
-    if (p.control && !p.control.manual && (p.signalValue === null || !p.driveRatio))
+    if (p.control?.locked) list.push({ id: p.cell, dir: p.dir, reason: '保护锁定 · 检查测点后复位' })
+    else if (p.control && (!p.control.manual || p.control.logic) && (p.signalValue === null || !p.driveRatio))
       list.push({
         id: p.cell,
         dir: p.dir,
-        reason: p.signalValue === null ? '闸门测点失效 · 重选测点' : '闸门失电 · 检查同层输电端',
+        reason:
+          (p.fitting === 'heat' ? '热桥' : '闸门') +
+          (p.signalValue === null ? '测点失效 · 重选测点' : '失电 · 检查同层输电端'),
       })
+    if (p.fitting === 'heat' && !p.opening && !p.control)
+      list.push({ id: p.cell, dir: p.dir, reason: '热路断开 · 检查导热开度' })
     if (p.fitting === 'wall' || !p.opening) continue
     const id = p.cell
     const alert = (reason: string) => list.push({ id, dir: p.dir, reason })
@@ -140,5 +177,7 @@ export function faults(w: WorldState) {
     )
       alert(p.message)
   }
+  const problem = processFault(w)
+  if (problem) list.unshift(problem)
   return list
 }

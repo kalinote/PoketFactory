@@ -1,3 +1,4 @@
+import { produced } from '@/progression/trials'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { LiquidLayer, Panel } from '@/core/types/space'
@@ -25,6 +26,8 @@ export function boilAt(rule: PhaseRule, absolute: number) {
 }
 function account(g: GameState, id: number, r: PhaseRule, delta: number, dt: number) {
   const { ledger, phaseRates, materials } = g.world.space
+  if (g.world.space.projects?.length && delta < 0)
+    produced(g.world.space, id, r.id, -delta * molesPerUnit(r.liquid))
   const k = delta > 0 ? 'vaporized' : 'condensed'
   ledger[k] += Math.abs(delta)
   materials[k][r.liquid] = (materials[k][r.liquid] ?? 0) + Math.abs(delta)

@@ -1,3 +1,4 @@
+import { recordTrial } from '@/progression/trials'
 import type { GameState } from '@/core/types/game'
 import type { Space, Panel, ProcessWindow } from '@/core/types/space'
 import type { Amounts } from '@/core/types/material'
@@ -93,14 +94,26 @@ export function startProcess(
 // aperture can exchange gas and liquid on different simulation clocks.
 export function crossing(s: Space, p: Panel, stock: Amounts, amount: number, gas = false) {
   const m = s.process
-  if (!m || !amount) return
+  if (!amount) return
   const key = faceKey(s, p.cell, p.dir)
+  if (s.projects?.length) recordTrial(s, key, stock, amount, gas)
+  if (!m) return
   if (m.inTransit && key === m.returnInlet && !gas) {
     const net = addMoles({}, stock, -amount)
     for (const [k, n] of Object.entries(net)) {
       const outstanding = m.inTransit[k] ?? 0
       const fromLoop = Math.min(outstanding, n)
       m.inTransit[k] = outstanding - fromLoop
+      for (const t of s.projects ?? [])
+        if (
+          t.kind === 'purify' &&
+          !t.done &&
+          !t.invalid &&
+          !t.recorded &&
+          t.start === m.started &&
+          t.second === m.reflux
+        )
+          t.reflux += fromLoop
       if (n > fromLoop) m.feed[k] = (m.feed[k] ?? 0) + n - fromLoop
     }
     return

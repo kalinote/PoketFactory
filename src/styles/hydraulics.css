@@ -358,3 +358,100 @@
   border-radius: 10px;
   background: #142b34;
 }
+#signalDock .logic-form {
+  display: flex;
+  flex-direction: column;
+}
+.logic-form > * {
+  flex: none;
+}
+.logic-form :is(button, label:not([hidden])) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  white-space: pre-line;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+}
+#signalDock .logic-status {
+  color: #8ff3dd;
+  white-space: pre-line;
+}
+#signalDock .wire-editor > button:not(.map-pick, .wire-source + button) {
+  grid-column: 1/-1;
+}
+.route-guide,
+.port-guide,
+.route-entry {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.route-entry,
+.port-guide {
+  background: #102127;
+  border-radius: 8px;
+  padding: 10px;
+}
+.route-guide strong,
+.port-guide button {
+  color: #81ead7;
+}
+.route-guide p,
+.port-guide p {
+  margin: 0;
+  font-size: 14px;
+}
+.route-guide small {
+  color: #ffd799;
+}
+.route-guide summary,
+.route-guide button,
+.port-guide button {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 9px 6px;
+}
+.process-projects summary,
+#processGoals button,
+.process-diagram button {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 10px;
+  color: #93e8db;
+}
+#processGoals button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+#signalDock .logic-form label[hidden] {
+  display: none;
+}
+.plant-row {
+  display: grid;
+  grid-template-columns: 38px repeat(3, 1fr);
+  gap: 3px;
+  align-items: center;
+  margin: 3px 0;
+}
+.plant-row span {
+  background: #245052;
+  color: #abf9e5;
+  padding: 9px 0;
+  border: 1px solid #448584;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 13px;
+}
+.plant-row b {
+  color: #ffd48c;
+}
+.process-diagram small {
+  display: block;
+  color: #b0c4cc;
+  margin: 5px 0;
+}

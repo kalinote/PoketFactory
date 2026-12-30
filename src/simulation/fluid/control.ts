@@ -1,3 +1,6 @@
+import { logicSnapshot } from './logic'
+import { needsComponent } from './probes'
+import { FLUIDS } from '@/data/fluids'
 import type { Actuator, Building, Signal, SignalControl } from '@/core/types/building'
 import type { GameState, WorldState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
@@ -25,6 +28,7 @@ export function readSignal(game: GameState, x: number, y: number, signal: Signal
 }
 
 export function validControl(c: SignalControl) {
+  if (needsComponent(c.signal) && (!c.component || !Object.hasOwn(FLUIDS, c.component))) return false
   const p = c.probe
   if (
     !Object.hasOwn(signals, c.signal) ||
@@ -65,7 +69,8 @@ export function validControl(c: SignalControl) {
 type Target = Actuator | Panel
 function sample(game: GameState, b: Target, z: number) {
   const c = b.control!
-  const v = measure(game, controlPoint(c, z), c.signal).value
+  if (c.logic) return null
+  const v = measure(game, controlPoint(c, z), c.signal, c.component).value
   if (v === null || !Number.isFinite(v)) return null
   return c.resume ?? v
 }
@@ -120,6 +125,10 @@ function apply(b: Target, reading: number | null, dt: number) {
 }
 
 export function sampleControl(game: GameState, b: Target) {
+  if (b.control?.logic) {
+    const snap = logicSnapshot(game, game.world.space.nodes ?? [], 0)
+    return command(b, snap, 0)
+  }
   return b.control ? apply(b, sample(game, b, game.world.level), 0) : false
 }
 
@@ -129,6 +138,11 @@ export function manualControl(game: GameState, b: Target, manual: boolean) {
   const c = b.control
   if (!c || !!c.manual === manual) return
   c.manual = manual
+  if (c.logic) {
+    c.override = manual ? c.running : undefined
+    sampleControl(game, b)
+    return
+  }
   c.remaining = c.resume = undefined
   if (manual) {
     c.latch ??= c.running
@@ -138,6 +152,26 @@ export function manualControl(game: GameState, b: Target, manual: boolean) {
     c.running = c.latch ?? false
     sampleControl(game, b)
   }
+}
+
+function command(b: Target, snap: ReturnType<typeof logicSnapshot>, dt: number) {
+  const c = b.control!,
+    previous = c.running
+  const decision = snap.decide(c)
+  c.locked = decision.locked
+  c.running = decision.running
+  b.signalValue = decision.failed ? null : Number(c.running)
+  if ('fitting' in b) {
+    const failed = !b.driveRatio || decision.failed
+    if (!b.driveRatio) c.running = false
+    const to = c.locked ? 0 : failed ? (c.failOpen ?? 0) : Number(c.running)
+    b.targetOpening = to
+    const stroke = dt * 0.5 * (failed ? 1 : b.driveRatio!)
+    b.opening =
+      Math.abs(to - b.opening) <= stroke + 1e-9 ? to : b.opening + Math.sign(to - b.opening) * stroke
+  } else if (b.type === 'valve') b.open = c.running
+  if (previous !== c.running) c.changes = (c.changes ?? 0) + 1
+  return previous !== c.running && !('fitting' in b) && (b.type === 'pump' || b.type === 'compressor')
 }
 
 // Snapshot the same completed physical step on *all* floors before
@@ -152,7 +186,7 @@ export function sampleAllControls(game: GameState, worlds: WorldState[], dt: num
   }
   const s = game.world.space
   if (s.panels.size)
-    for (const p of surfaces(s).vents)
+    for (const p of surfaces(s).drives)
       if (p.control) {
         const z = heightOf(p.cell)
         const world = worlds.find((w) => w.level === z)
@@ -160,12 +194,15 @@ export function sampleAllControls(game: GameState, worlds: WorldState[], dt: num
         if (!world) p.driveRatio = 0
         pending.push({ world: world ?? game.world, target: p, value: sample(game, p, z) })
       }
+  const graph = s.nodes?.length ? logicSnapshot(game, s.nodes, dt) : undefined
   const changed = new Set<WorldState>()
   for (const { world, target, value } of pending) {
     const connected = 'fitting' in target && !!target.opening
-    if (apply(target, value, dt)) changed.add(world)
+    if (graph && target.control?.logic ? command(target, graph, dt) : apply(target, value, dt))
+      changed.add(world)
     if ('fitting' in target && connected !== !!target.opening) s.gateRevision = (s.gateRevision ?? 0) + 1
   }
+  graph?.commit()
   return changed
 }
 

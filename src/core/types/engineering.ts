@@ -29,3 +29,35 @@ export interface FluidMeter {
   kw?: number
   pipeVolume?: number
 }
+export const PROCESS_GOALS = ['filter', 'first', 'purify', 'convert', 'guard'] as const
+export type ProcessGoal = (typeof PROCESS_GOALS)[number]
+export type Sample = { supply: import('./material').Amounts; amount: number; score: number }
+export interface Trial {
+  kind: ProcessGoal
+  outlet: number
+  source: number
+  tags: number[]
+  target: string
+  rule?: string
+  second?: number
+  start: number
+  recorded?: boolean
+  first?: Sample
+  feed: import('./material').Amounts
+  stock: number
+  out: number
+  product: number
+  reflux: number
+  created: number
+  consumed: number
+  cooling: number
+  seconds: number
+  stage: number
+  peak: number
+  low: number
+  retained: number
+  previous: number
+  gap: number
+  done: boolean
+  invalid?: boolean
+}

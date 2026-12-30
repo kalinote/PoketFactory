@@ -41,6 +41,10 @@ export const SIGNALS = [
   'headspace',
   'liquidFlow',
   'gasFlow',
+  'fraction',
+  'componentLiquid',
+  'componentGas',
+  'differential',
 ] as const
 export type Signal = (typeof SIGNALS)[number]
 export interface Probe {
@@ -51,6 +55,11 @@ export interface Probe {
   tag?: number
 }
 export interface SignalControl extends Position {
+  component?: string
+  logic?: number
+  trip?: number
+  locked?: boolean
+  override?: boolean
   signal: Signal
   low: number
   high: number

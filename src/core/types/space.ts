@@ -210,6 +210,8 @@ export interface ReactionMeter {
   heat: Amounts
 }
 export interface Space {
+  projects?: import('./engineering').Trial[]
+  nodes?: import('./automation').LogicNode[]
   chemistry?: ReactionMeter
   process?: ProcessWindow
   transfer?: ScaleTransfer

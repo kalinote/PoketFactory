@@ -1,3 +1,4 @@
+import { routeText, ports } from './pathways'
 import { normalizeQuery, showBook, tokenIcon } from './library'
 import { recipesFor, recipeTitle } from './tree'
 import { buildingIcon } from '@/ui/icons'
@@ -159,9 +160,9 @@ export function renderWikiTab() {
         const key = it.id.slice(3)
         const recipes =
           it.category === 'solid' || it.category === 'fluid' ? recipesFor(key, it.category === 'fluid') : []
-        return `<p class="process-note">${it.sub}</p>
+        return `${it.category === 'solid' || it.category === 'fluid' ? routeText(key) : it.category === 'machine' ? ports(key) : ''}<p class="process-note">${it.sub}</p>
  ${recipes.length ? `<h3>关联配方</h3><div class="link-strip">${recipes.map((r) => `<button data-to-recipe="${r.id}">${recipeTitle(r)} ›</button>`).join('')}</div>` : ''}
- ${it.category === 'machine' ? `<div class="link-strip"><button data-build="${key}">去建造 · $${COSTS[key as keyof typeof COSTS]}</button></div>` : ''}
+
  ${it.renderDetail()}`
       },
     }))

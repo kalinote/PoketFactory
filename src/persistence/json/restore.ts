@@ -1,3 +1,5 @@
+import { validCell } from '@/world/space/geometry'
+import { validateNetwork, outputs } from '@/simulation/fluid/logic'
 import { validStudy } from '@/progression/engineering'
 import { waterMount } from '@/world/space/lines'
 import { parseSpace, restoreLevels } from '../space'
@@ -84,6 +86,24 @@ export function restoreJson(raw: string) {
       throw Error('工程观测数据无效')
     progress.studies = data.studies
   }
+  if (
+    data.projects &&
+    (data.projects.some(
+      (p) =>
+        !validCell(world.space, p.source) ||
+        (p.recorded && !p.first) ||
+        p.start > world.space.elapsed + 1e-6 ||
+        (p.kind === 'filter' && p.tags.length !== 2),
+    ) ||
+      new Set(data.projects.map((p) => p.kind)).size !== data.projects.length)
+  )
+    throw Error('工程边界无效')
+  world.space.projects = data.projects
+  world.space.nodes = data.nodes
+  const wires = outputs(candidate).flatMap((end) =>
+    end.control?.logic ? [{ end, logic: end.control.logic, trip: end.control.trip }] : [],
+  )
+  validateNetwork(data.nodes ?? [], wires)
   placeMissing(candidate, missing)
   return candidate
 }

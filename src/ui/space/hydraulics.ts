@@ -1,3 +1,4 @@
+import { logicSnapshot } from '@/simulation/fluid/logic'
 import { inserts } from '@/data/interfaces'
 import { game } from '@/app/session'
 import { isContainer } from '@/buildings/guards'
@@ -140,7 +141,7 @@ function panelMessage(p: Panel, id: number) {
   if (p.fitting === 'valve') {
     status = wet
     if (drive) {
-      const probe = measure(game, controlPoint(drive, heightOf(p.cell)), drive.signal)
+      const probe = measure(game, controlPoint(drive, heightOf(p.cell)), drive.signal, drive.component)
       action = drive.manual
         ? '自动暂停'
         : !p.driveRatio
@@ -175,13 +176,14 @@ let shown: Panel | undefined
 export function refreshFlow(id: number) {
   const row = element('zFlow')
   const p = ws.page === 'inspect' && !ws.sheet && ws.hit ? panelAt(game.world.space, id, ws.dir) : undefined
-  row.hidden = !p || p.fitting === 'wall' || p.fitting === 'heat'
+  row.hidden = !p || p.fitting === 'wall'
   if (row.hidden || !p) {
     shown = undefined
     return
   }
   const drop = p.fitting === 'spill'
-  const gate = p.fitting === 'valve' || drop
+  const heat = p.fitting === 'heat'
+  const gate = p.fitting === 'valve' || drop || heat
   if (p !== shown) {
     shown = p
     row.innerHTML =
@@ -191,6 +193,7 @@ export function refreshFlow(id: number) {
         : '')
     if (gate) {
       const slider = element('gateLift', 'input')
+      if (heat) slider.setAttribute('aria-label', '导热开度')
       if (drop) {
         slider.step = '0.01'
         slider.setAttribute('aria-label', '降液口开度')
@@ -198,7 +201,11 @@ export function refreshFlow(id: number) {
       }
       slider.oninput = (event) => {
         event.stopPropagation()
-        if ((p.control && !p.control.manual) || panelAt(game.world.space, id, ws.dir) !== p) return
+        if (
+          (p.control && (!p.control.manual || !!p.control.logic)) ||
+          panelAt(game.world.space, id, ws.dir) !== p
+        )
+          return
         p.opening = slider.valueAsNumber / 100
         p.targetOpening = undefined
         ws.undo = null
@@ -211,14 +218,27 @@ export function refreshFlow(id: number) {
       }
     }
   }
-  const a = panelMessage(p, id)
+  const a = heat
+    ? {
+        rate: num(p.heat ?? 0) + ' 热量/s',
+        label: '导热接头',
+        message: p.control?.locked ? '保护锁定' : p.control && !p.driveRatio ? '驱动失电' : (p.message ?? ''),
+        action: p.control ? '查看控制' : '自动控制',
+      }
+    : panelMessage(p, id)
+  if (p.control?.logic) {
+    a.action = p.control.locked ? '保护锁定' : '查看控制'
+    a.message =
+      (!p.driveRatio ? '驱动失电 · ' : '') +
+      logicSnapshot(game, game.world.space.nodes ?? [], 0).decide(p.control).reason
+  }
   row.querySelector('strong')!.textContent = a.rate
   row.querySelector('span')!.textContent = a.label
   row.querySelector('small')!.textContent = a.message
   if (gate) {
     const percent = num(p.opening * 100, drop ? 2 : 1) + '%'
     const slider = element('gateLift', 'input')
-    slider.disabled = !!p.control && !p.control.manual
+    slider.disabled = !!p.control && (!p.control.manual || !!p.control.logic)
     if (document.activeElement !== slider || slider.disabled) slider.value = String(p.opening * 100)
     row.querySelector('output')!.textContent = percent
     row.querySelector('button')!.textContent = drop ? '计量' : a.action

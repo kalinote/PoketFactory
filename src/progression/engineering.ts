@@ -1,3 +1,4 @@
+import { observeTrials } from './trials'
 import { isContainer } from '@/buildings/guards'
 import { getBuildingPowerDemand, isStopped } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
@@ -394,6 +395,7 @@ function wheel(g: GameState, p: Study, dt: number): StudyReading {
 
 export function observeStudies(game: GameState, dt: number) {
   if (!(dt > 0)) return
+  if (game.world.space.projects?.length) observeTrials(game, dt)
   for (const p of game.progress.studies ?? []) {
     const value =
       p.kind === 'boiler'

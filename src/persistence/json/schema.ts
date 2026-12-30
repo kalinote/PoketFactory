@@ -1,3 +1,5 @@
+import { PROCESS_GOALS } from '@/core/types/engineering'
+import { operations } from '@/core/types/automation'
 import * as v from 'valibot'
 import { PROJECTS } from '@/core/types/engineering'
 import { SIGNALS } from '@/core/types/building'
@@ -152,6 +154,11 @@ export const signalControl = v.optional(
   v.object({
     x: v.pipe(count, v.maxValue(COLS - 1)),
     y: v.pipe(count, v.maxValue(ROWS - 1)),
+    component: v.optional(fluidKey),
+    logic: sensorTag,
+    trip: sensorTag,
+    locked: v.optional(v.boolean()),
+    override: v.optional(v.boolean()),
     signal: v.picklist(SIGNALS),
     low: number,
     high: number,
@@ -291,6 +298,58 @@ const study = v.object({
   dry: v.boolean(),
 })
 const save = v.object({
+  projects: v.optional(
+    v.pipe(
+      v.array(
+        v.object({
+          kind: v.picklist(PROCESS_GOALS),
+          outlet: count,
+          source: count,
+          tags: v.pipe(v.array(count), v.minLength(1), v.maxLength(2)),
+          target: identifier,
+          second: v.optional(count),
+          rule: key,
+          start: amount,
+          recorded: v.optional(v.boolean()),
+          first: v.optional(v.object({ supply: quantities, amount, score: number })),
+          feed: quantities,
+          stock: number,
+          out: number,
+          product: number,
+          reflux: number,
+          created: number,
+          consumed: number,
+          cooling: amount,
+          seconds: amount,
+          stage: v.pipe(count, v.maxValue(2)),
+          peak: amount,
+          low: amount,
+          retained: amount,
+          previous: number,
+          gap: amount,
+          done: v.boolean(),
+          invalid: v.optional(v.boolean()),
+        }),
+      ),
+      v.maxLength(5),
+    ),
+  ),
+  nodes: v.optional(
+    v.pipe(
+      v.array(
+        v.object({
+          id: count,
+          op: v.picklist(operations),
+          inputs: v.pipe(v.array(count), v.maxLength(2)),
+          sensor: signalControl,
+          seconds: maybeNumber,
+          elapsed: v.optional(amount),
+          value: v.optional(v.nullable(v.boolean())),
+        }),
+      ),
+      v.maxLength(512),
+    ),
+  ),
   studies: v.optional(v.pipe(v.array(study), v.minLength(1), v.maxLength(PROJECTS.length))),
   schemaVersion: v.optional(v.literal(SAVE_VERSION)),
   mapSeed: v.optional(v.string()),

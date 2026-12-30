@@ -270,6 +270,10 @@ function start(tool: 'panel' | 'remove' | 'pour') {
   show()
   frameSelection()
 }
+export function showSection() {
+  if (!ws.open) toggle()
+  if (ws.page !== 'section') section()
+}
 function section() {
   if (!ws.focus) return
   const point = ws.focus
@@ -407,7 +411,7 @@ function action(key: string) {
   } else if (key === 'section') return section()
   else if (key === 'wire') {
     const p = panelAt(game.world.space, selectedId(), ws.dir)
-    if (p?.fitting === 'valve') wire(p, siteOf(p.cell), show)
+    if (p?.fitting === 'valve' || p?.fitting === 'heat') wire(p, siteOf(p.cell), show)
     return
   } else if (key === 'sill') {
     const site = showSpill(selectedId())

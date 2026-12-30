@@ -127,7 +127,7 @@ const format = v.object({
       cooling: positive,
     }),
   ),
-  version: v.picklist([1, 2, 3, 4, 5, 6, 7, 8, 9]),
+  version: v.picklist([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
   replacedRocks: v.optional(v.pipe(v.array(count), v.maxLength(AREA))),
   scale: v.optional(v.picklist(['legacy', METRIC])),
   transfer: v.optional(
@@ -371,23 +371,25 @@ export function saveSpace(
     chemistry: s.chemistry,
     process: s.process,
     version:
-      s.chemistry ||
-      panels.some((p) => p.fitting === 'charge') ||
-      [...s.deposits.values()].some((d) => Object.keys(d.amounts).some(dryCharge))
-        ? 9
-        : s.process || panels.some((p) => p.fitting === 'spill' || p.fitting === 'riser')
-          ? 8
-          : s.grains.size || panels.some((p) => inserts[p.fitting])
-            ? 7
-            : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
-              ? 6
-              : s.replacedRocks?.size
-                ? 5
-                : s.scale === METRIC
-                  ? 4
-                  : s.hydrology
-                    ? 3
-                    : 2,
+      s.nodes?.length || s.projects?.length || panels.some((p) => p.control && p.fitting === 'heat')
+        ? 10
+        : s.chemistry ||
+            panels.some((p) => p.fitting === 'charge') ||
+            [...s.deposits.values()].some((d) => Object.keys(d.amounts).some(dryCharge))
+          ? 9
+          : s.process || panels.some((p) => p.fitting === 'spill' || p.fitting === 'riser')
+            ? 8
+            : s.grains.size || panels.some((p) => inserts[p.fitting])
+              ? 7
+              : panels.some((p) => p.fitting === 'tap' || p.sensorTag || p.control)
+                ? 6
+                : s.replacedRocks?.size
+                  ? 5
+                  : s.scale === METRIC
+                    ? 4
+                    : s.hydrology
+                      ? 3
+                      : 2,
     replacedRocks: s.replacedRocks?.size ? [...s.replacedRocks] : undefined,
     scale: s.scale,
     transfer: s.transfer,
@@ -420,7 +422,7 @@ export function parseSpace(game: GameState, raw: unknown) {
     typeof raw === 'object' &&
     'version' in raw &&
     typeof raw.version === 'number' &&
-    raw.version > 9
+    raw.version > 10
   )
     throw Error('此空间存档需要更新的游戏版本')
   const data = v.parse(format, raw, { abortEarly: true })
@@ -562,7 +564,10 @@ export function parseSpace(game: GameState, raw: unknown) {
       (solid(w, p.cell) || (solid(w, other) && !(p.fitting === 'valve' && lakeCell(w, other))))
     )
       throw Error('接口与地形冲突')
-    if (p.control && (p.fitting !== 'valve' || !p.control.probe || !validControl(p.control)))
+    if (
+      p.control &&
+      ((p.fitting !== 'valve' && p.fitting !== 'heat') || !p.control.probe || !validControl(p.control))
+    )
       throw Error('闸门控制参数无效')
     s.panels.set(key, p)
   }

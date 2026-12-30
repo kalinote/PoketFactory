@@ -1,3 +1,4 @@
+import { equipment } from './pathways'
 import { formatMass, formatVolume, getItemVolumeCm3 } from '@/buildings/items'
 import { normalizeQuery, showBook, tokenIcon } from './library'
 import { type Branch, relatedMaterials, productionTree, recipeTitle, recipesFor } from './tree'
@@ -97,7 +98,7 @@ export function renderRecipesTab() {
       ? tokenIcon(r.output)
       : `<b>${r.category === 'electro' ? '±' : r.category === 'phase' ? '⇄' : r.category === 'exothermic' ? '+Δ' : 'Δ'}</b>`,
     meta: `${r.tagLabel} · ${r.output === null && r.badgeText ? r.badgeText : r.time + 's'}`,
-    detail: () => recipeDetail(r),
+    detail: () => recipeDetail(r) + equipment(r),
   }))
   showBook('recipe', entries, ui.expandedRecipeId, (id) => {
     ui.expandedRecipeId = id

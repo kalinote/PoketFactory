@@ -166,11 +166,11 @@ export function recomputePowerGrid(game: GameState) {
   // coverage as an ordinary machine. Unwired gates remain wholly passive.
   const drives: { gate: Panel; net: PowerNetwork }[] = []
   if (game.world.space.panels.size)
-    for (const gate of surfaces(game.world.space).vents) {
+    for (const gate of surfaces(game.world.space).drives) {
       const { x, y, z } = siteOf(gate.cell)
       if (z !== game.world.level) continue
       gate.driveRatio = 0
-      if (!gate.control || gate.control.manual) continue
+      if (!gate.control || (gate.control.manual && !gate.control.logic)) continue
       let best: PowerNetwork | undefined
       for (const net of networks)
         if (

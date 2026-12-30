@@ -419,7 +419,7 @@ export function stepPorts(g: GameState, dt: number, circuit?: Circuit) {
     for (const p of ports)
       if (p.cell === s.chemistry.cell && p.rates && p.fitting !== 'pipe')
         account(s, p.cell, addMoles({}, p.rates), -dt)
-  if (s.process)
+  if (s.process || s.projects?.length)
     for (const p of ports)
       if (p.rates && p.fitting !== 'pipe')
         for (const [k, n] of Object.entries(p.rates)) crossing(s, p, { [k]: 1 }, n * dt, p.medium === 'gas')

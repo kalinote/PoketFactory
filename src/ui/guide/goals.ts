@@ -1,3 +1,4 @@
+import { trialList } from '../processProjects'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { ENG_PERKS, MAIN_STAGES } from '@/data/stages'
@@ -84,6 +85,7 @@ export function renderGoalProgress() {
 }
 
 export function renderGoalsTab() {
+  trialList()
   renderGoalProgress()
   const listEl = element('goalList')
   const rows = MAIN_STAGES.map((ms, idx) => {

@@ -1,3 +1,4 @@
+import { ports } from './pathways'
 import { buildingIcon } from '@/ui/icons'
 import { COSTS } from '@/data/buildings'
 import { element } from '@/ui/dom'
@@ -40,7 +41,7 @@ export function renderGuideTab() {
               </div>
               <div class="chain-row"><span class="chain-label">功能说明:</span><span>${it.desc}</span></div>
               <div class="chain-row"><span class="chain-label">实用技巧:</span><span>${it.tip}</span></div>
-              ${renderBlueprintContainer(it.bp)}
+              ${ports(it.k)}${renderBlueprintContainer(it.bp)}
             </div>
           `
         : ''
@@ -64,7 +65,8 @@ export function renderGuideTab() {
     .join('')
 
   listEl.querySelectorAll<HTMLElement>('.recipe-card').forEach((card) => {
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('.port-guide')) return
       const id = card.dataset.gid
       if (!id) return
       ui.expandedGuideId = ui.expandedGuideId === id ? null : id

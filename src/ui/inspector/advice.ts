@@ -1,3 +1,6 @@
+import { logicSnapshot } from '@/simulation/fluid/logic'
+import { faceNames, formatLevel } from '@/data/structure'
+import { rotate } from '@/core/directions'
 import { game } from '@/app/session'
 import { ui } from '@/ui/state'
 import { intakeWarning } from './environment'
@@ -10,6 +13,21 @@ import { element } from '@/ui/dom'
 import { hasPortConfig } from './tabState'
 
 function diagnose(b: Building) {
+  if ('control' in b && b.control?.logic) {
+    const d = logicSnapshot(game, game.world.space.nodes ?? [], 0).decide(b.control)
+    if (!d.running) return [d.reason, '追踪条件', 'logic']
+  }
+  if (b.type === 'cell' && b.cellMode === 'electrolysis') {
+    if (/出口|积压/.test(b.stateTag)) {
+      const dir = /右侧/.test(b.stateTag) ? rotate(b.dir) : b.dir
+      return [
+        formatLevel(game.world.level) + ' · ' + faceNames[dir] + '侧' + b.stateTag,
+        '定位出口',
+        'outlet',
+      ]
+    }
+    if (b.divided === false) return ['共室混合产气 · 两种气体从正面排出', '设备参数', 'info']
+  }
   if (b.type === 'placeholder') return ['原内容已移除。拆除方块后可重新建造。']
   if (b.missing?.length) return ['缺失物质已由占位方块标记，其他库存保留。']
   if ('control' in b && b.control && !b.control.manual && b.signalValue === null)

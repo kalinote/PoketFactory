@@ -1,3 +1,6 @@
+import { selectProject } from '../processProjects'
+import { selectConstruction, showSection } from '../space/workshop'
+import { PROCESS_GOALS } from '@/core/types/engineering'
 import { CELL_L, TILE_M, LEVEL_M } from '@/data/scale'
 import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
@@ -216,6 +219,38 @@ function diagram(i: number, mini = false) {
   return s + '</svg>'
 }
 
+function processDiagram(kind: 'filter' | 'purify' | 'convert') {
+  const layers =
+    kind === 'purify'
+      ? [
+          ['热源', '釜液', '加热'],
+          ['升气', '接触仓', '回液井'],
+          ['回流', '冷凝面', '采出'],
+        ]
+      : kind === 'convert'
+        ? [
+            ['料带', '料床', '热桥'],
+            ['蒸气', '导流板', '产气'],
+          ]
+        : [['上游', '滤网', '清液']]
+  const block = (row: string[], z: number) =>
+    '<div class="plant-row"><b>Z+' +
+    z +
+    '</b>' +
+    row.map((key, i) => '<span>' + key + (i < 2 ? ' ›' : '') + '</span>').join('') +
+    '</div>'
+  return (
+    '<div class="process-diagram"><small>俯视 · 逐层查看</small>' +
+    layers
+      .map((row, i) => block(row, i))
+      .reverse()
+      .join('') +
+    '<small>可换用不同板材调节换热。图示只说明连接关系。</small><div class="link-strip"><button data-site="rim">选围墙</button><button data-project="' +
+    kind +
+    '">追踪工程</button><button data-slice>看现场剖面</button></div></div>'
+  )
+}
+
 export function bindStructureBook() {
   const book = element('structureBook', 'dialog')
   const header = element('structureTitle'),
@@ -239,15 +274,18 @@ export function bindStructureBook() {
       CELL_L.toLocaleString('zh-CN') +
       ' L。旧厂按检查中的格容计算。</p>' +
       '<details><summary>分仓、筛分与鼓泡</summary>' +
+      processDiagram('filter') +
       '<p>从「全部 → 建筑」筑墙或铺板，点选两仓之间的面，在「开孔」的参数里选用途。点回板面可查看净开口和流向。</p>' +
       '<p>导流板留高缝可蓄液，留低缝可排液。两端交错留缝，液体就要绕行。反压会让它倒流。</p>' +
       '<p>让可析晶的浓溶液冷却析出颗粒，再用来流卷起沉积。滤网拦下大于或等于孔径的颗粒，溶解物随液体通过。堵住时从下游反向送液，给上游留出回收空间。输送颗粒要用连续充液且有接收端的管路，其他接口会留下颗粒。</p>' +
       '<p>把多孔板开在液面下，从另一侧供气。气压克服液柱后才会鼓泡，记得留出气体能到达的上部空间。</p></details>' +
       '<details><summary>空间反应与料床</summary>' +
+      processDiagram('convert') +
       '<p>用底板、侧墙和顶盖围出接触仓。从仓内点侧墙，选「开孔 → 穿板料口」。外侧传送带朝墙送入煤炭，朝外取走整件。余料留在床内。</p>' +
       '<p>另开进料口接蒸气管，出料口接空管。从底板的导热接头持续供热。蒸气和露出的碳都达到 800 °C 后，气化会吸热，生成氢气和一氧化碳。用导流板让蒸气先经过料床。料面被液体覆盖时先排液。</p>' +
       '<p>让一氧化碳和蒸气在下游相遇，350 °C 起可发生水煤气变换。露出铁料可加速。700 °C 以上富含产物时可逆转。打开「检查 → 空间反应」计量本格，对比改道前后的转化率和流出量。</p></details>' +
       '<details><summary>多级蒸馏与回流</summary>' +
+      processDiagram('purify') +
       '<p>先围好釜和上方接触仓。给混合液留出气室，釜底接热源。点层间板开孔，用多孔板鼓泡，或用升气孔板留住一层液体。液面淹没管口时，气压要能顶开液柱。</p>' +
       '<p>将蒸气从高缝引到旁边，再向上接冷壁。集液格一侧开降液口去独立接收罐，另一侧降液口回到接触仓。侧口先横移一格再下降一层，外侧井底要留空。底口直落一层。堰高决定保留多少液体。</p>' +
       '<p>点降液口旁的「计量」，或从集液格打开「检查 → 馏出与回流」。选两路后开始计量。管线回流还要选对应的回仓口，避免和进料重复计数。先关回流，再小幅开大，对比相同采出量的纯度、回收和耗热。点剖面看各层温度和组成。若回液停住，检查下层背压、井底和堰高。</p></details>' +
@@ -318,6 +356,23 @@ export function bindStructureBook() {
   }
   body.onclick = (e) => {
     if (e.target instanceof Element) {
+      const btn = e.target.closest('button')
+      if (btn?.hasAttribute('data-slice')) {
+        book.close()
+        showSection()
+        return
+      }
+      if (btn?.dataset.site === 'rim') {
+        book.close()
+        selectConstruction('rim')
+        return
+      }
+      const project = PROCESS_GOALS.find((k) => k === btn?.dataset.project)
+      if (project) {
+        book.close()
+        selectProject(project)
+        return
+      }
       if (e.target.closest('#waterIndex')) element('waterGuides').scrollIntoView({ block: 'start' })
       const entry = e.target.closest<HTMLElement>('[data-article]')
       if (entry) detail(Number(entry.dataset.article))

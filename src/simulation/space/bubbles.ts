@@ -98,7 +98,7 @@ export function disperse(g: GameState, dt: number) {
       c = (a.capacity * n) / a.amountSL
     addAmounts(stock, a.fractions, n)
     setAirStock(g, target, stock, (b.temp * b.capacity + a.temp * c) / (b.capacity + c))
-    if (s.process) crossing(s, p, a.fractions, source === p.cell ? n : -n, true)
+    if (s.process || s.projects?.length) crossing(s, p, a.fractions, source === p.cell ? n : -n, true)
     p.bubbleRate = ((source === p.cell ? 1 : -1) * n) / dt
     p.bubbleArea = (area * n) / dt
     extra.set(cell, (extra.get(cell) ?? 0) + p.bubbleArea / SIDE_M2)

@@ -1,3 +1,4 @@
+import { produced } from '@/progression/trials'
 import type { GameState } from '@/core/types/game'
 import type { Amounts } from '@/core/types/material'
 import type { AirFlow } from '@/core/types/air'
@@ -382,6 +383,8 @@ export function reactCell(g: GameState, id: number, dt: number, flow?: AirFlow, 
     if (!extent) continue
     row.heat = (extent * r.heatPerBatch) / p.mol
     row.rate = extent / dt
+    if (s.projects?.length)
+      for (const [key, n] of Object.entries(p.nu)) produced(s, id, key, n * extent, p.spec.reverseOf ?? r.id)
     if (s.chemistry?.cell === id) {
       const key = p.spec.reverseOf ?? r.id
       const forward = rules.find((a) => a.rule.id === key)!

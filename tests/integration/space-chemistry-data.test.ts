@@ -126,3 +126,17 @@ test('P5-E 相态、设备能力、催化与液面活度必须满足显式条件
     run({ ...r, catalytic: true, spatial: { base: 0, catalyst: { item: 'iron_ingot', boost: 1 } } }).reason,
   ).toContain('催化')
 })
+
+import { routes, reachable } from '@/progression/routes'
+import { measure } from '@/simulation/fluid/probes'
+import { siteOf } from '@/world/space/geometry'
+test('P6 / P7 新物质和新反应仅注入数据，指南显示缺料与反应，浓度按本地气相计算', () => {
+  const g = metricSite(),
+    id = at()
+  const list = routes(g, [route])
+  const generated = list.find((r) => r.to.includes('sample_out'))!
+  expect(generated.from).toEqual(['sample_s', 'sample_g'])
+  expect(reachable(list).has('sample_out')).toBe(false)
+  setAirStock(g, id, { sample_g: 200, ar: 300 }, 25)
+  expect(measure(g, { ...siteOf(id), kind: 'cell' }, 'fraction', 'sample_g').value).toBeCloseTo(40)
+})

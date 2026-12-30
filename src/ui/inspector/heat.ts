@@ -1,3 +1,4 @@
+import { logicSnapshot } from '@/simulation/fluid/logic'
 import { game } from '@/app/session'
 import { describeBlend } from '@/buildings/ports'
 import { getFluidTotal } from '@/simulation/fluid/properties'
@@ -125,13 +126,22 @@ export function updateHeatReport(b: Building) {
   }
   if (isActuator(b) && b.control) {
     const c = b.control
+    if (c.logic) {
+      const d = logicSnapshot(game, game.world.space.nodes ?? [], 0).decide(c)
+      panel.hidden = false
+      element('heatTitle').textContent = d.reason
+      element('heatDetail').textContent =
+        '运行条件 ' + c.logic + (c.trip ? ' · 保护 ' + c.trip : '') + ' · 失联停机'
+      panel.dataset.trend = d.failed || d.locked ? 'limited' : 'stable'
+      return
+    }
     const { name, unit } = signals[c.signal]
     panel.hidden = false
     const value = b.signalValue
     const origin = controlPoint(c, game.world.level)
     const reading =
       value === null
-        ? (measure(game, origin, c.signal).reason ?? '信号丢失')
+        ? (measure(game, origin, c.signal, c.component).reason ?? '信号丢失')
         : value === undefined
           ? '等待读数'
           : +value.toFixed(unit === 'bar' ? 4 : 2) + unit

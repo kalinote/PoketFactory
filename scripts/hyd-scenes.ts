@@ -42,7 +42,7 @@ export function waterScene(name: string) {
   }
   const process = ['proc-single', 'proc-eight', 'proc-still', 'proc-screens'].includes(name)
   const still = name === 'hyd-still' || process
-  if (!still && !['hyd-towers', 'hyd-control', 'hyd-local'].includes(name)) throw Error(name)
+  if (!still && !['hyd-towers', 'hyd-control', 'hyd-local', 'proc-control'].includes(name)) throw Error(name)
   let left = name === 'proc-single' ? 1 : name === 'proc-eight' ? 8 : still ? 64 : 8
   const width = still ? 2 : 5
   const depth = still ? 2 : 3
@@ -127,7 +127,7 @@ export function waterScene(name: string) {
         place(g, x0 + 3, y0 + 2, 0, 'solar')
         const pump = place(g, x0 + 4, y0, 0, 'pump', 2)
         if (pump.type !== 'pump') throw Error(name)
-        if (name === 'hyd-control')
+        if (name === 'hyd-control' || name === 'proc-control')
           pump.control = {
             x,
             y,
@@ -138,6 +138,18 @@ export function waterScene(name: string) {
             above: false,
             running: true,
           }
+        if (name === 'proc-control' && pump.control) {
+          const nodes = (g.world.space.nodes ??= [])
+          const id = nodes.length + 1
+          nodes.push(
+            { id, op: 'test', sensor: { ...pump.control }, inputs: [] },
+            { id: id + 1, op: 'delay', inputs: [id], seconds: 5 },
+            { id: id + 2, op: 'valid', inputs: [id] },
+            { id: id + 3, op: 'not', inputs: [id + 2] },
+          )
+          pump.control.logic = id + 1
+          pump.control.trip = id + 3
+        }
         if (name === 'hyd-local')
           pump.control = { x: x + 1, y, signal: 'pressure', low: 0.1, high: 0.5, above: false, running: true }
       }

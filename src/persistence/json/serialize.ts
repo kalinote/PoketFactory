@@ -252,7 +252,7 @@ export function serializeGame(game: GameState): SaveData {
       (isFlow(c.signal) ||
         (c.probe.kind === 'device' && (c.signal === 'pressure' || c.signal === 'absolute')))
     )
-      copy.resume = c.resume ?? measure(game, controlPoint(c, 0), c.signal).value ?? undefined
+      copy.resume = c.resume ?? measure(game, controlPoint(c, 0), c.signal, c.component).value ?? undefined
     return copy
   }
   const record = (b: Building, x: number, y: number) => {
@@ -272,6 +272,8 @@ export function serializeGame(game: GameState): SaveData {
     orderProgress: progress.orderProgress,
     stageIndex: progress.stageIndex,
     stageProg: progress.stageProg,
+    projects: world.space.projects,
+    nodes: world.space.nodes?.map((n) => ({ ...n, sensor: n.sensor && signal(n.sensor) })),
     ...(progress.studies?.length ? { studies: progress.studies } : {}),
     activePerks: progress.activePerks,
     freeContracts: progress.freeContracts,

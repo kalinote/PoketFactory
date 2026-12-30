@@ -49,6 +49,7 @@ function pour(at: Position, preview: boolean) {
         ? injectSolid(model, cell, f.key, ws.liters, ws.temperature)
         : injectLiquid(model, cell, stock, ws.temperature, 12)
   if (!preview && result) {
+    for (const p of s.projects ?? []) if (!p.done && !p.recorded) p.invalid = true
     s.enabled = true
     s.revision++
     if (f.kind === 'gas') {

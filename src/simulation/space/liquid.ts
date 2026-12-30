@@ -321,7 +321,7 @@ function distribute(game: GameState, flows: Flow[], dt: number) {
     if (f.panel) {
       f.panel.rate = (f.panel.rate ?? 0) + (f.sign * moved) / dt
       f.panel.medium = 'liquid'
-      if (s.process) crossing(s, f.panel, fluids, (f.sign * moved) / liters)
+      if (s.process || s.projects?.length) crossing(s, f.panel, fluids, (f.sign * moved) / liters)
       portMeter(f.panel, fluids, (f.sign * moved) / dt / liters, undefined, 0, true)
       f.panel.message = !moved ? '液位平衡' : f.sign > 0 ? '向外排液' : '向内进液'
     }

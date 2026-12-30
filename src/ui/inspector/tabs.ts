@@ -1,3 +1,9 @@
+import { wire } from '../wiring'
+import { isActuator } from '@/simulation/fluid/control'
+import { beginSelection, locate, header } from '../selection'
+import { DX, DY } from '@/data/balance'
+import { rotate } from '@/core/directions'
+import { faceNames } from '@/data/structure'
 import { selectTool } from '@/ui/toolbar'
 import { updateHUD } from '@/ui/hud'
 import { game } from '@/app/session'
@@ -29,6 +35,24 @@ export function bindUiInspectorTabs() {
   }
   element('fixIssue').onclick = () => {
     const action = element('fixIssue').dataset.action
+    const pos = ui.selectedCell
+    if (pos && (action === 'logic' || action === 'outlet')) {
+      const b = getBuildingAt(game, pos.x, pos.y)
+      if (b && isActuator(b)) wire(b, { ...pos, z: game.world.level }, updateHUD)
+      else if (b?.type === 'cell') {
+        const dir = /右侧/.test(b.stateTag) ? rotate(b.dir) : b.dir
+        const origin = { ...pos, z: game.world.level }
+        const dest = { x: pos.x + DX[dir], y: pos.y + DY[dir], z: origin.z }
+        const { state, dock } = beginSelection(updateHUD)
+        state.marks = [
+          { ...origin, label: '电化学槽' },
+          { ...dest, bad: true, label: faceNames[dir] + '侧出口' },
+        ]
+        dock.replaceChildren(header('检查管道与下游容量'))
+        locate(dest)
+      }
+      return
+    }
     if (action === 'trace') {
       element('lineTrace', 'button').click()
       return

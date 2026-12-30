@@ -1,3 +1,7 @@
+import type { LogicNode } from '@/core/types/automation'
+import { acknowledge, dependencies, logicSnapshot, prune, validateNetwork } from '@/simulation/fluid/logic'
+import { needsComponent } from '@/simulation/fluid/probes'
+import { FLUIDS } from '@/data/fluids'
 import { game } from '@/app/session'
 import type { Actuator, Position, Signal, SignalControl } from '@/core/types/building'
 import type { Face, Panel, Site } from '@/core/types/space'
@@ -100,7 +104,7 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
   const { state, dock } = beginSelection(refresh)
   const gate = 'fitting' in b
   const current = b.control
-  const label = gate ? '开孔阀' : BUILDING_NAMES[b.type]
+  const label = gate ? (b.fitting === 'heat' ? '导热接头' : '开孔阀') : BUILDING_NAMES[b.type]
   const head = header(label + ' · ' + formatLevel(origin.z))
   const editor = document.createElement('div')
   editor.className = 'wire-editor'
@@ -139,6 +143,8 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     ],
     current?.average ? 'on' : 'off',
   )
+  const component = choice([])
+  const fluidField = field('测量组分', component)
   const face = field('测量面', direction)
   const smoothing = field('流量采样', average)
   const info = document.createElement('small')
@@ -161,7 +167,7 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
       workshop.undo = null
     }
     recomputePowerGrid(level)
-    if (b.control && !b.control.manual) {
+    if (b.control && (!b.control.manual || b.control.logic)) {
       sampleControl(level, b)
       if (!gate) recomputePowerGrid(level)
     }
@@ -169,12 +175,298 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     game.emit({ type: 'hud' })
     endSelection()
   }
-  function apply() {
+  // Changes live only in the editor until the final confirmation.
+  const graph = structuredClone(game.world.space.nodes ?? [])
+  let root = current?.logic,
+    trip = current?.trip,
+    editing = false,
+    focused: number | undefined,
+    replace: number | undefined
+  const names = {
+    test: '测点',
+    and: '与',
+    or: '或',
+    not: '非',
+    delay: '持续延时',
+    hold: '置位 / 复位保持',
+    valid: '信号有效',
+    greater: '读数大于',
+  }
+  const titleOf = (n: LogicNode) =>
+    n.id +
+    ' · ' +
+    (n.sensor
+      ? signals[n.sensor.signal].name +
+        ' ' +
+        (n.sensor.above ? '↑' : '↓') +
+        n.sensor.low +
+        '–' +
+        n.sensor.high
+      : names[n.op] + ' ' + n.inputs.join(' / ') + (n.seconds ? ' · ' + n.seconds + ' s' : ''))
+  function add(n: Omit<LogicNode, 'id'>) {
+    const id = Math.max(0, ...graph.map((x) => x.id)) + 1
+    graph.push({ ...n, id })
+    try {
+      validateNetwork(graph, [])
+    } catch (e) {
+      graph.pop()
+      showToast((e as Error).message)
+      return
+    }
+    root = id
+    focused = id
+    logicForm()
+  }
+  function logicForm() {
+    editing = false
+    dock.classList.remove('picking')
+    const box = document.createElement('div')
+    box.className = 'wire-editor logic-form'
+    const row = document.createElement('div')
+    row.className = 'wire-actions'
+    const list = graph.map((n) => [String(n.id), titleOf(n)] as [string, string])
+    const out = choice(list, String(root)),
+      guard = choice([['', '不锁定'], ...list], String(trip ?? ''))
+    const op = choice(Object.entries(names).slice(1))
+    const left = choice(list, String(root)),
+      right = choice(list, String(graph.at(-2)?.id ?? root))
+    const t = number(5, 0.01, 3600)
+    const leftField = field('输入 A · 置位优先', left),
+      rightField = field('输入 B · 复位', right),
+      time = field('持续秒数', t)
+    const status = document.createElement('small')
+    status.className = 'logic-status'
+    const trace = document.createElement('div')
+    const controls = document.createElement('details'),
+      sum = document.createElement('summary')
+    sum.textContent = '添加条件'
+    const pickNew = actionButton('新测点', () => {
+      replace = undefined
+      editing = true
+      form()
+      pick()
+    })
+    const make = actionButton('加入逻辑', () => {
+      const type = op.value as LogicNode['op']
+      const inputs = rightField.hidden ? [+left.value] : [+left.value, +right.value]
+      add({ op: type, inputs, seconds: type === 'delay' ? t.valueAsNumber : undefined })
+    })
+    const change = () => {
+      rightField.hidden = ['delay', 'valid', 'not'].includes(op.value)
+      time.hidden = op.value !== 'delay'
+    }
+    op.onchange = change
+    change()
+    controls.append(sum, pickNew, field('组合方式', op), leftField, rightField, time, make)
+    // Existing branches can be shared by other actuators. Only reconnect
+    // links created in this uncommitted draft.
+    const ports = graph
+      .filter((n) => !game.world.space.nodes?.some((old) => old.id === n.id))
+      .flatMap((n) =>
+        n.inputs.map(
+          (_, i) => [n.id + '-' + i, titleOf(n) + ' · 输入 ' + (i ? 'B' : 'A')] as [string, string],
+        ),
+      )
+    if (ports.length) {
+      const port = choice(ports),
+        source = choice(list, String(root))
+      const feedback = document.createElement('details'),
+        caption = document.createElement('summary')
+      caption.textContent = '修改接线 · 反馈'
+      feedback.append(
+        caption,
+        field('草稿输入端', port),
+        field('接入节点', source),
+        actionButton('检查并连线', () => {
+          const [id, index] = port.value.split('-').map(Number)
+          const node = graph.find((n) => n.id === id)!
+          const previous = node.inputs[index!]!
+          node.inputs[index!] = +source.value
+          try {
+            validateNetwork(graph, [])
+          } catch (e) {
+            node.inputs[index!] = previous
+            showToast((e as Error).message)
+            return
+          }
+          logicForm()
+        }),
+      )
+      controls.append(feedback)
+    }
+    const draft = () =>
+      ({
+        logic: root,
+        trip,
+        locked: current?.locked,
+        manual: current?.manual,
+        override: current?.override,
+        running: current?.running ?? false,
+      }) as SignalControl
+    function update() {
+      const live = graph.map(
+        (n) =>
+          game.world.space.nodes?.find((k) => k.id === n.id) ??
+          (n.sensor ? { ...n, sensor: { ...n.sensor, probe: { ...n.sensor.probe!, tag: undefined } } } : n),
+      )
+      const snap = logicSnapshot(game, live, 0),
+        decision = snap.decide(draft())
+      const linked = dependencies(graph, root, trip)
+      status.textContent =
+        '预览 · ' +
+        decision.reason +
+        '\n' +
+        (gate ? '失联或失电移至 ' + (safe.value || 0) + '% · 锁定关闭' : '关键测点失效立即停机') +
+        (trip ? ' · 保护始终有效' : '')
+      const p =
+        linked.find((n) => n.id === focused && n.sensor) ??
+        linked.find((n) => n.sensor && snap.read(n.id) === null) ??
+        linked.find((n) => n.sensor)
+      state.marks = [{ ...origin, label }]
+      if (p?.sensor)
+        state.marks.push({
+          ...controlPoint(p.sensor, 0),
+          label: signals[p.sensor.signal].name,
+          bad: snap.read(p.id) === null,
+        })
+      for (const n of linked) {
+        let button = trace.querySelector<HTMLButtonElement>('[data-node="' + n.id + '"]')
+        if (!button) {
+          button = actionButton('', () => {
+            if (n.sensor) {
+              focused = n.id
+              locate(controlPoint(n.sensor, 0))
+              update()
+            }
+          })
+          button.dataset.node = String(n.id)
+          trace.append(button)
+        }
+        const v = snap.read(n.id)
+        button.textContent =
+          titleOf(n) +
+          ' · ' +
+          (v === null ? '无效' : v ? '是' : '否') +
+          (n.op === 'delay' ? ' · ' + Number((snap.timers.get(n.id) ?? 0).toFixed(1)) + ' s' : '') +
+          (n.sensor ? '\n' + snap.notes.get(n.id) + ' ›' : '')
+      }
+    }
+    out.onchange = () => {
+      root = +out.value
+      trace.replaceChildren()
+      update()
+    }
+    guard.onchange = () => {
+      trip = +guard.value || undefined
+      trace.replaceChildren()
+      update()
+    }
+    box.append(status, field('何时运行', out), field('保护锁定条件', guard), controls, trace)
+    if (current?.logic) {
+      const leaves = dependencies(graph, current.logic, current.trip).filter((n) => n.sensor)
+      const pickLeaf = choice(leaves.map((n) => [String(n.id), titleOf(n)]))
+      const reconnect = actionButton('重新选取共享测点', () => {
+        replace = Number(pickLeaf.value)
+        editing = true
+        form()
+        pick()
+      })
+      const repair = document.createElement('details')
+      const label = document.createElement('summary')
+      label.textContent = '重绑测点 · 保留保护锁'
+      repair.append(label, field('影响所有分接端', pickLeaf), reconnect)
+      box.append(repair)
+    }
+    if (gate) box.append(field('失电或失联开度 (%)', safe))
+    if (current?.logic) {
+      row.append(
+        actionButton(current.manual ? '恢复自动' : '手动接管', () => {
+          manualControl(atLevel(game, origin.z), b, !current.manual)
+          save()
+        }),
+      )
+      if (current.locked)
+        row.append(
+          actionButton('确认复位', () => {
+            if (!acknowledge(game, current)) return showToast('保护条件仍生效')
+            save()
+          }),
+        )
+      else {
+        if (current.manual)
+          box.append(
+            actionButton(current.override ? '手动停止' : '手动启动', () => {
+              current.override = !current.override
+              save()
+            }),
+          )
+        box.append(
+          actionButton('断开组合控制', () => {
+            b.control = undefined
+            b.signalValue = undefined
+            if (gate) b.targetOpening = undefined
+            prune(game)
+            save()
+          }),
+        )
+      }
+    }
+    row.append(actionButton('取消', () => endSelection()))
+    if (!current?.locked)
+      row.append(
+        actionButton(
+          '应用控制',
+          () => {
+            try {
+              if (!root) throw Error('先选择运行条件')
+              validateNetwork(graph, [{ end: b, logic: root, trip }])
+              const next = dependencies(graph, root, trip)
+              const primary = next.find((n) => n.sensor)?.sensor
+              if (!primary) throw Error('至少需要一个测点')
+              if (!safe.checkValidity() || !Number.isFinite(safe.valueAsNumber)) throw Error('检查失效开度')
+              const old = game.world.space.nodes ?? []
+              const added = next.filter((n) => !old.some((k) => k.id === n.id))
+              for (const n of added)
+                if (
+                  n.sensor &&
+                  !optionsAt(game, { ...controlPoint(n.sensor, 0), tag: undefined }).includes(n.sensor.signal)
+                )
+                  throw Error('重新选择有效测点')
+              game.world.space.nodes = [...old, ...added]
+              for (const n of added)
+                if (n.sensor)
+                  n.sensor.probe = bindProbe(game, { ...controlPoint(n.sensor, 0), tag: undefined })
+              b.control = { ...primary, ...draft(), failOpen: gate ? safe.valueAsNumber / 100 : undefined }
+              if (!gate) {
+                b.manualStop = undefined
+                if (b.type === 'valve' && !b.flowRate) b.flowRate = b.lastOpenRate || 1
+              }
+              bindProbe(
+                game,
+                gate ? { ...origin, kind: 'panel', face: b.dir } : { ...origin, kind: 'device' },
+              )
+              prune(game)
+              save()
+            } catch (e) {
+              showToast((e as Error).message)
+            }
+          },
+          'wire-confirm',
+        ),
+      )
+    dock.replaceChildren(head, box, row)
+    state.update = update
+    state.pick = undefined
+    state.cancel = () => endSelection()
+    update()
+  }
+  function apply(asNode = false) {
     const point = selected
     if (!point || !optionsAt(game, point).includes(signal)) return showToast('请重新选取有效测点')
     const { x, y, kind, z, face } = point
     const c: SignalControl = {
       signal,
+      component: needsComponent(signal) ? component.value : undefined,
       x,
       y,
       probe: { kind, z, face, tag: kind === 'cell' ? undefined : 1 },
@@ -188,6 +480,33 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     }
     if (!Number.isFinite(c.delay) || !validControl(c))
       return showToast('检查量程和保护参数 · 下限须小于上限，最多五位小数')
+    if (asNode) {
+      c.probe = {
+        kind,
+        z,
+        face,
+        tag: point.tag ?? (kind === 'cell' ? undefined : (targetAt(game, point)?.sensorTag ?? 1)),
+      }
+      // Unsaved probes may refer to an untagged object. Resolve identity at confirmation.
+      c.running = false
+      c.average = false
+      c.delay = undefined
+      if (replace) {
+        const n = game.world.space.nodes?.find((k) => k.id === replace)
+        if (!n?.sensor || n.sensor.signal !== signal || n.sensor.component !== c.component)
+          return showToast('重绑时请保持信号类型和组分')
+        n.sensor = { ...n.sensor, x, y, probe: bindProbe(game, point), running: false, resume: undefined }
+        for (const k of game.world.space.nodes ?? [])
+          if (k.op === 'delay' && dependencies(graph, k.id).some((l) => l.id === replace)) {
+            k.value = false
+            k.elapsed = 0
+          }
+        save()
+        return
+      }
+      add({ op: 'test', sensor: c, inputs: [] })
+      return
+    }
     c.probe = bindProbe(game, point)
     if (!gate && b.type === 'valve' && !b.flowRate) b.flowRate = b.lastOpenRate || 1
     if (!gate) b.manualStop = undefined
@@ -196,12 +515,21 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     if (gate && !b.driveRatio) showToast('闸门失电 · 在同层接通输电端')
   }
   function read() {
-    const r = selected ? measure(game, selected, signal) : null
+    const r = selected ? measure(game, selected, signal, component.value) : null
     const reading =
       r?.value == null
         ? (r?.reason ?? '点击地图选取测点')
         : readingText(signal, r.value) + (r.reason ? ' · ' + r.reason : '')
-    status.textContent = reading
+    const v = r?.value
+    const desired =
+      v == null
+        ? false
+        : v >= high.valueAsNumber
+          ? polarity.value === 'high'
+          : v <= low.valueAsNumber
+            ? polarity.value === 'low'
+            : (current?.running ?? (gate && b.opening >= 0.5))
+    status.textContent = reading + (v == null ? ' · 失效保护' : desired ? ' · 请求开启' : ' · 请求关闭')
     status.dataset.warning = String(r?.value == null)
     state.marks = [{ ...origin, label }]
     if (selected) state.marks.push({ ...selected, label: reading, bad: r?.value == null })
@@ -224,6 +552,18 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
       }
       signal = next
     }
+    fluidField.hidden = !needsComponent(signal)
+    if (!fluidField.hidden) {
+      const k = current?.signal === signal ? current.component : component.value
+      component.replaceChildren(
+        ...Object.entries(FLUIDS)
+          .filter(
+            ([, m]) => signal === 'fraction' || m.kind === (signal === 'componentLiquid' ? 'liquid' : 'gas'),
+          )
+          .map(([id, m]) => new Option(m.name, id)),
+      )
+      if (k && Array.from(component.options).some((o) => o.value === k)) component.value = k
+    }
     for (const n of [low, high]) {
       n.min = String(spec.min)
       n.max = String(spec.max)
@@ -234,7 +574,7 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
       selected &&
       (selected.kind === 'cell' || (src && !('fitting' in src) && isContainer(src)))
     face.hidden = !directional
-    smoothing.hidden = !isFlow(signal)
+    smoothing.hidden = editing || !isFlow(signal)
     if (directional && selected) {
       selected = { ...selected, face: selected.face ?? (src && 'dir' in src ? src.dir : 1) }
       direction.value = String(selected.face)
@@ -257,7 +597,16 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
   }
   function form() {
     dock.classList.remove('picking')
-    dock.replaceChildren(head, editor, tail)
+    dock.replaceChildren(
+      head,
+      editor,
+      editing
+        ? actionButton(replace ? '确认重绑所有分接端' : '加入测点', () => apply(true), 'wire-confirm')
+        : tail,
+    )
+    addButton.hidden = editing
+    advanced.hidden = editing
+    smoothing.hidden = editing || !isFlow(signal)
     state.cancel = () => endSelection()
     state.pick = undefined
     state.update = read
@@ -267,9 +616,9 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     dock.classList.add('picking')
     const hint = document.createElement('small')
     hint.textContent = '点水域、墙面或设备 · 可切换高度'
-    const back = actionButton('返回', form)
+    const back = actionButton('返回', editing ? logicForm : form)
     dock.replaceChildren(hint, back)
-    state.cancel = form
+    state.cancel = editing ? logicForm : form
     state.pick = (tile, event) => {
       const points = candidates(tile, event)
       if (!points.length) return showToast('此处没有测点 · 请换一层或点开放空间')
@@ -313,6 +662,14 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     if (selected) selected = { ...selected, face: Number(direction.value) as Face }
     read()
   }
+  component.onchange = read
+  const addButton = actionButton('添加条件', () => {
+    if (selected) apply(true)
+    else if (graph.length) {
+      root = graph[0]!.id
+      logicForm()
+    } else showToast('先选取第一个测点')
+  })
   editor.append(
     find,
     status,
@@ -322,9 +679,11 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
     field('启停条件', polarity),
     face,
     smoothing,
+    fluidField,
     field('下限', low),
     field('上限', high),
     info,
+    addButton,
     advanced,
   )
   if (current) {
@@ -344,7 +703,8 @@ export function wire(b: Actuator | Panel, origin: Site, refresh: () => void) {
       }),
     )
   }
-  tail.append(actionButton('应用控制', apply, 'wire-confirm'))
+  tail.append(actionButton('应用控制', () => apply(), 'wire-confirm'))
   list()
-  form()
+  if (current?.logic) logicForm()
+  else form()
 }
