@@ -25,12 +25,14 @@
   margin-left: 4px;
 }
 #recipesModal .guide-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: #101e22;
   border-color: var(--border);
   margin-bottom: 12px;
 }
 #recipesModal .guide-tab {
-  font-size: 14px;
+  white-space: nowrap;
+  font-size: clamp(12px, 3.6vw, 14px);
   min-height: 42px;
   padding: 2px;
 }
@@ -38,10 +40,10 @@
   padding: 0;
   overscroll-behavior: contain;
 }
-#recipesModal .guide-body:has(:is(#panelWiki, #panelRecipes).active) {
+#recipesModal .guide-body:has(:is(#panelWiki, #panelRecipes, #panelStructures).active) {
   overflow: hidden;
 }
-#recipesModal :is(#panelRecipes, #panelWiki).active {
+#recipesModal :is(#panelRecipes, #panelWiki, #panelStructures).active {
   display: grid;
   height: 100%;
   grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
@@ -409,7 +411,7 @@
   }
 }
 @media (max-width: 680px) {
-  #recipesModal :is(#panelRecipes, #panelWiki).active {
+  #recipesModal :is(#panelRecipes, #panelWiki, #panelStructures).active {
     grid-template-columns: 100%;
   }
   #recipesModal .filter-bar {
@@ -470,6 +472,9 @@
   }
   #recipesModal .filter-bar {
     flex-wrap: nowrap;
+  }
+  #recipesModal .search-input {
+    flex-basis: 186px;
   }
   #recipesModal .filter-pills {
     min-width: 0;

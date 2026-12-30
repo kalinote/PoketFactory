@@ -1,6 +1,9 @@
+import { normalizeQuery, showBook, tokenIcon } from './library'
+import { isSiteTool, siteTools, type SiteTool } from '@/data/tools'
+import { PROCESS_GOALS, PROJECTS, type ProcessGoal } from '@/core/types/engineering'
+import { trials } from '@/progression/trials'
 import { selectProject } from '../processProjects'
 import { selectConstruction, showSection } from '../space/workshop'
-import { PROCESS_GOALS } from '@/core/types/engineering'
 import { CELL_L, TILE_M, LEVEL_M } from '@/data/scale'
 import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
@@ -15,7 +18,7 @@ const guides = [
     '蓄水池',
     '挖坑与引水',
     '水位低于渠底时，水会留在池中。',
-    '从「全部 → 地形改造」选挖掘，调到两层，框出池底。',
+    '从「全部 → 地形改造」选挖掘，框出池底，深度调到两层。',
     '先留一格河岸。水下挖掘会加深池底，填充会把液体向上挤。',
     '把挖掘调回一层，挖通进水沟，观察水线变化。',
     '进水太少时，先看河水是否高于渠底，再检查沟里有没有隔板。',
@@ -25,7 +28,7 @@ const guides = [
     '加压与排气',
     '液体进入密闭空间后，剩余气体会被压缩。',
     '从「全部 → 建筑」选底板铺底，再用围墙圈出四壁。',
-    '在低处安装进液口，在高处留排气阀。',
+    '点低处墙面，选「开孔 → 进料口」接液体泵。高处装开孔阀，向室外排气。',
     '封顶，少量注液，对比开阀和关阀时的气压。',
     '气压始终不变时，检查顶盖和接缝。开盖前先停泵泄压。',
   ],
@@ -33,8 +36,8 @@ const guides = [
     '蒸汽锅炉',
     '冷态启动与带载',
     '底部受热，水变成蒸汽。蒸汽从高处引出，靠压差推动气轮机。',
-    '围出内腔，底部用导热板，侧壁和顶盖用隔热板。',
-    '低处接进水管，高处留蒸汽出口，另装独立泄压阀。',
+    '围出内腔，底板装导热接头，侧壁和顶盖用隔热板。',
+    '低处装进料口接水管，高处装出料口接气轮发电机。另留通往室外的开孔阀用于泄压。',
     '先加水，留出气相空间。确认排汽通畅后，从底部供热。',
     '等出汽稳定再接负载。功率下降时，查看水位、供热和尾汽背压。',
   ],
@@ -53,8 +56,8 @@ const guides = [
     '较易挥发的组分优先进入蒸气，冷却后形成馏出液。',
     '给原液容器留出气相空间，底部接热源。',
     '从顶部引出蒸气，接入冷却支路。',
-    '把冷凝液导入单独的收集容器。',
-    '检查蒸气通道和冷端温度，对比原液与收集液的成分。',
+    '在集液格装降液口，把冷凝液送到独立接收罐。打开「检查 → 馏出与回流」选产品口并开始计量。',
+    '追踪「第一批馏出物」时选另一格混合原液和目标组分。冷端要带走热量，采出后才能比较新产品与原液的比例。',
   ],
   [
     '铸造与疏通',
@@ -219,7 +222,7 @@ function diagram(i: number, mini = false) {
   return s + '</svg>'
 }
 
-function processDiagram(kind: 'filter' | 'purify' | 'convert') {
+function processDiagram(kind: ProcessGoal) {
   const layers =
     kind === 'purify'
       ? [
@@ -245,155 +248,192 @@ function processDiagram(kind: 'filter' | 'purify' | 'convert') {
       .map((row, i) => block(row, i))
       .reverse()
       .join('') +
-    '<small>可换用不同板材调节换热。图示只说明连接关系。</small><div class="link-strip"><button data-site="rim">选围墙</button><button data-project="' +
-    kind +
-    '">追踪工程</button><button data-slice>看现场剖面</button></div></div>'
+    '<small>可换用不同板材调节换热。图示只说明连接关系。</small></div>'
   )
 }
 
-export function bindStructureBook() {
-  const book = element('structureBook', 'dialog')
-  const header = element('structureTitle'),
-    body = element('structureContent')
-  const back = element('structureBack', 'button'),
-    mark = element('structureMark')
-  let last = 0,
-    scroll = 0
-  function index() {
-    header.textContent = '指南'
-    back.hidden = true
-    mark.hidden = false
-    body.innerHTML =
-      '<h2>结构建议</h2><p>米制世界每格 ' +
-      TILE_M +
-      ' × ' +
-      TILE_M +
-      ' m，每层高 ' +
-      LEVEL_M +
-      ' m。挖空一格可装 ' +
-      CELL_L.toLocaleString('zh-CN') +
-      ' L。旧厂按检查中的格容计算。</p>' +
-      '<details><summary>分仓、筛分与鼓泡</summary>' +
-      processDiagram('filter') +
-      '<p>从「全部 → 建筑」筑墙或铺板，点选两仓之间的面，在「开孔」的参数里选用途。点回板面可查看净开口和流向。</p>' +
-      '<p>导流板留高缝可蓄液，留低缝可排液。两端交错留缝，液体就要绕行。反压会让它倒流。</p>' +
-      '<p>让可析晶的浓溶液冷却析出颗粒，再用来流卷起沉积。滤网拦下大于或等于孔径的颗粒，溶解物随液体通过。堵住时从下游反向送液，给上游留出回收空间。输送颗粒要用连续充液且有接收端的管路，其他接口会留下颗粒。</p>' +
-      '<p>把多孔板开在液面下，从另一侧供气。气压克服液柱后才会鼓泡，记得留出气体能到达的上部空间。</p></details>' +
-      '<details><summary>空间反应与料床</summary>' +
-      processDiagram('convert') +
-      '<p>用底板、侧墙和顶盖围出接触仓。从仓内点侧墙，选「开孔 → 穿板料口」。外侧传送带朝墙送入煤炭，朝外取走整件。余料留在床内。</p>' +
-      '<p>另开进料口接蒸气管，出料口接空管。从底板的导热接头持续供热。蒸气和露出的碳都达到 800 °C 后，气化会吸热，生成氢气和一氧化碳。用导流板让蒸气先经过料床。料面被液体覆盖时先排液。</p>' +
-      '<p>让一氧化碳和蒸气在下游相遇，350 °C 起可发生水煤气变换。露出铁料可加速。700 °C 以上富含产物时可逆转。打开「检查 → 空间反应」计量本格，对比改道前后的转化率和流出量。</p></details>' +
-      '<details><summary>多级蒸馏与回流</summary>' +
-      processDiagram('purify') +
-      '<p>先围好釜和上方接触仓。给混合液留出气室，釜底接热源。点层间板开孔，用多孔板鼓泡，或用升气孔板留住一层液体。液面淹没管口时，气压要能顶开液柱。</p>' +
-      '<p>将蒸气从高缝引到旁边，再向上接冷壁。集液格一侧开降液口去独立接收罐，另一侧降液口回到接触仓。侧口先横移一格再下降一层，外侧井底要留空。底口直落一层。堰高决定保留多少液体。</p>' +
-      '<p>点降液口旁的「计量」，或从集液格打开「检查 → 馏出与回流」。选两路后开始计量。管线回流还要选对应的回仓口，避免和进料重复计数。先关回流，再小幅开大，对比相同采出量的纯度、回收和耗热。点剖面看各层温度和组成。若回液停住，检查下层背压、井底和堰高。</p></details>' +
-      '<button id="waterIndex">水利工程 · 选址、供液与取功　↓</button>' +
-      guides
-        .map(
-          ([name, sub], i) =>
-            (i === 8 ? '<h3 id="waterGuides">水利工程</h3>' : '') +
-            '<button class="structure-entry" data-article="' +
-            i +
-            '"><span>' +
-            diagram(i, true) +
-            '</span><strong>' +
-            name +
-            '<small>' +
-            sub +
-            '</small></strong><i aria-hidden="true">›</i></button>',
-        )
-        .join('')
-    body.scrollTop = scroll
-  }
-  function open() {
-    scroll = 0
-    index()
-    book.showModal()
-  }
-  function detail(i: number) {
-    const info = guides[i]
-    if (!info) return
-    last = i
-    scroll = body.scrollTop
-    const [name, subtitle, principle, ...parts] = info
-    header.textContent = '结构建议'
-    back.hidden = false
-    mark.hidden = true
-    body.innerHTML =
-      '<strong class="structure-caption">' +
-      subtitle +
-      '</strong><h2>' +
-      name +
-      '</h2><p>' +
-      principle +
-      '</p><div class="structure-plan" role="img" aria-label="' +
-      name +
-      '剖面">' +
-      diagram(i) +
-      '</div><h3>搭建思路</h3><ol>' +
-      parts
-        .slice(0, -1)
-        .map((t) => '<li>' + t + '</li>')
-        .join('') +
-      '</ol><p class="structure-tip"><strong>调试提示</strong> ' +
-      parts.at(-1) +
-      '</p>'
+const processes = [
+  [
+    '分仓、筛分与鼓泡',
+    '滤网 · 导流板 · 多孔板',
+    'filter',
+    '按颗粒尺寸分离，或用气泡增加接触面积。',
+    [
+      '从「全部 → 建筑」筑墙或铺板，点选两仓之间的面，在「开孔」的参数里选用途。点回板面可查看净开口和流向。',
+      '导流板留高缝可蓄液，留低缝可排液。两端交错留缝，液体就要绕行。反压会让它倒流。',
+      '让可析晶的浓溶液冷却析出颗粒，再用来流卷起沉积。滤网拦下大于或等于孔径的颗粒，溶解物随液体通过。堵住时从下游反向送液，给上游留出回收空间。输送颗粒要用连续充液且有接收端的管路，其他接口会留下颗粒。',
+      '把多孔板开在液面下，从另一侧供气。气压克服液柱后才会鼓泡，记得留出气体能到达的上部空间。',
+    ],
+    '流量变小时，先看滤饼和压差。溶解物能穿过滤网，需先析出颗粒。',
+  ],
+  [
+    '空间反应与料床',
+    '蒸气 · 碳 · 催化面',
+    'convert',
+    '用温度、接触面积和停留时间控制反应。',
+    [
+      '用底板、侧墙和顶盖围出接触仓。从仓内点侧墙，选「开孔 → 穿板料口」。外侧传送带朝墙送入煤炭，朝外取走整件。余料留在床内。',
+      '另开进料口接蒸气管，出料口接空管。从底板的导热接头持续供热。蒸气和露出的碳都达到 800 °C 后，气化会吸热，生成氢气和一氧化碳。用导流板让蒸气先经过料床。料面被液体覆盖时先排液。',
+      '让一氧化碳和蒸气在下游相遇，350 °C 起可发生水煤气变换。露出铁料可加速。700 °C 以上富含产物时可逆转。打开「检查 → 空间反应」计量本格，对比改道前后的转化率和流出量。',
+    ],
+    '追踪「提高转化」时，在反应格的出料口收集产物。记录首批后重新计量，两批保持关键原料量一致。',
+  ],
+  [
+    '多级蒸馏与回流',
+    '冷凝 · 采出 · 回流',
+    'purify',
+    '让部分冷凝液回到接触仓，与上升蒸气再次接触。',
+    [
+      '先围好釜和上方接触仓。给混合液留出气室，釜底接热源。点层间板开孔，用多孔板鼓泡，或用升气孔板留住一层液体。液面淹没管口时，气压要能顶开液柱。',
+      '将蒸气从高缝引到旁边，再向上接冷壁。集液格一侧开降液口去独立接收罐，另一侧降液口回到接触仓。侧口先横移一格再下降一层，外侧井底要留空。底口直落一层。堰高决定保留多少液体。',
+      '点降液口旁的「计量」，或从集液格打开「检查 → 馏出与回流」。选两路后开始计量。管线回流还要选对应的回仓口，避免和进料重复计数。先关回流，再小幅开大，对比相同采出量的纯度、回收和耗热。点剖面看各层温度和组成。若回液停住，检查下层背压、井底和堰高。',
+    ],
+    '先记下直排首批，接回流后重新计量再绑定第二批。进料组成与净采出量要相同，管内存量不算回流。',
+  ],
+  [
+    '组合控制与联锁',
+    '自动补料 · 延时 · 断热保护',
+    'guard',
+    '先用一个测点调好启停，再添加条件。',
+    [
+      '点泵或管道阀 → 设备参数 → 自动控制。锅炉底部选探头液深，设低启高停。在上下限之间保持原状态。',
+      '点「添加条件」，再展开「添加条件 → 新测点」。用上游液深设高启低停，加入测点。把两个条件用「与」连接，选为「何时运行」。需要备用泵时，可给低流量信号加 5 秒持续延时。',
+      '要在超温时断热，点导热接头 → 自动控制。将高温与高压测点用「或」连接，选为「保护锁定条件」。再对它取「非」，选为「何时运行」。查看预览后点「应用控制」。',
+      '追踪「自动守护」时，选已接保护的执行端和产物出口。先稳定净生产 3 秒，触发保护并排障。确认复位后，连续净生产 30 秒。',
+    ],
+    '手动接管仍受保护。断热后仍有余热。点失效测点定位，原址重建设备后需重绑，再确认复位。',
+  ],
+] as const
+const scale = `每格 ${TILE_M} × ${TILE_M} m，每层高 ${LEVEL_M} m，挖空一格可装 ${CELL_L.toLocaleString('zh-CN')} L。旧厂以检查面板为准。`
+const steps = (parts: readonly string[], tip: string) =>
+  '<h3>搭建思路</h3><ol>' +
+  parts.map((t) => '<li>' + t + '</li>').join('') +
+  '</ol><p class="structure-tip"><strong>调试提示</strong> ' +
+  tip +
+  '</p>'
+const watch = (key: ProcessGoal) =>
+  `<button class="track-project" data-project="${key}">追踪目标 · ${trials[key]}</button>`
+function tools(site: SiteTool) {
+  return `<div class="link-strip"><button data-guide-site="${site}">选用${siteTools[site].name}</button><button data-slice>看现场剖面</button></div>`
+}
+const chapters = [
+  ...guides.map(([name, subtitle, principle, ...parts], i) => {
     const project = tracking[i]
-    if (project) {
-      const watch = document.createElement('button')
-      watch.id = 'trackProject'
-      watch.textContent = '追踪目标 · ' + projects[project].name
-      watch.onclick = () => {
-        book.close()
-        chooseStudy(project)
-      }
-      body.append(watch)
+    const meta = (i >= 8 ? '水利' : '基础') + ' · ' + subtitle
+    const site = i === 0 || i === 8 ? 'dig' : i === 7 ? 'post' : 'rim'
+    return {
+      id: String(i),
+      group: i >= 8 ? 'water' : 'basic',
+      name,
+      meta,
+      icon: diagram(i, true),
+      keywords: [
+        principle,
+        ...parts,
+        siteTools[site].name,
+        project && projects[project].name,
+        i === 4 && trials.first,
+      ].join(' '),
+      detail: () =>
+        '<p>' +
+        principle +
+        '</p><div class="structure-plan" role="img" aria-label="' +
+        name +
+        '剖面">' +
+        diagram(i) +
+        '</div>' +
+        (i === 0 || i === 1 ? '<small>' + scale + '</small>' : '') +
+        steps(parts.slice(0, -1), parts.at(-1)!) +
+        tools(site) +
+        (project
+          ? `<button class="track-project" id="trackProject" data-study="${project}">追踪目标 · ${projects[project].name}</button>`
+          : i === 4
+            ? watch('first')
+            : ''),
     }
-    body.scrollTop = 0
-    back.focus({ preventScroll: true })
+  }),
+  ...processes.map(([name, subtitle, id, principle, parts, tip]) => ({
+    id,
+    group: 'process',
+    name,
+    meta: '工艺 · ' + subtitle,
+    icon:
+      id === 'guard'
+        ? '<b>∧</b>'
+        : id === 'filter'
+          ? '<b>▦</b>'
+          : id === 'purify'
+            ? '<b>⇅</b>'
+            : tokenIcon('coal'),
+    keywords: [principle, ...parts, tip, trials[id]].join(' '),
+    detail: () =>
+      '<p>' +
+      principle +
+      '</p>' +
+      (id === 'guard'
+        ? '<div class="logic-example" role="img" aria-label="温度或压力超限时关闭热桥"><span>高温</span><span>高压</span><b>或 → 保护锁定 → 关断热桥</b></div>'
+        : processDiagram(id)) +
+      steps(parts, tip) +
+      (id === 'guard' ? '' : tools('rim')) +
+      watch(id),
+  })),
+]
+const search = () => element('structureSearch', 'input')
+let group = 'all'
+let selected: string | null = null
+function render() {
+  const q = normalizeQuery(search().value)
+  const entries = chapters.filter(
+    (c) => (group === 'all' || c.group === group) && normalizeQuery(c.name + c.meta + c.keywords).includes(q),
+  )
+  showBook('structure', entries, selected, (id) => {
+    selected = id
+    render()
+  })
+}
+function reset(filter: string, id: string | null) {
+  selected = id
+  group = filter
+  const list = element('dynamicStructureList')
+  list.scrollTop = 0
+  list.dataset.offset = '0'
+  element('structureFilters')
+    .querySelectorAll<HTMLButtonElement>('button')
+    .forEach((b) => {
+      const active = b.dataset.group === group
+      b.classList.toggle('active', active)
+      b.setAttribute('aria-pressed', String(active))
+    })
+  render()
+}
+export function openStructures(id?: string) {
+  search().value = ''
+  reset('all', id ?? null)
+  if (id)
+    element('dynamicStructureList')
+      .querySelector<HTMLElement>('[aria-pressed=true]')
+      ?.scrollIntoView({ block: 'nearest' })
+}
+export function bindStructures(leaveForAction: () => boolean) {
+  search().oninput = () => reset(group, null)
+  element('structureFilters').onclick = (e) => {
+    const filter = e.target instanceof HTMLElement && e.target.closest('button')?.dataset.group
+    if (filter) reset(filter, null)
   }
-  body.onclick = (e) => {
-    if (e.target instanceof Element) {
-      const btn = e.target.closest('button')
-      if (btn?.hasAttribute('data-slice')) {
-        book.close()
-        showSection()
-        return
-      }
-      if (btn?.dataset.site === 'rim') {
-        book.close()
-        selectConstruction('rim')
-        return
-      }
-      const project = PROCESS_GOALS.find((k) => k === btn?.dataset.project)
-      if (project) {
-        book.close()
-        selectProject(project)
-        return
-      }
-      if (e.target.closest('#waterIndex')) element('waterGuides').scrollIntoView({ block: 'start' })
-      const entry = e.target.closest<HTMLElement>('[data-article]')
-      if (entry) detail(Number(entry.dataset.article))
+  element('recipesModal').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('button') : null
+    if (!btn) return
+    const site = btn.dataset.guideSite
+    const project = PROCESS_GOALS.find((k) => k === btn.dataset.project)
+    const study = PROJECTS.find((k) => k === btn.dataset.study)
+    if (site && isSiteTool(site)) {
+      if (leaveForAction()) selectConstruction(site)
+    } else if (btn.hasAttribute('data-slice')) {
+      if (leaveForAction()) showSection()
+    } else if (project) {
+      if (leaveForAction()) selectProject(project)
+    } else if (study) {
+      if (leaveForAction()) chooseStudy(study)
     }
-  }
-  back.onclick = () => {
-    index()
-    body.querySelectorAll<HTMLElement>('[data-article]')[last]?.focus({ preventScroll: true })
-  }
-  element('readStructures').onclick = () => {
-    element('recipesModal').classList.remove('show')
-    open()
-  }
-  element('structureHelp').onclick = open
-  element('closeStructureBook').onclick = () => book.close()
-  book.onclick = (e) => {
-    const r = book.getBoundingClientRect()
-    if (
-      e.target === book &&
-      (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom)
-    )
-      book.close()
-  }
+  })
 }

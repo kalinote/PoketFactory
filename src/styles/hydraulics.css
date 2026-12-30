@@ -253,24 +253,15 @@
   }
 }
 
-#waterIndex,
-#trackProject {
+.track-project {
   border-radius: 11px;
   border: 1px solid #477c7e;
   width: 100%;
   min-height: 46px;
-  color: #97f0dc;
-  background: #223d45;
   font-weight: 700;
-}
-#trackProject {
   color: #102c35;
   background: linear-gradient(#a1f1db, #65cdb9);
   font-size: 15px;
-}
-#structureContent #waterGuides {
-  padding-block: 14px 4px;
-  color: #ffcf74;
 }
 #engineeringCard {
   text-align: left;
@@ -414,19 +405,6 @@
   cursor: pointer;
   min-height: 44px;
   padding: 9px 6px;
-}
-.process-projects summary,
-#processGoals button,
-.process-diagram button {
-  min-height: 44px;
-  cursor: pointer;
-  padding: 10px;
-  color: #93e8db;
-}
-#processGoals button {
-  width: 100%;
-  text-align: left;
-  white-space: normal;
 }
 #signalDock .logic-form label[hidden] {
   display: none;

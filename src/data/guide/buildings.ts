@@ -1,3 +1,4 @@
+import { categories } from '../tools'
 import { TILE_M, SLOPE_DEG } from '@/data/scale'
 import { pressureStages } from '@/data/components'
 import { moduleLimits } from '@/data/membranes'
@@ -45,12 +46,9 @@ interface BuildingGuide {
   tip: string
   bp: Blueprint
 }
-export const BUILDING_GUIDES: BuildingGuide[] = [
+const descriptions: Omit<BuildingGuide, 'cat' | 'catName' | 'name'>[] = [
   {
     k: 'miner',
-    cat: 'prod',
-    catName: '生产',
-    name: '采矿机',
     pwr: `-${formatPower(POWER_DEMAND.miner)}`,
     spec: `${MINER_TIME}s/次 · 仅放矿脉`,
     desc: '放置于铁矿、铜矿、煤矿或方铅矿脉上，通电后持续开采原矿并向箭头方向输出。',
@@ -59,9 +57,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'pump',
-    cat: 'prod',
-    catName: '生产',
-    name: '液体泵',
     pwr: `-${formatPower(POWER_DEMAND.pump)}`,
     spec: `最高 ${PUMP_RATE_LS} L/s · 最大压升 2.8 bar`,
     desc: '从天然水域或人工容器的底层取液，保留成分和温度。入口遇到沉积物会停止输送。',
@@ -70,9 +65,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'intake',
-    cat: 'prod',
-    catName: '生产',
-    name: '鼓风机',
     pwr: `-${formatPower(POWER_DEMAND.intake)}`,
     spec: `${INTAKE_MIN_RPM}~${INTAKE_MAX_RPM} RPM · 混合进气 / 环境鼓风`,
     desc: '风口吸入所在格的气体，比例与温度随排放、扩散和风向改变。接低压管、火箱或反应腔，堵塞时停抽。',
@@ -81,9 +73,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'furnace',
-    cat: 'craft',
-    catName: '制造',
-    name: '火炉',
     pwr: '燃料供热',
     spec: `燃煤 ${FURNACE_BURN_TIME}s/煤 · 最高 980°C · 无级背压`,
     desc: '把煤送入独立燃料口，水送入普通入口，烟气与蒸汽分开。共用炉膛时烟气会混入工质。缺氧会减慢燃烧并可能产生一氧化碳。',
@@ -92,9 +81,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'smelter',
-    cat: 'craft',
-    catName: '制造',
-    name: '电热反应腔',
     pwr: `-${formatPower(POWER_DEMAND.smelter)}`,
     spec: '电控加热至 1800°C · 可调背压',
     desc: '温度、分压和腔内用料决定反应。混合空气可直接炼铜，给氮气和反应尾气留出口。控温会向环境排热。',
@@ -103,9 +89,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'chamber_ext',
-    cat: 'craft',
-    catName: '制造',
-    name: '扩展腔体模块',
     pwr: '0kW (无源)',
     spec: `+${CHAMBER_EXT_VOL_L}L/格 · 3种模式`,
     desc: '从火炉或电热腔详情页紧贴拼接，不额外耗电。可切换：接口扩容区、选择性催化区（氢还原、碳床气化、水煤气变换和甲醇反应）、保温增压区（散热减半/+5bar耐压）。',
@@ -114,9 +97,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'membrane',
-    cat: 'craft',
-    catName: '制造',
-    name: '膜分离器',
     pwr: '压差驱动',
     spec: `${moduleLimits.feed} SL/s 上限 · 两侧各 ${moduleLimits.holdup} SL`,
     desc: '背后接混合气，正面收集渗透气，右侧排出滞留气。膜材、面积、温度与各组分分压差决定渗透量。',
@@ -125,9 +105,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'caster',
-    cat: 'craft',
-    catName: '制造',
-    name: '铸造机',
     pwr: `-${formatPower(POWER_DEMAND.caster)}`,
     spec: '统一物质成型 · 任意可液化材质',
     desc: '不限预设材质，可将任意单种或混合液态物质（2.0L/件）按模具冷却成型。凝固放热会加热机体，保持散热才能连续脱模。成品熔点、强度与导电率取决于实际成分。',
@@ -184,9 +161,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'assembler',
-    cat: 'craft',
-    catName: '制造',
-    name: '组装机',
     pwr: `-${formatPower(POWER_DEMAND.assembler)}`,
     spec: '机加工齿轮 / 电路板 / 智能核心',
     desc: '两块强度至少 60 的铁基锭可加工成保留材质的齿轮。铁锭配铜锭组装电路板。',
@@ -195,9 +169,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'belt',
-    cat: 'logi',
-    catName: '物流',
-    name: '传送带',
     pwr: '0kW',
     spec: `${BELT_SPEED} 格/秒 · 暴露换热`,
     desc: '运送各类固态矿石、金属锭与成品，暴露在空气中会与环境温度实时换热；低温铸件在常温下会吸热融化。',
@@ -206,9 +177,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'insulated_belt',
-    cat: 'logi',
-    catName: '物流',
-    name: '隧道传送带',
     pwr: '0kW',
     spec: `${BELT_SPEED} 格/秒 · 完全隔热`,
     desc: '加装陶瓷保温罩的封闭隧道传送带，彻底隔绝带上物品与环境空气及周边建筑的热交换，避免低温铸件融化或高温坯料失温。',
@@ -217,9 +185,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'splitter',
-    cat: 'logi',
-    catName: '物流',
-    name: '分流器',
     pwr: '0kW',
     spec: '前/左/右 3 路均衡分流',
     desc: '将输入的固体货物按轮询方式均匀分配至前、左、右三个方向的出口。',
@@ -228,9 +193,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'merger',
-    cat: 'logi',
-    catName: '物流',
-    name: '合流器',
     pwr: '0kW',
     spec: '6 种合流调度模式',
     desc: '将多路传送带合并为一路输出，支持轮流合流、同步、左/中/右优先及随机 6 种模式。',
@@ -239,9 +201,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'storage',
-    cat: 'logi',
-    catName: '物流',
-    name: '缓存箱',
     pwr: '0kW',
     spec: `容量 ${STORAGE_CAP} 件 · 四向端口`,
     desc: '固态物料缓冲仓库，四向均可独立设为输入、输出或关闭，支持暂停输出与按项清理。',
@@ -250,9 +209,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'packer',
-    cat: 'logi',
-    catName: '物流',
-    name: '打包机',
     pwr: '0kW',
     spec: `最多 ${PACKER_MAX_ITEMS} 件/包 · 定时/定量 · 可切换解包`,
     desc: '将最多 16 个固体物品压缩打包成 1 个货包上带运输，大幅提升单条传送带运力；支持「定量发包」与「定时发包」（满载堵塞等定时、无货不发包），并可一键切换为「解包模式」拆包还原。',
@@ -261,9 +217,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'bottler',
-    cat: 'logi',
-    catName: '物流',
-    name: '灌装机',
     pwr: '0kW',
     spec: `10L液 / 100SL气 · 可切换卸罐`,
     desc: '从低压管取样，混合物按原比例封罐。经传送带、货包运输仍保留组分、温度和封罐压力。',
@@ -272,9 +225,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'bridge',
-    cat: 'logi',
-    catName: '物流',
-    name: '通用运输桥',
     pwr: '0kW',
     spec: '十字立交 · 固/低压/高压通用',
     desc: '南北与东西双轴完全独立跨越，同一轴两端只要属于同种传输方式（传送带、低压管或高压管）即自动直通。',
@@ -283,9 +233,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'pipe',
-    cat: 'fluid',
-    catName: '流体',
-    name: '低压管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${LOW_MAX_BAR}bar`,
     desc: '输运低压液体或气体（单管内气液互斥），支持管内水↔水蒸气零质量损失渐进相变。',
@@ -294,9 +241,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'insulated_pipe',
-    cat: 'fluid',
-    catName: '流体',
-    name: '隔热管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 散热降为 1/18`,
     desc: '陶瓷保温夹套管道，大幅降低输送过程中的热散失，可与普通低压管、电热腔、储罐与铸造机直接互通。',
@@ -305,9 +249,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'hp_pipe',
-    cat: 'fluid',
-    catName: '流体',
-    name: '高压管道',
     pwr: '0kW',
     spec: `${PIPE_CAP_L}L · 耐压 ${HIGH_MAX_BAR}bar`,
     desc: '高强度耐压管路，输运高达 80bar 的高压流体与压缩气体，适合高压给水与高压蒸汽传输。',
@@ -316,9 +257,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'valve',
-    cat: 'fluid',
-    catName: '流体',
-    name: '管道阀',
     pwr: '0kW',
     spec: '0–100% 单向限流',
     desc: '按开度限制低压管流量。限流本身不产生额外温变或电力。',
@@ -327,9 +265,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'tank',
-    cat: 'logi',
-    catName: '物流',
-    name: '普通储罐',
     pwr: '0kW',
     spec: `${TANK_CAP_L}L · 固${TANK_SOLID_CAP}格 · ${LOW_MAX_BAR}bar`,
     desc: '多相缓冲与反应储罐：支持多种固/液/气共存、密度分层浮沉与常温多相反应（如通入 SO₂+O₂+水合成硫酸 H₂SO₄），带「泄压」与四向顶/底/关管口。',
@@ -338,9 +273,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'hp_tank',
-    cat: 'logi',
-    catName: '物流',
-    name: '高压储罐',
     pwr: '0kW',
     spec: `${TANK_CAP_L}L · 固${TANK_SOLID_CAP}格 · ${HIGH_MAX_BAR}bar`,
     desc: '高压多相储罐与高压釜，支持 CO₂（>64.3bar）与 SO₂（>3.9bar）常温液化储存、高压反应、泄压开盖与四向顶/底/关管口。',
@@ -349,9 +281,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'tank_ext',
-    cat: 'logi',
-    catName: '物流',
-    name: '储罐扩展模块',
     pwr: '0kW (无源)',
     spec: '扩容 / 承压 / 搅拌 3 模式',
     desc: '从普通储罐或高压储罐详情页紧贴拼接，自动继承主罐低压/高压属性，可切换扩容增容(+2000L/+12固)、保温承压(+5/+20bar)或搅拌加速(+35%反应速率)。',
@@ -360,20 +289,14 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'compressor',
-    cat: 'fluid',
-    catName: '流体',
-    name: '压缩机',
     pwr: `-${formatPower(POWER_DEMAND.compressor)}`,
-    spec: '液40L/s · 气520SL/s',
+    spec: `液 ${pressureStages.compressor.maxLiquid} L/s · 气 ${pressureStages.compressor.maxGas} SL/s`,
     desc: '低压流体进入高压管网，压缩气体时升温。可按温度、压力或液位自动启停。',
     tip: '制冷时监测负载温度，例如达到 24°C 开机、降至 22°C 停机。两个阈值之间保持原状态。',
     bp: BLUEPRINTS.hp_liquefy,
   },
   {
     k: 'regulator',
-    cat: 'fluid',
-    catName: '流体',
-    name: '减压阀',
     pwr: '0 kW',
     spec: '高压进 · 低压出',
     desc: '只节流降压。出口温度受工质和压差影响，氢气可能升温。',
@@ -382,9 +305,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'heat_pipe',
-    cat: 'logi',
-    catName: '物流',
-    name: '导热管',
     pwr: '0kW',
     spec: '高效导热 · 不可运料 · 随距热损',
     desc: '只传热，物料留在各自的容器里。温差越大，传热越快。可跨运输桥铺设。',
@@ -393,9 +313,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'heat_exchanger',
-    cat: 'logi',
-    catName: '物流',
-    name: '换热器',
     pwr: '0kW',
     spec: '空气散热 · 双流路换热',
     desc: '空气模式支持低压流体及相邻设备导热。切到双流路后，南北与东西各成一路，介质隔壁换热，互不混合。',
@@ -404,9 +321,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'vent',
-    cat: 'fluid',
-    catName: '流体',
-    name: BUILDING_NAMES.vent,
     pwr: '0kW',
     spec: `${VENT_RATE_SLS}SL/s 自动排气`,
     desc: '向所在格排出余气和热量。高背压会让余气滞留在上游。用空气图层追踪排放，双层厂房可切换风口高度。',
@@ -415,9 +329,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'steam_trap',
-    cat: 'fluid',
-    catName: '流体',
-    name: BUILDING_NAMES.steam_trap,
     pwr: '0kW',
     spec: `${STEAM_TRAP_RATE_LS}L/s · 只排液体`,
     desc: '从相邻低压管道或普通储罐抽取液体，气体留在上游。可回收冷凝液，也可向水池排液。',
@@ -426,9 +337,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'solar',
-    cat: 'power',
-    catName: '电力',
-    name: '太阳能发电机',
     pwr: `+${formatPower(SOLAR_OUTPUT)}`,
     spec: '零消耗基础电源',
     desc: '无需任何燃料即可全天候稳定输出基础电力，适合前期启动采矿机与水泵。',
@@ -437,9 +345,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'cell',
-    cat: 'power',
-    catName: '电力',
-    name: '电化学槽',
     pwr: `最高 +${formatPower(CELL_MAX_KW)}`,
     spec: `充放电 / 外加电解 · 电解水最高 ${ELECTROLYZER_WATER_LS} L/s`,
     desc: '接电网按负载供电。铁、铜与硫酸可发电析氢，铅、二氧化铅与硫酸可反充。通入氢氧或甲醇和氧气，配电极载体与介质可组成燃料电池。',
@@ -448,9 +353,6 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'turbine',
-    cat: 'power',
-    catName: '电力',
-    name: '气轮发电机',
     pwr: `最高 +${formatPower(TURBINE_MAX_KW)}`,
     spec: 'T≥110°C 或 P≥0.4bar',
     desc: '热力叶轮利用高温或高压气体做功。改装膨胀级后，后接高压气管，前接低压回路，利用压差取功并制冷。',
@@ -459,20 +361,14 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'hydro_turbine',
-    cat: 'power',
-    catName: '电力',
-    name: '水轮发电机',
     pwr: `最高 +${formatPower(HYDRO_MAX_KW)}`,
     spec: `低水头通流 · 最高 ${pressureStages.hydro_turbine.maxLiquid} L/s`,
     desc: '从背面接高池供液管，正面接低池。管路充满后，流过叶轮的液体用压差做功。尾水升高会减小输出。',
-    tip: `低水头接法见「结构建议 → 小水电」。直接泵送的普通级要求压差达到 ${pressureStages.hydro_turbine.minDrop} bar。接负载，比较发电和泵耗。`,
+    tip: `低水头接法见「结构 → 小水电」。直接泵送的普通级要求压差达到 ${pressureStages.hydro_turbine.minDrop} bar。接负载，比较发电和泵耗。`,
     bp: BLUEPRINTS.hydro_power,
   },
   {
     k: 'relay',
-    cat: 'power',
-    catName: '电力',
-    name: '无线中继器',
     pwr: '0kW',
     spec: `联网半径 ${RELAY_RANGE} 格`,
     desc: '远距离无线电力骨干节点，用于把偏远发电站与主厂区电网连通。',
@@ -481,13 +377,18 @@ export const BUILDING_GUIDES: BuildingGuide[] = [
   },
   {
     k: 'terminal',
-    cat: 'power',
-    catName: '电力',
-    name: '无线输电端',
     pwr: '0kW',
     spec: `供电半径 ${TERMINAL_SUPPLY_RADIUS} 格`,
     desc: '向周围 3.5 格圆形范围内的所有用电机器无线供电，并自动连接 6.5 格内的发电端与中继器。',
-    tip: '点顶部 按钮可随时开关电网覆盖范围与连接线可视化。',
+    tip: '点顶部电力读数可随时开关电网覆盖范围与连接线可视化。',
     bp: BLUEPRINTS.power_grid,
   },
 ]
+
+export const BUILDING_GUIDES: BuildingGuide[] = Object.entries(categories).flatMap(([cat, group]) =>
+  group.items.map((k) => {
+    const entry = descriptions.find((item) => item.k === k)
+    if (!entry) throw Error('缺少建筑指南 ' + k)
+    return { ...entry, name: BUILDING_NAMES[k], cat, catName: group.label }
+  }),
+)

@@ -25,7 +25,7 @@ test('ZUX-1 · 正式入口没有世界样例，网页与离线包均不分发�
 
 for (const offline of [false, true]) {
   test(
-    'ZUX-1 · 十三篇建议只读，备份需明确导入 · ' + (offline ? '手机离线' : '桌面网页'),
+    'ZUX-1 · 十七篇建议只读，备份需明确导入 · ' + (offline ? '手机离线' : '桌面网页'),
     async ({ page }) => {
       test.setTimeout(65000)
       if (offline) {
@@ -42,21 +42,28 @@ for (const offline of [false, true]) {
           await menuAction(page, 'btnRecipes')
           await page.locator('#readStructures').click()
         }
-        const book = page.locator('#structureBook')
+        const book = page.locator('#panelStructures')
         const choices = book.locator('[data-article]')
-        await expect(choices).toHaveCount(13)
+        await expect(choices).toHaveCount(17)
         await expect(choices.nth(7)).toContainText('跨坑与贴底')
-        await expect(choices.last()).toContainText('小水电')
-        for (let i = 0; i < 13; i++) {
+        await expect(choices.nth(12)).toContainText('小水电')
+        await expect(choices.last()).toContainText('组合控制与联锁')
+        await expect(page.locator('#recipesModal')).toBeVisible()
+        await expect(page.locator('#guideTabs .guide-tab')).toHaveCount(5)
+        for (let i = 0; i < 17; i++) {
           await choices.nth(i).click()
           await expect(book.locator('ol')).toBeVisible()
-          await expect(book.locator('[role=img]')).toBeVisible()
+          await expect(book.locator('[role=img],.process-diagram')).toBeVisible()
           await book.locator('.structure-tip').scrollIntoViewIfNeeded()
-          expect(await book.locator('button').count()).toBe(!i || i >= 8 ? 3 : 2)
-          if (!i || i >= 8) await expect(book.locator('#trackProject')).toContainText('追踪目标')
-          await page.locator('#structureBack').click()
+          await expect(
+            book.locator(
+              '#structureDetail button:not(.book-back):not([data-guide-site]):not([data-slice]):not([data-project]):not([data-study])',
+            ),
+          ).toHaveCount(0)
+          if (!i || i === 4 || i >= 8) await expect(book.locator('.track-project')).toContainText('追踪目标')
+          if (offline) await book.locator('.book-back').click()
         }
-        await page.locator('#closeStructureBook').click()
+        await page.locator('#closeRecipes').click()
         expect(await state()).toBe(before)
         await expect(page.locator('#pauseBanner')).toHaveClass(/show/)
       }
@@ -94,12 +101,13 @@ test('运行中读指南与相同步数的对照厂产量、时间和边界账�
     await page.locator('#btnPause').click()
     const before = await page.evaluate(() => JSON.stringify(localStorage))
     if (read) await page.locator('#structureHelp').click()
-    for (let i = 0; i < 13; i++) {
-      if (read) await page.locator('#structureBook [data-article]').nth(i).click()
+    for (let i = 0; i < 17; i++) {
+      if (read) await page.locator('#panelStructures [data-article]').nth(i).click()
       await page.clock.runFor(160)
-      if (read) await page.locator('#structureBack').click()
+      if (read && (await page.locator('#structureDetail .book-back').isVisible()))
+        await page.locator('#structureDetail .book-back').click()
     }
-    if (read) await page.locator('#closeStructureBook').click()
+    if (read) await page.locator('#closeRecipes').click()
     expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before)
     await page.locator('#btnPause').click()
     return page.evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))

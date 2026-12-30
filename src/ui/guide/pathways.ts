@@ -136,6 +136,8 @@ export function ports(key: string, d = 1, pathId?: string) {
     front +
     '</button>' +
     button(key) +
+    (isActuator(b) ? '<button data-to-structure="guard">组合控制 ›</button>' : '') +
+    (key === 'hydro_turbine' ? '<button data-to-structure="12">小水电 ›</button>' : '') +
     '</div></div>'
   )
 }
@@ -147,5 +149,10 @@ export function equipment(r: GuideRecipe) {
   const tools: BuildingId[] = rule.spatial ? ['heat_pipe', 'pipe'] : ['smelter']
   if (rule.heatPerBatch < 0) tools.push('furnace')
   if (rule.heatPerBatch > 0) tools.push('heat_exchanger')
-  return '<div class="link-strip">' + tools.map(button).join('') + '</div>'
+  return (
+    '<div class="link-strip">' +
+    tools.map(button).join('') +
+    (rule.spatial ? '<button data-to-structure="convert">空间反应与料床 ›</button>' : '') +
+    '</div>'
+  )
 }

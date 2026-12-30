@@ -1,6 +1,6 @@
 import { processFault } from '@/world/space/survey'
 import { game } from '@/app/session'
-import { PROCESS_GOALS, type ProcessGoal } from '@/core/types/engineering'
+import type { ProcessGoal } from '@/core/types/engineering'
 import { faceNames, fittings, formatLevel } from '@/data/structure'
 import { SUBSTANCES } from '@/data/species'
 import { BUILDING_NAMES } from '@/data/buildings'
@@ -10,7 +10,6 @@ import { paths } from '@/simulation/space/chemistry'
 import { occupiedLevels } from '@/world/space/levels'
 import { adjacent, siteOf, cellId } from '@/world/space/geometry'
 import { beginSelection, endSelection, header, locate, actionButton } from './selection'
-import { element } from './dom'
 import { showToast } from './hud'
 
 const help = {
@@ -24,22 +23,10 @@ function address(id: number) {
   const { x, y, z } = siteOf(id)
   return formatLevel(z) + ' (' + (x + 1) + ',' + (y + 1) + ')'
 }
-export function trialList() {
-  const s = game.world.space,
-    el = element('processGoals')
-  el.replaceChildren()
-  for (const k of PROCESS_GOALS) {
-    const item = s.projects?.find((q) => q.kind === k)
-    el.append(
-      actionButton(trials[k] + '　' + (item ? trialStatus(s, item) : '选择测点 ›'), () => selectProject(k)),
-    )
-  }
-}
 export function selectProject(kind: ProcessGoal) {
   const s = game.world.space,
     m = s.process
   const old = s.projects?.find((p) => p.kind === kind)
-  element('recipesModal').classList.remove('show')
   const { state, dock } = beginSelection(() => {})
   const box = document.createElement('div')
   box.className = 'wire-editor logic-form'
@@ -186,7 +173,6 @@ export function selectProject(kind: ProcessGoal) {
   function finish() {
     game.emit({ type: 'save' })
     endSelection()
-    trialList()
   }
   const confirm = actionButton(
     old?.recorded ? '绑定第二批' : old ? '重建基线' : '开始追踪',

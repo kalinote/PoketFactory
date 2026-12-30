@@ -669,7 +669,7 @@ export function bindWorkshop() {
     if (e.target instanceof HTMLInputElement) field(e)
   })
   element('zWorkshop').addEventListener('change', field)
-  element('structureBook').addEventListener('close', () => {
+  element('recipesModal').addEventListener('close', () => {
     if (!ws.open) return
     refreshPreview()
     refreshWorkshop()

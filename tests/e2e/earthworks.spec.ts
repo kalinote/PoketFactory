@@ -146,7 +146,7 @@ for (const [width, height] of [
       await capture('contents')
       await hit('[data-article="0"]')
       await capture('guide')
-      await hit('#closeStructureBook')
+      await hit('#closeRecipes')
       await expect(primary).toHaveText('挖掘 $24')
       await hit('#zHome')
       await capture('levels')

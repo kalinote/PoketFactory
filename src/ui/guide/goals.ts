@@ -1,4 +1,7 @@
-import { trialList } from '../processProjects'
+import { PROCESS_GOALS, PROJECTS } from '@/core/types/engineering'
+import { trials, trialStatus } from '@/progression/trials'
+import { projects, studyReading } from '@/progression/engineering'
+import { tracking } from './waterworks'
 import { game } from '@/app/session'
 import { sfxRotate } from '@/audio/effects'
 import { ENG_PERKS, MAIN_STAGES } from '@/data/stages'
@@ -14,7 +17,47 @@ import {
 import { element } from '@/ui/dom'
 import { updateHUD } from '@/ui/hud'
 
+function engineeringGoals() {
+  const s = game.world.space
+  function row(id: string, kind: 'study' | 'project', title: string, chapter: string, status: string) {
+    const list = element(kind === 'study' ? 'hydroGoals' : 'processGoals')
+    let text = list.querySelector<HTMLElement>('[data-reading="' + id + '"]')
+    if (!text) {
+      list.insertAdjacentHTML(
+        'beforeend',
+        `<div class="optional-goal"><button data-${kind}="${id}"><strong>${title}</strong><small data-reading="${id}"></small></button><button data-to-structure="${chapter}" aria-label="查看${title}的结构建议">看结构 ›</button></div>`,
+      )
+      text = list.querySelector<HTMLElement>('[data-reading="' + id + '"]')!
+    }
+    if (text.textContent !== status) text.textContent = status
+  }
+  for (const id of PROCESS_GOALS) {
+    const trial = s.projects?.find((t) => t.kind === id)
+    row(id, 'project', trials[id], id === 'first' ? '4' : id, trial ? trialStatus(s, trial) : '选择测点 ›')
+  }
+  for (const id of PROJECTS) {
+    const study = game.progress.studies?.find((t) => t.kind === id)
+    const chapter = Object.keys(tracking).find((key) => tracking[Number(key)] === id)!
+    row(
+      id,
+      'study',
+      projects[id].name,
+      chapter,
+      study
+        ? study.done
+          ? '已达成'
+          : (studyReading(study)?.status ?? '追踪中') +
+            ' · ' +
+            Math.floor(study.seconds) +
+            ' / ' +
+            projects[id].seconds +
+            ' s'
+        : '选择测点 ›',
+    )
+  }
+}
 export function renderGoalProgress() {
+  engineeringGoals()
   const { stage: st, doneCount, pct } = getStageSummary(game)
   const hero = element('goalHero')
   const power = getMissionPower(game)
@@ -85,7 +128,6 @@ export function renderGoalProgress() {
 }
 
 export function renderGoalsTab() {
-  trialList()
   renderGoalProgress()
   const listEl = element('goalList')
   const rows = MAIN_STAGES.map((ms, idx) => {

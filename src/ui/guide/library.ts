@@ -31,16 +31,16 @@ export function tokenIcon(key: string, fluid = false) {
 
 type Entry = { id: string; name: string; icon: string; meta: string; detail: () => string }
 export function showBook(
-  kind: 'recipe' | 'wiki',
+  kind: 'recipe' | 'wiki' | 'structure',
   entries: Entry[],
   selected: string | null,
   onSelect: (id: string | null) => void,
 ) {
-  const recipe = kind === 'recipe'
-  const list = element(recipe ? 'dynamicRecipeList' : 'dynamicWikiList')
+  const title = kind.charAt(0).toUpperCase() + kind.slice(1)
+  const list = element('dynamic' + title + 'List')
   const article = element(kind + 'Detail')
-  const shelf = element(recipe ? 'panelRecipes' : 'panelWiki')
-  const attr = recipe ? 'rid' : 'wid'
+  const shelf = element('panel' + title + (kind === 'wiki' ? '' : 's'))
+  const attr = { recipe: 'rid', wiki: 'wid', structure: 'article' }[kind]
   const active = entries.find((it) => it.id === selected)
   // When a phone hides the list it loses its scroll position.
   const previous = shelf.classList.contains('reading') ? Number(list.dataset.offset ?? 0) : list.scrollTop
@@ -62,7 +62,12 @@ export function showBook(
     (btn) =>
       (btn.onclick = () => {
         const value = btn.dataset[attr]
-        if (value) onSelect(value)
+        if (value) {
+          onSelect(value)
+          const target = article.querySelector<HTMLButtonElement>('.book-back')
+          if (target?.offsetWidth) target.focus({ preventScroll: true })
+          else list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+        }
       }),
   )
   const back = article.querySelector<HTMLButtonElement>('.book-back')
@@ -70,5 +75,8 @@ export function showBook(
     back.onclick = () => {
       onSelect(null)
       list.scrollTop = previous
+      Array.from(list.querySelectorAll('button'))
+        .find((b) => b.dataset[attr] === selected)
+        ?.focus({ preventScroll: true })
     }
 }

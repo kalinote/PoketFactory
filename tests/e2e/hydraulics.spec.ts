@@ -70,7 +70,7 @@ for (const [width, height] of [
       await hit('#waterIndex')
       await hit('[data-article="8"]')
       await shot(page, 'guides')
-      await hit('#closeStructureBook')
+      await hit('#closeRecipes')
       expect(await savedSpace(page)).toEqual(before)
       await pan()
       await layer('dig', 1, 0)

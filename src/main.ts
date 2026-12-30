@@ -7,7 +7,6 @@ import './styles/air.css'
 import './styles/space.css'
 import './styles/hydraulics.css'
 import './styles/structures.css'
-import { bindStructureBook } from '@/ui/guide/structures'
 import { bindWorkshop } from '@/ui/space/workshop'
 import { bindAirPanel } from '@/ui/air'
 import { game } from '@/app/session'
@@ -27,7 +26,6 @@ import { bindInputKeyboard } from '@/input/keyboard'
 
 game.emit = handleEvent
 bindWorkshop()
-bindStructureBook()
 bindAirPanel()
 bindInputPointer()
 bindUiToolbar()

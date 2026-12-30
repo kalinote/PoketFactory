@@ -8,6 +8,15 @@ import { FLUIDS } from '@/data/fluids'
 import { GUIDE_RECIPES } from '@/ui/guide/recipeCatalog'
 import { renderPhaseCurveSvg } from '@/ui/guide/phaseCurve'
 
+it('指南沿用建造目录的分类、排序与设备全名', () => {
+  for (const [key, group] of Object.entries(categories)) {
+    const entries = BUILDING_GUIDES.filter((entry) => entry.cat === key)
+    expect(entries.map((entry) => [entry.k, entry.name, entry.catName])).toEqual(
+      group.items.map((id) => [id, BUILDING_NAMES[id], group.label]),
+    )
+  }
+})
+
 it('建筑指南引用的图块必须位于蓝图里，每个坐标只有一个建筑', () => {
   const ids = BUILDING_GUIDES.map((entry) => entry.k)
   expect(new Set(ids)).toEqual(new Set(Object.values(categories).flatMap((c) => c.items)))
