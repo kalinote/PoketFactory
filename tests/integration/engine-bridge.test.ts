@@ -408,3 +408,54 @@ test.each(['normal', 'more', 'pause', 'crash'])('每帧编辑时仍提交已到�
   expect(saves).toHaveLength(2)
   expect(bridge.busy).toBe(false)
 })
+
+test.each(['commit', 'omit', 'repeat', 'crash', 'edit', 'pause'])(
+  '连续施工的费用可先于下一模拟步确认，延迟和失联不重放 · %s',
+  async (mode) => {
+    const { game, bridge, wire, events, receipts, saves } = bench()
+    const start = game.economy.coins
+    expect(placeAt(game, 8, 8, 'solar', 1)).toBe(true)
+    await Promise.resolve()
+    wire.deliver()
+    bridge.frame(1)
+    const obsolete = wire.respond()
+    expect(demolishAt(game, 8, 8)).toBe(true)
+    await Promise.resolve()
+    const request = wire.requests.shift()!
+    expect(request).toMatchObject({ kind: 'edit', after: { count: 1 } })
+    let seen = 0
+    const result = wire.kernel.execute(request, (message) => {
+      seen++
+      if (mode === 'omit') return
+      wire.receive(structuredClone(message))
+      if (mode === 'repeat') wire.receive(structuredClone(message))
+      expect(bridge.step).toBe(0)
+      expect(bridge.pending).toBe(0)
+      expect(receipts).toHaveLength(2)
+      expect(saves).toHaveLength(2)
+      expect(events.some((e) => e.type === 'tick')).toBe(false)
+    })
+    expect(seen).toBe(1)
+    wire.receive(obsolete)
+    if (mode === 'crash') wire.onerror?.({ preventDefault() {} } as ErrorEvent)
+    if (mode === 'edit') {
+      expect(placeAt(game, 10, 10, 'belt', 1)).toBe(true)
+      await Promise.resolve()
+    }
+    if (mode === 'pause') {
+      game.runtime.paused = true
+      bridge.frame(0)
+      await Promise.resolve()
+    }
+    wire.receive(structuredClone(result))
+    while (wire.requests.length) wire.deliver()
+    expect(bridge.step).toBe(mode === 'pause' ? 0 : 1)
+    expect(bridge.pending).toBe(0)
+    expect(events.filter((e) => e.type === 'tick')).toHaveLength(bridge.step)
+    expect(saves).toHaveLength(mode === 'edit' ? 3 : 2)
+    expect(receipts).toHaveLength(mode === 'edit' || mode === 'pause' ? 3 : 2)
+    expect(new Set(receipts.map((r) => r.id)).size).toBe(receipts.length)
+    expect(start - receipts.reduce((sum, r) => sum + r.cost, 0)).toBe(game.economy.coins)
+    expect(bridge.mode).toBe(mode === 'crash' ? 'local' : 'worker')
+  },
+)

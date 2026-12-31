@@ -5,7 +5,15 @@ import { displayReadings } from '@/simulation/space/chemistry'
 import { stepSimulation } from '@/simulation/step'
 import { atLevel } from '@/world/space/levels'
 import { Projector } from './projection'
-import { stepsOf, type Request, type Answer, type Accepted, type Edit, type Receipt } from './protocol'
+import {
+  stepsOf,
+  type Request,
+  type Answer,
+  type Accepted,
+  type Commitment,
+  type Edit,
+  type Receipt,
+} from './protocol'
 
 interface Checkpoint {
   seq: number
@@ -74,7 +82,7 @@ export class Kernel {
     this.local = local
   }
 
-  execute(req: Request): Answer {
+  execute(req: Request, commit?: (reply: Commitment) => void): Exclude<Answer, Commitment> {
     const { seq, world, target } = req
     const header = { seq, world, target }
     if (req.kind === 'open') {
@@ -123,7 +131,7 @@ export class Kernel {
         const { readings, ...stock } = req.state
         this.model = { ...stock, random: this.random.draw, storage: null, emit: () => {} }
         displayReadings(this.model, readings)
-        this.projector = this.local ? undefined : new Projector(this.model)
+        this.projector = undefined
       } else {
         if (!this.model || req.cursor !== this.random.cursor())
           return { ...header, kind: 'rejected', reason: 'checkpoint' }
@@ -146,6 +154,10 @@ export class Kernel {
       )
         return { ...header, kind: 'rejected', reason: 'step' }
       const view = atLevel(model, batch.level)
+      // Confirm the transaction before the first cold simulation step.
+      // No edits follow this point until the entire message is processed.
+      if (req.kind === 'edit') commit?.({ ...header, kind: 'committed', receipts: result.receipts })
+      if (!this.local) this.projector ??= new Projector(model)
       model.runtime.speedMult = batch.speed
       model.runtime.paused = false
       view.emit = (event) => result.events.push({ step: result.step, event })

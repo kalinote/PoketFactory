@@ -8,6 +8,7 @@ import {
   type Accepted,
   type Answer,
   type Endpoint,
+  type Edit,
   type Order,
   type Receipt,
   type Request,
@@ -42,7 +43,7 @@ interface Options {
   failed?: () => void
   pendingChanged?: (pending: boolean) => void
 }
-type Flight = { request: Request; sent: number; post: number }
+type Flight = { request: Request; sent: number; post: number; committed?: boolean }
 type Queued = Order & { since: number }
 
 // Every committed step ends with exactly one tick. Detect a partial
@@ -345,6 +346,25 @@ export class SimulationBridge {
     if (!flight || this.world !== reply.world || reply.seq < flight.request.seq) return
     const req = flight.request
     const batch = stepsOf(req)
+    if (reply.kind === 'committed') {
+      if (
+        req.kind !== 'edit' ||
+        !batch ||
+        reply.seq !== req.seq ||
+        reply.target !== this.step ||
+        reply.receipts.length !== req.orders.length
+      ) {
+        this.recover()
+        return
+      }
+      if (flight.committed || !this.commit(req, reply.receipts)) return
+      flight.committed = true
+      // Persist the accepted draft at its actual step. Export barriers
+      // already waiting for the entire packet also wait for its projection.
+      this.publish()
+      if (!this.queue.length) this.announce(false)
+      return
+    }
     if (
       reply.kind === 'rejected' ||
       !complete(req, reply) ||
@@ -367,14 +387,7 @@ export class SimulationBridge {
     const now = this.now()
     if (req.kind === 'advance') this.edited = false
     if (req.kind === 'edit') {
-      if (!this.accept(reply.receipts)) return
-      this.confirmed = {
-        ...this.confirmed,
-        coins: req.orders.at(-1)!.after,
-        seq: req.seq,
-        lastOrder: this.confirmedOrder,
-      }
-      this.edited ||= req.orders.some((o) => o.action !== 'clock')
+      if (!flight.committed && !this.commit(req, reply.receipts)) return
       if (batch && this.queue.length) {
         // Another draft arrived during the edit. Keep the paid edit,
         // supersede only the speculative ticks following its receipt.
@@ -431,6 +444,17 @@ export class SimulationBridge {
       age,
     })
     this.flush()
+  }
+  private commit(req: Edit, receipts: Receipt[]) {
+    if (!this.accept(receipts)) return false
+    this.confirmed = {
+      ...this.confirmed,
+      coins: req.orders.at(-1)!.after,
+      seq: req.seq,
+      lastOrder: this.confirmedOrder,
+    }
+    this.edited ||= req.orders.some((o) => o.action !== 'clock')
+    return true
   }
   private accept(receipts: Receipt[]) {
     // Reject the entire acknowledgement if any item is malformed. A

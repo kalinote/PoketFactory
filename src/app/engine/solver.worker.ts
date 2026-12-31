@@ -8,7 +8,7 @@ const scope = globalThis as unknown as {
 }
 scope.onmessage = ({ data }) => {
   try {
-    const result = kernel.execute(data)
+    const result = kernel.execute(data, (commit) => scope.postMessage(commit, []))
     const buffer = result.kind === 'accepted' ? result.delta?.packet.data.buffer : undefined
     scope.postMessage(result, buffer ? [buffer] : [])
   } catch {

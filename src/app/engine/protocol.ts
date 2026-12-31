@@ -67,7 +67,11 @@ export function stepsOf(request?: Request) {
   if (request?.kind === 'edit' && request.state) return request.after
   return undefined
 }
+// An edit can be final even while its following clock ticks are still
+// speculative. A receipt never publishes those ticks or their events.
+export type Commitment = Header & { kind: 'committed'; receipts: Receipt[] }
 export type Answer =
+  | Commitment
   | (Header & {
       kind: 'accepted'
       step: number
