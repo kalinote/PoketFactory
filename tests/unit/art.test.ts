@@ -15,6 +15,7 @@ import { TextureBank } from '@/rendering/textures'
 import { buildingThumbnail, getBuildingSprite } from '@/rendering/sprites'
 import { outcrop, oreSeam } from '@/rendering/deposits'
 import * as grid from '@/world/grid'
+import { drawGround } from '@/rendering/ground'
 import { drawTerrain } from '@/rendering/terrain'
 import { backdrop } from '@/rendering/backdrop'
 import { cam } from '@/rendering/camera'
@@ -103,6 +104,30 @@ describe('ART 画面精度与预算', () => {
     expect(getBuildingSprite('miner').width).toBe(256)
     expect(buildingThumbnail('miner')).toBe(icon)
     expect(icon.width).toBe(128)
+  })
+  it('双指缩放跨档时保留最近两张地表纹理，切层和第三档不再分配新画布', () => {
+    const source = document.createElement('canvas').getContext('2d')!
+    const images: HTMLCanvasElement[] = []
+    const ctx = new Proxy(source, {
+      get(target, prop) {
+        if (prop === 'drawImage') return (image: HTMLCanvasElement) => images.push(image)
+        return Reflect.get(target, prop)
+      },
+    })
+    function tile(zoom: number, underground = false) {
+      selectDetail(zoom, 1)
+      drawGround(ctx, 12, BIOMES[0], underground, 38, 4, 4, 4, 4)
+      expect(images.at(-1)!.width).toBe(detail.pixels * 8)
+      return images.at(-1)
+    }
+    const normal = tile(1),
+      fine = tile(1.12, true)
+    expect(normal).not.toBe(fine)
+    expect(tile(0.98, true)).toBe(normal)
+    expect(tile(1.04)).toBe(fine)
+    expect(tile(0.42)).toBe(normal)
+    expect(tile(1.2)).toBe(fine)
+    expect(new Set(images).size).toBe(2)
   })
   it('静止及小幅平移复用画面，修改边界格同步更新四个相邻分块', () => {
     const paint = vi.fn()

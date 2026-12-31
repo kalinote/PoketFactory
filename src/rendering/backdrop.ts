@@ -85,7 +85,9 @@ export function backdrop(paint: Paint) {
   // While pinching, draw the visible sprites directly. Avoid resampling the
   // prior frame or constructing an entire new cache per pointer event.
   if (zooming) {
-    region(ctx, x0, y0, x1, y1)
+    // The transient frame has no block boundaries. Cull up to the
+    // viewport itself, keeping region()'s north/west seam margin.
+    region(ctx, Math.max(0, -left), Math.max(0, -top), x1, y1)
     return
   }
   for (const [id, block] of visible)

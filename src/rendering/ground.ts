@@ -20,7 +20,7 @@ function grain(seed: number) {
 }
 
 // The translucent grain is independent of soil colour, depth and seed.
-// The atlas is bounded (64 variants, at most 4 MiB), and shared by all
+// Each sheet is bounded (64 variants, at most 4 MiB) and shared by all
 // slices. At closer zooms we continue rasterising at the exact scale.
 function stipple(c: CanvasRenderingContext2D, u: number, v: number, index: number, far: boolean) {
   const g = grain(index)
@@ -31,12 +31,18 @@ function stipple(c: CanvasRenderingContext2D, u: number, v: number, index: numbe
   }
 }
 
-let atlas: { canvas: HTMLCanvasElement; side: number; far: boolean } | undefined
+type Sheet = { canvas: HTMLCanvasElement; side: number; far: boolean }
+let atlas: Sheet | undefined, previous: Sheet | undefined
 function stipples(far: boolean) {
   const side = detail.pixels
   if (side > 128) return
   if (atlas?.side === side && atlas.far === far) return atlas
-  const canvas = atlas?.canvas ?? document.createElement('canvas')
+  // Reversing a pinch near a detail threshold used to resize the same
+  // canvas on every event. Keep two bands and recycle the older backing.
+  const old = previous
+  previous = atlas
+  if (old?.side === side && old.far === far) return (atlas = old)
+  const canvas = old?.canvas ?? document.createElement('canvas')
   canvas.width = canvas.height = 8 * side
   const c = canvasContext(canvas)
   c.scale(side / 64, side / 64)
