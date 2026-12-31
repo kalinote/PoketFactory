@@ -64,6 +64,8 @@ console.log(
     input: options.PERF_INPUT,
     cache: options.PERF_CACHE,
     mode,
+    trial: options.PERF_TRIAL,
+    allocationSampling: !!options.SAMPLE_ALLOC,
     cpu: cpus()[0]?.model,
     node: process.version,
     root,

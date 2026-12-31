@@ -9,6 +9,7 @@ import { deserialize } from 'node:v8'
 import { execFileSync } from 'node:child_process'
 import { encode, decode } from './perf/portable.ts'
 import { identical } from './perf/compare.ts'
+import { applyByFrame } from './perf/ratings.ts'
 import type { Command } from './perf/scenarios.ts'
 import type { probe } from './perf/screen.ts'
 
@@ -232,6 +233,7 @@ try {
             : undefined
           await page.close()
           const { raw, elapsed, setup, mode, steps, hasTasks } = result
+          const frameApply = applyByFrame(raw.packets, raw.packetEnds)
           const record = {
             scene,
             screen,
@@ -251,6 +253,9 @@ try {
             draw: summary(raw.draw),
             ui: summary(raw.ui),
             dpr: summary(raw.ratio),
+            reducedMs: raw.frames.reduce((ms, dt, i) => ms + (raw.ratio[i]! < setup.fullDpr ? dt : 0), 0),
+            frameApply: summary(frameApply.all),
+            activeApply: summary(frameApply.active),
             heap: summary(raw.heap.map((v) => v.bytes)),
             age: summary(raw.ages),
             tasks: hasTasks ? { count: raw.tasks.length, ms: summary(raw.tasks) } : undefined,

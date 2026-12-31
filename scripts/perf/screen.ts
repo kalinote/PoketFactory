@@ -6,6 +6,7 @@ import type { Receipt, Snapshot } from '@/app/engine/protocol'
 import type { randomStream } from '@/core/random'
 import { mulberry32 } from '@/core/random'
 import { cam, clampCamera } from '@/rendering/camera'
+import { pixelRatio } from '@/rendering/detail'
 import { ui } from '@/ui/state'
 import { switchLevel } from '@/ui/space/state'
 import { evaluatePlacement, placeAt, demolishAt } from '@/world/placement'
@@ -29,6 +30,9 @@ function fresh() {
     accepted: [] as (Receipt & { ms: number; at: number })[],
     receipt: {} as Record<string, number[]>,
     frames: [] as number[],
+    // Cumulative packet count at the same paint boundary as frames[].
+    // A costly frame can consume two replies or none.
+    packetEnds: [] as number[],
     steps: [] as number[],
     ages: [] as number[],
     ratio: [] as number[],
@@ -100,6 +104,7 @@ function stats() {
     panels: s.panels.size,
     camera: [cam.x, cam.y, cam.zoom],
     dpr: devicePixelRatio,
+    fullDpr: pixelRatio(ui.viewW, ui.viewH),
     width: ui.viewW,
     height: ui.viewH,
   }
@@ -137,6 +142,7 @@ async function run(ms: number, speed: 1 | 2, frozen: boolean) {
     if (engine && engine.step - step !== steps) throw Error('inconsistent completed step count')
     if (engine && !frozen) raw.ages.push(engine.snapshotAge)
     raw.frames.push(now - previous)
+    if (engine && !frozen) raw.packetEnds.push(raw.packets.length)
     raw.steps.push(steps - prevSteps)
     raw.ratio.push(ui.dpr)
     if (memory && now >= heapAt) {

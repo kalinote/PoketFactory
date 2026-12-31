@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { assess, change, field, median } from '../../scripts/perf/ratings'
+import { applyByFrame, assess, change, field, limitFor, median } from '../../scripts/perf/ratings'
 
 const samples = (...values: number[]) => new Map(values.map((v, i) => [i, v]))
 
@@ -25,4 +25,36 @@ test('推进率按百分点，零基数和缺失指标不产生虚构值', () =>
   expect(field({}, 'age.p95')).toBeUndefined()
   expect(field({ heap: null }, 'heap')).toBeUndefined()
   expect(assess(new Map(), 5).verdict).toBe('缺测')
+})
+
+test('每帧累加所有应用时间，区分空帧、耗时为零的应用和时钟命令', () => {
+  const samples = [
+    { count: 1, apply: 3 },
+    { count: 0, apply: 20 },
+    { count: 2, apply: 4 },
+    { count: 1, apply: 0 },
+  ]
+  expect(applyByFrame(samples, [0, 3, 3, 4])).toEqual({ all: [0, 7, 0, 0], active: [7, 0] })
+  expect(() => applyByFrame(samples, [1, 0])).toThrow('boundary')
+  expect(() => applyByFrame(samples, [1, 2, 3])).toThrow('incomplete')
+  expect(() => applyByFrame(samples, [5])).toThrow('boundary')
+})
+
+test('帧率和时间推进为下限，压力负载、冻结绘制、分配采样不套用普通目标', () => {
+  const base = { speed: 1 }
+  expect(assess(samples(58, 59, 59, 60, 57), 58, true).verdict).toBe('通过')
+  expect(assess(samples(58, 59, 59, 57, 57), 58, true).verdict).toBe('未达标')
+  expect(limitFor('fps', 'starter', 'desktop', base)).toBe(58)
+  expect(limitFor('frames.p95', 'starter', 'desktop', base)).toBe(2000 / 60)
+  expect(limitFor('rate', 'hyd-bank', 'phone', base)).toBe(0.98)
+  expect(limitFor('rate', 'hyd-bank', 'desktop', { speed: 2 })).toBeUndefined()
+  expect(limitFor('rate', 'starter', 'desktop', { speed: 2 })).toBe(0.99)
+  expect(limitFor('fps', 'proc-eight', 'phone', { speed: 1, frozen: true })).toBeUndefined()
+  expect(limitFor('frameApply.p95', 'starter', 'phone', base)).toBe(4)
+  expect(
+    limitFor('gc.p95', 'proc-eight', 'node', { ...base, trial: 'allocation', allocationSampling: true }),
+  ).toBeUndefined()
+  expect(limitFor('gc.p95', 'proc-eight', 'node', { ...base, trial: 'memory' })).toBe(-20)
+  expect(limitFor('step.p95', 'hyd-bank', 'node', { ...base, trial: 'throughput' })).toBe(-30)
+  expect(limitFor('step.p95', 'hyd-bank', 'node', { ...base, trial: 'regression' })).toBeUndefined()
 })

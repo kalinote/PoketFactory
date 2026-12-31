@@ -3,7 +3,7 @@
 // JSONL stdout of *one* measure invocation. Keep all raw traces as well.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, basename } from 'node:path'
-import { assess, change, field, median, type Series, type Side } from './perf/ratings.ts'
+import { assess, change, field, limitFor, median, type Series, type Side } from './perf/ratings.ts'
 
 const sources = process.argv.slice(2)
 if (!sources.length) throw Error('supply a measure log or a browser results folder')
@@ -31,6 +31,11 @@ const metrics = [
   'draw.p95',
   'ui.p95',
   'dpr.mean',
+  'reducedMs',
+  'startup',
+  'advances.max',
+  'frameApply.p95',
+  'activeApply.p95',
   'heap.max',
   'age.p95',
   ...['compute', 'encode', 'apply', 'post', 'latency', 'bytes', 'transferred', 'queue', 'inFlight'].map(
@@ -56,7 +61,8 @@ print(
   '配对变化中位数',
   '变化单位',
   '考核口径',
-  '上限',
+  '判定方向',
+  '目标',
   '达标轮数',
   '单项结论',
   'A 逐轮',
@@ -78,6 +84,7 @@ for (const source of sources) {
     : lines.find((l) => l.mode === 'measure')
   if (!meta) throw Error('missing measurement header in ' + source)
   const formal = meta.rounds === 5 && (screen ? meta.warmup : meta.preheat) >= 10 && meta.seconds >= 60
+  const counts = new Map<string, number>()
   const groups = new Map<string, Map<string, Record<Side, Series>>>()
   for (const row of lines) {
     const side = row?.variant
@@ -98,6 +105,11 @@ for (const source of sources) {
       let pair = group.get(metric)
       if (!pair) group.set(metric, (pair = { a: new Map(), b: new Map() }))
       if (pair[side].has(index)) throw Error('duplicate ' + [key, metric, side, index].join(' '))
+      if (side === 'b' && (metric.startsWith('actions.') || metric.startsWith('receipt.'))) {
+        const k = key + ':' + metric
+        const n = field(row, metric.replace(/p95$/, 'n'))
+        counts.set(k, (counts.get(k) ?? 0) + (n ?? 0))
+      }
       pair[side].set(index, value)
     }
   }
@@ -107,12 +119,13 @@ for (const source of sources) {
     const [scene, display] = key.split('@')
     for (const [metric, { a, b }] of group) {
       const diff = change(a, b, metric === 'rate')
-      const budget = limit(metric, scene!, display!)
+      const budget = limitFor(metric, scene!, display!, meta)
+      const atLeast = metric === 'rate' || metric === 'fps'
       const paired = !screen
       const interactive = metric.startsWith('actions.') || metric.startsWith('receipt.')
       const evaluation =
-        budget !== undefined && formal && (!interactive || meta.actions * meta.rounds >= 100)
-          ? assess(paired ? diff : b, budget)
+        budget !== undefined && formal && (!interactive || (counts.get(key + ':' + metric) ?? 0) >= 100)
+          ? assess(paired ? diff : b, budget, atLeast)
           : undefined
       print(
         basename(source),
@@ -126,6 +139,7 @@ for (const source of sources) {
         median([...diff.values()]),
         metric === 'rate' ? '百分点' : '%',
         evaluation ? (paired ? '相对 A 变化 %' : 'B 原值') : '',
+        budget === undefined ? '' : atLeast ? '≥' : '≤',
         budget,
         evaluation?.passing,
         evaluation?.verdict,
@@ -135,28 +149,4 @@ for (const source of sources) {
       )
     }
   }
-}
-// An individual threshold never declares an entire stage passed. Check
-// the reference revision, intervals and accuracy evidence independently.
-// PERF-4 has two alternative pause/peak criteria. Both stay visible.
-function limit(metric: string, scene: string, display: string) {
-  const desktop = display === 'desktop' || display === 'retina'
-  if (display === 'node') {
-    if (metric === 'step.p95') {
-      if (scene === 'proc-eight' || scene === 'proc-reflux-eight') return -20
-      if (scene === 'proc-still') return -25
-      if (scene === 'hyd-bank') return -30
-    }
-    if (metric === 'step.mean' && scene === 'starter3+starter17') return 20
-    if (metric === 'gc.p95') return -20
-    if (metric === 'heap') return -15
-    if (metric === 'bytesPerThousand') return -30
-  } else {
-    if (metric.startsWith('receipt.')) return desktop ? 100 : 200
-    if (/^actions\.(select|pan|zoom|level|menu)\./.test(metric)) return desktop ? 50 : 100
-    if (metric === 'worker.inFlight.max') return 2
-    if (scene === 'starter' && metric === 'worker.apply.p95') return 4
-    if (scene === 'starter' && metric === 'age.p95') return 100
-  }
-  return undefined
 }
