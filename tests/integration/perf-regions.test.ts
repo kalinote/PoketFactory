@@ -24,7 +24,11 @@ for (const [name, x, z] of [
       s = w.space
     const a = at(x, 0, z),
       b = at(x + 1, 0, z)
-    if (z) build(g, shell(at(x), 2, 1, 1).filter((p) => p.dir !== UP))
+    if (z)
+      build(
+        g,
+        shell(at(x), 2, 1, 1).filter((p) => p.dir !== UP),
+      )
     build(g, shell(a, 2, 1, 2))
     for (const id of [a, b]) addLiquid(s, id, { water: 1000 }, 25)
     const prior = new Map<number, number>()
