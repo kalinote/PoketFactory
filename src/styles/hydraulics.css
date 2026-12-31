@@ -409,27 +409,3 @@
 #signalDock .logic-form label[hidden] {
   display: none;
 }
-.plant-row {
-  display: grid;
-  grid-template-columns: 38px repeat(3, 1fr);
-  gap: 3px;
-  align-items: center;
-  margin: 3px 0;
-}
-.plant-row span {
-  background: #245052;
-  color: #abf9e5;
-  padding: 9px 0;
-  border: 1px solid #448584;
-  border-radius: 4px;
-  text-align: center;
-  font-size: 13px;
-}
-.plant-row b {
-  color: #ffd48c;
-}
-.process-diagram small {
-  display: block;
-  color: #b0c4cc;
-  margin: 5px 0;
-}

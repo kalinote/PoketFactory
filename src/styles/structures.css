@@ -109,10 +109,6 @@
   max-height: 100%;
   display: block;
 }
-#panelStructures .specimen b {
-  color: #8be6d1;
-  font: 700 22px monospace;
-}
 #structureDetail p {
   margin: 10px 0;
   color: #cfddda;
@@ -127,24 +123,15 @@
 #structureDetail .track-project {
   margin-top: 12px;
 }
-#structureDetail .logic-example {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  text-align: center;
+.process-section svg {
+  max-height: 284px;
+}
+.process-section figcaption {
+  padding: 8px 6px 4px;
+  border-top: 1px solid #345260;
+  color: #c2d7d8;
   font-size: 13px;
-}
-.logic-example span,
-.logic-example b {
-  padding: 8px;
-  border-radius: 7px;
-  background: #24474a;
-  color: #a3f0de;
-}
-.logic-example b {
-  grid-column: 1/-1;
-  background: #493928;
-  color: #ffce77;
+  line-height: 1.55;
 }
 #panelGoals :is(.process-projects, .hydro-projects) {
   border: 1px solid #395156;

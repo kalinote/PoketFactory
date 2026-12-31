@@ -1,4 +1,4 @@
-import { normalizeQuery, showBook, tokenIcon } from './library'
+import { normalizeQuery, showBook } from './library'
 import { isSiteTool, siteTools, type SiteTool } from '@/data/tools'
 import { PROCESS_GOALS, PROJECTS, type ProcessGoal } from '@/core/types/engineering'
 import { trials } from '@/progression/trials'
@@ -7,6 +7,7 @@ import { selectConstruction, showSection } from '../space/workshop'
 import { CELL_L, TILE_M, LEVEL_M } from '@/data/scale'
 import { STEAM_TRAP_RATE_LS } from '@/data/balance'
 import { element } from '../dom'
+import { processDiagram, sectionNotes } from './processDiagrams'
 import { waterworks, waterDiagram, tracking } from './waterworks'
 import { projects } from '@/progression/engineering'
 import { chooseStudy } from '../projects'
@@ -222,36 +223,6 @@ function diagram(i: number, mini = false) {
   return s + '</svg>'
 }
 
-function processDiagram(kind: ProcessGoal) {
-  const layers =
-    kind === 'purify'
-      ? [
-          ['热源', '釜液', '加热'],
-          ['升气', '接触仓', '回液井'],
-          ['回流', '冷凝面', '采出'],
-        ]
-      : kind === 'convert'
-        ? [
-            ['料带', '料床', '热桥'],
-            ['蒸气', '导流板', '产气'],
-          ]
-        : [['上游', '滤网', '清液']]
-  const block = (row: string[], z: number) =>
-    '<div class="plant-row"><b>Z+' +
-    z +
-    '</b>' +
-    row.map((key, i) => '<span>' + key + (i < 2 ? ' ›' : '') + '</span>').join('') +
-    '</div>'
-  return (
-    '<div class="process-diagram"><small>俯视 · 逐层查看</small>' +
-    layers
-      .map((row, i) => block(row, i))
-      .reverse()
-      .join('') +
-    '<small>可换用不同板材调节换热。图示只说明连接关系。</small></div>'
-  )
-}
-
 const processes = [
   [
     '分仓、筛分与鼓泡',
@@ -357,22 +328,13 @@ const chapters = [
     group: 'process',
     name,
     meta: '工艺 · ' + subtitle,
-    icon:
-      id === 'guard'
-        ? '<b>∧</b>'
-        : id === 'filter'
-          ? '<b>▦</b>'
-          : id === 'purify'
-            ? '<b>⇅</b>'
-            : tokenIcon('coal'),
-    keywords: [principle, ...parts, tip, trials[id]].join(' '),
+    icon: processDiagram(id, true),
+    keywords: [principle, ...parts, tip, sectionNotes[id], trials[id]].join(' '),
     detail: () =>
       '<p>' +
       principle +
       '</p>' +
-      (id === 'guard'
-        ? '<div class="logic-example" role="img" aria-label="温度或压力超限时关闭热桥"><span>高温</span><span>高压</span><b>或 → 保护锁定 → 关断热桥</b></div>'
-        : processDiagram(id)) +
+      `<figure class="structure-plan process-section"><div role="img" aria-label="${name}剖面">${processDiagram(id)}</div><figcaption>${sectionNotes[id]}</figcaption></figure>` +
       steps(parts, tip) +
       (id === 'guard' ? '' : tools('rim')) +
       watch(id),

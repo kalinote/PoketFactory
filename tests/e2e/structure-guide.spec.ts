@@ -53,7 +53,15 @@ for (const offline of [false, true]) {
         for (let i = 0; i < 17; i++) {
           await choices.nth(i).click()
           await expect(book.locator('ol')).toBeVisible()
-          await expect(book.locator('[role=img],.process-diagram')).toBeVisible()
+          await expect(book.locator('#structureDetail [role=img] svg')).toBeVisible()
+          if (i >= 13) {
+            const plan = book.locator('.process-section')
+            await expect(plan.locator('figcaption')).toContainText(
+              ['滤网', '碳料床', '冷凝液', '热桥'][i - 13]!,
+            )
+            await expect(plan.locator('svg')).toContainText(['多孔板', '导流板', '接收罐', '锁定'][i - 13]!)
+            expect(await plan.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+          }
           await book.locator('.structure-tip').scrollIntoViewIfNeeded()
           await expect(
             book.locator(
