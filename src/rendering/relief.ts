@@ -6,7 +6,8 @@ import { workshop as ws } from '@/ui/space/state'
 import { ui } from '@/ui/state'
 import { canvasContext } from '@/ui/dom'
 import { terrainColumn, terracesOf, type Column } from '@/world/space/surface'
-import { cellId, cellVolume, terrain } from '@/world/space/geometry'
+import { AREA } from '@/data/atmosphere'
+import { cellId, cellVolume, terrain, solid, UP } from '@/world/space/geometry'
 import { layerColor, drawContents } from './matter'
 import { ctx } from './surface'
 import { projectDevices } from './projection'
@@ -207,6 +208,21 @@ function pool(
   }
 }
 
+// A roof only blocks the vertical ray in its own column. Building a
+// single wall must not turn every undisturbed tile in the viewport into
+// a deep query. Structural edits and preview drafts replace the face map.
+const covers = new WeakMap<WorldState['space']['panels'], { size: number; columns: Set<number> }>()
+function slabColumns(w: WorldState) {
+  const panels = w.space.panels
+  if (!panels.size) return
+  const existing = covers.get(panels)
+  if (existing?.size === panels.size) return existing.columns
+  const columns = new Set<number>()
+  for (const p of panels.values()) if (p.dir >= UP) columns.add(p.cell % AREA)
+  covers.set(panels, { size: panels.size, columns })
+  return columns
+}
+
 export function drawRelief(
   x0: number,
   y0: number,
@@ -221,24 +237,27 @@ export function drawRelief(
   motion.begin(w, visualDt, game.runtime.speedMult)
   const project = projectDevices(w)
   const fringe = ws.follow ? terracesOf(w).fringe : null
-  const cols = new Map<number, Column>()
+  const slabs = level === 0 ? slabColumns(w) : undefined
+  const cols = new Array<Column | undefined>(AREA)
   const get = (x: number, y: number) => {
     const key = y * COLS + x
-    let c = cols.get(key)
+    let c = cols[key]
     if (!c) {
       c = terrainColumn(w, x, y, ws.follow, ws.reveal, level)
-      cols.set(key, c)
+      cols[key] = c
     }
     return c
   }
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
       const id = cellId(x, y, level)
+      if (level < 0 && !ws.follow && solid(w, id)) continue
       if (
         level === 0 &&
-        !s.panels.size &&
+        !slabs?.has(id) &&
         !fringe?.has(id) &&
         !s.changed.has(cellId(x, y, -1)) &&
+        !s.hydrology?.beds.has(id) &&
         !s.liquids.has(id) &&
         !s.liquids.has(cellId(x, y, 1)) &&
         !s.deposits.has(id) &&

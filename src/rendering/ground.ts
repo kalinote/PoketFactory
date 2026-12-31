@@ -1,6 +1,7 @@
 import type { WorldState } from '@/core/types/game'
 import { mulberry32 } from '@/core/random'
 import { detail, OVERVIEW } from './detail'
+import { canvasContext } from '@/ui/dom'
 import { sprites } from './textures'
 
 type Biome = WorldState['currentBiome']
@@ -18,6 +19,31 @@ function grain(seed: number) {
   return values
 }
 
+// The translucent grain is independent of soil colour, depth and seed.
+// The atlas is bounded (64 variants, at most 4 MiB), and shared by all
+// slices. At closer zooms we continue rasterising at the exact scale.
+function stipple(c: CanvasRenderingContext2D, u: number, v: number, index: number, far: boolean) {
+  const g = grain(index)
+  c.fillStyle = '#15272a19'
+  for (let i = 0; i < (far ? 12 : 36); i += 3) {
+    if (i === (far ? 9 : 24)) c.fillStyle = '#ffe5ac19'
+    c.fillRect(u + 2 + 56 * g[i]!, v + 2 + 58 * g[i + 1]!, 1.1 + 4.6 * g[i + 2]!, 1.1 + g[i]!)
+  }
+}
+
+let atlas: { canvas: HTMLCanvasElement; side: number; far: boolean } | undefined
+function stipples(far: boolean) {
+  const side = detail.pixels
+  if (side > 128) return
+  if (atlas?.side === side && atlas.far === far) return atlas
+  const canvas = atlas?.canvas ?? document.createElement('canvas')
+  canvas.width = canvas.height = 8 * side
+  const c = canvasContext(canvas)
+  c.scale(side / 64, side / 64)
+  for (let i = 0; i < 64; i++) stipple(c, (i % 8) * 64, (i >> 3) * 64, i, far)
+  return (atlas = { canvas, side, far })
+}
+
 export function drawGround(
   c: CanvasRenderingContext2D,
   seed: number,
@@ -30,6 +56,7 @@ export function drawGround(
   y1: number,
 ) {
   const far = detail.level === OVERVIEW
+  const grainSheet = stipples(far)
   c.save()
   c.scale(t / 64, t / 64)
   c.fillStyle = dark ? '#604c41' : biome.floorA
@@ -43,12 +70,11 @@ export function drawGround(
         c.fillStyle = dark ? '#604b3f' : biome.floorB
         c.fillRect(u, v, 64, 64)
       }
-      const g = grain((k >>> 14) % 64)
-      c.fillStyle = '#15272a19'
-      for (let i = 0; i < (far ? 12 : 36); i += 3) {
-        if (i === (far ? 9 : 24)) c.fillStyle = '#ffe5ac19'
-        c.fillRect(u + 2 + 56 * g[i]!, v + 2 + 58 * g[i + 1]!, 1.1 + 4.6 * g[i + 2]!, 1.1 + g[i]!)
-      }
+      const index = (k >>> 14) % 64
+      if (grainSheet) {
+        const { canvas, side } = grainSheet
+        c.drawImage(canvas, (index % 8) * side, (index >> 3) * side, side, side, u, v, 64, 64)
+      } else stipple(c, u, v, index, far)
     }
   if (!far) {
     c.fillStyle = dark ? '#140e1638' : '#14291a22'

@@ -1,5 +1,5 @@
 import type { AirFlow } from '@/core/types/air'
-import type { Building } from '@/core/types/building'
+import type { Building, Snapshot } from '@/core/types/building'
 import type { GameState, Parcel, WorldState } from '@/core/types/game'
 import type { LiquidCell, LiquidCurrent, Panel, Space } from '@/core/types/space'
 import { studyReading, displayStudy } from '@/progression/engineering'
@@ -31,12 +31,23 @@ const fields: Field[] = ['envTempGrid', 'envWindBoost', 'envWindDir']
 class Floor {
   indices: number[] = []
   private grids: Float64Array[] = []
+  private power: WorldState['powerState']
+  private tails: (Snapshot | undefined)[] = []
   constructor(w: WorldState) {
+    this.power = w.powerState
     for (let y = 0; y < w.grid.length; y++) {
       const row = w.grid[y]!
-      for (let x = 0; x < row.length; x++) if (row[x]) this.indices.push(y * COLS + x)
+      for (let x = 0; x < row.length; x++)
+        if (row[x]) {
+          this.indices.push(y * COLS + x)
+          this.tails.push(row[x]!._hist?.at(-1))
+        }
     }
-    for (const k of fields) this.grids.push(new Float64Array(w[k].flat()))
+    for (const k of fields) {
+      const grid = new Float64Array(w[k].length * COLS)
+      for (let i = 0; i < w[k].length; i++) grid.set(w[k][i]!, i * COLS)
+      this.grids.push(grid)
+    }
   }
   write(w: WorldState, out: Writer) {
     for (let k = 0; k < fields.length; k++) {
@@ -60,13 +71,34 @@ class Floor {
         }
       out.set(pos, count)
     }
+    // A sample is immutable. The chart appends at 1 Hz and drops the
+    // oldest point at capacity. Use the last *object*, not a timestamp,
+    // to find the retained suffix even on a wrap or an empty history.
     const machines: Building[] = []
-    for (const i of this.indices) machines.push(w.grid[Math.floor(i / COLS)]![i % COLS]!)
+    for (let j = 0; j < this.indices.length; j++) {
+      const i = this.indices[j]!
+      const b = w.grid[Math.floor(i / COLS)]![i % COLS]!
+      const h = b._hist
+      if (h?.length) {
+        const tail = this.tails[j]
+        const kept = tail ? h.lastIndexOf(tail) + 1 : 0
+        out.word(kept)
+        machines.push({ ...b, _hist: h.slice(kept) })
+      } else {
+        out.word(0)
+        machines.push(b)
+      }
+      this.tails[j] = h?.at(-1)
+    }
+    // Power graphs are replaced as a unit on recomputation. Their nodes
+    // refer back to the grid, including all of the chart histories.
+    const power = this.power === w.powerState ? undefined : w.powerState
+    this.power = w.powerState
     return {
       level: w.level,
       machines,
       indices: this.indices,
-      power: w.powerState,
+      power,
       mixing: w.mixingTime,
       heights: fields.map((k) => w[k].length),
     }
@@ -86,10 +118,21 @@ function applyFloor(w: WorldState, info: ReturnType<Floor['write']>, reader: Rea
     const i = info.indices[n]!,
       local = w.grid[Math.floor(i / COLS)]![i % COLS]
     if (!local) throw Error('missing machine')
-    equipment(local, info.machines[n]!)
+    const next = info.machines[n]!
+    const kept = reader.word()
+    if (kept) {
+      const history = local._hist
+      if (!history || history.length < kept || !next._hist) throw Error('missing chart sample')
+      if (kept < history.length) history.splice(0, history.length - kept)
+      if (next._hist.length) history.push(...next._hist)
+      next._hist = history
+    }
+    equipment(local, next)
   }
-  w.powerState = info.power
-  for (const net of w.powerState.networks) for (const node of net.nodes) node.b = w.grid[node.y]![node.x]!
+  if (info.power) {
+    w.powerState = info.power
+    for (const net of w.powerState.networks) for (const node of net.nodes) node.b = w.grid[node.y]![node.x]!
+  }
   w.mixingTime = info.mixing
 }
 

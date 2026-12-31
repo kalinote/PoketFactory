@@ -126,3 +126,36 @@ test('六面流量保留方向、侧孔高程、稀疏速度、负零与自定�
   for (const row of cells) identical(row, reader.reading(), 0, 'reading')
   reader.finish()
 })
+
+test('历史曲线只传新增采样点，滚动窗口和重新计算的电网仍绑定同一设备', () => {
+  const { g } = fixture('starter')
+  const view = { ...g, ...structuredClone(state(g)) }
+  const projector = new Projector(g)
+  const all = g.world.grid.flat().filter((b) => b !== null)
+  // Accelerate the existing sample clock in this unit test only.
+  for (let i = 1; i <= 67; i++) {
+    g.runtime.telemetryAccum = 1
+    step(g, 1 / 30)
+    if (i % 3 && i !== 67) continue
+    const p = projector.publish(g)
+    const floor = p.floors[0]!
+    for (const b of floor.machines) expect(b._hist?.length ?? 0).toBeLessThanOrEqual(3)
+    applyDelta(view, structuredClone(p))
+    identical(state(g), state(view), i, 'chart window')
+  }
+  expect(all.some((b) => b?._hist?.length === 60)).toBe(true)
+  // Power nodes also point at machines with charts. The old graph is not
+  // carried along on every delta, but it must be replaced when rebuilt.
+  g.world.powerState = { ...g.world.powerState }
+  const next = projector.publish(g)
+  expect(next.floors[0]!.power).toBeDefined()
+  applyDelta(view, structuredClone(next))
+  for (const n of view.world.powerState.networks) {
+    for (const b of [...n.nodes, ...n.terminals]) expect(b.b).toBe(view.world.grid[b.y]![b.x])
+  }
+  const last = projector.publish(g)
+  expect(last.floors[0]!.power).toBeUndefined()
+  for (const b of last.floors[0]!.machines) expect(b._hist?.length ?? 0).toBe(0)
+  applyDelta(view, structuredClone(last))
+  identical(state(g), state(view), 68, 'chart unmodified')
+})

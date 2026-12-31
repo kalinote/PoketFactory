@@ -26,7 +26,8 @@ const clock = () => game.runtime.beltAnimTime
 function fresh() {
   return {
     packets: [] as Metrics[],
-    accepted: [] as (Receipt & { ms: number })[],
+    accepted: [] as (Receipt & { ms: number; at: number })[],
+    receipt: {} as Record<string, number[]>,
     frames: [] as number[],
     steps: [] as number[],
     ages: [] as number[],
@@ -220,7 +221,11 @@ async function interact(n: number, speed: 1 | 2, commands: boolean) {
         }
         await engine?.settled()
         if (engine && before + 1 !== raw.accepted.length) throw Error('unconfirmed edit')
-        ;(raw.input[key] ??= []).push(performance.now() - begin)
+        const end = performance.now()
+        // Include the actual placement/configuration validator. Report
+        // the subsequent synchronous persistence separately.
+        ;(raw.receipt[key] ??= []).push((raw.accepted[before]?.at ?? end) - begin)
+        ;(raw.input[key] ??= []).push(end - begin)
         await frame()
       }
     }
@@ -289,6 +294,7 @@ async function interact(n: number, speed: 1 | 2, commands: boolean) {
   return {
     input: raw.input,
     accepted: raw.accepted,
+    receipt: raw.receipt,
     packets: raw.packets,
     mode: engine?.mode ?? 'reference',
     steps: Math.round((clock() - started) * 30),
@@ -307,7 +313,7 @@ export const probe = {
     if (live) raw.packets.push(m)
   },
   accepted(r: Receipt, ms: number) {
-    if (live) raw.accepted.push({ ...r, ms })
+    if (live) raw.accepted.push({ ...r, ms, at: performance.now() })
   },
   cost(key: 'ui' | 'draw', ms: number) {
     if (live) raw[key].push(ms)

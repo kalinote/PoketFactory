@@ -270,6 +270,10 @@ try {
                 ] as const
               ).map((k) => [k, summary(raw.packets.filter((m) => m.count > 0).map((m) => m[k]))]),
             ),
+            receipt:
+              interaction?.mode === 'worker'
+                ? Object.fromEntries(Object.entries(interaction.receipt).map(([k, v]) => [k, summary(v)]))
+                : undefined,
             actions:
               interaction &&
               Object.fromEntries(Object.entries(interaction.input).map(([k, v]) => [k, summary(v)])),

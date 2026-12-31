@@ -295,7 +295,9 @@ export class SimulationBridge {
       seq: ++this.seq,
       world: this.world,
       target: this.step + (first?.kind === 'advance' ? first.count : 0),
-      ...this.batch(50),
+      // Amortise the projection only if several ticks are already
+      // overdue. A backlog never authorises a step in the future.
+      ...this.batch(this.owed >= 3 ? 100 : 50),
     })
   }
   private batch(budget: number) {
