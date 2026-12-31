@@ -116,6 +116,7 @@ export function splitSolvent(stock: Amounts, key: string, amount: number) {
 }
 // Every proposal sees the same free solvent and partial pressures.
 // Released material becomes available on the next pass, never twice.
+export type GasMove = { rule: (typeof absorption)[number]; n: number }
 export function gasTransfers(
   liquid: Amounts,
   gas: Amounts,
@@ -125,14 +126,20 @@ export function gasTransfers(
   dt: number,
   vent = false,
   room = Infinity,
+  moves: GasMove[] = [],
 ) {
-  const moves: { rule: (typeof absorption)[number]; n: number }[] = []
+  let count = 0
   for (const rule of absorption) {
     if (!liquid[rule.key] && !liquid[rule.solvent]) continue
     const n = gasExchange(rule, liquid, gas, volume, temp, gasTemp, dt, vent, room)
     if (Math.abs(n) < 1e-10) continue
-    moves.push({ rule, n })
+    const entry = moves[count++]
+    if (entry) {
+      entry.rule = rule
+      entry.n = n
+    } else moves.push({ rule, n })
   }
+  moves.length = count
   if (moves.length === 0) return moves
   // An isolated exchange has no competing offers. Keep the quota division
   // even here, since n / slPerL may be one ulp above the available solvent.

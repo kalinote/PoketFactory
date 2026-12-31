@@ -34,7 +34,7 @@ import { crossing } from './process'
 import { portMeter } from './meter'
 type Node = {
   air: AirSample
-  incoming: Amounts
+  incoming?: Amounts
   rate: number
   receivedHeat: number
   flow: AirFlow
@@ -42,7 +42,7 @@ type Node = {
   windX: number
   windY: number
 }
-function frame(g: GameState, air: AirSample, roof: number, exterior = false): Node {
+function frame(g: GameState, air: AirSample, roof: number, exterior = false, previous?: Node): Node {
   const atm = g.world.atmosphere
   const jet = exterior ? undefined : atm.jets.get(air.id)
   // An outdoor wind cannot drive a current under a sealed roof. Local
@@ -51,16 +51,19 @@ function frame(g: GameState, air: AirSample, roof: number, exterior = false): No
   const x = (wind ? wind.speed * DX[wind.dir] : 0) + (jet ? jet.speed * DX[jet.dir] : 0)
   const y = (wind ? wind.speed * DY[wind.dir] : 0) + (jet ? jet.speed * DY[jet.dir] : 0)
   const factor = Math.min(0.09, 0.18 / (Math.abs(x) + Math.abs(y) || 1))
-  return {
-    air,
-    incoming: {},
-    rate: 0,
-    receivedHeat: 0,
-    flow: { incoming: 0, outgoing: 0, outsideIn: 0, outsideOut: 0, rise: 0, dx: 0, dy: 0 },
-    pass: exterior ? 1 : obstruction(g.world, air.id),
-    windX: x * factor,
-    windY: y * factor,
-  }
+  const pass = exterior ? 1 : obstruction(g.world, air.id)
+  const windX = x * factor,
+    windY = y * factor
+  // Published flow readings belong to the display, not to the arena.
+  const flow = { incoming: 0, outgoing: 0, outsideIn: 0, outsideOut: 0, rise: 0, dx: 0, dy: 0 }
+  if (!previous) return { air, rate: 0, receivedHeat: 0, flow, pass, windX, windY }
+  previous.air = air
+  previous.flow = flow
+  previous.pass = pass
+  previous.windX = windX
+  previous.windY = windY
+  previous.rate = previous.receivedHeat = 0
+  return previous
 }
 function add(map: Amounts, sample: AirSample, n: number) {
   for (const key in sample.fractions) map[key] = (map[key] ?? 0) + n * (sample.fractions[key] ?? 0)
@@ -71,7 +74,7 @@ function deliver(source: Node, target: Node, request: number) {
   if (!(n > 0)) return 0
   source.flow.outgoing += n
   target.flow.incoming += n
-  add(target.incoming, source.air, n)
+  add((target.incoming ??= {}), source.air, n)
   target.receivedHeat += source.air.temp * source.air.capacity * (n / source.air.amountSL)
   return n
 }
@@ -92,22 +95,43 @@ function record(flow: AirFlow, d: Face, n: number) {
   }
 }
 
-interface Link {
-  a: Node
-  b: Node
-  d: Face
-  ab: number
-  ba: number
-  outside: boolean
-  panel?: Panel
+// Source and receiver order is the original face order. The rate table
+// only owns scratch data until commit. AirFlow objects held by the HUD
+// are always fresh, even when the same slot is reused in the next batch.
+class FluxTable {
+  length = 0
+  a: Node[] = []
+  b: Node[] = []
+  panel: (Panel | undefined)[] = []
+  rates = new Float64Array(0)
+  push(a: Node, b: Node, d: Face, ab: number, ba: number, outside: boolean, panel?: Panel) {
+    const i = this.length++,
+      offset = i * 3
+    if (offset >= this.rates.length) {
+      const next = new Float64Array(Math.max(192, this.rates.length * 2))
+      next.set(this.rates)
+      this.rates = next
+    }
+    this.a[i] = a
+    this.b[i] = b
+    this.panel[i] = panel
+    this.rates[offset] = outside ? d + 6 : d
+    this.rates[offset + 1] = ab
+    this.rates[offset + 2] = ba
+  }
+  clear() {
+    if (this.rates.length > 768 && this.length * 12 < this.rates.length) this.rates = new Float64Array(0)
+    this.length = this.a.length = this.b.length = this.panel.length = 0
+  }
 }
+
 function compositionDiff(a: Amounts, b: Amounts) {
   if (a === b) return false
   for (const k in a) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 2e-6) return true
   for (const k in b) if (!a[k] && (b[k] ?? 0) > 2e-6) return true
   return false
 }
-function request(a: Node, b: Node, d: Face, open: number, outside: boolean, panel?: Panel): Link | undefined {
+function request(links: FluxTable, a: Node, b: Node, d: Face, open: number, outside: boolean, panel?: Panel) {
   const l = a.air,
     r = b.air
   const pass = open * Math.min(a.pass, b.pass)
@@ -143,7 +167,7 @@ function request(a: Node, b: Node, d: Face, open: number, outside: boolean, pane
   if (ab + ba <= 1e-12) return
   a.rate += ab
   b.rate += ba
-  return { a, b, d, ab, ba, outside, panel }
+  links.push(a, b, d, ab, ba, outside, panel)
 }
 // A clear shaft into the unmapped sky has a finite ventilation rate.
 // Even a single roof, water seal or closed legacy damper blocks the entire
@@ -315,6 +339,60 @@ interface AirEdge {
   d: Face
   panel: Panel | undefined
 }
+// IDs have a sparse band for each occupied storey. Within a band the
+// slot plus one is an index, never a physical value or a saved material ID.
+// Iteration follows first discovery, not slot number or Z order.
+class Cells {
+  size = 0
+  ids: number[] = []
+  private bands: (Uint32Array | undefined)[] = []
+  private touched: number[] = []
+  add(id: number) {
+    const z = Math.floor(id / AREA)
+    let band = this.bands[z]
+    if (!band) {
+      this.bands[z] = band = new Uint32Array(AREA)
+      this.touched.push(z)
+    }
+    const xy = id % AREA
+    if (band[xy]) return
+    this.ids[this.size++] = id
+    band[xy] = this.size
+  }
+  index(id: number) {
+    return (this.bands[Math.floor(id / AREA)]?.[id % AREA] ?? 0) - 1
+  }
+  has(id: number) {
+    return this.index(id) >= 0
+  }
+  clear() {
+    for (const z of this.touched) this.bands[z]!.fill(0)
+    if (this.touched.length > Math.max(4, this.size / 64)) {
+      this.bands = []
+      this.touched.length = 0
+    }
+    if (this.ids.length > Math.max(256, this.size * 2)) this.ids.length = this.size
+    this.size = 0
+  }
+}
+class Nodes extends Cells {
+  pool: Node[] = []
+  get(id: number) {
+    const i = this.index(id)
+    return i >= 0 ? this.pool[i] : undefined
+  }
+  release(game: GameState) {
+    const base = game.world.atmosphere.map.base
+    for (let i = 0; i < this.size; i++) {
+      const n = this.pool[i]!
+      n.air.space = base
+      n.air.fractions = base.fractions
+      n.incoming = undefined
+    }
+    if (this.pool.length > Math.max(128, this.size * 2)) this.pool.length = this.size
+    this.clear()
+  }
+}
 function blankGraph(s: Space) {
   return {
     revision: s.revision,
@@ -323,6 +401,9 @@ function blankGraph(s: Space) {
     min: s.minZ,
     max: s.maxZ,
     faces: new Map<number, AirEdge[]>(),
+    links: new FluxTable(),
+    nodes: new Nodes(),
+    active: new Cells(),
   }
 }
 const graphs = new WeakMap<Space, ReturnType<typeof blankGraph>>()
@@ -339,26 +420,45 @@ function airGraph(s: Space) {
     graph = blankGraph(s)
     graphs.set(s, graph)
   }
-  return graph.faces
+  return graph
 }
 
 /** Two passes over active faces. Normalise all simultaneous requests from
  * each source before any inventory changes. The sky is an actual boundary. */
 export function mixSpatialAir(game: GameState) {
+  const s = game.world.space
+  const ceilings = skyLimits(game)
+  const { faces: graph, links, nodes, active } = airGraph(s)
+  try {
+    solveAir(game, nodes, active, ceilings, graph, links)
+  } finally {
+    links.clear()
+    if (graph.size > Math.max(256, active.size * 4)) graph.clear()
+    active.clear()
+    nodes.release(game)
+  }
+}
+
+function solveAir(
+  game: GameState,
+  nodes: Nodes,
+  active: Cells,
+  ceilings: Int16Array,
+  graph: Map<number, AirEdge[]>,
+  links: FluxTable,
+) {
   const w = game.world,
     s = w.space,
     atm = w.atmosphere
-  const nodes = new Map<number, Node>(),
-    active = new Set<number>(),
-    links: Link[] = []
-  const ceilings = skyLimits(game)
-  const graph = airGraph(s)
   const base = airProperties(atm.map.base.fractions)
   function node(id: number, volume?: number) {
     let value = nodes.get(id)
     if (!value) {
-      value = frame(game, readAir(game, id, false, base, volume), ceilings[id % AREA]!)
-      nodes.set(id, value)
+      const previous = nodes.pool[nodes.size]
+      const air = readAir(game, id, false, base, volume, previous?.air)
+      value = frame(game, air, ceilings[id % AREA]!, false, previous)
+      nodes.pool[nodes.size] = value
+      nodes.add(id)
     }
     return value
   }
@@ -390,7 +490,8 @@ export function mixSpatialAir(game: GameState) {
         active.add(y * COLS + x)
     }
   }
-  for (const id of active) {
+  for (let i = 0; i < active.size; i++) {
+    const id = active.ids[i]!
     const a = node(id)
     if (a.air.volumeL <= 1e-7) continue
     let edges = graph.get(id)
@@ -399,7 +500,8 @@ export function mixSpatialAir(game: GameState) {
       for (const d of FACES) edges.push({ d, next: adjacent(s, id, d), panel: panelAt(s, id, d) })
       graph.set(id, edges)
     }
-    for (const { next, d, panel: p } of edges) {
+    for (let j = 0; j < edges.length; j++) {
+      const { next, d, panel: p } = edges[j]!
       if (next >= 0 && next < id && active.has(next)) continue
       const known = next < 0 ? undefined : nodes.get(next)
       const volume = next < 0 ? undefined : (known?.air.volumeL ?? gasVolume(w, next))
@@ -414,11 +516,19 @@ export function mixSpatialAir(game: GameState) {
         for (const k in gas.fractions) mu += gas.fractions[k]! * FLUIDS[k]!.viscosity
         conductance *= permeability(p, mu, gas.density / 1000)
       }
-      const link = request(a, b, d, conductance * areaFactor(s, d), next < 0, p)
-      if (link) links.push(link)
+      request(links, a, b, d, conductance * areaFactor(s, d), next < 0, p)
     }
   }
-  for (const { a, b, d, ab, ba, outside, panel } of links) {
+  for (let i = 0; i < links.length; i++) {
+    const a = links.a[i]!,
+      b = links.b[i]!,
+      panel = links.panel[i]
+    const offset = i * 3,
+      dir = links.rates[offset]!,
+      outside = dir >= 6,
+      d = (outside ? dir - 6 : dir) as Face
+    const ab = links.rates[offset + 1]!,
+      ba = links.rates[offset + 2]!
     const forward = deliver(a, b, ab),
       back = deliver(b, a, ba)
     if (s.chemistry) {
@@ -456,11 +566,14 @@ export function mixSpatialAir(game: GameState) {
     }
   }
   const baseCapacity = mixtureCapacity(atm.map.base.fractions)
-  for (const n of nodes.values()) commit(game, n, ceilings, baseCapacity)
+  for (let i = 0; i < nodes.size; i++) commit(game, nodes.pool[i]!, ceilings, baseCapacity)
   clearReadings(game)
-  for (const [id, n] of nodes)
+  for (let i = 0; i < nodes.size; i++) {
+    const id = nodes.ids[i]!,
+      n = nodes.pool[i]!
     if ((w.media.get(id)?.tempC ?? n.air.temp) >= airActivation || s.deposits.has(id))
       reactCell(game, id, MIX_STEP, n.flow)
+  }
   s.active = nodes.size
   atm.jets.clear()
 }

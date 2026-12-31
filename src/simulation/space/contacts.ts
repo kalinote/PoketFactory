@@ -86,18 +86,38 @@ export function record(g: GameState, p: Panel, id: number, dt: number, q: number
   else p.otherHeat! += q / dt
 }
 type Body = Deposit | LiquidLayer | ThermalNode | Film
-interface Edge {
-  plate: Plate
-  body: Body | null
-  id: number
-  heat: number
-  weight: number
-}
+// This table is private to one heat pass. Double precision matches JS
+// arithmetic. An empty buffer and an inactive slot never stand for zero.
+const STRIDE = 3
 // Accumulate weights on the plate and the other finite body in original
 // face order. Each bedrock contact has its own external reservoir.
 export class Contacts {
   private weights = new Map<Body, number>()
-  private edges: Edge[] = []
+  private plates: (Plate | undefined)[] = []
+  private bodies: (Body | null | undefined)[] = []
+  private values = new Float64Array(0)
+  private count = 0
+  private append(plate: Plate, body: Body | null, id: number, heat: number, weight: number) {
+    const i = this.count++,
+      offset = i * STRIDE
+    if (offset >= this.values.length) {
+      const grown = new Float64Array(Math.max(STRIDE * 32, this.values.length * 2))
+      grown.set(this.values)
+      this.values = grown
+    }
+    this.plates[i] = plate
+    this.bodies[i] = body
+    this.values[offset] = id
+    this.values[offset + 1] = heat
+    this.values[offset + 2] = weight
+  }
+  reset() {
+    this.plates.length = this.bodies.length = 0
+    if (this.count * STRIDE * 4 < this.values.length && this.values.length > STRIDE * 128)
+      this.values = new Float64Array(0)
+    this.count = 0
+    this.weights.clear()
+  }
   add(plate: Plate, id: number, body: Body | null, t: number, capacity: number, k: number, dt: number) {
     const a = plate.cap,
       start = plate.p.temp
@@ -107,11 +127,17 @@ export class Contacts {
     plate.weight += weight
     if (body && 'stock' in body) body.weight += weight
     else if (body) this.weights.set(body, (this.weights.get(body) ?? 0) + weight)
-    this.edges.push({ plate, body, id, heat: cap * (start - t), weight })
+    this.append(plate, body, id, cap * (start - t), weight)
   }
   commit(g: GameState, dt: number) {
     const ledger = g.world.space.ledger
-    for (const { plate, body, id, heat, weight } of this.edges) {
+    for (let i = 0; i < this.count; i++) {
+      const plate = this.plates[i]!,
+        body = this.bodies[i],
+        offset = i * STRIDE
+      const id = this.values[offset]!,
+        heat = this.values[offset + 1]!,
+        weight = this.values[offset + 2]!
       const p = plate.p
       let q =
         heat /
@@ -131,7 +157,6 @@ export class Contacts {
         body.changed = true
       } else body.temp += q / body.capacity
     }
-    this.edges.length = 0
-    this.weights.clear()
+    this.reset()
   }
 }

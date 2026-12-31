@@ -93,6 +93,7 @@ export function insertTimers(code: string, id: string) {
       '  const baseCapacity = mixtureCapacity(atm.',
       'globalThis.__perfCount("gasTransfers",links.length);globalThis.__perfCount("airCells",nodes.size);',
     )
+    before('    graph = blankGraph(s)', 'globalThis.__perfCount("airTopologyRefresh",1);')
     before('    if (!edges) {', 'globalThis.__perfCount(edges?"neighborHit":"neighborBuild",1);')
     before('      const open = gasPassage(', 'globalThis.__perfCount("airCandidates",1);')
     before('      const open = gasLink(', 'globalThis.__perfCount("airCandidates",1);')
@@ -135,17 +136,40 @@ export async function engine(
 ): Promise<typeof Scenarios> {
   const root = resolve(directory)
   const entry = resolve(import.meta.dirname, 'scenarios.ts')
+  const offset = Number(process.env.PERF_OFFSET ?? 0)
+  if (!Number.isSafeInteger(offset) || Math.abs(offset) > 5) throw Error('invalid fixture translation')
   const bundle = await rolldown({
     input: entry,
+    // Do not let the host tsconfig resolve @/ paths into the working tree
+    // when benchmarking an independent checkout.
+    tsconfig: false,
     resolve: { alias: { '@': root + '/src' } },
     plugins: [
       {
         name: 'timing',
         resolveId(id, importer) {
-          if (importer === entry && id.startsWith('../')) return resolve(root, 'scripts', id.slice(3) + '.ts')
+          if (importer?.startsWith(import.meta.dirname + '/') && id.startsWith('../'))
+            return resolve(root, 'scripts', id.slice(3) + '.ts')
           return null
         },
         transform(code, id) {
+          if (id.includes('/src/') && !id.startsWith(root + '/src/') && !id.includes('/node_modules/'))
+            throw Error('mixed engine roots: ' + id + ' in ' + root)
+
+          // Translate the common test origin only, never the game's
+          // coordinate system. Both builds receive identical edits.
+          if (offset && id.endsWith('/scripts/z-labs.ts')) {
+            if (!code.includes('14 + x')) throw Error('unknown lab origin')
+            return code.replaceAll('14 + x', String(14 + offset) + ' + x')
+          }
+          if (tag === 'b' && process.env.PERF_WAKE === '1' && id.endsWith('/space/liquid.ts')) {
+            const marker = '  for (const id of ids) for (const d of DIRECTIONS) link(id, d)'
+            if (!code.includes(marker)) throw Error('unknown liquid classification')
+            return code.replace(
+              marker,
+              '  globalThis.__perfWake.record(s,typeof rest==="object"?rest:undefined,ids)\n' + marker,
+            )
+          }
           if (profile) return insertTimers(code, id)
           if (id.endsWith('/src/world/space/sections.ts') && process.env.PERF_EDGE === '16')
             return code.replace('export const EDGE = 8', 'export const EDGE = 16')

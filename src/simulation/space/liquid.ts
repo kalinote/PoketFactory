@@ -56,7 +56,7 @@ import {
   column,
   readAir,
   scaleMixture,
-  setAirStock,
+  commitAirStock,
   storeAir,
 } from '../environment/air'
 import { gasPressure, mixedTemperature } from '../thermal/physics'
@@ -75,7 +75,7 @@ function moveGas(g: GameState, a: Pocket, b: Pocket, liters: number) {
   const stock = scaleMixture(b.fractions, b.amountSL)
   const temp = mixedTemperature(b.temp, stock, a.temp, add, 1)
   for (const k in add) stock[k] = (stock[k] ?? 0) + (add[k] ?? 0)
-  setAirStock(g, b.id, stock, temp)
+  commitAirStock(g, b.id, stock, temp)
   storeAir(g, a.id, Math.max(0, a.amountSL - n), a.fractions, a.temp)
 }
 

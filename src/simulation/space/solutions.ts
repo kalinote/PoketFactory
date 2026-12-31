@@ -2,7 +2,14 @@ import type { GameState } from '@/core/types/game'
 import type { LiquidLayer } from '@/core/types/space'
 import { FLUIDS } from '@/data/fluids'
 import { airStock, readAir, commitAirStock } from '../environment/air'
-import { absorption, gasTransfers, saltTransfers, transferGas, transferSalt } from '../fluid/solutions'
+import {
+  absorption,
+  type GasMove,
+  gasTransfers,
+  saltTransfers,
+  transferGas,
+  transferSalt,
+} from '../fluid/solutions'
 import { salts } from '../fluid/solids'
 import { mixtureCapacity, componentHeat, FLUID_HEAT_SCALE } from '../thermal/physics'
 import { addSolid, takeSolid } from './fusion'
@@ -18,14 +25,19 @@ export function dissolveGas(
   l: LiquidLayer,
   dt: number,
   air = readAir(g, top),
+  scratch?: GasMove[],
 ) {
-  if (
-    !air.volumeL ||
-    !absorption.some((a) => l.fluids[a.key] || (l.fluids[a.solvent] && air.fractions[a.gas]))
-  )
-    return l
+  if (!air.volumeL) return l
+  let possible = false
+  for (const a of absorption) {
+    if (l.fluids[a.key] || (l.fluids[a.solvent] && air.fractions[a.gas])) {
+      possible = true
+      break
+    }
+  }
+  if (!possible) return l
   const stock = airStock(air)
-  const moves = gasTransfers(l.fluids, stock, air.volumeL, l.temp, air.temp, dt)
+  const moves = gasTransfers(l.fluids, stock, air.volumeL, l.temp, air.temp, dt, false, Infinity, scratch)
   if (!moves.length) return l
   const fluids = { ...l.fluids }
   let heat = 0,

@@ -1,3 +1,4 @@
+import type { Amounts } from '@/core/types/material'
 import { expect, test } from 'vitest'
 import { drySite } from '../../scripts/metric-sites'
 import { at, build } from '../../scripts/z-labs'
@@ -36,11 +37,12 @@ test('液层在两种注册顺序下保留原来的密度、黏度、热导率�
 test('独占气体库存归一化与公共库存路径逐字段一致，不转移共享背景的所有权', () => {
   const g = drySite(),
     id = at()
-  for (const input of [
+  const inputs: Amounts[] = [
     { n2: 0, ar: 0 },
     { n2: 1e-27, ar: 0, co2: 86.5432109876, o2: 1700.22 },
     { n2: 57.4, ar: 6.11 },
-  ]) {
+  ]
+  for (const input of inputs) {
     const source = { ...input }
     setAirStock(g, id, source, 9000)
     const expected = g.world.media.get(id)!

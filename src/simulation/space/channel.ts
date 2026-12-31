@@ -31,35 +31,108 @@ import { saturationBar, surfaceRate } from '../thermal/phase'
 // faces before moving the surface parcels avoids moving the same fluid
 // through the entire depth. Level, inventories and currents still belong
 // to the regular MAT cells. A single disturbed face rejoins the full solve.
+// At most four faces, each split at most once at the next storey.
+// The array is allocated on first use, never attached to the world state.
+class Parcels {
+  count = 0
+  fluid: (LiquidLayer | undefined)[] = new Array(8)
+  liters = new Float64Array(8)
+  append(fluid: LiquidLayer, n: number) {
+    if (this.count >= 8) throw Error('incoming surface parcels exceed face count')
+    this.fluid[this.count] = fluid
+    this.liters[this.count++] = n
+  }
+  clear() {
+    this.fluid.fill(undefined, 0, this.count)
+    this.count = 0
+  }
+}
 interface Column {
   dry?: boolean
   // Trace dissolved gases and small temperature gradients move with
   // their parcels. A pure, isothermal pair only needs the net volume.
   variable?: boolean
   sent?: number
-  incoming?: { fluid: LiquidLayer; liters: number }[]
+  incoming?: Parcels
   id: number
   xy: number
   bed: number
   cap: number
   level: number
   key: string
-  fluid: LiquidLayer
+  fluid?: LiquidLayer
   delta: number
   impact?: number
   current?: LiquidCurrent
   slow: boolean
   linked: number
 }
-interface Reach {
-  revision: number
-  columns: (Column | undefined)[]
-  active: number[]
-  fringe: number[]
-  contacts: number[]
+// A reach is leased until the next substep. Only column geometry, the
+// carrier and the three ID lists are read after resize. Release the fluid,
+// flux and current references before publishing the reach. Never recycle
+// a LiquidCurrent or a parcel that has been placed in an inventory.
+class ChannelBuffers {
+  columns: (Column | undefined)[] = new Array(AREA)
+  slots: Column[] = []
+  dirty = new Uint8Array(AREA)
+  active: number[] = []
+  fringe: number[] = []
+  contacts: number[] = []
+  used = 0
+  revision = -1
+  begin(s: Space, blocked: Uint8Array) {
+    this.revision = s.revision
+    this.used = this.active.length = this.fringe.length = this.contacts.length = 0
+    this.dirty.set(blocked)
+    this.columns.fill(undefined)
+  }
+  add(
+    xy: number,
+    id: number,
+    cap: number,
+    bed: number,
+    level: number,
+    fluid: LiquidLayer,
+    key: string,
+    dry: boolean,
+  ) {
+    let c = this.slots[this.used]
+    if (!c) {
+      c = { xy, id, cap, bed, level, fluid, key, delta: 0, slow: false, linked: 0 }
+      this.slots.push(c)
+    } else {
+      c.xy = xy
+      c.id = id
+      c.cap = cap
+      c.bed = bed
+      c.level = level
+      c.fluid = fluid
+      c.key = key
+      c.delta = 0
+      c.slow = false
+      c.linked = 0
+      c.variable = false
+      c.sent = 0
+      c.impact = undefined
+      c.current = undefined
+    }
+    c.dry = dry
+    this.used++
+    this.columns[xy] = c
+    return c
+  }
+  finish() {
+    for (let i = 0; i < this.used; i++) {
+      const c = this.slots[i]!
+      c.fluid = undefined
+      c.current = undefined
+      c.incoming?.clear()
+    }
+    if (this.slots.length > Math.max(64, this.used * 2)) this.slots.length = this.used
+  }
 }
 
-const cache = new WeakMap<Space, Reach>()
+const cache = new WeakMap<Space, ChannelBuffers>()
 function activeReach(s: Space) {
   const r = cache.get(s)
   return r?.revision === s.revision ? r : undefined
@@ -159,49 +232,51 @@ export function coalesced(s: Space, id: number, other: number) {
 // cell volumes can leave in a step, so even a nearly empty top layer
 // never needs to draw from more than one full layer below it.
 function carry(s: Space, from: Column, to: Column, n: number) {
-  const incoming = (to.incoming ??= [])
+  const incoming = (to.incoming ??= new Parcels())
   const sent = from.sent ?? 0
-  const top = Math.min(n, Math.max(0, from.fluid.liters - sent))
-  if (top > 0) incoming.push({ fluid: from.fluid, liters: top })
+  const top = Math.min(n, Math.max(0, from.fluid!.liters - sent))
+  if (top > 0) incoming.append(from.fluid!, top)
   if (n > top) {
     const below = s.liquids.get(adjacent(s, from.id, DOWN))!
-    incoming.push({ fluid: below.layers[0]!, liters: n - top })
+    incoming.append(below.layers[0]!, n - top)
   }
   from.sent = sent + n
 }
 
 function resize(s: Space, c: Column) {
-  const { cap, fluid, key } = c
+  const { cap, key, incoming } = c,
+    fluid = c.fluid!
   let id = c.id
   // All faces of a variable donor were sampled above. Only the pure
   // flows of the same carrier can be netted before receiving parcels.
   let delta = c.delta
   if (c.variable) delta = -(c.sent ?? 0)
-  else if (c.incoming) for (const parcel of c.incoming) delta -= parcel.liters
+  else if (incoming) for (let i = 0; i < incoming.count; i++) delta -= incoming.liters[i]!
   let n = (c.dry ? 0 : fluid.liters) + delta
   // Most surface transfers stay within a single miscible layer. Mix
   // the immutable incoming parcels with the retained fraction once,
   // rather than sorting and rebuilding the same cell for every face.
   // Cross-storey transfers still split at the actual floor and ceiling.
-  if (c.incoming && !c.dry && n >= 0 && n < cap) {
+  if (incoming?.count && !c.dry && n >= 0 && n < cap) {
     let total = n
-    for (const part of c.incoming) {
-      if (part.fluid.group !== fluid.group) {
+    for (let i = 0; i < incoming.count; i++) {
+      if (incoming.fluid[i]!.group !== fluid.group) {
         total = Infinity
         break
       }
-      total += part.liters
+      total += incoming.liters[i]!
     }
     if (total <= cap && total > 0) {
       const stock = n > 0 ? scaled(fluid.fluids, n / fluid.liters) : {}
       let temp = fluid.temp,
         capacity = fluid.capacity * (n / fluid.liters)
-      for (const part of c.incoming) {
-        const ratio = part.liters / part.fluid.liters
-        const heat = part.fluid.capacity * ratio
-        addAmounts(stock, part.fluid.fluids, ratio)
+      for (let i = 0; i < incoming.count; i++) {
+        const part = incoming.fluid[i]!
+        const ratio = incoming.liters[i]! / part.liters
+        const heat = part.capacity * ratio
+        addAmounts(stock, part.fluids, ratio)
         capacity += heat
-        temp += ((part.fluid.temp - temp) * heat) / capacity
+        temp += ((part.temp - temp) * heat) / capacity
       }
       const mixed = layer(stock, temp)
       s.liquids.set(id, { liters: mixed.liters, layers: [mixed] })
@@ -223,8 +298,10 @@ function resize(s: Space, c: Column) {
       set(id, n)
     } else set(id, n)
   }
-  if (c.incoming) {
-    for (const { fluid: part, liters } of c.incoming) {
+  if (incoming) {
+    for (let i = 0; i < incoming.count; i++) {
+      const part = incoming.fluid[i]!,
+        liters = incoming.liters[i]!
       const first = Math.min(liters, Math.max(0, cap - n))
       if (first > 0) addLiquid(s, id, part.fluids, part.temp, first / part.liters)
       n += first
@@ -267,10 +344,9 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     return
   }
   const { blocked, beds, walls, neighbors, drops } = topology(w)
-  const columns: (Column | undefined)[] = new Array(AREA)
-  const active: number[] = [],
-    fringe: number[] = []
-  const dirty = blocked.slice()
+  const r = cache.get(s) ?? new ChannelBuffers()
+  r.begin(s, blocked)
+  const { columns, active, fringe, dirty, contacts } = r
   for (const id of s.deposits.keys()) dirty[id % AREA] = 1
   for (const id of s.grains.keys()) dirty[id % AREA] = 1
   // An open column has a free path to ambient air. Use the same
@@ -282,7 +358,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
   const stable = new Map<string, boolean>()
   const background = Object.keys(a.fractions)
   const heat = fluidEnthalpy(a.fractions, a.tempC)
-  for (const [id, gas] of w.media) {
+  w.media.forEach((gas, id) => {
     const xy = id % AREA
     if (
       heightOf(id) > 0 ||
@@ -291,16 +367,17 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       atm.spaces.has(xy) ||
       (!s.liquids.has(id) && !s.changed.has(id))
     )
-      continue
+      return
     const stored = gas.amountSL ?? 0
     const temp = gas.tempC ?? a.tempC
     if (stored > 0 && (Math.abs(temp - a.tempC) >= 0.02 || deviates(gas.fractions, a.fractions, stored))) {
       dirty[xy] = 1
-      continue
+      return
     }
     const free = cellVolume(w, id) - (s.liquids.get(id)?.liters ?? 0)
     const nominal = (free * a.amountSL) / a.volumeL
-    for (const key of background) {
+    for (let i = 0; i < background.length; i++) {
+      const key = background[i]!
       const diff = nominal * a.fractions[key]! - stored * (gas.fractions[key] ?? 0)
       const amounts = diff > 0 ? atm.imported : atm.exported
       if (diff) amounts[key] = (amounts[key] ?? 0) + Math.abs(diff)
@@ -311,16 +388,16 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       }
     s.ledger.atmosphericHeat += nominal * heat - stored * fluidEnthalpy(gas.fractions, temp)
     w.media.delete(id)
-  }
+  })
   for (const xy of w.atmosphere.spaces.keys()) dirty[xy % AREA] = 1
-  for (const [id, cell] of s.liquids) {
+  s.liquids.forEach((cell, id) => {
     const xy = id % AREA
-    if (dirty[xy]) continue
+    if (dirty[xy]) return
     const z = heightOf(id),
       l = cell.layers[0]!
     if (z > 0 || z < beds[xy]! || cell.layers.length !== 1 || Math.abs(l.temp - AMBIENT_TEMP) >= 0.02) {
       dirty[xy] = 1
-      continue
+      return
     }
     // Preserve the original carrier selection and the 0.5% limit.
     let count = 0,
@@ -347,38 +424,30 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       (c && c.key !== key)
     ) {
       dirty[xy] = 1
-      continue
+      return
     }
     const cap = cellVolume(w, id)
     if (!c) {
-      c = {
-        xy,
-        id,
-        cap,
-        bed: beds[xy]!,
-        level: z + l.liters / cap,
-        fluid: l,
-        key,
-        delta: 0,
-        slow: false,
-        linked: 0,
-      }
-      columns[xy] = c
+      c = r.add(xy, id, cap, beds[xy]!, z + l.liters / cap, l, key, false)
     } else if (z > heightOf(c.id)) {
-      if (c.cap !== cap || Math.abs(c.fluid.liters - cap) > 1e-8) dirty[xy] = 1
+      if (c.cap !== cap || Math.abs(c.fluid!.liters - cap) > 1e-8) dirty[xy] = 1
       c.id = id
       c.level = z + l.liters / cap
       c.fluid = l
     } else if (Math.abs(l.liters - cap) > 1e-8) dirty[xy] = 1
     if (count > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
     if (z !== beds[xy] && !s.liquids.has(adjacent(s, id, DOWN))) dirty[xy] = 1
-  }
+  })
   // A raised free surface spanning the bank needs individual face flows
   // both below and above the datum. Recheck on each step, including undo.
-  for (const c of columns) if (c) c.slow = !!dirty[c.xy] || c.level > 0.5 || (c.bed < 0 && c.level > 0)
+  for (let i = 0; i < r.used; i++) {
+    const c = r.slots[i]!
+    c.slow = !!dirty[c.xy] || c.level > 0.5 || (c.bed < 0 && c.level > 0)
+  }
   // At an empty unobstructed bank material falls to the actual bed. If
   // unlike substances compete for it the regular allocator owns that face.
-  for (const c of columns)
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i]
     if (c && !c.slow && !c.dry) {
       for (let d = 0; d < 4; d++) {
         const xy = neighbors[4 * c.xy + d]!
@@ -391,23 +460,10 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
         const bed = beds[xy]!,
           id = cellId(0, 0, bed) + xy
         if (w.media.has(id)) continue
-        columns[xy] = {
-          dry: true,
-          xy,
-          id,
-          cap: cellVolume(w, id),
-          bed,
-          level: bed,
-          fluid: c.fluid,
-          key: c.key,
-          delta: 0,
-          slow: false,
-          linked: 0,
-        }
+        r.add(xy, id, cellVolume(w, id), bed, bed, c.fluid!, c.key, true)
       }
     }
-  const contacts: number[] = []
-  const r = { revision: s.revision, columns, active, fringe, contacts }
+  }
   cache.set(s, r)
   // Project last step's waterfall onto the receiving column before
   // evaluating any outgoing faces. This is independent of iteration order.
@@ -419,7 +475,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     const src = columns[q > 0 ? xy : other],
       dst = columns[q > 0 ? other : xy]
     if (!src || !dst || dst.dry || src.bed <= dst.level || !matches(src, dst)) continue
-    const flux = Math.abs(q) * mobility(src.fluid.viscosity)
+    const flux = Math.abs(q) * mobility(src.fluid!.viscosity)
     dst.impact = (dst.impact ?? 0) + landingHead(flux, src.bed - dst.level)
   }
   function flow(a: Column, b: Column, d: 1 | 2) {
@@ -459,7 +515,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     }
     const sign = velocity > 0 ? 1 : -1
     const dst = velocity > 0 ? b : a
-    const speed = mobility(src.fluid.viscosity)
+    const speed = mobility(src.fluid!.viscosity)
     const n = (transfer(velocity * speed, available, dt) * src.cap * width) / depth
     if (n < 1e-8) return
     next.set(key, (sign * n) / (src.cap * dt * speed))
@@ -473,9 +529,11 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
   }
   // Stable row-major graph, one signed flux per edge. The bounded
   // coefficient shares capacity between all four simultaneous neighbours.
-  for (const c of columns)
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i]
     if (c && !c.slow) {
-      for (const d of [1, 2] as const) {
+      for (let side = 1; side <= 2; side++) {
+        const d = side as 1 | 2
         const xy = neighbors[4 * c.xy + d]!
         if (xy < 0) continue
         const near = columns[xy]
@@ -486,11 +544,13 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
         }
       }
     }
-  for (const c of columns)
+  }
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i]
     if (c && !c.slow && c.current) {
-      if (c.delta || c.incoming) resize(s, c)
+      if (c.delta || c.incoming?.count) resize(s, c)
       const at =
-        c.fluid.liters + c.delta > c.cap && !c.dry
+        c.fluid!.liters + c.delta > c.cap && !c.dry
           ? adjacent(s, c.id, UP)
           : s.liquids.has(c.id)
             ? c.id
@@ -498,17 +558,18 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       s.currents.set(at, c.current)
       s.flows.set(at, c.delta / dt)
     }
-  for (const id of s.liquids.keys()) {
+  }
+  s.liquids.forEach((_cell, id) => {
     const c = columns[id % AREA]
     if (!c || c.slow) {
       active.push(id)
-      continue
+      return
     }
     // Merging the pressure solve does not suspend desorption, heat
     // exchange or phase changes on a non-uniform exposed surface.
-    if ((c.variable || c.incoming) && !s.liquids.has(adjacent(s, id, UP))) contacts.push(id)
+    if ((c.variable || c.incoming?.count) && !s.liquids.has(adjacent(s, id, UP))) contacts.push(id)
     // Four shared faces leave no edge for the detailed solver.
-    if (c.linked === 4) continue
+    if (c.linked === 4) return
     for (let d = 0; d < 4; d++) {
       const other = neighbors[4 * c.xy + d]!
       if (other >= 0 && !matches(c, columns[other]) && !solid(w, id - c.xy + other)) {
@@ -516,7 +577,8 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
         break
       }
     }
-  }
+  })
+  r.finish()
   return r
 }
 

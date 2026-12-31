@@ -28,9 +28,33 @@ export function setLayers(s: Space, id: number, layers: LiquidLayer[]) {
   s.liquids.set(id, { liters, layers: layers.sort(byDensity) })
 }
 
-export function replaceLayer(s: Space, id: number, old: LiquidLayer, fluids: Amounts, temp: number) {
-  const before = s.liquids.get(id)?.layers
-  const layers = !before || (before.length === 1 && before[0] === old) ? [] : before.filter((l) => l !== old)
+export function replaceLayer(
+  s: Space,
+  id: number,
+  old: LiquidLayer,
+  fluids: Amounts,
+  temp: number,
+  privateLayer = false,
+) {
+  const original = s.liquids.get(id)
+  const before = original?.layers
+  if (!before || (before.length === 1 && before[0] === old)) {
+    for (const key in fluids)
+      if (Object.hasOwn(fluids, key)) {
+        // The only mutable case is a private intermediate created during
+        // this very contact. Shared parcels always supply a fresh map.
+        if (privateLayer && original && old.fluids === fluids) {
+          original.liters = layer(fluids, temp, old).liters
+          return
+        }
+        const parcel = layer(fluids, temp)
+        s.liquids.set(id, { liters: parcel.liters, layers: [parcel] })
+        return
+      }
+    s.liquids.delete(id)
+    return
+  }
+  const layers = before.filter((l) => l !== old)
   for (const key in fluids) {
     if (Object.hasOwn(fluids, key)) {
       layers.push(layer(fluids, temp))

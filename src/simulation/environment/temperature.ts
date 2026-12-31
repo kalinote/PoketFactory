@@ -114,6 +114,10 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   return terrain
 }
 
+// Only active row bands get a destination. No scratch row is assigned to
+// envTempGrid, which remains the authoritative JS number grid for saves.
+const workingRows = new WeakMap<GameState['world'], Float64Array[]>()
+
 // Read both endpoints from the previous frame. Accumulation order is right,
 // then down, once for each shared edge of two adjacent tiles.
 function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerrain, mask: Int32Array) {
@@ -123,7 +127,14 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   const current = game.world.envTempGrid
   const boost = game.world.envWindBoost
   const globalWind = game.world.atmosphere.map.wind
-  const next = current.map((row, y) => (mask[Math.floor(y / EDGE)] ? row.slice() : row))
+  let rows = workingRows.get(game.world)
+  if (!rows) workingRows.set(game.world, (rows = []))
+  const next = rows
+  for (let y = 0; y < ROWS; y++)
+    if (mask[Math.floor(y / EDGE)]) {
+      const row = (next[y] ??= new Float64Array(COLS))
+      row.set(current[y]!)
+    }
 
   function exchange(x: number, y: number, nx: number, ny: number) {
     const delta = current[ny]![nx]! - current[y]![x]!
@@ -139,7 +150,7 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
     const factor = wind ? transfer(0.42 * (wet ? 1.25 : 1) * (1 + 1.6 * wind)) : wet ? waterFactor : airFactor
     const q = factor * delta * Math.min(capA, capB)
     next[y]![x]! += q / capA
-    next[ny]![nx]! -= q / capB
+    if (mask[Math.floor(ny / EDGE)]) next[ny]![nx]! -= q / capB
   }
 
   for (let y = 0; y < ROWS; y++) {

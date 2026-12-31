@@ -52,7 +52,7 @@ export function scaleMixture(map: Amounts, scale: number) {
   return out
 }
 
-export function airProperties(fractions: Amounts) {
+function properties(fractions: Amounts, out: Pick<AirSample, 'capacity' | 'density'>) {
   let mass = 0,
     capacity = 0
   for (const key in fractions) {
@@ -62,7 +62,13 @@ export function airProperties(fractions: Amounts) {
     mass += density
     capacity += density * 1000 * f.cp
   }
-  return { fractions, mass, capacity }
+  out.density = mass
+  out.capacity = capacity
+}
+export function airProperties(fractions: Amounts) {
+  const props = { fractions, density: 0, capacity: 0 }
+  properties(fractions, props)
+  return props
 }
 
 export function readAir(
@@ -71,6 +77,8 @@ export function readAir(
   background = false,
   base?: ReturnType<typeof airProperties>,
   volume?: number,
+  // Only pass private scratch storage whose previous sample is no longer in use.
+  reuse?: AirSample,
 ): AirSample {
   const space = column(game, id)
   const p = background ? undefined : game.world.media.get(id)
@@ -86,18 +94,24 @@ export function readAir(
     p?.amountSL ?? (spatial ? volumeL * (space.amountSL / space.volumeL) : space.amountSL / layers)
   const temp = p?.tempC ?? space.tempC
   const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
-  const { mass, capacity } = base && base.fractions === fractions ? base : airProperties(fractions)
-  return {
-    id,
-    space,
-    fractions,
-    amountSL,
-    volumeL,
-    temp,
-    capacity: amountSL * (0.15 * capacity),
-    density: volumeL ? (mass * 1000 * amountSL) / volumeL : 0,
-    pressure: gasPressure(amountSL, volumeL, temp),
+  const pressure = gasPressure(amountSL, volumeL, temp)
+  const out = reuse ?? { id, space, fractions, amountSL, volumeL, temp, capacity: 0, density: 0, pressure }
+  if (reuse) {
+    out.id = id
+    out.space = space
+    out.fractions = fractions
+    out.amountSL = amountSL
+    out.volumeL = volumeL
+    out.temp = temp
+    out.pressure = pressure
   }
+  if (base && base.fractions === fractions) {
+    out.capacity = base.capacity
+    out.density = base.density
+  } else properties(fractions, out)
+  out.capacity = amountSL * (0.15 * out.capacity)
+  out.density = volumeL ? (out.density * 1000 * amountSL) / volumeL : 0
+  return out
 }
 
 export function sampleAir(game: GameState, x: number, y: number, layer: AirLayer = 0) {
@@ -141,7 +155,13 @@ export function commitAirStock(game: GameState, id: number, stock: Amounts, temp
     if (n > 0 && inv > 0) stock[key] = n * inv
     else delete stock[key]
   }
-  storeAir(game, id, amount, stock, temp)
+  // If this is the private parcel installed earlier by this contact,
+  // preserve its allocation and the original normalisation arithmetic.
+  const parcel = game.world.media.get(id)
+  if (amount > 0 && parcel?.fractions === stock) {
+    parcel.amountSL = amount
+    parcel.tempC = Math.min(4000, Math.max(-273, temp))
+  } else storeAir(game, id, amount, stock, temp)
 }
 
 export function airEvent(game: GameState, id: number, action: AirEvent['action'], amount: number) {

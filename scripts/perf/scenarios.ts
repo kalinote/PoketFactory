@@ -159,13 +159,15 @@ export function fixture(name: string) {
   } else if (name === 'reflux') {
     g = workshopColumn(drySite())
     observe(g)
-  } else if (name === 'control') {
+  } else if (name === 'control' || name === 'control-upper') {
     g = drySite()
     const v = place(g, -1, 0, 0, 'valve')
-    const b = place(g, 0, -1, 0, 'tank')
+    const height = name === 'control-upper' ? 1 : 0
+    if (height) build(g, shell(at(0, -1), 1, 1, 1))
+    const b = place(g, 0, -1, height, 'tank')
     if (v.type !== 'valve' || b.type !== 'tank') throw Error(name)
     b.fluids = { water: 500 }
-    const p = { ...siteOf(at(0, -1)), kind: 'device' as const }
+    const p = { ...siteOf(at(0, -1, height)), kind: 'device' as const }
     const sensor = {
       x: p.x,
       y: p.y,
@@ -181,6 +183,14 @@ export function fixture(name: string) {
       { id: 2, op: 'delay', inputs: [1], seconds: 5 },
     ]
     v.control = { ...sensor, logic: 2 }
+  } else if (name === 'wake') {
+    g = drySite()
+    const a = at(1)
+    build(g, shell(a, 2, 1, 1, 'insulated'))
+    for (const id of [a, a + 1]) addLiquid(g.world.space, id, { water: 920 }, 25)
+    send(90, { op: 'add', cell: a, volume: 100 })
+    send(241, { op: 'heat', cell: a, temp: 108 })
+    send(361, { op: 'breach', faces: [[a, 3]] })
   } else if (name === 'reaction') {
     g = drySite()
     const c = charge('coal')!
@@ -192,10 +202,24 @@ export function fixture(name: string) {
     measureReactions(g, at())
     send(7, { op: 'gate', id: at(), opening: 1 })
     send(151, { op: 'gate', id: at(), opening: 0 })
-  } else if (name === 'thermal' || name === 'air' || name === 'edge' || name === 'interior') {
+  } else if (
+    name === 'thermal' ||
+    name === 'air' ||
+    name === 'edge' ||
+    name === 'interior' ||
+    name === 'edge-upper' ||
+    name === 'thermal-upper'
+  ) {
     g = drySite()
-    const edge = name === 'edge' || name === 'interior'
-    const a = at(name === 'edge' ? 1 : 0),
+    const edge = name.startsWith('edge') || name === 'interior'
+    const height = name.endsWith('-upper') ? 1 : 0
+    const x = name.startsWith('edge') ? 1 : 0
+    if (height)
+      build(
+        g,
+        shell(at(x), 2, 1, 1).filter((p) => p.dir !== 4),
+      )
+    const a = at(x, 0, height),
       b = a + 1
     build(g, [...shell(a, 2, 1, 1, 'insulated'), panel(a, 1, 'valve', edge ? 0 : 1, 0.25)])
     if (name === 'air') {
@@ -221,3 +245,7 @@ export function balance(g: GameState) {
   const ids = new Set([...w.media.keys(), ...s.liquids.keys(), ...s.deposits.keys(), ...s.grains.keys()])
   return spatialBalance(g, ids)
 }
+
+export { churn } from './lifecycle'
+
+export { accounts, residual } from './accounts'

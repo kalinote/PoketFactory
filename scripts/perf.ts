@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { Session } from 'node:inspector/promises'
 import { PerformanceObserver } from 'node:perf_hooks'
 import { deserialize, serialize } from 'node:v8'
+import { WakeLog } from './perf/wake.ts'
 import { engine } from './perf/loader.ts'
 import { identical, receipts, state } from './perf/compare.ts'
 import type { GameEvent, GameState } from '@/core/types/game'
@@ -24,6 +25,11 @@ const seconds = Number(options.WALL_SECONDS ?? 0)
 const preheat = Number(options.WARM_SECONDS ?? 0)
 if (!(seconds >= 0 && preheat >= 0 && Number.isFinite(seconds + preheat)) || (mode !== 'measure' && seconds))
   throw Error('use WALL_SECONDS and WARM_SECONDS for measurement only')
+if (options.PERF_WAKE === '1' && mode !== 'compare')
+  throw Error('wake logging is only available during comparisons')
+const paired = options.PERF_PAIR
+if (paired && (mode !== 'measure' || !/^[a-z0-9-]+$/.test(paired) || scenes.length !== 1 || options.PERF_REF))
+  throw Error('use PERF_PAIR with one measured scene and one engine')
 const seed = Number(options.SEED ?? 462)
 const speed = Number(options.SPEED ?? 1)
 if (speed !== 1 && speed !== 2) throw Error('speed must be 1 or 2')
@@ -52,6 +58,7 @@ console.log(
     out,
     revisions: [revision(reference), revision(root)],
     os: platform() + ' ' + release(),
+    offset: Number(options.PERF_OFFSET ?? 0),
     coldEvery: Number(options.PERF_COLD ?? 0),
     input: options.PERF_INPUT,
     cache: options.PERF_CACHE,
@@ -65,6 +72,7 @@ console.log(
     warm,
     seconds,
     preheat,
+    paired,
     edge: options.PERF_EDGE ?? 8,
     seed,
     speed,
@@ -115,8 +123,9 @@ function attach(api: Engine, g: GameState) {
   return { g, events, draws: () => draws }
 }
 function scene(api: Engine, name: string) {
-  // Optional checkpoint only for timing runs. Equality tests build both sides independently.
-  if (options.PERF_INPUT && mode === 'compare') {
+  // By default both fixtures are built independently. PERF_INPUT reuses
+  // an A/A-verified recording and still decodes a fresh graph per run.
+  if (options.PERF_INPUT) {
     const data = deserialize(readFileSync(join(options.PERF_INPUT, name + '.input'))) as {
       initial: GameState
       commands: Command[]
@@ -144,6 +153,8 @@ function advance(api: Engine, part: ReturnType<typeof scene>, n: number) {
 }
 
 function compare(name: string) {
+  const wake = options.PERF_WAKE === '1' ? new WakeLog() : undefined
+  if (wake) Object.assign(globalThis, { __perfWake: wake })
   const a = scene(ref!, name),
     b = scene(run, name)
   const initial = state(a.g)
@@ -151,7 +162,16 @@ function compare(name: string) {
   identical(initial, state(b.g), 0, 'initial')
   writeFileSync(join(out, name + '.input'), serialize({ initial, seed, commands: a.commands }))
   const first = ref!.balance(a.g)
+  const opening = ref!.accounts(a.g)
+  identical(opening, run.accounts(b.g), 0, 'initial regional balance')
   const traces: {
+    domains: number
+    external: ReturnType<Engine['accounts']>['external']
+    generated: ReturnType<Engine['accounts']>['generated']
+    residual: ReturnType<Engine['residual']>
+    deviceStock: ReturnType<Engine['accounts']>['devices']
+    heatExchange: number
+    reactionHeat: number
     step: number
     active: number
     events: string[]
@@ -159,10 +179,22 @@ function compare(name: string) {
     heat: number
     ledger: object
   }[] = []
-  const timeline = (g: GameState, n: number, events: GameEvent[]) => {
+  const timeline = (g: GameState, other: GameState, n: number, events: GameEvent[]) => {
+    const record = ref!.accounts(g)
+    const witness = run.accounts(other)
+    identical(record, witness, n, 'regional balance / boundaries')
+    const residual = ref!.residual(opening, record)
+    identical(residual, run.residual(opening, witness), n, 'heat and species residuals')
     const { moles, heat } = ref!.balance(g)
     traces.push({
       step: n,
+      residual,
+      domains: record.domains.length,
+      external: record.external,
+      generated: record.generated,
+      deviceStock: record.devices,
+      heatExchange: record.boundaryHeat,
+      reactionHeat: record.reactionHeat,
       events: events.map((e) => e.type),
       active: g.world.space.active,
       moles,
@@ -178,7 +210,8 @@ function compare(name: string) {
     const clock = run.createFrameClock(),
       otherClock = ref!.createFrameClock()
     let due = 0,
-      frame = 0
+      frame = 0,
+      afterEvent = false
     for (let step = 1; step <= end; step++) {
       while (!due) {
         const runtime = { speedMult: speed as 1 | 2, paused: false }
@@ -191,6 +224,7 @@ function compare(name: string) {
       advance(ref!, left, step)
       if (options.PERF_COLD && step % Number(options.PERF_COLD) === 0)
         Object.assign(right.g, structuredClone(state(right.g)))
+      wake?.begin(step, right.commands)
       advance(run, right, step)
       const changed =
         left.events.some((e) => e.type !== 'tick') ||
@@ -199,10 +233,10 @@ function compare(name: string) {
         identical(left.events, right.events, step, 'events')
         identical(left.draws(), right.draws(), step, 'RNG calls')
         identical(receipts(left.g), receipts(right.g), step, 'receipts')
-        if (step >= from && (step % interval === 0 || step === end || changed)) {
+        if (step >= from && (step % interval === 0 || step === end || changed || afterEvent)) {
           identical(state(left.g), state(right.g), step, 'world')
           checks++
-          if (step % 30 === 0 || step === end) timeline(left.g, step, left.events)
+          if (step % 30 === 0 || step === end) timeline(left.g, right.g, step, left.events)
         }
       } catch (error) {
         if (interval === 1) throw error
@@ -210,11 +244,13 @@ function compare(name: string) {
         pair(scene(ref!, name), scene(run, name), 1, Math.max(1, step - interval))
         throw error
       }
+      afterEvent = changed
       eventCount += left.events.length
       left.events.length = right.events.length = 0
     }
   }
   pair(a, b, every)
+  if (wake) writeFileSync(join(out, name + '.wake.json'), JSON.stringify(wake.events))
   writeFileSync(join(out, name + '.trace.json'), JSON.stringify(traces))
   const final = ref!.balance(a.g)
   identical(final, run.balance(b.g), count, 'spatial moles & enthalpy')
@@ -347,7 +383,9 @@ for (const name of scenes) {
     for (let i = 0; i < rounds; i++) {
       const variants: [string, Engine][] = [['b', run]]
       if (ref && mode === 'measure') variants.push(['a', ref])
+      if (paired) variants.push(['a', run])
       if (!(i % 2)) variants.reverse()
-      for (const [key, api] of variants) console.log(JSON.stringify(await measure(api, name, i, key)))
+      for (const [key, api] of variants)
+        console.log(JSON.stringify(await measure(api, paired && key === 'a' ? paired : name, i, key)))
     }
 }

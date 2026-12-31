@@ -38,7 +38,7 @@ export function mobility(viscosity: number) {
   return Math.min(2, 1 / Math.sqrt(viscosity))
 }
 
-export function layer(fluids: Amounts, temp: number): LiquidLayer {
+export function layer(fluids: Amounts, temp: number, reuse?: LiquidLayer): LiquidLayer {
   // Validate and accumulate in insertion order, as hydraulic and
   // mixtureCapacity do. Only the grouping of *different* liquids below
   // needs a canonical key order, never this homogeneous parcel.
@@ -63,6 +63,17 @@ export function layer(fluids: Amounts, temp: number): LiquidLayer {
     heat += componentHeat(n, f)
   }
   if (!group) throw Error('空液层或温度无效')
+  if (reuse) {
+    reuse.group = group
+    reuse.fluids = fluids
+    reuse.temp = temp
+    reuse.liters = liters
+    reuse.density = mass / liters
+    reuse.viscosity = viscosity / liters
+    reuse.conductivity = conductivity / liters
+    reuse.capacity = heat * FLUID_HEAT_SCALE
+    return reuse
+  }
   return {
     group,
     fluids,
@@ -82,8 +93,30 @@ export function liquidLayers(map: Amounts, temp: number) {
       n = map[key]!
     return n > 0 && FLUIDS[key]?.kind === 'liquid' ? [layer({ [key]: n }, temp)] : []
   }
+  // Two components are frequent on a condensing surface. Preserve the
+  // same UTF-16 order as Array.sort and avoid a sort buffer and group map
+  // when the parcel is known to be a single miscibility group.
+  if (keys.length === 2) {
+    const a = keys[0]!,
+      b = keys[1]!
+    if (a > b) {
+      keys[0] = b
+      keys[1] = a
+    }
+    if (
+      map[a]! > 0 &&
+      map[b]! > 0 &&
+      FLUIDS[a]?.kind === 'liquid' &&
+      FLUIDS[b]?.kind === 'liquid' &&
+      groupOf(a) === groupOf(b)
+    ) {
+      const first = keys[0]!,
+        second = keys[1]!
+      return [layer({ [first]: map[first]!, [second]: map[second]! }, temp)]
+    }
+  } else keys.sort()
   const grouped = new Map<string, Amounts>()
-  for (const key of keys.sort()) {
+  for (const key of keys) {
     const n = map[key]!
     if (!(n > 0) || FLUIDS[key]?.kind !== 'liquid') continue
     const group = groupOf(key)
