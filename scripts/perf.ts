@@ -8,6 +8,7 @@ import { Session } from 'node:inspector/promises'
 import { PerformanceObserver } from 'node:perf_hooks'
 import { deserialize, serialize } from 'node:v8'
 import { WakeLog } from './perf/wake.ts'
+import { ReactionLog } from './perf/reactions.ts'
 import { engine } from './perf/loader.ts'
 import { identical, receipts, state } from './perf/compare.ts'
 import type { GameEvent, GameState } from '@/core/types/game'
@@ -26,8 +27,8 @@ const seconds = Number(options.WALL_SECONDS ?? 0)
 const preheat = Number(options.WARM_SECONDS ?? 0)
 if (!(seconds >= 0 && preheat >= 0 && Number.isFinite(seconds + preheat)) || (mode !== 'measure' && seconds))
   throw Error('use WALL_SECONDS and WARM_SECONDS for measurement only')
-if (options.PERF_WAKE === '1' && mode !== 'compare')
-  throw Error('wake logging is only available during comparisons')
+if ((options.PERF_WAKE === '1' || options.PERF_REACTIONS === '1') && mode !== 'compare')
+  throw Error('visit and reaction logging is only available during comparisons')
 const paired = options.PERF_PAIR
 if (paired && (mode !== 'measure' || !/^[a-z0-9-]+$/.test(paired) || scenes.length !== 1 || options.PERF_REF))
   throw Error('use PERF_PAIR with one measured scene and one engine')
@@ -156,6 +157,8 @@ function advance(api: Engine, part: ReturnType<typeof scene>, n: number) {
 }
 
 function compare(name: string) {
+  const chemistry = options.PERF_REACTIONS === '1' ? new ReactionLog() : undefined
+  if (chemistry) Object.assign(globalThis, { __perfReact: chemistry })
   const wake = options.PERF_WAKE === '1' ? new WakeLog() : undefined
   if (wake) Object.assign(globalThis, { __perfWake: wake })
   const a = scene(ref!, name),
@@ -168,6 +171,7 @@ function compare(name: string) {
   const opening = ref!.accounts(a.g)
   identical(opening, run.accounts(b.g), 0, 'initial regional balance')
   const traces: {
+    allCells?: ReturnType<ReactionLog['read']>
     domains: number
     external: ReturnType<Engine['accounts']>['external']
     generated: ReturnType<Engine['accounts']>['generated']
@@ -192,6 +196,7 @@ function compare(name: string) {
     traces.push({
       step: n,
       residual,
+      allCells: chemistry?.read(residual, opening, record),
       domains: record.domains.length,
       external: record.external,
       generated: record.generated,
@@ -224,6 +229,7 @@ function compare(name: string) {
         due = batch.steps
       }
       due--
+      chemistry?.begin()
       wake?.begin(step, right.commands)
       advance(ref!, left, step)
       if (options.PERF_COLD && step % Number(options.PERF_COLD) === 0)
@@ -233,6 +239,7 @@ function compare(name: string) {
         left.events.some((e) => e.type !== 'tick') ||
         left.commands.some((c) => c.step === step || c.step === step + 1)
       try {
+        chemistry?.end(step)
         wake?.end()
         identical(left.events, right.events, step, 'events')
         identical(left.draws(), right.draws(), step, 'RNG calls')
@@ -257,6 +264,7 @@ function compare(name: string) {
     }
   }
   pair(a, b, every)
+  if (chemistry) writeFileSync(join(out, name + '.reactions.json'), JSON.stringify(chemistry.entries))
   if (wake) {
     writeFileSync(join(out, name + '.wake.json'), JSON.stringify(wake.events))
     writeFileSync(join(out, name + '.visits.json'), JSON.stringify(wake.counts))

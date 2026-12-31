@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { identical, state } from '../../scripts/perf/compare'
 import { WakeLog } from '../../scripts/perf/wake'
+import { elements, ReactionLog } from '../../scripts/perf/reactions'
 import { decode, encode } from '../../scripts/perf/portable'
 import { accounts, residual, fixture, auditCommand, step as simulate } from '../../scripts/perf/scenarios'
 import { at } from '../../scripts/z-labs'
@@ -160,5 +161,37 @@ test('分区观测分开核对请求、唯一面和未变化的重复访问', ()
     duplicates: 1,
     unchangedRegions: 1,
     revisitedCells: ids.length,
+  })
+})
+
+test('反应账单独核对各格，扣去仪表增量，不重复扣存档已有的进度和基准焓', () => {
+  const log = new ReactionLog()
+  const defs = { a: { formula: 'X₂' }, b: { formula: 'X' } }
+  const row = { cell: 1, rule: 'split', extent: 1, nu: { a: -1, b: 2 }, heat: -3, reference: 2 }
+  log.begin()
+  for (const side of ['a', 'b'] as const) {
+    log.record(side, row, defs)
+    log.record(side, { ...row, cell: 2 }, defs)
+  }
+  log.end(1)
+  const actual = log.read(
+    { moles: { a: -1, b: 2 }, heat: 1 },
+    { generated: { a: -3, b: 6 }, reactionHeat: -9 },
+    { generated: { a: -4, b: 8 }, reactionHeat: -12 },
+  )
+  expect(actual).toMatchObject({
+    generated: { a: -2, b: 4 },
+    heat: -6,
+    reference: 4,
+    chemistryElements: { result: { X: 0 }, unknown: [] },
+    residual: { moles: { a: 0, b: 0 }, heat: 4, afterReference: 0 },
+  })
+  log.begin()
+  log.record('a', row, defs)
+  log.record('b', { ...row, cell: 2 }, defs)
+  expect(() => log.end(2)).toThrow('step 2 / all-cell reaction progress')
+  expect(elements({ m: 1, t: 2, u: 1 }, { m: { formula: 'X₂XY10' }, t: { formula: 'X/Y' } })).toEqual({
+    result: { X: 3, Y: 10 },
+    unknown: ['t', 'u'],
   })
 })

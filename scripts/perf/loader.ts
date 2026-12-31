@@ -163,6 +163,25 @@ export async function engine(
             if (!code.includes('14 + x')) throw Error('unknown lab origin')
             return code.replaceAll('14 + x', String(14 + offset) + ' + x')
           }
+          if (process.env.PERF_REACTIONS === '1' && id.endsWith('/space/chemistry.ts')) {
+            // Reuse the same source expression for the reference enthalpy
+            // change of each unmetered batch. Signed reaction heat stays
+            // separate. Products and the UI meter are never modified.
+            const marker = '    row.rate = extent / dt'
+            const begin = code.indexOf('      const solidH = ')
+            const end = code.indexOf('      count(s.chemistry.reference, key,')
+            if (!code.includes(marker) || begin < 0 || end <= begin) throw Error('unknown chemistry meter')
+            const probe =
+              marker +
+              '\n    {\n' +
+              code.slice(begin, end) +
+              '      globalThis.__perfReact.record("' +
+              tag +
+              '",{cell:id,rule:r.id,extent,nu:p.nu,heat:row.heat,reference:batches*scale*reference},measuredSpecies)\n    }'
+            return (
+              "import { SUBSTANCES as measuredSpecies } from '@/data/species'\n" + code.replace(marker, probe)
+            )
+          }
           if (process.env.PERF_WAKE === '1' && id.endsWith('/space/liquid.ts')) {
             const marker = '  for (const id of ids) for (const d of DIRECTIONS) link(id, d)'
             // Count only cells actually handed to the three traversals.
