@@ -265,6 +265,7 @@ try {
                   'transferred',
                   'latency',
                   'queue',
+                  'inFlight',
                   'count',
                 ] as const
               ).map((k) => [k, summary(raw.packets.filter((m) => m.count > 0).map((m) => m[k]))]),

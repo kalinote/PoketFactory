@@ -5,7 +5,7 @@ import { displayReadings } from '@/simulation/space/chemistry'
 import { stepSimulation } from '@/simulation/step'
 import { atLevel } from '@/world/space/levels'
 import { Projector } from './projection'
-import type { Request, Answer, Accepted, Edit, Receipt } from './protocol'
+import { stepsOf, type Request, type Answer, type Accepted, type Edit, type Receipt } from './protocol'
 
 interface Checkpoint {
   seq: number
@@ -65,6 +65,7 @@ export class Kernel {
   private world = -1
   private last?: Checkpoint
   private pending?: Checkpoint
+  private earlier?: Checkpoint
   private model?: GameState
   private projector?: Projector
   private random = randomStream(0)
@@ -98,8 +99,18 @@ export class Kernel {
     if (req.kind === 'open' || req.kind === 'edit') {
       let order: number
       if (req.kind === 'edit') {
-        const base =
-          req.discard === undefined ? this.last : req.discard === this.last?.seq ? this.pending : undefined
+        // Only unacknowledged advances can be superseded, never edits.
+        // A clock-only message cannot restore a superseded branch.
+        let base = this.last
+        if (req.discard !== undefined) {
+          if (!req.state) return { ...header, kind: 'rejected', reason: 'checkpoint' }
+          base =
+            req.discard === this.last?.seq
+              ? this.pending
+              : req.discard === this.pending?.seq
+                ? this.earlier
+                : undefined
+        }
         if (!base || base.step !== target) return { ...header, kind: 'rejected', reason: 'step' }
         const checked = certify(base, req)
         if (!checked) return { ...header, kind: 'rejected', reason: 'order' }
@@ -120,32 +131,41 @@ export class Kernel {
         this.model.runtime.speedMult = req.clock.speedMult
       }
       this.last = checkpoint(this.model, target, seq, order)
-      this.pending = undefined
-    } else {
+      this.earlier = this.pending = undefined
+    }
+    const batch = stepsOf(req)
+    if (batch) {
       const model = this.model!,
         last = this.last!
-      if (target !== last.step || !Number.isSafeInteger(req.count) || req.count <= 0 || req.count > 12)
+      if (
+        (req.kind === 'edit' && model.runtime.paused) ||
+        target !== last.step ||
+        !Number.isSafeInteger(batch.count) ||
+        batch.count <= 0 ||
+        batch.count > 12
+      )
         return { ...header, kind: 'rejected', reason: 'step' }
-      const view = atLevel(model, req.level)
-      model.runtime.speedMult = req.speed
+      const view = atLevel(model, batch.level)
+      model.runtime.speedMult = batch.speed
       model.runtime.paused = false
       view.emit = (event) => result.events.push({ step: result.step, event })
       const started = performance.now()
-      for (let i = 0; i < req.count; i++) {
+      for (let i = 0; i < batch.count; i++) {
         result.step++
         stepSimulation(view, FIXED_SIM_DT)
       }
       view.emit = () => {}
       result.compute = performance.now() - started
+      this.earlier = this.pending
       this.pending = last
       this.last = checkpoint(model, result.step, seq, last.lastOrder)
       if (this.projector) {
         const encode = performance.now()
-        result.delta = this.projector.publish(model, req.buffer)
+        result.delta = this.projector.publish(model, batch.buffer)
         result.encode = performance.now() - encode
       }
     }
-    result.lastOrder = this.last.lastOrder
+    result.lastOrder = this.last!.lastOrder
     result.cursor = this.random.cursor()
     return result
   }

@@ -4,6 +4,7 @@ import { Kernel, certify, checkpoint } from './kernel'
 import { applyDelta } from './projection'
 import {
   snapshot,
+  stepsOf,
   type Accepted,
   type Answer,
   type Endpoint,
@@ -27,6 +28,7 @@ export interface Metrics {
   transferred: number
   latency: number
   queue: number
+  inFlight: number
   age: number
 }
 interface Options {
@@ -47,9 +49,8 @@ type Queued = Order & { since: number }
 // delivery before touching the recovery replica or emitting side effects.
 function complete(req: Request, reply: Accepted) {
   if (!Number.isFinite(reply.cursor)) return false
-  if (req.kind !== 'advance')
-    return !reply.events.length && reply.receipts.length === (req.kind === 'edit' ? req.orders.length : 0)
-  if (reply.receipts.length) return false
+  if (reply.receipts.length !== (req.kind === 'edit' ? req.orders.length : 0)) return false
+  if (!stepsOf(req)) return !reply.events.length
   let next = req.target + 1
   for (const { step, event } of reply.events) {
     if (step !== next) return false
@@ -58,7 +59,8 @@ function complete(req: Request, reply: Accepted) {
   return next === reply.step + 1
 }
 
-// Single outstanding transaction. Unconfirmed advances are speculative:
+// Only two consecutive advances can overlap. Edits and world changes are
+// barriers. Unconfirmed advances are speculative:
 // a gesture always addresses the last displayed, committed step. Only a
 // receipt can publish effects, persist the draft, or advance that step.
 export class SimulationBridge {
@@ -68,14 +70,16 @@ export class SimulationBridge {
   private worker?: Endpoint
   private local?: Kernel
   private flight?: Flight
+  private next?: Flight
+  private rebase?: number
+  private edited = false
   private world = 0
   private seq = 0
   private order = 0
   private confirmedOrder = 0
   private queue: Queued[] = []
-  private discard?: number
   private origin?: GameState['world']['space']
-  private buffer?: ArrayBuffer
+  private readonly buffers: ArrayBuffer[] = []
   private needSave = false
   private replace = false
   private owed = 0
@@ -160,11 +164,14 @@ export class SimulationBridge {
   private open() {
     if (!this.worker && !this.local) this.local = new Kernel(true)
     this.perStep = 0
+    this.rebase = undefined
+    this.edited = false
     this.world++
     this.seq = this.order = this.confirmedOrder = this.owed = this.step = 0
     this.release()
     this.queue.length = 0
-    this.discard = this.buffer = this.flight = undefined
+    this.next = this.flight = undefined
+    this.buffers.length = 0
     this.origin = this.game.world.space
     this.needSave = this.replace = this.blocked = false
     this.paused = this.game.runtime.paused
@@ -233,11 +240,26 @@ export class SimulationBridge {
     }
     if (this.paused !== this.game.runtime.paused) this.edit('clock')
   }
+  // A draft addresses the displayed step. Return only uncommitted clock
+  // credits, ignoring any duplicate or late results for this suffix.
+  private cancelAdvances() {
+    const first = this.flight?.request
+    const second = this.next?.request
+    if (!this.paused) {
+      this.owed += (stepsOf(first)?.count ?? 0) + (stepsOf(second)?.count ?? 0)
+    }
+    this.flight = this.next = undefined
+  }
   private flush() {
-    if (this.stopped || this.blocked || this.flight || this.requested) return
+    if (this.stopped || this.blocked || this.requested) return
+    const first = this.flight?.request
+    if (first && (first.kind !== 'advance' || !this.worker)) return
     if (this.queue.length) {
-      const discard = this.discard
-      this.discard = undefined
+      // Queue the correction immediately behind speculative work. Waiting
+      // for a frame carrying an obsolete snapshot adds a full round trip.
+      const discard = first?.seq ?? this.rebase
+      this.rebase = undefined
+      if (first) this.cancelAdvances()
       const command = {
         kind: 'edit' as const,
         seq: ++this.seq,
@@ -249,32 +271,54 @@ export class SimulationBridge {
       if (discard === undefined && command.orders.every((o) => o.action === 'clock')) {
         const { speedMult, paused } = this.game.runtime
         this.send({ ...command, clock: { speedMult, paused } })
-      } else this.send({ ...command, state: snapshot(this.game), discard })
+      } else {
+        // During continuous editing a fresh draft can keep overtaking
+        // every speculative tick. Once a draft was accepted without any
+        // intervening commit, return earned ticks with the next receipt.
+        // The receipt still records the step *before* those ticks.
+        const after =
+          this.worker &&
+          this.edited &&
+          this.owed &&
+          !this.suspended &&
+          !this.paused &&
+          this.queue.some((o) => o.action !== 'clock')
+            ? this.batch(20)
+            : undefined
+        this.send({ ...command, state: snapshot(this.game), discard, after })
+      }
       return
     }
-    if (this.paused || this.suspended || !this.owed) return
-    // A heavy batch still uses the fixed step. Limit the number of steps
-    // per packet so that the next edit need not wait behind six expensive
-    // floods. Never fast-forward the step counter to catch up.
-    const size = this.worker && this.perStep ? Math.max(1, Math.floor(45 / this.perStep)) : 12
-    const count = Math.min(this.owed, 6 * this.game.runtime.speedMult, size)
-    this.owed -= count
-    const buffer = this.buffer
-    this.buffer = undefined
+    if (this.next || this.paused || this.suspended || !this.owed) return
     this.send({
       kind: 'advance',
       seq: ++this.seq,
       world: this.world,
-      target: this.step,
+      target: this.step + (first?.kind === 'advance' ? first.count : 0),
+      ...this.batch(50),
+    })
+  }
+  private batch(budget: number) {
+    // A heavy batch still uses the fixed step. Limit the number of steps
+    // per packet so that the next edit need not wait behind six expensive
+    // floods. Never fast-forward the step counter to catch up.
+    const size = this.worker && this.perStep ? Math.max(1, Math.round(budget / this.perStep)) : 12
+    const count = Math.min(this.owed, 6 * this.game.runtime.speedMult, size)
+    this.owed -= count
+    // A second packet uses only time already released by the frame
+    // clock. No extrapolation and no independently ticking worker clock.
+    return {
       count,
       level: this.game.world.level,
       speed: this.game.runtime.speedMult,
-      buffer,
-    })
+      buffer: this.buffers.pop(),
+    }
   }
   private send(request: Request) {
     const sent = this.now()
-    this.flight = { request, sent, post: 0 }
+    const flight = { request, sent, post: 0 }
+    if (this.flight) this.next = flight
+    else this.flight = flight
     if (this.local) {
       try {
         this.receive(this.local.execute(request))
@@ -283,9 +327,10 @@ export class SimulationBridge {
       }
     } else {
       try {
-        const transfer = request.kind === 'advance' && request.buffer ? [request.buffer] : []
+        const buffer = stepsOf(request)?.buffer
+        const transfer = buffer ? [buffer] : []
         this.worker!.postMessage(request, transfer)
-        if (this.flight?.request === request) this.flight.post = this.now() - sent
+        flight.post = this.now() - sent
       } catch {
         this.recover()
       }
@@ -297,44 +342,28 @@ export class SimulationBridge {
     const flight = this.flight
     if (!flight || this.world !== reply.world || reply.seq < flight.request.seq) return
     const req = flight.request
+    const batch = stepsOf(req)
     if (
       reply.kind === 'rejected' ||
       !complete(req, reply) ||
       reply.seq !== req.seq ||
       reply.target !== this.step ||
-      reply.step !== this.step + (req.kind === 'advance' ? req.count : 0) ||
+      reply.step !== this.step + (batch?.count ?? 0) ||
       reply.lastOrder !== (req.kind === 'edit' ? req.orders.at(-1)!.id : this.confirmedOrder) ||
-      (req.kind === 'advance' && this.worker && !reply.delta)
+      (batch && this.worker && !reply.delta)
     ) {
       this.recover()
       return
     }
-    this.flight = undefined
     if (req.kind === 'advance' && this.queue.length && this.worker) {
-      this.discard = req.seq
-      if (!this.paused) this.owed += req.count
       this.flush()
       return
     }
+    const second = this.next
+    this.flight = second
+    this.next = undefined
     const now = this.now()
-    if (req.kind === 'advance') {
-      if (reply.delta) {
-        try {
-          applyDelta(this.game, reply.delta)
-        } catch {
-          this.protect()
-          return
-        }
-        const { data } = reply.delta.packet
-        if (data.byteLength * 4 >= data.buffer.byteLength || data.buffer.byteLength <= 65536)
-          this.buffer = data.buffer
-      }
-      const cost = reply.compute / req.count
-      this.perStep = this.perStep ? this.perStep * 0.75 + cost * 0.25 : cost
-      this.step = reply.step
-      this.confirmed = checkpoint(this.game, this.step, this.seq, this.confirmedOrder)
-      this.options.stream.restore(reply.cursor)
-    }
+    if (req.kind === 'advance') this.edited = false
     if (req.kind === 'edit') {
       if (!this.accept(reply.receipts)) return
       this.confirmed = {
@@ -343,20 +372,50 @@ export class SimulationBridge {
         seq: req.seq,
         lastOrder: this.confirmedOrder,
       }
+      this.edited ||= req.orders.some((o) => o.action !== 'clock')
+      if (batch && this.queue.length) {
+        // Another draft arrived during the edit. Keep the paid edit,
+        // supersede only the speculative ticks following its receipt.
+        this.rebase = req.seq
+        if (!this.paused) this.owed += batch.count
+        this.flush()
+        return
+      }
+    }
+    if (batch) {
+      if (reply.delta) {
+        try {
+          applyDelta(this.game, reply.delta)
+        } catch {
+          this.protect()
+          return
+        }
+        const { data } = reply.delta.packet
+        if (
+          this.buffers.length < 2 &&
+          (data.byteLength * 4 >= data.buffer.byteLength || data.buffer.byteLength <= 65536)
+        )
+          this.buffers.push(data.buffer)
+      }
+      const cost = reply.compute / batch.count
+      this.perStep = this.perStep ? this.perStep * 0.75 + cost * 0.25 : cost
+      this.step = reply.step
+      this.confirmed = checkpoint(this.game, this.step, req.seq, this.confirmedOrder)
+      this.options.stream.restore(reply.cursor)
     }
     const elapsed = this.now() - (started ?? now)
     const age = now - this.completedAt
     const transit = reply.delta
       ? Math.max(0, performance.timeOrigin + performance.now() - reply.delta.publishedAt)
       : 0
-    if (req.kind !== 'edit') this.completedAt = this.now() - transit
+    if (batch || req.kind === 'open') this.completedAt = this.now() - transit
     this.publish(reply)
     if (!this.queue.length) this.release()
     this.options.report?.({
       mode: this.mode,
       world: this.world,
       step: this.step,
-      count: req.kind === 'advance' ? req.count : 0,
+      count: batch?.count ?? 0,
       command: this.confirmedOrder,
       compute: reply.compute,
       post: flight.post,
@@ -366,6 +425,7 @@ export class SimulationBridge {
       transferred: reply.delta?.packet.data.buffer.byteLength ?? 0,
       latency: now - flight.sent,
       queue: this.owed,
+      inFlight: batch ? (second ? 2 : 1) : 0,
       age,
     })
     this.flush()
@@ -419,9 +479,10 @@ export class SimulationBridge {
       return
     }
     this.terminate()
-    const req = this.flight?.request
-    if (req?.kind === 'advance' && !this.paused) this.owed += req.count
-    this.flight = this.buffer = this.discard = undefined
+    this.cancelAdvances()
+    this.edited = false
+    this.rebase = undefined
+    this.buffers.length = 0
     if (this.queue.length) {
       const receipts = certify(this.confirmed, {
         kind: 'edit',
@@ -456,7 +517,8 @@ export class SimulationBridge {
     this.blocked = true
     this.queue.length = 0
     this.owed = 0
-    this.flight = undefined
+    this.flight = this.next = undefined
+    this.buffers.length = 0
     this.game.runtime.paused = true
     this.game.runtime.saveStatus = 'protected'
     this.release()

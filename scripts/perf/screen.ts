@@ -285,9 +285,11 @@ async function interact(n: number, speed: 1 | 2, commands: boolean) {
   }
   live = false
   game.runtime.paused = true
+  if (commands && n >= 10 && clock() === started) throw Error('continuous editing starved production')
   return {
     input: raw.input,
     accepted: raw.accepted,
+    packets: raw.packets,
     mode: engine?.mode ?? 'reference',
     steps: Math.round((clock() - started) * 30),
   }

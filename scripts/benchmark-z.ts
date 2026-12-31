@@ -23,8 +23,8 @@ const server = await createServer({
           return code.replace(
             'this.options.report?.(',
             `
-          if(this.mode==='worker' && req.kind==='advance' && globalThis.__times)
-            for(let i=0;i<req.count;i++) globalThis.__times.push(reply.compute/req.count)
+          if(this.mode==='worker' && batch && globalThis.__times)
+            for(let i=0;i<batch.count;i++) globalThis.__times.push(reply.compute/batch.count)
           this.options.report?.(`,
           )
         if (id.endsWith('/src/rendering/renderer.ts'))

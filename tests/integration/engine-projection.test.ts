@@ -100,3 +100,29 @@ test('保持打开的项目跟踪和控制编辑绑定，手动接管写入当�
   control.manual = true
   expect(b.control.manual).toBe(true)
 })
+
+test('六面流量保留方向、侧孔高程、稀疏速度、负零与自定义读数顺序', () => {
+  const speeds = new Array<number>(5)
+  speeds[1] = -0
+  speeds[4] = -2.8
+  const lips = new Array<number>(3)
+  lips[2] = -3
+  const base = { dir: 2 as const, rate: 8, faces: [0, -8, 1e-19, 0, 0, 3], speeds }
+  const cells = [
+    base,
+    { incoming: 1e-21, outgoing: 0, outsideIn: 0, outsideOut: -0, rise: 0, dx: 1, dy: 2 },
+    { ...base, inlets: 4 },
+    { ...base, inlets: 4, lips },
+    { inlets: 4, ...base },
+    { ...base, inlets: undefined },
+    { ...base, sensor: 'probe' },
+    { dir: 2 as const, rate: 1 },
+  ]
+  const out = new Writer()
+  for (const row of cells) out.reading(row)
+  const data = out.finish()
+  expect(data.data[0]).toBe(-4)
+  const reader = new Reader(data)
+  for (const row of cells) identical(row, reader.reading(), 0, 'reading')
+  reader.finish()
+})

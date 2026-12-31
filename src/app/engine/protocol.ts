@@ -41,6 +41,7 @@ export type Edit = Header & {
 } & (
     | {
         state: Snapshot
+        after?: Steps
         // The response to a speculative advance was never committed in the
         // client. Replace only this unacknowledged branch at its exact base.
         discard?: number
@@ -53,14 +54,19 @@ export type Edit = Header & {
         clock: Pick<Snapshot['runtime'], 'speedMult' | 'paused'>
       }
   )
-export type Advance = Header & {
-  kind: 'advance'
+export interface Steps {
   level: number
   count: number
   speed: 1 | 2
   buffer?: ArrayBuffer
 }
+export type Advance = Header & Steps & { kind: 'advance' }
 export type Request = Open | Edit | Advance
+export function stepsOf(request?: Request) {
+  if (request?.kind === 'advance') return request
+  if (request?.kind === 'edit' && request.state) return request.after
+  return undefined
+}
 export type Answer =
   | (Header & {
       kind: 'accepted'

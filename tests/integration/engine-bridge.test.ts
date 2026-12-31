@@ -308,3 +308,103 @@ test('同一提交步反复变速与暂停只传时钟参数，夹杂施工时�
   expect(bridge.mode).toBe('worker')
   expect(receipts).toHaveLength(4)
 })
+
+test.each(['continue', 'build', 'pause', 'lost', 'crash', 'swap'])(
+  '两个待确认批次保持提交顺序，操作只作用于可见步 · %s',
+  async (mode) => {
+    const { game, bridge, wire, saves, events, receipts, stream } = bench()
+    bridge.frame(2)
+    bridge.frame(1)
+    // No third packet may be sent while two snapshots are in transit.
+    bridge.frame(1)
+    expect(wire.requests.map((r) => r.target)).toEqual([0, 2])
+    const first = wire.respond(),
+      second = wire.respond()
+    if (mode === 'build') {
+      expect(placeAt(game, 8, 8, 'solar', 1)).toBe(true)
+      await Promise.resolve()
+    } else if (mode === 'pause') {
+      game.runtime.paused = true
+      bridge.frame(0)
+      await Promise.resolve()
+    }
+    const expected = {
+      ...game,
+      ...structuredClone(state(game)),
+      emit: () => {},
+      random: randomStream(stream.cursor()).draw,
+    }
+    if (mode === 'crash') wire.onerror?.({ preventDefault() {} } as ErrorEvent)
+    if (mode === 'lost') wire.receive(second)
+    if (mode === 'swap') {
+      const g = drySite()
+      g.economy.coins = 245
+      applyCandidate(game, g)
+      wire.receive(first)
+      wire.receive(second)
+      wire.deliver()
+      expect(bridge.step).toBe(0)
+      expect(game.economy.coins).toBe(245)
+      expect(bridge.mode).toBe('worker')
+      return
+    }
+    wire.receive(first)
+    wire.receive(second)
+    if (mode === 'build' || mode === 'pause') {
+      expect(bridge.step).toBe(0)
+      expect(saves).toHaveLength(0)
+      expect(wire.requests[0]).toMatchObject({ kind: 'edit', target: 0, discard: first.seq })
+    }
+    for (let i = 0; wire.requests.length && i < 10; i++) {
+      expect(wire.requests.length).toBeLessThanOrEqual(2)
+      wire.deliver()
+    }
+    const steps = mode === 'pause' ? 0 : 4
+    for (let i = 0; i < steps; i++) stepSimulation(expected, 1 / 30)
+    expect(bridge.mode).toBe(mode === 'crash' || mode === 'lost' ? 'local' : 'worker')
+    expect(bridge.step).toBe(steps)
+    expect(bridge.busy).toBe(false)
+    identical(state(expected), state(game), steps, mode)
+    expect(events.filter((e) => e.type === 'tick')).toHaveLength(steps)
+    expect(saves.length).toBe(mode === 'build' ? 1 : 0)
+    if (mode === 'build') expect(receipts).toEqual([{ id: 1, step: 0, cost: 5000 - game.economy.coins }])
+  },
+)
+
+test.each(['normal', 'more', 'pause', 'crash'])('每帧编辑时仍提交已到期的生产步 · %s', async (mode) => {
+  const { game, bridge, wire, events, receipts, saves } = bench()
+  const start = game.economy.coins
+  expect(placeAt(game, 8, 8, 'solar', 1)).toBe(true)
+  await Promise.resolve()
+  wire.deliver()
+  expect(bridge.step).toBe(0)
+  bridge.frame(1)
+  const old = wire.respond()
+  expect(demolishAt(game, 8, 8)).toBe(true)
+  await Promise.resolve()
+  expect(wire.requests[0]).toMatchObject({ kind: 'edit', after: { count: 1 }, target: 0 })
+  const newer = wire.respond()
+  wire.receive(old)
+  if (mode === 'more') {
+    expect(placeAt(game, 10, 10, 'belt', 1)).toBe(true)
+    await Promise.resolve()
+  } else if (mode === 'pause') {
+    game.runtime.paused = true
+    bridge.frame(0)
+    await Promise.resolve()
+  } else if (mode === 'crash') wire.onerror?.({ preventDefault() {} } as ErrorEvent)
+  wire.receive(newer)
+  if (mode === 'more' || mode === 'pause') {
+    expect(bridge.step).toBe(0)
+    expect(wire.requests[0]).toMatchObject({ kind: 'edit', target: 0, discard: newer.seq })
+    wire.deliver()
+  }
+  const steps = mode === 'pause' ? 0 : 1
+  expect(bridge.step).toBe(steps)
+  expect(events.filter((e) => e.type === 'tick')).toHaveLength(steps)
+  expect(bridge.mode).toBe(mode === 'crash' ? 'local' : 'worker')
+  expect(start - receipts.reduce((sum, r) => sum + r.cost, 0)).toBe(game.economy.coins)
+  expect(receipts.every((r) => r.step === 0)).toBe(true)
+  expect(saves).toHaveLength(2)
+  expect(bridge.busy).toBe(false)
+})

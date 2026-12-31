@@ -11,6 +11,27 @@ export interface Packet {
   data: Float64Array<ArrayBuffer>
   names: string[]
 }
+// The common metric surface reading has a fixed six-face vector. Its
+// optional tail is present in construction order. Other layouts (including
+// non-metric flows and additional instrument fields) keep the tagged path.
+const faceKeys = ['dir', 'rate', 'faces', 'speeds', 'inlets', 'lips']
+function compactFace(row: LiquidCurrent) {
+  if (row.faces?.length !== 6 || !row.speeds) return 0
+  let count = 0
+  for (const k in row) if (faceKeys[count++] !== k) return 0
+  if (count < 4 || (count >= 5 && row.inlets === undefined) || (count === 6 && !row.lips)) return 0
+  return count
+}
+
+// A quiescent air reading still has seven signed quantities, even
+// without a dominant direction. Keep the wire order exact.
+const gasKeys = ['incoming', 'outgoing', 'outsideIn', 'outsideOut', 'rise', 'dx', 'dy']
+function compactAir(row: AirFlow) {
+  let i = 0
+  for (const key in row) if (key !== gasKeys[i++]) return false
+  return i === gasKeys.length
+}
+
 export class Writer {
   private dict = new Map<string, number>()
   private names: string[] = []
@@ -82,7 +103,34 @@ export class Writer {
   }
   // Current/air-flow readings have optional fields. Do not turn the lack
   // of a wet face into a reported speed of zero.
+  private vector(values: number[]) {
+    this.word(values.length)
+    for (let i = 0; i < values.length; i++) this.word(values[i] ?? NaN)
+  }
   reading(row: LiquidCurrent | AirFlow) {
+    if ('dir' in row) {
+      const fields = compactFace(row)
+      if (fields) {
+        this.word(-fields)
+        this.word(row.dir)
+        this.word(row.rate)
+        for (let i = 0; i < 6; i++) this.word(row.faces![i] ?? NaN)
+        this.vector(row.speeds!)
+        if (fields >= 5) this.word(row.inlets!)
+        if (fields === 6) this.vector(row.lips!)
+        return
+      }
+    } else if (compactAir(row)) {
+      this.word(-7)
+      this.word(row.incoming)
+      this.word(row.outgoing)
+      this.word(row.outsideIn)
+      this.word(row.outsideOut)
+      this.word(row.rise)
+      this.word(row.dx)
+      this.word(row.dy)
+      return
+    }
     const pos = this.mark()
     let count = 0
     for (const k in row) {
@@ -97,8 +145,7 @@ export class Writer {
         this.word(this.key(value))
       } else if (value) {
         this.word(key + 2)
-        this.word(value.length)
-        for (let i = 0; i < value.length; i++) this.word(value[i] ?? NaN)
+        this.vector(value)
       } else this.word(key + 3)
     }
     this.set(pos, count)
@@ -134,8 +181,9 @@ export class Reader {
   }
   liquid(): LiquidCell {
     const liters = this.word()
-    const layers: LiquidLayer[] = []
-    for (let i = this.word(); i > 0; i--) {
+    const size = this.word()
+    const layers = new Array<LiquidLayer>(size)
+    for (let i = 0; i < size; i++) {
       const group = this.names[this.word()]!,
         temp = this.word(),
         l = this.word(),
@@ -143,7 +191,7 @@ export class Reader {
         viscosity = this.word(),
         conductivity = this.word(),
         capacity = this.word()
-      layers.push({
+      layers[i] = {
         group,
         fluids: this.amounts(),
         temp,
@@ -152,7 +200,7 @@ export class Reader {
         viscosity,
         conductivity,
         capacity,
-      })
+      }
     }
     return { liters, layers }
   }
@@ -163,9 +211,42 @@ export class Reader {
       ? { fractions: this.amounts(), excess: tempC }
       : { amountSL, fractions: this.amounts(), tempC }
   }
+  private vector(length = this.word()) {
+    const array = new Array<number>(length)
+    for (let i = 0; i < length; i++) {
+      const n = this.word()
+      if (!Number.isNaN(n)) array[i] = n
+    }
+    return array
+  }
   reading<T extends LiquidCurrent | AirFlow>(): T {
+    const fields = this.word()
+    if (fields === -7) {
+      const gas: AirFlow = {
+        incoming: this.word(),
+        outgoing: this.word(),
+        outsideIn: this.word(),
+        outsideOut: this.word(),
+        rise: this.word(),
+        dx: this.word(),
+        dy: this.word(),
+      }
+      return gas as T
+    }
+    if (fields < 0) {
+      if (fields < -6 || fields > -4) throw Error('unknown face layout')
+      const current: LiquidCurrent = {
+        dir: this.word() as LiquidCurrent['dir'],
+        rate: this.word(),
+        faces: this.vector(6),
+        speeds: this.vector(),
+      }
+      if (fields <= -5) current.inlets = this.word()
+      if (fields === -6) current.lips = this.vector()
+      return current as T
+    }
     const obj: Record<string, unknown> = {}
-    for (let i = this.word(); i > 0; i--) {
+    for (let i = fields; i > 0; i--) {
       const tag = this.word(),
         key = this.names[tag >> 2]!
       switch (tag & 3) {
@@ -175,15 +256,9 @@ export class Reader {
         case 1:
           obj[key] = this.names[this.word()]
           break
-        case 2: {
-          const array = new Array<number>(this.word())
-          for (let j = 0; j < array.length; j++) {
-            const n = this.word()
-            if (!Number.isNaN(n)) array[j] = n
-          }
-          obj[key] = array
+        case 2:
+          obj[key] = this.vector()
           break
-        }
         case 3:
           obj[key] = undefined
           break
