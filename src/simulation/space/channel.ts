@@ -438,6 +438,14 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     if (count > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
     if (z !== beds[xy] && !s.liquids.has(adjacent(s, id, DOWN))) dirty[xy] = 1
   })
+  if (!r.used) {
+    // Every wet cell requires the full solve. No open columns can
+    // accept parcels, so there are no surface faces to enumerate.
+    for (const id of s.liquids.keys()) active.push(id)
+    cache.set(s, r)
+    r.finish()
+    return r
+  }
   // A raised free surface spanning the bank needs individual face flows
   // both below and above the datum. Recheck on each step, including undo.
   for (let i = 0; i < r.used; i++) {

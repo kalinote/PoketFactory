@@ -317,12 +317,49 @@ interface DewRequest {
 // x_i = p_i / (p*_i + b), sum(x_i) = 1. Immiscible films are independent.
 function filmActivities(air: AirSample, t: number) {
   // At least two eligible miscible vapours are needed for a shared film.
-  let eligible = 0
+  let first: PhaseRule | undefined,
+    second: PhaseRule | undefined,
+    many = false
   for (const key in air.fractions) {
     const r = vaporRules.get(key)
-    if (r && FLUIDS[r.liquid]?.miscible && ++eligible > 1) break
+    if (!r || !FLUIDS[r.liquid]?.miscible) continue
+    if (!first) first = r
+    else if (!second) second = r
+    else {
+      many = true
+      break
+    }
   }
-  if (eligible < 2) return noActivities
+  if (!first || !second) return noActivities
+  // Two vapours need no group list or closure. Keep both operands in the
+  // gas's insertion order, with exactly the same 32 bisection decisions.
+  if (!many) {
+    const a = FLUIDS[first.gas]!,
+      b = FLUIDS[second.gas]!
+    const p = partialPressure(air, first.gas),
+      q = partialPressure(air, second.gas)
+    if (
+      !p ||
+      !q ||
+      p < (a.triplePBar ?? 0) ||
+      q < (b.triplePBar ?? 0) ||
+      t >= (a.critTempC ?? Infinity) ||
+      t >= (b.critTempC ?? Infinity) ||
+      groupOf(first.liquid) !== groupOf(second.liquid)
+    )
+      return noActivities
+    const sa = saturationBar(first, t),
+      sb = saturationBar(second, t)
+    if (p / sa + q / sb <= 1) return noActivities
+    let lo = 0,
+      hi = p + q
+    for (let step = 0; step < 32; step++) {
+      const mid = (lo + hi) / 2
+      if (p / (sa + mid) + q / (sb + mid) > 1) lo = mid
+      else hi = mid
+    }
+    return { [first.liquid]: p / (sa + hi), [second.liquid]: q / (sb + hi) }
+  }
   const groups = new Map<string, { key: string; p: number; sat: number }[]>()
   for (const key in air.fractions) {
     const r = vaporRules.get(key)

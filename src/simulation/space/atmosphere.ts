@@ -18,11 +18,19 @@ import {
   panelAt,
   UP,
   gasVolume,
+  MIN_VENT_L,
 } from '@/world/space/geometry'
 import { surfaces } from '@/world/space/sections'
 import { gasPassage, obstruction } from '@/world/space/links'
 import { mixtureCapacity } from '../thermal/physics'
-import { airProperties, readAir, scaleMixture, storeAir, type AirSample } from '../environment/air'
+import {
+  FRACTION_DIFFERENCE,
+  airProperties,
+  readAir,
+  scaleMixture,
+  storeAir,
+  type AirSample,
+} from '../environment/air'
 import { activation as airActivation, clearReadings, reactCell } from './chemistry'
 import { account } from './reactionMeter'
 import { addMoles } from '../fluid/balance'
@@ -127,8 +135,8 @@ class FluxTable {
 
 function compositionDiff(a: Amounts, b: Amounts) {
   if (a === b) return false
-  for (const k in a) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 2e-6) return true
-  for (const k in b) if (!a[k] && (b[k] ?? 0) > 2e-6) return true
+  for (const k in a) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > FRACTION_DIFFERENCE) return true
+  for (const k in b) if (!a[k] && (b[k] ?? 0) > FRACTION_DIFFERENCE) return true
   return false
 }
 function request(links: FluxTable, a: Node, b: Node, d: Face, open: number, outside: boolean, panel?: Panel) {
@@ -136,8 +144,19 @@ function request(links: FluxTable, a: Node, b: Node, d: Face, open: number, outs
     r = b.air
   const pass = open * Math.min(a.pass, b.pass)
   if (!pass) return
-  const v = Math.min(l.volumeL, r.volumeL)
   const diff = l.pressure - r.pressure
+  if (
+    !a.windX &&
+    !a.windY &&
+    !b.windX &&
+    !b.windY &&
+    l.nearBase &&
+    r.nearBase &&
+    Math.abs(diff) <= 0.00009 &&
+    Math.abs(l.temp - r.temp) <= 0.02
+  )
+    return
+  const v = Math.min(l.volumeL, r.volumeL)
   const horizontal = d < 4
   const dx = DX[d as number] ?? 0,
     dy = DY[d as number] ?? 0
@@ -151,7 +170,9 @@ function request(links: FluxTable, a: Node, b: Node, d: Face, open: number, outs
     Math.abs(l.temp - r.temp) <= 0.02
   )
     return
-  const gradient = Math.abs(l.temp - r.temp) > 0.02 || compositionDiff(l.fractions, r.fractions)
+  const gradient =
+    Math.abs(l.temp - r.temp) > 0.02 ||
+    (!(l.nearBase && r.nearBase) && compositionDiff(l.fractions, r.fractions))
   // Diffusion swaps equal amounts; a pressure difference moves net mass.
   // An active air column cannot drain a tiny residual pocket in a single tick.
   let swap = gradient ? 0.047 * v * Math.min(l.amountSL / l.volumeL, r.amountSL / r.volumeL) : 0
@@ -451,6 +472,7 @@ function solveAir(
     s = w.space,
     atm = w.atmosphere
   const base = airProperties(atm.map.base.fractions)
+  const bare = !atm.spaces.size && !s.deposits.size && !s.grains.size
   function node(id: number, volume?: number) {
     let value = nodes.get(id)
     if (!value) {
@@ -493,7 +515,7 @@ function solveAir(
   for (let i = 0; i < active.size; i++) {
     const id = active.ids[i]!
     const a = node(id)
-    if (a.air.volumeL <= 1e-7) continue
+    if (a.air.volumeL <= MIN_VENT_L) continue
     let edges = graph.get(id)
     if (!edges) {
       edges = []
@@ -505,7 +527,16 @@ function solveAir(
       if (next >= 0 && next < id && active.has(next)) continue
       const known = next < 0 ? undefined : nodes.get(next)
       const volume = next < 0 ? undefined : (known?.air.volumeL ?? gasVolume(w, next))
-      const open = gasPassage(w, id, d, next, p, a.air.volumeL, volume)
+      // No room boundary, bed or panel can obstruct these faces.
+      // An upper liquid may still seal or reduce a vertical aperture.
+      const open =
+        bare &&
+        !p &&
+        volume !== undefined &&
+        volume >= MIN_VENT_L &&
+        (d < 4 || !s.liquids.has(d === UP ? next : id))
+          ? 1
+          : gasPassage(w, id, d, next, p, a.air.volumeL, volume)
       if (!open) continue
       const b =
         next < 0 ? frame(game, readAir(game, id, true, base), -1, true) : (known ?? node(next, volume))

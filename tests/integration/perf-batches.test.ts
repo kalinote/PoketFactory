@@ -8,7 +8,7 @@ import { adjacent, gasVolume, panelAt, FACES } from '@/world/space/geometry'
 import { addLiquid } from '@/simulation/space/matter'
 import { hydraulic, layer } from '@/simulation/fluid/liquids'
 import { mixtureCapacity } from '@/simulation/thermal/physics'
-import { setAirStock, commitAirStock } from '@/simulation/environment/air'
+import { readAir, airProperties, storeAir, setAirStock, commitAirStock } from '@/simulation/environment/air'
 import { mixSpatialAir } from '@/simulation/space/atmosphere'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
 import { state, identical } from '../../scripts/perf/compare'
@@ -79,4 +79,29 @@ test('气体批次仅复用不变的连接，开闭、淹没、干涸和拆板�
     }
     identical(state(g), state(cold), i, 'air')
   }
+})
+
+test('同一背景附近只省去可证明的无梯度比较，气体浓度和临界扩散不变', () => {
+  const g = drySite(),
+    a = at(),
+    b = at(1)
+  build(g, shell(a, 2, 1, 1, 'insulated'))
+  const base = g.world.atmosphere.map.base.fractions
+  const [x, y] = Object.keys(base) as [string, string]
+  const sample = airProperties(base)
+  let old: ReturnType<typeof readAir> | undefined
+  for (const shift of [8.9e-7, 1.1e-6, 0, 1.001e-6, 1e-8]) {
+    const left = { ...base, [x]: base[x]! + shift, [y]: base[y]! - shift }
+    const right = { ...base, [x]: base[x]! - shift, [y]: base[y]! + shift }
+    storeAir(g, a, 1000, left, 25)
+    storeAir(g, b, 1000, right, 25)
+    old = readAir(g, a, false, sample, undefined, old)
+    expect(old.nearBase).toBe(shift < 9e-7)
+    expect(old.fractions).toEqual(left)
+    expect(old).toMatchObject(readAir(g, a))
+    mixSpatialAir(g)
+    expect((g.world.atmosphere.flows.get(a)?.outgoing ?? 0) > 0).toBe(shift > 1e-6)
+  }
+  storeAir(g, a, 1000, { ...base, steam: 1e-25 }, 25)
+  expect(readAir(g, a, false, sample, undefined, old).nearBase).toBe(false)
 })

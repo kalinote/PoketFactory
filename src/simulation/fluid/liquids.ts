@@ -114,7 +114,21 @@ export function liquidLayers(map: Amounts, temp: number) {
         second = keys[1]!
       return [layer({ [first]: map[first]!, [second]: map[second]! }, temp)]
     }
-  } else keys.sort()
+  } else {
+    // Tiny mixtures dominate the phase boundary. Insertion sort uses the
+    // same UTF-16 order as Array.sort without creating a temporary array.
+    if (keys.length <= 8) {
+      for (let i = 1; i < keys.length; i++) {
+        const key = keys[i]!
+        let j = i
+        while (j > 0 && keys[j - 1]! > key) {
+          keys[j] = keys[j - 1]!
+          j--
+        }
+        keys[j] = key
+      }
+    } else keys.sort()
+  }
   const grouped = new Map<string, Amounts>()
   for (const key of keys) {
     const n = map[key]!
@@ -126,6 +140,14 @@ export function liquidLayers(map: Amounts, temp: number) {
   }
   const layers: LiquidLayer[] = []
   for (const f of grouped.values()) layers.push(layer(f, temp))
+  if (layers.length === 2) {
+    if (byDensity(layers[0]!, layers[1]!) > 0) {
+      const first = layers[0]!
+      layers[0] = layers[1]!
+      layers[1] = first
+    }
+    return layers
+  }
   return layers.length > 1 ? layers.sort(byDensity) : layers
 }
 

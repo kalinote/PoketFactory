@@ -8,7 +8,14 @@ import { FLUIDS } from '@/data/fluids'
 import { getBuildingAt, inBounds } from '@/world/grid'
 import { gasPressure, mixtureCapacity } from '../thermal/physics'
 
+// Existing pairwise diffusion threshold. A tighter sufficient bound
+// below only avoids repeating the same test on up to six faces.
+export const FRACTION_DIFFERENCE = 2e-6
+
 export interface AirSample {
+  // Private proof for a simultaneous diffusion pass, with its own
+  // immutable reference composition. Never persisted on a parcel.
+  nearBase?: boolean
   id: number
   space: AirSpace
   fractions: Amounts
@@ -52,21 +59,37 @@ export function scaleMixture(map: Amounts, scale: number) {
   return out
 }
 
-function properties(fractions: Amounts, out: Pick<AirSample, 'capacity' | 'density'>) {
+function properties(
+  fractions: Amounts,
+  out: Pick<AirSample, 'capacity' | 'density' | 'nearBase'>,
+  base?: { fractions: Amounts; count: number },
+) {
   let mass = 0,
-    capacity = 0
+    capacity = 0,
+    count = 0,
+    close = !!base
   for (const key in fractions) {
+    // At most 9e-7 per component on both sides proves a separation
+    // strictly below the unchanged pairwise diffusion threshold (2e-6).
+    // Do not approximate the composition, density or pressure itself.
+    if (close && base) {
+      const reference = base.fractions[key]
+      if (reference === undefined || !(Math.abs(fractions[key]! - reference) <= 0.45 * FRACTION_DIFFERENCE))
+        close = false
+      count++
+    }
     const f = FLUIDS[key]
     if (!f) continue
     const density = fractions[key]! * f.density
     mass += density
     capacity += density * 1000 * f.cp
   }
+  if (base || out.nearBase) out.nearBase = close && count === base?.count
   out.density = mass
   out.capacity = capacity
 }
 export function airProperties(fractions: Amounts) {
-  const props = { fractions, density: 0, capacity: 0 }
+  const props = { fractions, density: 0, capacity: 0, count: Object.keys(fractions).length }
   properties(fractions, props)
   return props
 }
@@ -95,7 +118,17 @@ export function readAir(
   const temp = p?.tempC ?? space.tempC
   const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
   const pressure = gasPressure(amountSL, volumeL, temp)
-  const out = reuse ?? { id, space, fractions, amountSL, volumeL, temp, capacity: 0, density: 0, pressure }
+  const out: AirSample = reuse ?? {
+    id,
+    space,
+    fractions,
+    amountSL,
+    volumeL,
+    temp,
+    capacity: 0,
+    density: 0,
+    pressure,
+  }
   if (reuse) {
     out.id = id
     out.space = space
@@ -106,9 +139,10 @@ export function readAir(
     out.pressure = pressure
   }
   if (base && base.fractions === fractions) {
+    out.nearBase = true
     out.capacity = base.capacity
     out.density = base.density
-  } else properties(fractions, out)
+  } else properties(fractions, out, base)
   out.capacity = amountSL * (0.15 * out.capacity)
   out.density = volumeL ? (out.density * 1000 * amountSL) / volumeL : 0
   return out
