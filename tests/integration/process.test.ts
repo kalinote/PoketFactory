@@ -10,7 +10,7 @@ import { faceKey, gasVolume, grainVolume, liquidAt, panelAt, UP, DOWN } from '@/
 import { aperture, gasLink, openBand, traceRegion, wallBand } from '@/world/space/links'
 import { stepLiquids } from '@/simulation/space/liquid'
 import { stepSpatialHeat } from '@/simulation/space/thermal'
-import { Contacts } from '@/simulation/space/contacts'
+import { Contacts, heatLinks } from '@/simulation/space/contacts'
 import { DewContacts, phaseContact } from '@/simulation/space/phase'
 import { addLiquid } from '@/simulation/space/matter'
 import { spatialBalance } from '@/simulation/fluid/balance'
@@ -26,7 +26,7 @@ import { CELL_L } from '@/data/scale'
 import { plateCapacity } from '@/data/structure'
 import { compileFluids, SOLUTIONS } from '@/data/fluids'
 import { SUBSTANCES } from '@/data/substances'
-import { groupOf } from '@/simulation/fluid/liquids'
+import { groupOf, layer } from '@/simulation/fluid/liquids'
 
 const A = at(),
   B = at(1),
@@ -178,25 +178,33 @@ test('P2-C 直通、绕行与停流，示踪抵达时间和出口温度', () => 
   expect(residence(w, new Set([A]))).toBeGreaterThan(0)
 })
 test('P2-D 多界面竞争同一小热容及库存，倒序对称，限额后再开放', () => {
-  const insulated = new Contacts()
-  insulated.add({}, {}, 80, 20, 10, 10, 0, 60, () => {
-    throw Error('绝热面漏热')
-  })
-  insulated.commit()
+  const { g, s } = chambers({ fitting: 'wall' })
+  const plate = heatLinks(s)[0]!
+  plate.p.temp = 80
+  plate.cap = 10
+  const insulated = new Contacts(),
+    cold = layer({ water: 1 }, 20)
+  insulated.add(plate, plate.p.cell, cold, 20, 10, 0, 60)
+  insulated.commit(g, 60)
+  expect(cold.temp).toBe(20)
+  expect(plate.p.temp).toBe(80)
   for (const reverse of [false, true]) {
     const c = new Contacts(),
-      source = { t: 100 },
-      a = { t: 0 },
-      b = { t: 0 }
+      source = plate.p
+    source.temp = 100
+    source.heat = source.otherHeat = 0
+    plate.cap = 1
+    plate.weight = 0
+    const a = { ...layer({ water: 1 }, 0), capacity: 100 }
+    const b = { ...layer({ water: 1 }, 0), capacity: 100 }
     for (const body of reverse ? [b, a] : [a, b])
-      c.add(source, body, 100, 0, 1, 100, 1e6, dt, (q) => {
-        source.t -= q
-        body.t += q / 100
-      })
-    c.commit()
-    expect(a.t).toBeCloseTo(b.t)
-    expect(source.t).toBeGreaterThanOrEqual(0)
-    expect(source.t + 100 * (a.t + b.t)).toBeCloseTo(100)
+      c.add(plate, source.cell, body, body.temp, body.capacity, 1e6, dt)
+    c.commit(g, dt)
+    expect(a.temp).toBeGreaterThan(0)
+    expect(a.temp).toBeCloseTo(b.temp)
+    expect(source.temp).toBeGreaterThanOrEqual(0)
+    expect(source.temp + 100 * (a.temp + b.temp)).toBeCloseTo(100)
+    expect(source.heat! * dt).toBeCloseTo(100 - source.temp)
   }
 })
 test('P2-D 争用同一份蒸气的两面冷壁按面积共享，停冷后让出份额', () => {

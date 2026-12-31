@@ -1,3 +1,4 @@
+import { machines } from '@/simulation/machines'
 import { getBuildingPowerDemand, isStopped } from '@/buildings/kinds'
 import { isPortClosed } from '@/buildings/masks'
 import { trackRate } from './meter'
@@ -7,7 +8,7 @@ import { isContainer } from '@/buildings/guards'
 import type { GameState } from '@/core/types/game'
 import { motors } from '@/data/components'
 import { settleEnergy } from '../electricity/energy'
-import { COLS, DX, DY, HEAT_TO_KW, PUMP_RATE_LS, ROWS } from '@/data/balance'
+import { DX, DY, HEAT_TO_KW, PUMP_RATE_LS } from '@/data/balance'
 import { sampleMedium, replenish, scaleMixture } from '../environment/media'
 import { getFluidCap, getLiquidTotal, getPressureTier } from '@/simulation/fluid/properties'
 import { pushFluidToTarget } from '@/simulation/fluid/transfer'
@@ -94,95 +95,93 @@ export function pumpFeed(g: GameState, id: number, b: Building<'pump'>, dt: numb
 
 export function pumpWater(game: GameState, dt: number, reports?: Map<number, () => void>) {
   const pressureSeeds = []
-  for (let y = 0; y < ROWS; y++)
-    for (let x = 0; x < COLS; x++) {
-      const b = getBuildingAt(game, x, y)
-      if (!b || b.type !== 'pump') continue
-      b.energy = undefined
-      b.lastWaterLS = 0
-      b.lastFractions = undefined
-      if (isStopped(b)) {
-        recordBuildingWork(b, dt, false, b.control && !b.control.manual ? '自动停机' : '手动停机')
-        continue
-      }
-      const id = cellId(x, y, game.world.level)
-      const power = b.powered ? b.powerRatio : 0
-      const feed = pumpFeed(game, id, b, dt)
-      // Historic infinite media use their original thermal convention.
-      if (power && (game.world.space.hydrology || (feed && game.world.space.liquids.has(feed.cell))))
-        b.energy = { drawKW: 0, workKW: 0, generationKW: 0, heatKW: 0, products: {} }
-      const nx = x + DX[b.dir],
-        ny = y + DY[b.dir]
-      const target = feed && inBounds(nx, ny) ? getBuildingAt(game, nx, ny) : null
-      let seeded = false
-      if (feed && target) {
-        const gauge = pumpHead(power)
-        const pushed = pushFluidToTarget(
-          game,
-          nx,
-          ny,
-          b.dir,
-          scaleMixture(feed.fluids, feed.available),
-          feed.available,
-          feed.temp,
-          'low',
-          gauge,
-          feed.socket ? 'space' : 'deliver',
-        )
-        if (pushed > 0) {
-          feed.debit(pushed)
-          if (b.energy) b.energy.workKW = Math.min(pumpDrive(b).shaft, (pushed * gauge) / (10 * dt))
-          if (feed.socket && isContainer(target)) trackRate(target, rotate(b.dir, 2), -pushed / dt)
-        }
-        if (
-          isContainer(target) &&
-          getPressureTier(target.type) === 'low' &&
-          !isPortClosed(target, rotate(b.dir, 2)) &&
-          (target.type !== 'valve' || (target.open && target.dir === b.dir && (target.flowRate ?? 1) > 0)) &&
-          getLiquidTotal(target.fluids) >= getFluidCap(target.type) * 0.7
-        ) {
-          if (gauge > target.pressure) target.pressure = gauge
-          pressureSeeds.push({ x: nx, y: ny })
-          seeded = true
-        }
-      }
-      function report(pump: Building<'pump'>) {
-        const working = (pump.lastWaterLS ?? 0) > 0
-        if (pump.energy) {
-          const { draw } = pumpDrive(pump)
-          const workKW = pump.energy.workKW
-          const fluidHeatKW = pump.energy.fluidHeatKW ?? 0
-          settleEnergy(game, x, y, pump, dt, {
-            drawKW: draw,
-            workKW,
-            fluidHeatKW,
-            heatKW: Math.max(0, draw - workKW - fluidHeatKW),
-          })
-        }
-        const wall = panelAt(game.world.space, id, pump.dir)
-        const blocked =
-          isPortClosed(pump, pump.dir) ||
-          !planarPortFree(game.world.space, id, pump.dir) ||
-          (wall && (wall.fitting !== 'pipe' || !wall.opening))
-        const tag = !pump.powered
-          ? '未供电'
-          : power <= 0
-            ? '电网停电'
-            : working
-              ? power < 1
-                ? '电力不足'
-                : '泵送中'
-              : blocked
-                ? '出口已关闭'
-                : !feed
-                  ? game.world.space.deposits.has(pumpSample(game.world, id).cell)
-                    ? '取液口被固体封堵'
-                    : '取液口缺液'
-                  : '出口已满/未接管'
-        recordBuildingWork(pump, dt * power, working, tag)
-      }
-      if (reports && seeded && game.world.space.panels.size) reports.set(id, () => report(b))
-      else report(b)
+  for (const { x, y, b } of machines(game.world)) {
+    if (b.type !== 'pump') continue
+    b.energy = undefined
+    b.lastWaterLS = 0
+    b.lastFractions = undefined
+    if (isStopped(b)) {
+      recordBuildingWork(b, dt, false, b.control && !b.control.manual ? '自动停机' : '手动停机')
+      continue
     }
+    const id = cellId(x, y, game.world.level)
+    const power = b.powered ? b.powerRatio : 0
+    const feed = pumpFeed(game, id, b, dt)
+    // Historic infinite media use their original thermal convention.
+    if (power && (game.world.space.hydrology || (feed && game.world.space.liquids.has(feed.cell))))
+      b.energy = { drawKW: 0, workKW: 0, generationKW: 0, heatKW: 0, products: {} }
+    const nx = x + DX[b.dir],
+      ny = y + DY[b.dir]
+    const target = feed && inBounds(nx, ny) ? getBuildingAt(game, nx, ny) : null
+    let seeded = false
+    if (feed && target) {
+      const gauge = pumpHead(power)
+      const pushed = pushFluidToTarget(
+        game,
+        nx,
+        ny,
+        b.dir,
+        scaleMixture(feed.fluids, feed.available),
+        feed.available,
+        feed.temp,
+        'low',
+        gauge,
+        feed.socket ? 'space' : 'deliver',
+      )
+      if (pushed > 0) {
+        feed.debit(pushed)
+        if (b.energy) b.energy.workKW = Math.min(pumpDrive(b).shaft, (pushed * gauge) / (10 * dt))
+        if (feed.socket && isContainer(target)) trackRate(target, rotate(b.dir, 2), -pushed / dt)
+      }
+      if (
+        isContainer(target) &&
+        getPressureTier(target.type) === 'low' &&
+        !isPortClosed(target, rotate(b.dir, 2)) &&
+        (target.type !== 'valve' || (target.open && target.dir === b.dir && (target.flowRate ?? 1) > 0)) &&
+        getLiquidTotal(target.fluids) >= getFluidCap(target.type) * 0.7
+      ) {
+        if (gauge > target.pressure) target.pressure = gauge
+        pressureSeeds.push({ x: nx, y: ny })
+        seeded = true
+      }
+    }
+    function report(pump: Building<'pump'>) {
+      const working = (pump.lastWaterLS ?? 0) > 0
+      if (pump.energy) {
+        const { draw } = pumpDrive(pump)
+        const workKW = pump.energy.workKW
+        const fluidHeatKW = pump.energy.fluidHeatKW ?? 0
+        settleEnergy(game, x, y, pump, dt, {
+          drawKW: draw,
+          workKW,
+          fluidHeatKW,
+          heatKW: Math.max(0, draw - workKW - fluidHeatKW),
+        })
+      }
+      const wall = panelAt(game.world.space, id, pump.dir)
+      const blocked =
+        isPortClosed(pump, pump.dir) ||
+        !planarPortFree(game.world.space, id, pump.dir) ||
+        (wall && (wall.fitting !== 'pipe' || !wall.opening))
+      const tag = !pump.powered
+        ? '未供电'
+        : power <= 0
+          ? '电网停电'
+          : working
+            ? power < 1
+              ? '电力不足'
+              : '泵送中'
+            : blocked
+              ? '出口已关闭'
+              : !feed
+                ? game.world.space.deposits.has(pumpSample(game.world, id).cell)
+                  ? '取液口被固体封堵'
+                  : '取液口缺液'
+                : '出口已满/未接管'
+      recordBuildingWork(pump, dt * power, working, tag)
+    }
+    if (reports && seeded && game.world.space.panels.size) reports.set(id, () => report(b))
+    else report(b)
+  }
   return pressureSeeds
 }

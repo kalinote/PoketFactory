@@ -1,3 +1,4 @@
+import { machines } from '@/simulation/machines'
 import { lineLoss, pressureAlong, pipeSpan } from './head'
 import { joint } from '@/world/space/lines'
 import { vessels } from '@/data/vessels'
@@ -18,7 +19,7 @@ import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { Container, Position } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { COLS, DX, DY, ROWS, MAX_PIPE_BRIDGES } from '@/data/balance'
+import { DX, DY, MAX_PIPE_BRIDGES } from '@/data/balance'
 import { canFluidConnect } from '@/simulation/fluid/connections'
 import {
   applyPressureThermalEffect,
@@ -37,17 +38,13 @@ import { updateTankPressure } from './tank'
 export function updatePressure(game: GameState, dt: number) {
   // Pass 1: Compute baseline hydrostatic (liquid) or ideal-gas (gas) pressure & ambient thermal drift
   const prevPressures = new Map<Container, number>()
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const b = getBuildingAt(game, x, y)
-      if (!b) continue
-      if (!isContainer(b)) continue
-      prevPressures.set(b, b.pressure || 0)
-      const tot = syncLegacyFluidFields(b)
-      if (isTankBuilding(b)) updateTankPressure(game, x, y, b, dt)
-      else updatePipePressure(game, x, y, b, dt, tot)
-      b.head = undefined
-    }
+  for (const { x, y, b } of machines(game.world)) {
+    if (!isContainer(b)) continue
+    prevPressures.set(b, b.pressure || 0)
+    const tot = syncLegacyFluidFields(b)
+    if (isTankBuilding(b)) updateTankPressure(game, x, y, b, dt)
+    else updatePipePressure(game, x, y, b, dt, tot)
+    b.head = undefined
   }
 
   return prevPressures

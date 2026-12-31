@@ -1,3 +1,4 @@
+import { machines } from '../machines'
 import { logicSnapshot } from './logic'
 import type { Actuator, Building, Signal } from '@/core/types/building'
 import type { GameState, WorldState } from '@/core/types/game'
@@ -135,10 +136,9 @@ function command(b: Target, snap: ReturnType<typeof logicSnapshot>, dt: number) 
 export function sampleAllControls(game: GameState, worlds: WorldState[], dt: number) {
   const pending: { world: WorldState; target: Target; value: number | null }[] = []
   for (const world of worlds) {
-    for (const row of world.grid)
-      for (const b of row)
-        if (b && 'control' in b && b.control && isActuator(b))
-          pending.push({ world, target: b, value: sample(game, b, world.level) })
+    for (const { b } of machines(world))
+      if ('control' in b && b.control && isActuator(b))
+        pending.push({ world, target: b, value: sample(game, b, world.level) })
   }
   const s = game.world.space
   if (s.panels.size)

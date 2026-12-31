@@ -1,3 +1,4 @@
+import { EDGE } from '@/world/space/sections'
 import { requiredAt } from '@/core/collections'
 import { DIRECTIONS } from '@/core/directions'
 import type { GameState } from '@/core/types/game'
@@ -86,7 +87,7 @@ export function coolAndEmitEnvHeat(
 
 type Field = number[][]
 type Obstacles = GameState['world']['obstacles']
-type ThermalTerrain = { capacities: Field; water: boolean[][] }
+type ThermalTerrain = { capacities: Field; water: boolean[][]; shores: Int32Array }
 const terrainCache = new WeakMap<Obstacles, ThermalTerrain & { snapshot: Obstacles; changed: Set<number> }>()
 
 // Terrain usually stays fixed for the entire factory. An editor or a save
@@ -104,21 +105,25 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   }
   const capacities = game.world.envTempGrid.map((row, y) => row.map((_, x) => getTileThermalCap(game, x, y)))
   const water = game.world.envTempGrid.map((row, y) => row.map((_, x) => getObstacle(game, x, y) === 'water'))
-  const terrain = { capacities, water, snapshot: { ...obstacles }, changed: game.world.space.changed }
+  const shores = new Int32Array(Math.ceil(ROWS / EDGE))
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      if (water[y]![x]) shores[Math.floor(y / EDGE)]! |= 1 << Math.floor(x / EDGE)
+  const terrain = { capacities, water, shores, snapshot: { ...obstacles }, changed: game.world.space.changed }
   terrainCache.set(obstacles, terrain)
   return terrain
 }
 
 // Read both endpoints from the previous frame. Accumulation order is right,
 // then down, once for each shared edge of two adjacent tiles.
-function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerrain) {
+function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerrain, mask: Int32Array) {
   const transfer = (rate: number) => Math.min(0.24, (1 - Math.exp(-rate * dt)) * 0.48)
   const airFactor = transfer(0.42)
   const waterFactor = transfer(0.42 * 1.25)
   const current = game.world.envTempGrid
   const boost = game.world.envWindBoost
   const globalWind = game.world.atmosphere.map.wind
-  const next = current.map((row) => row.slice())
+  const next = current.map((row, y) => (mask[Math.floor(y / EDGE)] ? row.slice() : row))
 
   function exchange(x: number, y: number, nx: number, ny: number) {
     const delta = current[ny]![nx]! - current[y]![x]!
@@ -138,24 +143,52 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   }
 
   for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      if (x + 1 < COLS) exchange(x, y, x + 1, y)
-      if (y + 1 < ROWS) exchange(x, y, x, y + 1)
+    const bits = mask[Math.floor(y / EDGE)]!
+    if (!bits) continue
+    for (let start = 0; start < COLS; start += EDGE) {
+      if (!(bits & (1 << Math.floor(start / EDGE)))) continue
+      for (let x = start; x < Math.min(COLS, start + EDGE); x++) {
+        if (x + 1 < COLS) exchange(x, y, x + 1, y)
+        if (y + 1 < ROWS) exchange(x, y, x, y + 1)
+      }
     }
   }
   return next
 }
 
-function uniformPlane(w: GameState['world']) {
-  if (Object.keys(w.obstacles).length) return false
+// Test live inputs, including direct edits. A non-default cell can only
+// affect a neighbour in this explicit diffusion pass. Include the receiving
+// strip and the owners to its west/north before evaluating a single face.
+function activeField(w: GameState['world'], terrain: ThermalTerrain) {
+  const mask = terrain.shores.slice()
+  let any = 0
   for (let y = 0; y < ROWS; y++) {
     const row = w.envTempGrid[y]!,
-      speeds = w.envWindBoost[y]!,
+      winds = w.envWindBoost[y]!,
       dirs = w.envWindDir[y]!
-    for (let x = 0; x < COLS; x++)
-      if (row[x] !== AMBIENT_TEMP || speeds[x] !== 0 || dirs[x] !== -1) return false
+    const band = Math.floor(y / EDGE)
+    let bits = mask[band]!
+    for (let start = 0; start < COLS; start += EDGE) {
+      const bit = 1 << Math.floor(start / EDGE)
+      if (bits & bit) continue
+      for (let x = start; x < Math.min(COLS, start + EDGE); x++) {
+        if (row[x] !== AMBIENT_TEMP || winds[x] !== 0 || dirs[x] !== -1) {
+          bits |= bit
+          break
+        }
+      }
+    }
+    mask[band] = bits
+    any |= bits
   }
-  return true
+  if (!any) return
+  let previous = 0
+  for (let i = 0; i < mask.length; i++) {
+    const bits = mask[i]!
+    mask[i] = bits | (bits >> 1) | (bits << 1) | previous | (mask[i + 1] ?? 0)
+    previous = bits
+  }
+  return mask
 }
 
 export function stepEnvironmentTemperature(game: GameState, dt: number) {
@@ -166,35 +199,41 @@ export function stepEnvironmentTemperature(game: GameState, dt: number) {
   // Elevated workshop floors are often entirely at rest. Check actual
   // temperatures and blower state so a new heat injection wakes them
   // immediately, including direct edits on the current floor.
-  if (world.level !== 0 && uniformPlane(world)) return
   const terrain = thermalTerrain(game)
+  const mask = activeField(world, terrain)
+  if (!mask) return
   // Only the gas inventory advects. The surface stores and conducts heat;
   // moving both fields with the same jet would count the plume twice.
-  const next = diffuse(game, dt, terrain)
+  const next = diffuse(game, dt, terrain, mask)
 
   // Slow relaxation to the terrain reservoir and decay of blower plumes.
   const windDecay = Math.exp(-6 * dt)
   const airDecay = Math.exp(-0.045 * dt),
     waterDecay = Math.exp(-0.08 * dt)
   for (let y = 0; y < ROWS; y++) {
+    const bits = mask[Math.floor(y / EDGE)]!
+    if (!bits) continue
     const temperatures = requiredAt(world.envTempGrid, y)
     const speeds = requiredAt(world.envWindBoost, y)
     const directions = requiredAt(world.envWindDir, y)
     const row = next[y]!
-    for (let x = 0; x < COLS; x++) {
-      const wet = terrain.water[y]?.[x]
-      const base = wet ? 20 : AMBIENT_TEMP
-      const wind = speeds[x] ?? 0
-      let decay = wet ? waterDecay : airDecay
-      if (wind) {
-        const rate = wet ? 0.08 * (1 + 1.2 * wind) : 0.045 * (1 + 2.4 * wind + 0.35 * wind * wind)
-        decay = Math.exp(-rate * dt)
+    for (let start = 0; start < COLS; start += EDGE) {
+      if (!(bits & (1 << Math.floor(start / EDGE)))) continue
+      for (let x = start; x < Math.min(COLS, start + EDGE); x++) {
+        const wet = terrain.water[y]?.[x]
+        const base = wet ? 20 : AMBIENT_TEMP
+        const wind = speeds[x] ?? 0
+        let decay = wet ? waterDecay : airDecay
+        if (wind) {
+          const rate = wet ? 0.08 * (1 + 1.2 * wind) : 0.045 * (1 + 2.4 * wind + 0.35 * wind * wind)
+          decay = Math.exp(-rate * dt)
+        }
+        const t = base + (row[x]! - base) * decay
+        temperatures[x] = Math.max(-40, Math.min(1200, Math.abs(t - base) < 0.01 ? base : t))
+        const remaining = wind * windDecay
+        speeds[x] = remaining < 0.02 ? 0 : remaining
+        if (remaining < 0.02) directions[x] = -1
       }
-      const t = base + (row[x]! - base) * decay
-      temperatures[x] = Math.max(-40, Math.min(1200, Math.abs(t - base) < 0.01 ? base : t))
-      const remaining = wind * windDecay
-      speeds[x] = remaining < 0.02 ? 0 : remaining
-      if (remaining < 0.02) directions[x] = -1
     }
   }
 }

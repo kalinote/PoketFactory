@@ -506,9 +506,11 @@ export function surfaceContacts(s: Space) {
   return activeReach(s)?.contacts ?? []
 }
 
-export function detailedCells(s: Space, fringe = true) {
+export function detailedCells(s: Space, fringe = true, omit?: Set<number>) {
   const r = activeReach(s)
   return r
-    ? (fringe ? [...r.active, ...r.fringe] : r.active).filter((id) => s.liquids.has(id))
-    : [...s.liquids.keys()]
+    ? (fringe ? [...r.active, ...r.fringe] : r.active).filter((id) => !omit?.has(id) && s.liquids.has(id))
+    : omit?.size
+      ? [...s.liquids.keys()].filter((id) => !omit.has(id))
+      : [...s.liquids.keys()]
 }

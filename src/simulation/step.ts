@@ -1,3 +1,4 @@
+import { indexMachines, releaseMachines } from './machines'
 import { syncMeter } from './space/reactionMeter'
 import { finishInclines, type BeltArrival } from './logistics/belt'
 import { propagateSpatialPressure } from './fluid/pressure'
@@ -36,6 +37,22 @@ export function stepSimulation(game: GameState, dt: number) {
   game.runtime.beltAnimTime += dt
   recoverFunds(game, dt)
   const worlds = occupiedLevels(game.world)
+  indexMachines(worlds)
+  try {
+    runSystems(game, source, viewed, worlds, dt)
+  } finally {
+    releaseMachines(worlds)
+  }
+  game.emit({ type: 'tick' })
+}
+
+function runSystems(
+  game: GameState,
+  source: GameState,
+  viewed: number,
+  worlds: ReturnType<typeof occupiedLevels>,
+  dt: number,
+) {
   if (game.progress.studies?.length) game.world.space.meters = []
   for (const world of sampleAllControls(game, worlds, dt)) recomputePowerGrid(atLevel(game, world.level))
   const ready = []
@@ -82,7 +99,6 @@ export function stepSimulation(game: GameState, dt: number) {
     if (game.runtime.telemetryAccum >= 1) game.runtime.telemetryAccum = 0
     for (const world of worlds) sampleAllBuildingsTelemetry(atLevel(game, world.level))
   }
-  game.emit({ type: 'tick' })
 }
 
 function prepareMachinery(

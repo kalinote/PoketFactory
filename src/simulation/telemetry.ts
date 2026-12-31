@@ -1,3 +1,4 @@
+import { machines } from '@/simulation/machines'
 import { liquidInventory } from './chemistry/inventory'
 import { getChamberHost } from '@/buildings/chambers'
 import { isBelt, isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
@@ -5,10 +6,9 @@ import { isPowerFacility } from '@/buildings/kinds'
 import { getTankHost } from '@/buildings/tanks'
 import type { Building, Snapshot } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
-import { AMBIENT_TEMP, CELL_MAX_KW, COLS, HYDRO_MAX_KW, ROWS, TURBINE_MAX_KW } from '@/data/balance'
+import { AMBIENT_TEMP, CELL_MAX_KW, HYDRO_MAX_KW, TURBINE_MAX_KW } from '@/data/balance'
 import { SOLAR_OUTPUT } from '@/data/buildings'
 import { ensureFluidsMap, getFluidTotal, getGasTotal, getLiquidTotal } from '@/simulation/fluid/properties'
-import { getBuildingAt } from '@/world/grid'
 
 export function recordBuildingWork(b: Building, dt: number, isWorking: boolean, stateTag: string) {
   const WINDOW = 10
@@ -144,14 +144,11 @@ export function captureBuildingSnapshot(game: GameState, b: Building): Snapshot 
 
 export function sampleAllBuildingsTelemetry(game: GameState) {
   if (!game.world.level) game.runtime.telemetrySec++
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const b = getBuildingAt(game, x, y)
-      if (!b || b.type === 'chamber_ext' || b.type === 'tank_ext') continue
-      if (!Array.isArray(b._hist)) b._hist = []
-      b._hist.push(captureBuildingSnapshot(game, b))
-      if (b._hist.length > TELEMETRY_MAX) b._hist.shift()
-    }
+  for (const { b } of machines(game.world)) {
+    if (b.type === 'chamber_ext' || b.type === 'tank_ext') continue
+    if (!Array.isArray(b._hist)) b._hist = []
+    b._hist.push(captureBuildingSnapshot(game, b))
+    if (b._hist.length > TELEMETRY_MAX) b._hist.shift()
   }
   if (!game.world.level) game.emit({ type: 'telemetry' })
 }
