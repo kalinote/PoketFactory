@@ -1,3 +1,4 @@
+import { sparseControl } from './perf/sparse'
 // Real simulation scenes for scripts/benchmark-z.ts. No timing hooks in the game.
 import { game } from '@/app/session'
 import { initializeWatershed } from '@/world/watershed'
@@ -24,10 +25,7 @@ export async function scene(name: string) {
   if (['empty', 'starter', 'valley', 'spatial', 'starter3', 'starter17'].includes(name)) {
     const s = game.world.space
     if (name !== 'starter' && name !== 'empty') s.enabled = true
-    if (name === 'starter3') {
-      s.minZ = -1
-      s.maxZ = 1
-    }
+    if (name === 'starter3' || name === 'starter17') sparseControl(game, name === 'starter3' ? 3 : 17)
     for (let z = s.minZ; z <= s.maxZ; z++) atLevel(game, z)
     if (game.world.space.levels.size) throw Error('观察空层产生了设备层')
   } else if (name.startsWith('hyd-') || name.startsWith('proc-')) {
