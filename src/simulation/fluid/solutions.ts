@@ -127,14 +127,28 @@ export function gasTransfers(
   room = Infinity,
 ) {
   const moves: { rule: (typeof absorption)[number]; n: number }[] = []
-  const solventDemand: Amounts = {},
-    gasDemand: Amounts = {}
-  let released = 0
   for (const rule of absorption) {
     if (!liquid[rule.key] && !liquid[rule.solvent]) continue
     const n = gasExchange(rule, liquid, gas, volume, temp, gasTemp, dt, vent, room)
     if (Math.abs(n) < 1e-10) continue
     moves.push({ rule, n })
+  }
+  if (moves.length === 0) return moves
+  // An isolated exchange has no competing offers. Keep the quota division
+  // even here, since n / slPerL may be one ulp above the available solvent.
+  if (moves.length === 1) {
+    const move = moves[0]!,
+      { rule, n } = move
+    move.n *=
+      n < 0
+        ? Math.min(1, room / -n)
+        : Math.min(1, liquid[rule.solvent]! / (n / rule.slPerL), gas[rule.gas]! / n)
+    return moves
+  }
+  const solventDemand: Amounts = {},
+    gasDemand: Amounts = {}
+  let released = 0
+  for (const { n, rule } of moves) {
     if (n < 0) released -= n
     else {
       solventDemand[rule.solvent] = (solventDemand[rule.solvent] ?? 0) + n / rule.slPerL

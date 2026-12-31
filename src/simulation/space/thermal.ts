@@ -37,6 +37,7 @@ class WallStep {
   contacts = new Contacts()
   air: Film[] = []
   opened: Endpoint[] = []
+  checked: Endpoint[] = []
   machines = new Map<number, ReturnType<typeof createThermalNodes>>()
   dew: ((contacts: DewContacts) => void)[] = []
   after: (() => void)[] = []
@@ -229,16 +230,24 @@ export function stepSpatialHeat(g: GameState, dt: number) {
     return true
   }
   const step = new WallStep()
+  const cold = (site: Endpoint) => {
+    if (site.idle === undefined) {
+      site.idle = idle(site.id)
+      step.checked.push(site)
+    }
+    return site.idle
+  }
   try {
     for (const plate of heatLinks(s)) {
       const p = plate.p
-      if (p.fitting === 'wall' && p.temp === AMBIENT_TEMP && idle(p.cell) && idle(plate.far.id)) {
+      if (p.fitting === 'wall' && p.temp === AMBIENT_TEMP && cold(plate.near) && cold(plate.far)) {
         p.otherHeat = p.heat = 0
         continue
       }
       wall(g, plate, dt, step)
     }
   } finally {
+    for (const site of step.checked) site.idle = undefined
     for (const site of step.opened) {
       site.active = false
       site.cell = site.bed = site.film = undefined
@@ -260,7 +269,12 @@ export function stepSpatialHeat(g: GameState, dt: number) {
   for (const finish of step.after) finish()
   convection(g, dt)
   const areas = disperse(g, dt)
-  for (const id of new Set([...detailedCells(s, false), ...s.deposits.keys()])) {
+  const active = detailedCells(s, false)
+  // Each explicit layer has a unique cell. Only a co-located bed needs
+  // deduplication. Preserve the original snapshot if a contact creates ice.
+  const wet = s.deposits.size ? new Set(active) : undefined
+  if (wet) for (const id of s.deposits.keys()) wet.add(id)
+  for (const id of wet ?? active) {
     dissolveSolids(g, id)
     exchangeSolids(g, id, dt)
     phaseContact(g, id, dt, areaFactor(s, UP) + (areas?.get(id) ?? 0))

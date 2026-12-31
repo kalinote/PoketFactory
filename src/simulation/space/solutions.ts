@@ -1,19 +1,30 @@
 import type { GameState } from '@/core/types/game'
 import type { LiquidLayer } from '@/core/types/space'
-import { airStock, readAir, setAirStock } from '../environment/air'
+import { FLUIDS } from '@/data/fluids'
+import { airStock, readAir, commitAirStock } from '../environment/air'
 import { absorption, gasTransfers, saltTransfers, transferGas, transferSalt } from '../fluid/solutions'
 import { salts } from '../fluid/solids'
-import { mixtureCapacity } from '../thermal/physics'
+import { mixtureCapacity, componentHeat, FLUID_HEAT_SCALE } from '../thermal/physics'
 import { addSolid, takeSolid } from './fusion'
 import { receivingRoom, reserveVolume } from './liquid'
 import { pinAir, replaceLayer } from './matter'
 
 // Only the exposed layer exchanges gas. All absorbed parcels enter at
 // gas temperature and all released parcels leave at the final liquid temperature.
-export function dissolveGas(g: GameState, id: number, top: number, l: LiquidLayer, dt: number) {
-  if (!absorption.some((a) => l.fluids[a.key] || l.fluids[a.solvent])) return l
-  const air = readAir(g, top),
-    stock = airStock(air)
+export function dissolveGas(
+  g: GameState,
+  id: number,
+  top: number,
+  l: LiquidLayer,
+  dt: number,
+  air = readAir(g, top),
+) {
+  if (
+    !air.volumeL ||
+    !absorption.some((a) => l.fluids[a.key] || (l.fluids[a.solvent] && air.fractions[a.gas]))
+  )
+    return l
+  const stock = airStock(air)
   const moves = gasTransfers(l.fluids, stock, air.volumeL, l.temp, air.temp, dt)
   if (!moves.length) return l
   const fluids = { ...l.fluids }
@@ -22,7 +33,7 @@ export function dissolveGas(g: GameState, id: number, top: number, l: LiquidLaye
     released = 0
   for (const { rule, n } of moves) {
     transferGas(rule, fluids, stock, n)
-    const c = mixtureCapacity({ [rule.gas]: Math.abs(n) })
+    const c = componentHeat(Math.abs(n), FLUIDS[rule.gas]!) * FLUID_HEAT_SCALE
     if (n > 0) consumed += c
     else released += c
     heat += n * rule.heat
@@ -33,7 +44,7 @@ export function dissolveGas(g: GameState, id: number, top: number, l: LiquidLaye
   const gasTemp = released ? (remaining * air.temp + released * temp) / (remaining + released) : air.temp
   const s = g.world.space
   replaceLayer(s, id, l, fluids, temp)
-  setAirStock(g, top, stock, gasTemp)
+  commitAirStock(g, top, stock, gasTemp)
   for (const { rule, n } of moves) {
     const m = n > 0 ? s.materials.absorbed : s.materials.released
     m[rule.gas] = (m[rule.gas] ?? 0) + Math.abs(n)
@@ -41,6 +52,10 @@ export function dissolveGas(g: GameState, id: number, top: number, l: LiquidLaye
   return s.liquids.get(id)!.layers.at(-1)!
 }
 
+function containsSalt(l: LiquidLayer) {
+  for (const key in l.fluids) if (salts.has(key)) return true
+  return false
+}
 export function dissolveSolids(g: GameState, id: number) {
   const s = g.world.space,
     layers = s.liquids.get(id)?.layers
@@ -50,7 +65,7 @@ export function dissolveSolids(g: GameState, id: number) {
     const grains = s.grains
       .get(id)
       ?.filter((a) => !a.line && a.face === undefined && (a.settled ? layers[0] === l : l.group === a.group))
-    if (!grains?.length && !bed && !Object.keys(l.fluids).some((key) => salts.has(key))) continue
+    if (!grains?.length && !bed && !containsSalt(l)) continue
     const dry = grains?.length ? { ...bed?.amounts } : bed?.amounts
     if (grains && dry)
       for (const a of grains) dry[a.key] = (dry[a.key] ?? 0) + a.amount / salts.get(a.key)!.solidRatio

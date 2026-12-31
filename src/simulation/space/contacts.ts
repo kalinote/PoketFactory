@@ -18,6 +18,7 @@ export interface Film {
 }
 export interface Endpoint {
   id: number
+  idle?: boolean
   active: boolean
   blocked: boolean
   volume: number

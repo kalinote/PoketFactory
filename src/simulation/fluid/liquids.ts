@@ -2,7 +2,7 @@ import { PIPE_LIQUID_RATE_LS, PIPE_FILL_BAR, PIPE_MAX_LOSS_BAR, PUMP_RATE_LS } f
 import type { Amounts } from '@/core/types/material'
 import type { LiquidLayer } from '@/core/types/space'
 import { FLUIDS } from '@/data/fluids'
-import { mixtureCapacity } from '../thermal/physics'
+import { FLUID_HEAT_SCALE, componentHeat } from '../thermal/physics'
 
 // rho [kg/L] * g [m/s²] * h [m] -> bar at the current Z scale.
 export const GRAVITY_BAR = 9.81 / 100
@@ -39,40 +39,51 @@ export function mobility(viscosity: number) {
 }
 
 export function layer(fluids: Amounts, temp: number): LiquidLayer {
-  const keys = Object.keys(fluids)
-  if (!keys.length || !Number.isFinite(temp)) throw Error('空液层或温度无效')
-  // Surface parcels move every step. A pure phase needs no grouping or
-  // independent property scans. Use the same arithmetic as a mixture so
-  // resuming a save and mixing an extra species give consistent results.
-  if (keys.length === 1) {
-    const key = keys[0]!,
-      f = FLUIDS[key],
-      liters = fluids[key]!
-    if (f?.kind !== 'liquid' || !(liters > 0 && Number.isFinite(liters))) throw Error('液层组分无效 ' + key)
-    return {
-      group: groupOf(key),
-      fluids,
-      temp,
-      liters,
-      density: (f.density * liters) / liters,
-      viscosity: (f.viscosity * liters) / liters,
-      conductivity: (f.conductivity * liters) / liters,
-      capacity: mixtureCapacity(fluids),
-    }
-  }
-  keys.sort()
-  const group = groupOf(keys[0]!)
-  for (const key of keys) {
-    const n = fluids[key]!
-    if (FLUIDS[key]?.kind !== 'liquid' || groupOf(key) !== group || !(n > 0 && Number.isFinite(n)))
+  // Validate and accumulate in insertion order, as hydraulic and
+  // mixtureCapacity do. Only the grouping of *different* liquids below
+  // needs a canonical key order, never this homogeneous parcel.
+  if (!Number.isFinite(temp)) throw Error('空液层或温度无效')
+  let group = '',
+    liters = 0,
+    mass = 0,
+    viscosity = 0,
+    conductivity = 0,
+    heat = 0
+  for (const key in fluids) {
+    const f = FLUIDS[key],
+      n = fluids[key]!,
+      phase = groupOf(key)
+    if (f?.kind !== 'liquid' || !(n > 0 && Number.isFinite(n)) || (group && group !== phase))
       throw Error('液层组分无效 ' + key)
+    group = phase
+    liters += n
+    mass += f.density * n
+    viscosity += f.viscosity * n
+    conductivity += f.conductivity * n
+    heat += componentHeat(n, f)
   }
-  return { group, fluids, temp, ...hydraulic(fluids), capacity: mixtureCapacity(fluids) }
+  if (!group) throw Error('空液层或温度无效')
+  return {
+    group,
+    fluids,
+    temp,
+    liters,
+    density: mass / liters,
+    viscosity: viscosity / liters,
+    conductivity: conductivity / liters,
+    capacity: heat * FLUID_HEAT_SCALE,
+  }
 }
 
 export function liquidLayers(map: Amounts, temp: number) {
+  const keys = Object.keys(map)
+  if (keys.length === 1) {
+    const key = keys[0]!,
+      n = map[key]!
+    return n > 0 && FLUIDS[key]?.kind === 'liquid' ? [layer({ [key]: n }, temp)] : []
+  }
   const grouped = new Map<string, Amounts>()
-  for (const key of Object.keys(map).sort()) {
+  for (const key of keys.sort()) {
     const n = map[key]!
     if (!(n > 0) || FLUIDS[key]?.kind !== 'liquid') continue
     const group = groupOf(key)
@@ -80,7 +91,9 @@ export function liquidLayers(map: Amounts, temp: number) {
     if (!f) grouped.set(group, (f = {}))
     f[key] = n
   }
-  return [...grouped.values()].map((f) => layer(f, temp)).sort(byDensity)
+  const layers: LiquidLayer[] = []
+  for (const f of grouped.values()) layers.push(layer(f, temp))
+  return layers.length > 1 ? layers.sort(byDensity) : layers
 }
 
 export function byDensity(a: LiquidLayer, b: LiquidLayer) {

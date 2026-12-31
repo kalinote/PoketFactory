@@ -43,15 +43,16 @@ export function ensureFluidsMap(b: FluidVolume) {
 }
 
 export function getFluidMapKind(fMap: Amounts) {
-  for (const [k, v] of Object.entries(fMap || {})) {
-    if (v > 0 && FLUIDS[k]) return FLUIDS[k].kind
+  for (const k in fMap) {
+    if (fMap[k]! > 0 && FLUIDS[k]) return FLUIDS[k].kind
   }
   return null
 }
 
 export function getFluidTotal(fMap: Amounts) {
   let sum = 0
-  for (const v of Object.values(fMap || {})) {
+  for (const k in fMap) {
+    const v = fMap[k]!
     if (v > 0) sum += v
   }
   return sum
@@ -59,7 +60,8 @@ export function getFluidTotal(fMap: Amounts) {
 
 export function getLiquidTotal(fMap: Amounts) {
   let sum = 0
-  for (const [k, v] of Object.entries(fMap || {})) {
+  for (const k in fMap) {
+    const v = fMap[k]!
     if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === 'liquid') sum += v
   }
   return sum
@@ -67,7 +69,8 @@ export function getLiquidTotal(fMap: Amounts) {
 
 export function getGasTotal(fMap: Amounts) {
   let sum = 0
-  for (const [k, v] of Object.entries(fMap || {})) {
+  for (const k in fMap) {
+    const v = fMap[k]!
     if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === 'gas') sum += v
   }
   return sum
@@ -75,7 +78,8 @@ export function getGasTotal(fMap: Amounts) {
 
 export function getPhaseSubMap(fMap: Amounts, kind: FluidKind) {
   const out: Amounts = {}
-  for (const [k, v] of Object.entries(fMap || {})) {
+  for (const k in fMap) {
+    const v = fMap[k]!
     if (v > 0 && FLUIDS[k] && FLUIDS[k].kind === kind) out[k] = v
   }
   return out

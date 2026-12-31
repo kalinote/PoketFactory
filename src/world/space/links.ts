@@ -120,15 +120,36 @@ export function roomOpening(w: WorldState, id: number, other: number, d: Face) {
   return 0
 }
 export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.space, id, d)) {
+  return gasPassage(w, id, d, other, panelAt(w.space, id, d))
+}
+
+// During simultaneous air transport the whole batch observes the same
+// volumes. Other consumers query the live geometry, including after edits.
+export function gasPassage(
+  w: WorldState,
+  id: number,
+  d: Face,
+  other: number,
+  p: Panel | undefined,
+  left?: number,
+  right?: number,
+) {
   const s = w.space
-  const p = panelAt(s, id, d)
   // A bare, dry face needs just two terrain checks. Empty equipment
   // space has positive volume and no aperture or liquid seal to sample.
   if (!p && other >= 0 && !s.deposits.size && !s.grains.size && !s.liquids.has(id) && !s.liquids.has(other)) {
-    return solid(w, id) || solid(w, other) ? 0 : roomOpening(w, id, other, d)
+    const blocked =
+      (left === undefined ? solid(w, id) : !left) || (right === undefined ? solid(w, other) : !right)
+    return blocked ? 0 : roomOpening(w, id, other, d)
   }
   const open = aperture(p) * clearFace(w, id, d, other, p)
-  if (!open || gasVolume(w, id) < MIN_VENT_L || (other >= 0 && gasVolume(w, other) < MIN_VENT_L)) return 0
+  if (!open) return 0
+  left ??= gasVolume(w, id)
+  if (left < MIN_VENT_L) return 0
+  if (other >= 0) {
+    right ??= gasVolume(w, other)
+    if (right < MIN_VENT_L) return 0
+  }
   // Condensate falling through an open shaft does not span the whole
   // section. A flooded cell or a submerged aperture still seals it.
   if (d >= UP) {
@@ -136,7 +157,7 @@ export function gasLink(w: WorldState, id: number, d: Face, other = adjacent(w.s
     if (upper >= 0 && liquidAt(w.space, upper) > 0) {
       if (p)
         return mesh(p)?.raised && !submerged(w, upper, 0, p.height) ? open * roomOpening(w, id, other, d) : 0
-      return (open * roomOpening(w, id, other, d) * gasVolume(w, upper)) / cellVolume(w, upper)
+      return (open * roomOpening(w, id, other, d) * (d === UP ? right! : left)) / cellVolume(w, upper)
     }
   }
   if (d < 4 && p?.span) {

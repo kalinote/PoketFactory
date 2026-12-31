@@ -1,7 +1,8 @@
 // node scripts/perf.ts compare|profile|measure [scene ...]
 // PERF_REF points at an independent reference checkout. No in-game scenario entry point.
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { cpus, tmpdir } from 'node:os'
+import { cpus, tmpdir, platform, release } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { Session } from 'node:inspector/promises'
 import { PerformanceObserver } from 'node:perf_hooks'
@@ -37,9 +38,23 @@ if (!scenes.length)
   scenes.push('starter', 'thermal', 'reaction', 'edge', 'control', 'reflux', 'air', 'reload')
 const root = options.PERF_ROOT ?? '.'
 const reference = options.PERF_REF ?? root
+function revision(directory: string) {
+  const file = join(directory, 'HEAD')
+  if (existsSync(file)) return readFileSync(file, 'utf8').trim()
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', cwd: directory }).trim()
+  } catch {
+    return 'unknown'
+  }
+}
 console.log(
   JSON.stringify({
     out,
+    revisions: [revision(reference), revision(root)],
+    os: platform() + ' ' + release(),
+    coldEvery: Number(options.PERF_COLD ?? 0),
+    input: options.PERF_INPUT,
+    cache: options.PERF_CACHE,
     mode,
     cpu: cpus()[0]?.model,
     node: process.version,
@@ -232,6 +247,7 @@ async function measure(api: Engine, name: string, index: number, variant: string
   const obs = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) gc.push(entry.duration)
   })
+  if (seconds || options.SAMPLE_ALLOC) global.gc?.()
   obs.observe({ entryTypes: ['gc'] })
   const w = part.g.world,
     s = w.space
@@ -249,7 +265,6 @@ async function measure(api: Engine, name: string, index: number, variant: string
       includeObjectsCollectedByMinorGC: true,
     })
   }
-  if (seconds) global.gc?.()
   const before = process.cpuUsage()
   const origin = performance.now()
   const phases = new Map<string, number[]>()
@@ -298,6 +313,8 @@ async function measure(api: Engine, name: string, index: number, variant: string
     variant,
     startupMs: origin - started,
     elapsed,
+    availableStepsPerSecond: (1000 * times.length) / elapsed,
+    bytesPerThousand: allocated === undefined ? undefined : (1000 * allocated) / times.length,
     step: summary(times),
     gc: summary(gc),
     peak,

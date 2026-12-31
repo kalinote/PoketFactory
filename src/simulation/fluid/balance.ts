@@ -98,7 +98,8 @@ export function spatialBalance(g: GameState, ids: Iterable<number>) {
 export function liquidActivity(fluids: Amounts) {
   let total = 0
   const moles: Amounts = {}
-  for (const [key, n] of Object.entries(fluids)) {
+  for (const key in fluids) {
+    const n = fluids[key]!
     const salt = salts.get(key)
     const solvent = SOLUTIONS[key]?.solvent ?? key
     const amount = n * (salt?.solventL ?? 1) * molesPerUnit(solvent)

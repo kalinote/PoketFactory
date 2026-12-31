@@ -31,6 +31,13 @@ const targets = new Set([
   'relaxSurface',
   'stepSpatialHeat',
   'phaseContact',
+  'exchangeSolids',
+  'dissolveSolids',
+  'disperse',
+  'stepParticles',
+  'sampleReactions',
+  'stepMediaReactions',
+  'tickStageSteadyGoals',
   'stepMedia',
   'mixSpatialAir',
   'reactCell',
@@ -76,11 +83,44 @@ export function insertTimers(code: string, id: string) {
         '  globalThis.__perfCount("lateralVisits",ids.length);\n  for (const id of ids) for (const d of DIRECTIONS) link(id, d)',
       )
   }
+  // Activity counters only exist in the profiling bundle. Avoid per-face
+  // timer calls in the uninstrumented acceptance and allocation runs.
+  function before(line: string, instrument: string) {
+    result = result.replace(line, instrument + '\n' + line)
+  }
   if (id.endsWith('/space/atmosphere.ts')) {
-    result = result.replace(
+    before(
       '  const baseCapacity = mixtureCapacity(atm.',
-      '  globalThis.__perfCount("gasTransfers",links.length);\n  const baseCapacity = mixtureCapacity(atm.',
+      'globalThis.__perfCount("gasTransfers",links.length);globalThis.__perfCount("airCells",nodes.size);',
     )
+    before('    if (!edges) {', 'globalThis.__perfCount(edges?"neighborHit":"neighborBuild",1);')
+    before('      const open = gasPassage(', 'globalThis.__perfCount("airCandidates",1);')
+    before('      const open = gasLink(', 'globalThis.__perfCount("airCandidates",1);')
+  }
+  if (id.endsWith('/space/liquid.ts')) {
+    before(
+      '  function link(id: number, d: Face) {',
+      'globalThis.__perfCount("laterallyAsleep",typeof rest==="object"?rest.still.size:0);',
+    )
+    before('    const moved =\n      f.to < 0', 'globalThis.__perfCount("liquidAccepted",1);')
+    before('    if (done.has(key)) return', 'globalThis.__perfCount("liquidProposals",1);')
+  }
+  if (id.endsWith('/space/regions.ts')) {
+    before('    r = partition(s)', 'globalThis.__perfCount("topologyRefresh",1);')
+    before('  return r\n}\n\n// Use exactly', 'globalThis.__perfCount("regionQueries",1);')
+    before('  const next = gasPlan(', 'globalThis.__perfCount("pressureRefresh",1);')
+    before(
+      '  if (i === cells.size) return prev.edges',
+      'if(i===cells.size) globalThis.__perfCount("pressureReuse",1);',
+    )
+    before(
+      '          if (room.mixes && a.edges.length)',
+      'if(room.mixes) globalThis.__perfCount("traceMixing",1);',
+    )
+  }
+  if (id.endsWith('/space/channel.ts')) {
+    before('    const edge = Math.max(a.bed, b.bed)', 'globalThis.__perfCount("columnProposals",1);')
+    before('    next.set(key, (sign * n)', 'globalThis.__perfCount("columnAccepted",1);')
   }
   if (id.endsWith('/src/world/space/sections.ts') && process.env.PERF_EDGE === '16')
     return result.replace('export const EDGE = 8', 'export const EDGE = 16')

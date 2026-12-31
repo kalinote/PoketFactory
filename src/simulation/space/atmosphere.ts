@@ -5,14 +5,24 @@ import { detailedCells } from './channel'
 import type { GameState } from '@/core/types/game'
 import type { AirFlow } from '@/core/types/air'
 import type { Amounts } from '@/core/types/material'
-import type { Face, Space } from '@/core/types/space'
+import type { Face, Space, Panel } from '@/core/types/space'
 import { AREA, MIX_STEP, UPPER_AIR } from '@/data/atmosphere'
 import { P_ATM_BAR, COLS, DX, DY } from '@/data/balance'
-import { adjacent, solid, DOWN, FACES, heightOf, opposite, panelAt, UP } from '@/world/space/geometry'
+import {
+  adjacent,
+  solid,
+  DOWN,
+  FACES,
+  heightOf,
+  opposite,
+  panelAt,
+  UP,
+  gasVolume,
+} from '@/world/space/geometry'
 import { surfaces } from '@/world/space/sections'
-import { gasLink, obstruction } from '@/world/space/links'
+import { gasPassage, obstruction } from '@/world/space/links'
 import { mixtureCapacity } from '../thermal/physics'
-import { readAir, scaleMixture, storeAir, type AirSample } from '../environment/air'
+import { airProperties, readAir, scaleMixture, storeAir, type AirSample } from '../environment/air'
 import { activation as airActivation, clearReadings, reactCell } from './chemistry'
 import { account } from './reactionMeter'
 import { addMoles } from '../fluid/balance'
@@ -89,6 +99,7 @@ interface Link {
   ab: number
   ba: number
   outside: boolean
+  panel?: Panel
 }
 function compositionDiff(a: Amounts, b: Amounts) {
   if (a === b) return false
@@ -96,7 +107,7 @@ function compositionDiff(a: Amounts, b: Amounts) {
   for (const k in b) if (!a[k] && (b[k] ?? 0) > 2e-6) return true
   return false
 }
-function request(a: Node, b: Node, d: Face, open: number, outside: boolean): Link | undefined {
+function request(a: Node, b: Node, d: Face, open: number, outside: boolean, panel?: Panel): Link | undefined {
   const l = a.air,
     r = b.air
   const pass = open * Math.min(a.pass, b.pass)
@@ -108,6 +119,14 @@ function request(a: Node, b: Node, d: Face, open: number, outside: boolean): Lin
     dy = DY[d as number] ?? 0
   const driveA = Math.max(0, a.windX * dx + a.windY * dy)
   const driveB = Math.max(0, -b.windX * dx - b.windY * dy)
+  if (
+    !driveA &&
+    !driveB &&
+    l.fractions === r.fractions &&
+    Math.abs(diff) <= 0.00009 &&
+    Math.abs(l.temp - r.temp) <= 0.02
+  )
+    return
   const gradient = Math.abs(l.temp - r.temp) > 0.02 || compositionDiff(l.fractions, r.fractions)
   // Diffusion swaps equal amounts; a pressure difference moves net mass.
   // An active air column cannot drain a tiny residual pocket in a single tick.
@@ -124,7 +143,7 @@ function request(a: Node, b: Node, d: Face, open: number, outside: boolean): Lin
   if (ab + ba <= 1e-12) return
   a.rate += ab
   b.rate += ba
-  return { a, b, d, ab, ba, outside }
+  return { a, b, d, ab, ba, outside, panel }
 }
 // A clear shaft into the unmapped sky has a finite ventilation rate.
 // Even a single roof, water seal or closed legacy damper blocks the entire
@@ -155,10 +174,11 @@ function skyLimits(g: GameState) {
   }
   if (!s.liquids.size && !s.deposits.size) return cached.heights
   const heights = cached.heights.slice()
-  for (const id of [...s.liquids.keys(), ...s.deposits.keys()]) {
-    const z = heightOf(id)
-    if (z > 0 && z - 1 > heights[id % AREA]!) heights[id % AREA] = z - 1
-  }
+  for (const occupied of [s.liquids, s.deposits])
+    for (const id of occupied.keys()) {
+      const z = heightOf(id)
+      if (z > 0 && z - 1 > heights[id % AREA]!) heights[id % AREA] = z - 1
+    }
   return heights
 }
 function nearBackground(stock: Amounts, fractions: Amounts, amount: number, tolerance: number) {
@@ -287,6 +307,41 @@ function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity:
   w.atmosphere.flows.set(id, flow)
 }
 
+// Only neighbour IDs and panel identities live across batches. Apertures,
+// liquid seals, deposits, headspace and obstructions are read again before
+// every simultaneous solve. A terrain transaction invalidates the stencil.
+interface AirEdge {
+  next: number
+  d: Face
+  panel: Panel | undefined
+}
+function blankGraph(s: Space) {
+  return {
+    revision: s.revision,
+    panels: s.panels,
+    size: s.panels.size,
+    min: s.minZ,
+    max: s.maxZ,
+    faces: new Map<number, AirEdge[]>(),
+  }
+}
+const graphs = new WeakMap<Space, ReturnType<typeof blankGraph>>()
+function airGraph(s: Space) {
+  let graph = graphs.get(s)
+  if (
+    !graph ||
+    graph.revision !== s.revision ||
+    graph.panels !== s.panels ||
+    graph.size !== s.panels.size ||
+    graph.min !== s.minZ ||
+    graph.max !== s.maxZ
+  ) {
+    graph = blankGraph(s)
+    graphs.set(s, graph)
+  }
+  return graph.faces
+}
+
 /** Two passes over active faces. Normalise all simultaneous requests from
  * each source before any inventory changes. The sky is an actual boundary. */
 export function mixSpatialAir(game: GameState) {
@@ -297,10 +352,12 @@ export function mixSpatialAir(game: GameState) {
     active = new Set<number>(),
     links: Link[] = []
   const ceilings = skyLimits(game)
-  function node(id: number) {
+  const graph = airGraph(s)
+  const base = airProperties(atm.map.base.fractions)
+  function node(id: number, volume?: number) {
     let value = nodes.get(id)
     if (!value) {
-      value = frame(game, readAir(game, id), ceilings[id % AREA]!)
+      value = frame(game, readAir(game, id, false, base, volume), ceilings[id % AREA]!)
       nodes.set(id, value)
     }
     return value
@@ -325,33 +382,43 @@ export function mixSpatialAir(game: GameState) {
     }
     active.add(p.cell)
   }
-  for (const [y, row] of w.envTempGrid.entries())
-    for (const [x, t] of row.entries()) {
+  for (let y = 0; y < w.envTempGrid.length; y++) {
+    const row = w.envTempGrid[y]!
+    for (let x = 0; x < row.length; x++) {
+      const t = row[x]!
       if (t > 25.02 || t < 19.98 || atm.map.wind || atm.map.base.tempC >= airActivation - 0.5)
         active.add(y * COLS + x)
     }
+  }
   for (const id of active) {
     const a = node(id)
     if (a.air.volumeL <= 1e-7) continue
-    for (const d of FACES) {
-      const next = adjacent(s, id, d)
+    let edges = graph.get(id)
+    if (!edges) {
+      edges = []
+      for (const d of FACES) edges.push({ d, next: adjacent(s, id, d), panel: panelAt(s, id, d) })
+      graph.set(id, edges)
+    }
+    for (const { next, d, panel: p } of edges) {
       if (next >= 0 && next < id && active.has(next)) continue
-      const open = gasLink(w, id, d, next)
+      const known = next < 0 ? undefined : nodes.get(next)
+      const volume = next < 0 ? undefined : (known?.air.volumeL ?? gasVolume(w, next))
+      const open = gasPassage(w, id, d, next, p, a.air.volumeL, volume)
       if (!open) continue
-      const b = next < 0 ? frame(game, readAir(game, id, true), -1, true) : node(next)
-      const p = porous ? panelAt(s, id, d) : undefined
+      const b =
+        next < 0 ? frame(game, readAir(game, id, true, base), -1, true) : (known ?? node(next, volume))
       let conductance = open
-      if (p?.pore) {
+      if (porous && p?.pore) {
         const gas = a.air.pressure >= b.air.pressure ? a.air : b.air
         let mu = 0
         for (const k in gas.fractions) mu += gas.fractions[k]! * FLUIDS[k]!.viscosity
         conductance *= permeability(p, mu, gas.density / 1000)
       }
-      const link = request(a, b, d, conductance * areaFactor(s, d), next < 0)
+      const link = request(a, b, d, conductance * areaFactor(s, d), next < 0, p)
       if (link) links.push(link)
     }
   }
-  for (const { a, b, d, ab, ba, outside } of links) {
+  for (const { a, b, d, ab, ba, outside, panel } of links) {
     const forward = deliver(a, b, ab),
       back = deliver(b, a, ba)
     if (s.chemistry) {
@@ -365,7 +432,6 @@ export function mixSpatialAir(game: GameState) {
     const net = forward - back
     record(a.flow, d, net)
     record(b.flow, opposite[d], -net)
-    const panel = panelAt(s, a.air.id, d)
     if (panel && (s.process || s.projects?.length)) {
       const sign = a.air.id === panel.cell ? 1 : -1
       crossing(s, panel, a.air.fractions, sign * forward, true)

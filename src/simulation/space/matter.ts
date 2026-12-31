@@ -20,13 +20,23 @@ export function setLayers(s: Space, id: number, layers: LiquidLayer[]) {
     s.liquids.delete(id)
     return
   }
+  if (layers.length === 1) {
+    s.liquids.set(id, { liters: layers[0]!.liters, layers })
+    return
+  }
   const liters = layers.reduce((sum, l) => sum + l.liters, 0)
   s.liquids.set(id, { liters, layers: layers.sort(byDensity) })
 }
 
 export function replaceLayer(s: Space, id: number, old: LiquidLayer, fluids: Amounts, temp: number) {
-  const layers = (s.liquids.get(id)?.layers ?? []).filter((l) => l !== old)
-  if (Object.keys(fluids).length) layers.push(layer(fluids, temp))
+  const before = s.liquids.get(id)?.layers
+  const layers = !before || (before.length === 1 && before[0] === old) ? [] : before.filter((l) => l !== old)
+  for (const key in fluids) {
+    if (Object.hasOwn(fluids, key)) {
+      layers.push(layer(fluids, temp))
+      break
+    }
+  }
   setLayers(s, id, layers)
 }
 

@@ -52,17 +52,7 @@ export function scaleMixture(map: Amounts, scale: number) {
   return out
 }
 
-export function readAir(game: GameState, id: number, background = false): AirSample {
-  const space = column(game, id)
-  const p = background ? undefined : game.world.media.get(id)
-  const layers = game.world.atmosphere.map.layers
-  const w = game.world
-  const spatial = w.space.enabled || w.level !== 0
-  const volumeL = !spatial ? space.volumeL / layers : background ? cellVolume(w, id) : gasVolume(w, id)
-  const amountSL =
-    p?.amountSL ?? (spatial ? volumeL * (space.amountSL / space.volumeL) : space.amountSL / layers)
-  const temp = p?.tempC ?? space.tempC
-  const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
+export function airProperties(fractions: Amounts) {
   let mass = 0,
     capacity = 0
   for (const key in fractions) {
@@ -72,6 +62,31 @@ export function readAir(game: GameState, id: number, background = false): AirSam
     mass += density
     capacity += density * 1000 * f.cp
   }
+  return { fractions, mass, capacity }
+}
+
+export function readAir(
+  game: GameState,
+  id: number,
+  background = false,
+  base?: ReturnType<typeof airProperties>,
+  volume?: number,
+): AirSample {
+  const space = column(game, id)
+  const p = background ? undefined : game.world.media.get(id)
+  const layers = game.world.atmosphere.map.layers
+  const w = game.world
+  const spatial = w.space.enabled || w.level !== 0
+  const volumeL = !spatial
+    ? space.volumeL / layers
+    : background
+      ? cellVolume(w, id)
+      : (volume ?? gasVolume(w, id))
+  const amountSL =
+    p?.amountSL ?? (spatial ? volumeL * (space.amountSL / space.volumeL) : space.amountSL / layers)
+  const temp = p?.tempC ?? space.tempC
+  const fractions = amountSL > 0 ? (p?.fractions ?? space.fractions) : {}
+  const { mass, capacity } = base && base.fractions === fractions ? base : airProperties(fractions)
   return {
     id,
     space,
@@ -100,8 +115,7 @@ export function airStock(air: AirSample) {
 // A zero inventory is an explicit saved state. Never alias a background map
 // when changing a cell. Only the open-air solver may return a cell to baseline.
 export function storeAir(game: GameState, id: number, amountSL: number, fractions: Amounts, tempC: number) {
-  const space = column(game, id)
-  const temp = amountSL > 0 ? Math.min(4000, Math.max(-273, tempC)) : space.tempC
+  const temp = amountSL > 0 ? Math.min(4000, Math.max(-273, tempC)) : column(game, id).tempC
   game.world.media.set(id, {
     amountSL: Math.max(0, amountSL),
     fractions: amountSL > 0 ? fractions : {},
@@ -113,6 +127,21 @@ export function setAirStock(game: GameState, id: number, stock: Amounts, temp: n
   let amount = 0
   for (const key in stock) amount += Math.max(0, stock[key] ?? 0)
   storeAir(game, id, amount, scaleMixture(stock, amount > 0 ? 1 / amount : 0), temp)
+}
+
+// Consumes a private, newly assembled inventory. Use setAirStock for a
+// shared snapshot. Keep both multiplications (SL and reciprocal total):
+// a temperature change must normalise exactly as a transfer would.
+export function commitAirStock(game: GameState, id: number, stock: Amounts, temp: number) {
+  let amount = 0
+  for (const key in stock) amount += Math.max(0, stock[key] ?? 0)
+  const inv = amount > 0 ? 1 / amount : 0
+  for (const key in stock) {
+    const n = stock[key]!
+    if (n > 0 && inv > 0) stock[key] = n * inv
+    else delete stock[key]
+  }
+  storeAir(game, id, amount, stock, temp)
 }
 
 export function airEvent(game: GameState, id: number, action: AirEvent['action'], amount: number) {

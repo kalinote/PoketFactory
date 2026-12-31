@@ -16,11 +16,16 @@ export function contactHeat(diff: number, a: number, b: number, conductance: num
   return diff * transfer
 }
 
+export const FLUID_HEAT_SCALE = 0.15
+export function componentHeat(n: number, f: { density: number; cp: number }) {
+  return n * 1000 * f.density * f.cp
+}
+
 export function fluidHeatCapacity(map: Amounts, contact?: Record<FluidKind, number>) {
   let heat = 0
   for (const key in map) {
     const f = FLUIDS[key]
-    if (f) heat += (map[key] ?? 0) * 1000 * f.density * f.cp * (contact?.[f.kind] ?? 1)
+    if (f) heat += componentHeat(map[key] ?? 0, f) * (contact?.[f.kind] ?? 1)
   }
   return heat
 }
@@ -28,7 +33,7 @@ export function fluidHeatCapacity(map: Amounts, contact?: Record<FluidKind, numb
 // Shared game heat scale for a batch of fluid. SL and L become grams
 // through the density of that specific phase, before averaging temperatures.
 export function mixtureCapacity(amounts: Amounts | null | undefined) {
-  return amounts ? fluidHeatCapacity(amounts) * 0.15 : 0
+  return amounts ? fluidHeatCapacity(amounts) * FLUID_HEAT_SCALE : 0
 }
 
 export function mixedTemperature(

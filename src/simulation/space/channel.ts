@@ -1,3 +1,4 @@
+import type { Amounts } from '@/core/types/material'
 import type { WorldState } from '@/core/types/game'
 import type { Face, LiquidCurrent, LiquidLayer, Space } from '@/core/types/space'
 import { METRIC, faceSpeedMS } from '@/data/scale'
@@ -64,8 +65,7 @@ function activeReach(s: Space) {
   return r?.revision === s.revision ? r : undefined
 }
 const dissolved = new Map(absorption.map((rule) => [rule.key, rule.solvent]))
-const stable = new Map<string, boolean>()
-function quiet(key: string) {
+function quiet(key: string, stable: Map<string, boolean>) {
   let ok = stable.get(key)
   if (ok === undefined) {
     const rule = liquidRules.get(key)
@@ -244,6 +244,14 @@ function resize(s: Space, c: Column) {
   }
 }
 
+// Check both key sets, including trace species absent from the background.
+// No rounding of temperature, pressure or concentration is used for reuse.
+function deviates(gas: Amounts, base: Amounts, stored: number) {
+  for (const key in base) if (Math.abs((gas[key] ?? 0) - base[key]!) * stored >= 0.05) return true
+  for (const key in gas) if (!(key in base) && Math.abs(gas[key]!) * stored >= 0.05) return true
+  return false
+}
+
 // Return the work set for the general face solver. The active fringe
 // includes empty banks, tunnels, other mixtures, and all non-open faces.
 export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.space.momentum ?? new Map()) {
@@ -270,6 +278,8 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
   // accounted for at the boundary, rather than silently replaced.
   const atm = w.atmosphere
   const a = atm.map.base
+  // Scope derived material properties to one immutable transport batch.
+  const stable = new Map<string, boolean>()
   const background = Object.keys(a.fractions)
   const heat = fluidEnthalpy(a.fractions, a.tempC)
   for (const [id, gas] of w.media) {
@@ -284,12 +294,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       continue
     const stored = gas.amountSL ?? 0
     const temp = gas.tempC ?? a.tempC
-    const excess = (key: string) =>
-      Math.abs((gas.fractions[key] ?? 0) - (a.fractions[key] ?? 0)) * stored >= 0.05
-    if (
-      stored > 0 &&
-      (Math.abs(temp - a.tempC) >= 0.02 || background.some(excess) || Object.keys(gas.fractions).some(excess))
-    ) {
+    if (stored > 0 && (Math.abs(temp - a.tempC) >= 0.02 || deviates(gas.fractions, a.fractions, stored))) {
       dirty[xy] = 1
       continue
     }
@@ -317,18 +322,29 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       dirty[xy] = 1
       continue
     }
-    const keys = Object.keys(l.fluids)
-    // At most 0.5% dissolved gas product can share the carrier's
-    // hydrostatic head. Immiscible layers, salts, other solvents and
-    // concentrated solutions still need the full interfacial solver.
-    const key = keys.length === 1 ? keys[0] : keys.find((k) => l.fluids[k]! >= 0.995 * l.liters)
+    // Preserve the original carrier selection and the 0.5% limit.
+    let count = 0,
+      key: string | undefined,
+      solvent: string | undefined
+    for (const k in l.fluids) {
+      count++
+      if (!key && l.fluids[k]! >= 0.995 * l.liters) key = k
+      else {
+        const host = dissolved.get(k)
+        if (!host || (solvent && host !== solvent)) {
+          key = undefined
+          break
+        }
+        solvent = host
+      }
+    }
     let c = columns[xy]
     if (
       !key ||
       dissolved.has(key) ||
-      !quiet(key) ||
-      (c && c.key !== key) ||
-      (keys.length > 1 && keys.some((k) => k !== key && dissolved.get(k) !== key))
+      (solvent && key !== solvent) ||
+      !quiet(key, stable) ||
+      (c && c.key !== key)
     ) {
       dirty[xy] = 1
       continue
@@ -354,7 +370,7 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
       c.level = z + l.liters / cap
       c.fluid = l
     } else if (Math.abs(l.liters - cap) > 1e-8) dirty[xy] = 1
-    if (keys.length > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
+    if (count > 1 || l.temp !== AMBIENT_TEMP) c.variable = true
     if (z !== beds[xy] && !s.liquids.has(adjacent(s, id, DOWN))) dirty[xy] = 1
   }
   // A raised free surface spanning the bank needs individual face flows
@@ -413,7 +429,9 @@ export function stepChannels(w: WorldState, dt: number, previous: Momentum = w.s
     const diff =
       (a.level >= edge ? a.level + (a.impact ?? 0) : edge) -
       (b.level >= edge ? b.level + (b.impact ?? 0) : edge)
-    const velocity = drive(previous.get(key) ?? 0, diff, dt)
+    const previousFlow = previous.get(key) ?? 0
+    if (diff === 0 && previousFlow === 0) return
+    const velocity = drive(previousFlow, diff, dt)
     if (Math.abs(velocity) < 1e-8) return
     const src = velocity > 0 ? a : b
     const wet = src.level - edge
@@ -508,9 +526,13 @@ export function surfaceContacts(s: Space) {
 
 export function detailedCells(s: Space, fringe = true, omit?: Set<number>) {
   const r = activeReach(s)
-  return r
-    ? (fringe ? [...r.active, ...r.fringe] : r.active).filter((id) => !omit?.has(id) && s.liquids.has(id))
-    : omit?.size
-      ? [...s.liquids.keys()].filter((id) => !omit.has(id))
-      : [...s.liquids.keys()]
+  if (!r && !omit?.size) return [...s.liquids.keys()]
+  const ids: number[] = []
+  if (!r) {
+    for (const id of s.liquids.keys()) if (!omit!.has(id)) ids.push(id)
+  } else {
+    for (const id of r.active) if (!omit?.has(id) && s.liquids.has(id)) ids.push(id)
+    if (fringe) for (const id of r.fringe) if (!omit?.has(id) && s.liquids.has(id)) ids.push(id)
+  }
+  return ids
 }
