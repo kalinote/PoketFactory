@@ -105,3 +105,40 @@ test('同一背景附近只省去可证明的无梯度比较，气体浓度和�
   storeAir(g, a, 1000, { ...base, steam: 1e-25 }, 25)
   expect(readAir(g, a, false, sample, undefined, old).nearBase).toBe(false)
 })
+
+test('同序气相通量与逐键路径逐位一致，混入痕量、空值和异序分支后保留前序来流', () => {
+  const g = drySite(),
+    a = at(),
+    b = at(1),
+    c = at(2)
+  build(g, shell(a, 3, 1, 1, 'insulated'))
+  const base = g.world.atmosphere.map.base.fractions
+  const reorder = (x: Amounts) => Object.fromEntries(Object.entries(x).reverse())
+  let previous: ReturnType<typeof readAir> | undefined
+  for (const other of [
+    { ...base },
+    { ...base, steam: 1e-26 },
+    reorder(base),
+    { ...base, steam: 0 },
+    { ...base },
+  ]) {
+    storeAir(g, a, 1700, { ...base }, 45)
+    storeAir(g, b, 900, { ...base }, 20)
+    storeAir(g, c, 1450, other, 36)
+    previous = readAir(g, c, false, airProperties(base), undefined, previous)
+    expect(previous.ordered).toEqual(
+      JSON.stringify(other) === JSON.stringify(base) ? Object.values(base) : [],
+    )
+    const sparse = { ...g, ...structuredClone(state(g)) }
+    // Only change the temporary reference order, never any parcel. All
+    // three cells are sealed from the atmosphere and have explicit stock.
+    sparse.world.atmosphere.map.base.fractions = reorder(base)
+    for (let step = 1; step <= 5; step++) {
+      mixSpatialAir(g)
+      mixSpatialAir(sparse)
+      expect(g.world.atmosphere.flows.get(b)!.incoming).toBeGreaterThan(0)
+      identical(g.world.media, sparse.world.media, step, 'stock')
+      identical(g.world.atmosphere.flows, sparse.world.atmosphere.flows, step, 'flows')
+    }
+  }
+})

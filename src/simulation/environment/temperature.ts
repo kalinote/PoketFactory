@@ -88,7 +88,10 @@ export function coolAndEmitEnvHeat(
 type Field = number[][]
 type Obstacles = GameState['world']['obstacles']
 type ThermalTerrain = { capacities: Field; water: boolean[][]; shores: Int32Array }
-const terrainCache = new WeakMap<Obstacles, ThermalTerrain & { snapshot: Obstacles; changed: Set<number> }>()
+const terrainCache = new WeakMap<
+  Obstacles,
+  ThermalTerrain & { snapshot: Obstacles; count: number; changed: Set<number> }
+>()
 
 // Terrain usually stays fixed for the entire factory. An editor or a save
 // restore can replace the map or change a single tile in place.
@@ -96,12 +99,16 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   const obstacles = game.world.obstacles
   const cached = terrainCache.get(obstacles)
   if (cached && cached.changed === game.world.space.changed) {
-    const keys = Object.keys(obstacles)
-    if (
-      keys.length === Object.keys(cached.snapshot).length &&
-      keys.every((key) => obstacles[key] === cached.snapshot[key])
-    )
-      return cached
+    // Compare in place. Count deletions too, without allocating a key array per tick.
+    let n = 0
+    for (const key in obstacles) {
+      if (obstacles[key] !== cached.snapshot[key]) {
+        n = -1
+        break
+      }
+      n++
+    }
+    if (n === cached.count) return cached
   }
   const capacities = game.world.envTempGrid.map((row, y) => row.map((_, x) => getTileThermalCap(game, x, y)))
   const water = game.world.envTempGrid.map((row, y) => row.map((_, x) => getObstacle(game, x, y) === 'water'))
@@ -109,7 +116,14 @@ function thermalTerrain(game: GameState): ThermalTerrain {
   for (let y = 0; y < ROWS; y++)
     for (let x = 0; x < COLS; x++)
       if (water[y]![x]) shores[Math.floor(y / EDGE)]! |= 1 << Math.floor(x / EDGE)
-  const terrain = { capacities, water, shores, snapshot: { ...obstacles }, changed: game.world.space.changed }
+  const terrain = {
+    capacities,
+    water,
+    shores,
+    snapshot: { ...obstacles },
+    count: Object.keys(obstacles).length,
+    changed: game.world.space.changed,
+  }
   terrainCache.set(obstacles, terrain)
   return terrain
 }
@@ -133,7 +147,8 @@ function diffuse(game: GameState, dt: number, { capacities, water }: ThermalTerr
   for (let y = 0; y < ROWS; y++)
     if (mask[Math.floor(y / EDGE)]) {
       const row = (next[y] ??= new Float64Array(COLS))
-      row.set(current[y]!)
+      const source = current[y]!
+      for (let x = 0; x < COLS; x++) row[x] = source[x]!
     }
 
   function exchange(x: number, y: number, nx: number, ny: number) {

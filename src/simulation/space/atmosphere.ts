@@ -43,6 +43,7 @@ import { portMeter } from './meter'
 type Node = {
   air: AirSample
   incoming?: Amounts
+  vector: number[]
   rate: number
   receivedHeat: number
   flow: AirFlow
@@ -56,15 +57,20 @@ function frame(g: GameState, air: AirSample, roof: number, exterior = false, pre
   // An outdoor wind cannot drive a current under a sealed roof. Local
   // blowers, buoyancy and pressure gradients remain active inside.
   const wind = air.space.room === 0 && heightOf(air.id) > roof ? atm.map.wind : undefined
-  const x = (wind ? wind.speed * DX[wind.dir] : 0) + (jet ? jet.speed * DX[jet.dir] : 0)
-  const y = (wind ? wind.speed * DY[wind.dir] : 0) + (jet ? jet.speed * DY[jet.dir] : 0)
-  const factor = Math.min(0.09, 0.18 / (Math.abs(x) + Math.abs(y) || 1))
-  const pass = exterior ? 1 : obstruction(g.world, air.id)
-  const windX = x * factor,
+  let windX = 0,
+    windY = 0
+  if (wind || jet) {
+    const x = (wind ? wind.speed * DX[wind.dir] : 0) + (jet ? jet.speed * DX[jet.dir] : 0)
+    const y = (wind ? wind.speed * DY[wind.dir] : 0) + (jet ? jet.speed * DY[jet.dir] : 0)
+    const factor = Math.min(0.09, 0.18 / (Math.abs(x) + Math.abs(y) || 1))
+    windX = x * factor
     windY = y * factor
+  }
+  const pass = exterior ? 1 : obstruction(g.world, air.id)
   // Published flow readings belong to the display, not to the arena.
-  const flow = { incoming: 0, outgoing: 0, outsideIn: 0, outsideOut: 0, rise: 0, dx: 0, dy: 0 }
-  if (!previous) return { air, rate: 0, receivedHeat: 0, flow, pass, windX, windY }
+  const flow = idle
+  if (!previous) return { air, rate: 0, receivedHeat: 0, flow, pass, windX, windY, vector: [] }
+  previous.vector.length = 0
   previous.air = air
   previous.flow = flow
   previous.pass = pass
@@ -73,16 +79,34 @@ function frame(g: GameState, air: AirSample, roof: number, exterior = false, pre
   previous.rate = previous.receivedHeat = 0
   return previous
 }
+function freshFlow() {
+  return { incoming: 0, outgoing: 0, outsideIn: 0, outsideOut: 0, rise: 0, dx: 0, dy: 0 }
+}
+// Never publish or mutate the shared sentinel. Each cell gets its own
+// reading before the first transfer, external exchange or reaction.
+const idle = Object.freeze(freshFlow())
 function add(map: Amounts, sample: AirSample, n: number) {
   for (const key in sample.fractions) map[key] = (map[key] ?? 0) + n * (sample.fractions[key] ?? 0)
 }
-function deliver(source: Node, target: Node, request: number) {
+function deliver(source: Node, target: Node, request: number, keys: string[]) {
   const n =
     request * (source.rate > 0.95 * source.air.amountSL ? (0.95 * source.air.amountSL) / source.rate : 1)
   if (!(n > 0)) return 0
   source.flow.outgoing += n
   target.flow.incoming += n
-  add((target.incoming ??= {}), source.air, n)
+  const parts = source.air.ordered
+  const flux = target.vector
+  // A batch-local index is valid only when the complete key order of
+  // both samples matches the background. Materialize the exact prefix
+  // before admitting a differently ordered or rare species.
+  if (!target.incoming && parts?.length && target.air.ordered?.length) {
+    for (let i = 0; i < parts.length; i++) flux[i] = (flux[i] ?? 0) + n * parts[i]!
+  } else {
+    const stock = (target.incoming ??= {})
+    for (let i = 0; i < flux.length; i++) stock[keys[i]!] = flux[i]!
+    flux.length = 0
+    add(stock, source.air, n)
+  }
   target.receivedHeat += source.air.temp * source.air.capacity * (n / source.air.amountSL)
   return n
 }
@@ -186,6 +210,8 @@ function request(links: FluxTable, a: Node, b: Node, d: Face, open: number, outs
   const ab = pass * (swap + driveA * l.amountSL + Math.max(0, drift) / (l.temp + 273.15))
   const ba = pass * (swap + driveB * r.amountSL + Math.max(0, -drift) / (r.temp + 273.15))
   if (ab + ba <= 1e-12) return
+  if (a.flow === idle) a.flow = freshFlow()
+  if (b.flow === idle) b.flow = freshFlow()
   a.rate += ab
   b.rate += ba
   links.push(a, b, d, ab, ba, outside, panel)
@@ -231,8 +257,9 @@ function nearBackground(stock: Amounts, fractions: Amounts, amount: number, tole
     if (Math.abs(stock[key]! - (fractions[key] ?? 0) * amount) >= tolerance) return false
   return true
 }
-function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity: number) {
-  const { air, flow } = node
+function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity: number, keys: string[]) {
+  const air = node.air
+  let flow = node.flow
   const id = air.id
   const w = game.world
   const active = air.temp >= airActivation - 0.5
@@ -247,9 +274,18 @@ function commit(game: GameState, node: Node, ceilings: Int16Array, baseCapacity:
   const excess = groundT > 25 ? groundT - 25 : groundT < 20 ? groundT - 20 : 0
   const exchange = ground && (Math.abs(excess) > 0.02 || Math.abs(air.temp - air.space.tempC) > 0.02)
   if (!flow.outgoing && !flow.incoming && !active && !exchange && !w.media.has(id)) return
+  if (flow === idle) flow = node.flow = freshFlow()
   const left = Math.max(0, air.amountSL - flow.outgoing)
-  const stock = scaleMixture(air.fractions, left)
-  for (const k in node.incoming) stock[k] = (stock[k] ?? 0) + (node.incoming[k] ?? 0)
+  let stock: Amounts
+  if (node.vector.length) {
+    // Same multiply, then same addition as scaleMixture + sparse input.
+    // Every component on both sides was checked before packing the prefix.
+    stock = {}
+    for (let i = 0; i < node.vector.length; i++) stock[keys[i]!] = air.ordered![i]! * left + node.vector[i]!
+  } else {
+    stock = scaleMixture(air.fractions, left)
+    for (const k in node.incoming) stock[k] = (stock[k] ?? 0) + (node.incoming[k] ?? 0)
+  }
   let amount = left + flow.incoming
   let heat = (air.amountSL ? (air.temp * air.capacity * left) / air.amountSL : 0) + node.receivedHeat
   let capacity: number | undefined
@@ -409,6 +445,9 @@ class Nodes extends Cells {
       n.air.space = base
       n.air.fractions = base.fractions
       n.incoming = undefined
+      // The pooled node must not retain unusually wide transient mixtures.
+      if (n.vector.length > 64) n.vector = []
+      if (n.air.ordered && n.air.ordered.length > 64) n.air.ordered = []
     }
     if (this.pool.length > Math.max(128, this.size * 2)) this.pool.length = this.size
     this.clear()
@@ -560,8 +599,8 @@ function solveAir(
       d = (outside ? dir - 6 : dir) as Face
     const ab = links.rates[offset + 1]!,
       ba = links.rates[offset + 2]!
-    const forward = deliver(a, b, ab),
-      back = deliver(b, a, ba)
+    const forward = deliver(a, b, ab, base.keys),
+      back = deliver(b, a, ba, base.keys)
     if (s.chemistry) {
       const id = s.chemistry.cell
       if (id === a.air.id || (!outside && id === b.air.id)) {
@@ -597,13 +636,13 @@ function solveAir(
     }
   }
   const baseCapacity = mixtureCapacity(atm.map.base.fractions)
-  for (let i = 0; i < nodes.size; i++) commit(game, nodes.pool[i]!, ceilings, baseCapacity)
+  for (let i = 0; i < nodes.size; i++) commit(game, nodes.pool[i]!, ceilings, baseCapacity, base.keys)
   clearReadings(game)
   for (let i = 0; i < nodes.size; i++) {
     const id = nodes.ids[i]!,
       n = nodes.pool[i]!
     if ((w.media.get(id)?.tempC ?? n.air.temp) >= airActivation || s.deposits.has(id))
-      reactCell(game, id, MIX_STEP, n.flow)
+      reactCell(game, id, MIX_STEP, n.flow === idle ? freshFlow() : n.flow)
   }
   s.active = nodes.size
   atm.jets.clear()

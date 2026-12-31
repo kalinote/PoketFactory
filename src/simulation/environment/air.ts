@@ -16,6 +16,9 @@ export interface AirSample {
   // Private proof for a simultaneous diffusion pass, with its own
   // immutable reference composition. Never persisted on a parcel.
   nearBase?: boolean
+  // Empty unless every strictly positive component is in this batch's
+  // reference order. These are full JS numbers, never quantized fractions.
+  ordered?: number[]
   id: number
   space: AirSpace
   fractions: Amounts
@@ -61,22 +64,26 @@ export function scaleMixture(map: Amounts, scale: number) {
 
 function properties(
   fractions: Amounts,
-  out: Pick<AirSample, 'capacity' | 'density' | 'nearBase'>,
-  base?: { fractions: Amounts; count: number },
+  out: Pick<AirSample, 'capacity' | 'density' | 'nearBase' | 'ordered'>,
+  base?: { fractions: Amounts; keys: string[]; values: number[] },
 ) {
   let mass = 0,
     capacity = 0,
     count = 0,
-    close = !!base
+    close = !!base,
+    ordered = !!base
+  const packed = out.ordered
   for (const key in fractions) {
     // At most 9e-7 per component on both sides proves a separation
     // strictly below the unchanged pairwise diffusion threshold (2e-6).
     // Do not approximate the composition, density or pressure itself.
-    if (close && base) {
-      const reference = base.fractions[key]
-      if (reference === undefined || !(Math.abs(fractions[key]! - reference) <= 0.45 * FRACTION_DIFFERENCE))
-        close = false
-      count++
+    if (ordered && base && packed) {
+      const fraction = fractions[key]!
+      if (fraction > 0 && base.keys[count] === key) {
+        packed[count] = fraction
+        if (!(Math.abs(fraction - base.values[count]!) <= 0.45 * FRACTION_DIFFERENCE)) close = false
+        count++
+      } else ordered = false
     }
     const f = FLUIDS[key]
     if (!f) continue
@@ -84,12 +91,17 @@ function properties(
     mass += density
     capacity += density * 1000 * f.cp
   }
-  if (base || out.nearBase) out.nearBase = close && count === base?.count
+  if (packed) {
+    const aligned = ordered && count === base?.keys.length
+    out.nearBase = aligned && close
+    packed.length = aligned ? count : 0
+  }
   out.density = mass
   out.capacity = capacity
 }
 export function airProperties(fractions: Amounts) {
-  const props = { fractions, density: 0, capacity: 0, count: Object.keys(fractions).length }
+  const keys = Object.keys(fractions)
+  const props = { fractions, density: 0, capacity: 0, keys, values: keys.map((k) => fractions[k]!) }
   properties(fractions, props)
   return props
 }
@@ -138,7 +150,18 @@ export function readAir(
     out.temp = temp
     out.pressure = pressure
   }
+  if (base && !out.ordered) out.ordered = []
   if (base && base.fractions === fractions) {
+    const packed = out.ordered!
+    packed.length = 0
+    for (let i = 0; i < base.keys.length; i++) {
+      const n = base.values[i]!
+      if (!(n > 0)) {
+        packed.length = 0
+        break
+      }
+      packed[i] = n
+    }
     out.nearBase = true
     out.capacity = base.capacity
     out.density = base.density
