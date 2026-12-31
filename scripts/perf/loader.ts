@@ -95,8 +95,9 @@ export function insertTimers(code: string, id: string) {
     )
     before('    graph = blankGraph(s)', 'globalThis.__perfCount("airTopologyRefresh",1);')
     before('    if (!edges) {', 'globalThis.__perfCount(edges?"neighborHit":"neighborBuild",1);')
-    before('      const open = gasPassage(', 'globalThis.__perfCount("airCandidates",1);')
-    before('      const open = gasLink(', 'globalThis.__perfCount("airCandidates",1);')
+    // Count the decision itself, including the unobstructed-face fast
+    // path. Counting only calls to gasPassage omits the common case.
+    before('      const open =', 'globalThis.__perfCount("airCandidates",1);')
   }
   if (id.endsWith('/space/liquid.ts')) {
     before(
