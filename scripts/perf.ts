@@ -224,15 +224,16 @@ function compare(name: string) {
         due = batch.steps
       }
       due--
+      wake?.begin(step, right.commands)
       advance(ref!, left, step)
       if (options.PERF_COLD && step % Number(options.PERF_COLD) === 0)
         Object.assign(right.g, structuredClone(state(right.g)))
-      wake?.begin(step, right.commands)
       advance(run, right, step)
       const changed =
         left.events.some((e) => e.type !== 'tick') ||
         left.commands.some((c) => c.step === step || c.step === step + 1)
       try {
+        wake?.end()
         identical(left.events, right.events, step, 'events')
         identical(left.draws(), right.draws(), step, 'RNG calls')
         identical(receipts(left.g), receipts(right.g), step, 'receipts')
@@ -256,7 +257,10 @@ function compare(name: string) {
     }
   }
   pair(a, b, every)
-  if (wake) writeFileSync(join(out, name + '.wake.json'), JSON.stringify(wake.events))
+  if (wake) {
+    writeFileSync(join(out, name + '.wake.json'), JSON.stringify(wake.events))
+    writeFileSync(join(out, name + '.visits.json'), JSON.stringify(wake.counts))
+  }
   writeFileSync(join(out, name + '.trace.json'), JSON.stringify(traces))
   const final = ref!.balance(a.g)
   identical(final, run.balance(b.g), count, 'spatial moles & enthalpy')

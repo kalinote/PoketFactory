@@ -163,12 +163,39 @@ export async function engine(
             if (!code.includes('14 + x')) throw Error('unknown lab origin')
             return code.replaceAll('14 + x', String(14 + offset) + ' + x')
           }
-          if (tag === 'b' && process.env.PERF_WAKE === '1' && id.endsWith('/space/liquid.ts')) {
+          if (process.env.PERF_WAKE === '1' && id.endsWith('/space/liquid.ts')) {
             const marker = '  for (const id of ids) for (const d of DIRECTIONS) link(id, d)'
-            if (!code.includes(marker)) throw Error('unknown liquid classification')
-            return code.replace(
-              marker,
-              '  globalThis.__perfWake.record(s,typeof rest==="object"?rest:undefined,ids)\n' + marker,
+            // Count only cells actually handed to the three traversals.
+            // The input pass, authoritative state and per-step comparisons
+            // remain untouched. Reject stale instrumentation points.
+            const flow = '  distribute(g, requests, dt)'
+            let calls = 0
+            if (
+              !code.includes(marker) ||
+              code.split(flow).length !== 3 ||
+              !code.includes('    done.add(key)')
+            )
+              throw Error('unknown liquid schedule')
+            const measured = code
+              .replace(/detailedCells\(s[^)]*\)/g, (call) => {
+                const pass = ['floor', 'gas', 'still'][calls++]
+                return 'globalThis.__perfWake.visit("' + tag + '","' + pass + '",' + call + ')'
+              })
+              .replaceAll(flow, '  globalThis.__perfWake.propose("' + tag + '",requests)\n' + flow)
+            if (calls !== 3) throw Error('unknown liquid visits')
+            if (tag === 'a') return measured
+            const instrumented = measured.replace(
+              '    done.add(key)',
+              '    globalThis.__perfWake.face(key)\n    done.add(key)',
+            )
+            return (
+              "import { section as measuredSection } from '@/world/space/sections'\n" +
+              instrumented.replace(
+                marker,
+                '  globalThis.__perfWake.record(s,typeof rest==="object"?rest:undefined,ids)\n' +
+                  '  globalThis.__perfWake.repeated(s,ids,id=>{const {x,y,z}=siteOf(id);return measuredSection(x,y,z)})\n' +
+                  marker,
+              )
             )
           }
           if (profile) return insertTimers(code, id)

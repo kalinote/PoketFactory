@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { identical, state } from '../../scripts/perf/compare'
+import { WakeLog } from '../../scripts/perf/wake'
 import { decode, encode } from '../../scripts/perf/portable'
 import { accounts, residual, fixture, auditCommand, step as simulate } from '../../scripts/perf/scenarios'
 import { at } from '../../scripts/z-labs'
@@ -131,4 +132,33 @@ test('存读量化单列，不能作为玩家输入从物料和热量残差扣�
   expect(record.moles).toEqual({})
   expect(record.reload?.spatial).toBeDefined()
   expect(record.reload?.before.pieces).toBeDefined()
+})
+
+test('分区观测分开核对请求、唯一面和未变化的重复访问', () => {
+  const log = new WakeLog()
+  const { g } = fixture('wake')
+  const s = g.world.space
+  const ids = Array.from(s.liquids.keys())
+  const flow = { dir: 1, from: 1, to: 2, amount: Number.MIN_VALUE }
+  expect(ids.length).toBeGreaterThan(0)
+  log.begin(1, [])
+  log.repeated(s, ids, () => 7)
+  log.face(1)
+  log.propose('a', [flow])
+  log.propose('b', [flow])
+  log.end()
+  log.begin(2, [])
+  log.repeated(s, ids, () => 7)
+  log.face(1)
+  expect(() => log.face(1)).toThrow('duplicate lateral face 1')
+  log.propose('a', [flow])
+  expect(() => log.end()).toThrow('step 2 / scheduled liquid transfers')
+  expect(log.counts).toMatchObject({
+    checkedSteps: 1,
+    missed: 1,
+    faces: 2,
+    duplicates: 1,
+    unchangedRegions: 1,
+    revisitedCells: ids.length,
+  })
 })
