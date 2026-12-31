@@ -150,3 +150,21 @@ canvas#gameCanvas {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+.engine-waiting {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  z-index: 19;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid #906d35;
+  border-radius: 8px;
+  background: #172832ed;
+  color: #ffda8b;
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}

@@ -1,6 +1,6 @@
 import { logicSnapshot } from '@/simulation/fluid/logic'
 import { inserts } from '@/data/interfaces'
-import { game } from '@/app/session'
+import { game, command } from '@/app/session'
 import { isContainer } from '@/buildings/guards'
 import type { Amounts } from '@/core/types/material'
 import type { Face, Panel } from '@/core/types/space'
@@ -210,6 +210,7 @@ export function refreshFlow(id: number) {
         p.targetOpening = undefined
         ws.undo = null
         game.world.space.revision++
+        command()
         refreshFlow(id)
       }
       slider.onchange = (event) => {

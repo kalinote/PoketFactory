@@ -90,7 +90,7 @@ export function retrofit(game: GameState, point: Located) {
   const changes = tiles.filter((t) => t.b.legacy).map(({ b }) => ({ b, previous: { ...b } }))
   for (const { b } of changes) upgrade(b)
   recomputePowerGrid(game)
-  if (!saveGame(game)) {
+  if (!saveGame(game, false, true)) {
     for (const { b, previous } of changes) {
       for (const key of Object.keys(b)) if (!(key in previous)) Reflect.deleteProperty(b, key)
       Object.assign(b, previous)

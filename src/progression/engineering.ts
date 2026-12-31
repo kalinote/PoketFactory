@@ -48,6 +48,12 @@ export interface StudyReading {
 }
 const latest = new WeakMap<Study, StudyReading>()
 export const studyReading = (p: Study) => latest.get(p)
+// These readings drive an open inspector, but never participate in solving
+// or persistence. Bind the last confirmed sample to the displayed study.
+export function displayStudy(p: Study, value: StudyReading | undefined) {
+  if (value) latest.set(p, value)
+  else latest.delete(p)
+}
 export function validStudy(s: Space, p: Study) {
   const n = projects[p.kind].steps.length
   if (

@@ -1,5 +1,5 @@
 import { bindScaleDialog } from './scale'
-import { game } from '@/app/session'
+import { game, settled } from '@/app/session'
 import { ensureAudio, sfxDemolish, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
 import { decodeAndApplySaveString } from '@/persistence/codec/decode'
@@ -31,6 +31,7 @@ async function refreshExportCode() {
   const request = ++exportRequest
   exportBox.value = ''
   try {
+    await settled()
     const code = await encodeSaveString(game)
     if (request !== exportRequest) return
     exportBox.value = code

@@ -19,6 +19,14 @@ const server = await createServer({
       name: 'time-fixed-step',
       enforce: 'pre',
       transform(code, id) {
+        if (id.endsWith('/src/app/engine/bridge.ts'))
+          return code.replace(
+            'this.options.report?.(',
+            `
+          if(this.mode==='worker' && req.kind==='advance' && globalThis.__times)
+            for(let i=0;i<req.count;i++) globalThis.__times.push(reply.compute/req.count)
+          this.options.report?.(`,
+          )
         if (id.endsWith('/src/rendering/renderer.ts'))
           return (
             code.replace('export function render(', 'function draw(') +
@@ -36,7 +44,7 @@ const server = await createServer({
        export function stepSimulation(game,dt){
          const start=performance.now()
          tick(game,dt)
-         window.__times?.push(performance.now()-start)
+         globalThis.__times?.push(performance.now()-start)
        }`
         )
       },
@@ -52,6 +60,7 @@ if (!scenes.length)
   )
 const seconds = Number(process.env.SECONDS_TO_RUN ?? 60)
 const warm = Number(process.env.WARMUP ?? 10)
+const speed = Number(process.env.SPEED ?? 1) === 2 ? 2 : 1
 await server.listen()
 try {
   const browser = await chromium.launch({
@@ -81,7 +90,7 @@ try {
         await page.goto(server.resolvedUrls!.local[0]!)
         await page.locator('#favorites button').first().waitFor()
         const report = await page.evaluate(
-          async ({ name, seconds, warm, baseline }) => {
+          async ({ name, seconds, warm, baseline, speed }) => {
             const moduleAt = (path: string) => import('/' + path + '.ts')
             const { game }: { game: GameState } = await moduleAt('src/app/session')
             game.runtime.paused = true
@@ -108,7 +117,7 @@ try {
             const timing = window as typeof window & { __times?: number[]; __renderTimes?: number[] }
             const heap = () =>
               (performance as Performance & { memory: { usedJSHeapSize: number } }).memory.usedJSHeapSize
-            game.runtime.speedMult = 1
+            game.runtime.speedMult = speed === 2 ? 2 : 1
             game.runtime.paused = false
             const begin = await frame()
             while ((await frame()) - begin < 1000 * warm) {
@@ -164,6 +173,7 @@ try {
             const pfMs = performance.now() - pfStart
             return {
               scenario: name,
+              speed,
               layers: game.world.space?.enabled ? game.world.space.maxZ - game.world.space.minZ + 1 : 1,
               wall: round(elapsed),
               simulated: round(steps.length / 30),
@@ -194,7 +204,7 @@ try {
               recovery: recovery && round(recovery),
             }
           },
-          { name, seconds, warm, baseline: !!base },
+          { name, seconds, warm, speed, baseline: !!base },
         )
         if (errors.length) throw Error(errors.join('\n'))
         console.log(JSON.stringify({ screen, ...report }))

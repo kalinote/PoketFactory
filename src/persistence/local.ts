@@ -16,7 +16,17 @@ function report(game: GameState, status: SaveStatus) {
   game.emit({ type: 'storage', status })
 }
 
-export function saveGame(game: GameState, replace = false): boolean {
+// A running application publishes ordinary saves at the acknowledged
+// step. Detached import candidates and atomic storage probes stay synchronous.
+type Boundary = (replace: boolean, sync: boolean) => boolean
+const boundaries = new WeakMap<GameState, Boundary>()
+export function onSaveRequest(game: GameState, handle: Boundary) {
+  boundaries.set(game, handle)
+  return () => boundaries.delete(game)
+}
+export function saveGame(game: GameState, replace = false, sync = false): boolean {
+  if (boundaries.get(game)?.(replace, sync) && !sync)
+    return !!game.storage && (replace || game.runtime.saveStatus !== 'protected')
   // An unreadable existing save must survive startup and subsequent autosaves.
   if (game.runtime.saveStatus === 'protected' && !replace) return false
   if (!game.storage) return false

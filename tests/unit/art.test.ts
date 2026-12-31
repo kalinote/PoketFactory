@@ -14,6 +14,8 @@ import { FrameDensity } from '@/rendering/frame-density'
 import { TextureBank } from '@/rendering/textures'
 import { buildingThumbnail, getBuildingSprite } from '@/rendering/sprites'
 import { outcrop, oreSeam } from '@/rendering/deposits'
+import * as grid from '@/world/grid'
+import { drawTerrain } from '@/rendering/terrain'
 import { backdrop } from '@/rendering/backdrop'
 import { cam } from '@/rendering/camera'
 import { BASE_TILE, ui } from '@/ui/state'
@@ -136,6 +138,38 @@ describe('ART 画面精度与预算', () => {
     paint.mockClear()
     backdrop(paint)
     expect(paint).toHaveBeenCalledTimes(9)
+  })
+
+  it('切层只查询可见分块和连接边，屏外修改在平移进入时生效', () => {
+    const obstacle = vi.spyOn(grid, 'getObstacle')
+    const draw = () => drawTerrain(COLS * 38, COLS * 38, 0, 0, 10, 10)
+    try {
+      Object.assign(cam, { zoom: 1, x: 0, y: 0 })
+      Object.assign(ui, { tileSize: 38, viewW: 320, viewH: 320, dpr: 1, terrainCacheDirty: true })
+      selectDetail(1, 1)
+      // Camera changes can take the direct-paint path for one frame.
+      draw()
+      draw()
+      expect(obstacle.mock.calls.length).toBeLessThan(200)
+      expect(obstacle.mock.calls.some(([, x, y]) => x === 11 && y === 11)).toBe(true)
+      obstacle.mockClear()
+      ui.terrainCells.add(COLS * 4 + 15)
+      draw()
+      expect(obstacle).not.toHaveBeenCalled()
+      cam.x = -384
+      draw()
+      expect(obstacle.mock.calls.some(([, x, y]) => x === 15 && y === 4)).toBe(true)
+      obstacle.mockClear()
+      ui.terrainCells.add(COLS * 4 + 15)
+      draw()
+      expect(obstacle.mock.calls.length).toBe(1)
+      ui.terrainCacheDirty = true
+      draw()
+      expect(obstacle.mock.calls.length).toBeGreaterThan(1)
+    } finally {
+      obstacle.mockRestore()
+      ui.terrainCacheDirty = true
+    }
   })
 
   it('短时卡顿不降档，连续两个慢窗口才降低地图像素比，暂停立即还原', () => {

@@ -32,7 +32,8 @@ for (const file of sources) {
       if (!readFileSync(asset, 'utf8').startsWith('PF')) throw Error('无效的实验存档 ' + asset)
       continue
     }
-    const target = resolve(spec.text)
+    // The inline worker is a second entry point in both Vite builds.
+    const target = resolve(spec.text.replace(/\?worker&inline$/, ''))
     all.add(target)
     const clause = ts.isImportDeclaration(item) ? item.importClause : item
     if (clause?.isTypeOnly) continue

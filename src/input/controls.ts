@@ -1,6 +1,6 @@
 import { rotate } from '@/core/directions'
 import { switchLevel, workshop } from '@/ui/space/state'
-import { game } from '@/app/session'
+import { game, command } from '@/app/session'
 import { ensureAudio, sfxRotate } from '@/audio/effects'
 import { saveGame } from '@/persistence/local'
 import { centerCamera, zoomAround } from '@/rendering/camera'
@@ -96,7 +96,8 @@ export function bindInputControls() {
     game.runtime.paused = !game.runtime.paused
     // Pausing is a natural checkpoint, including continued river motion
     // after the last construction command.
-    if (game.runtime.paused && game.world.space.hydrology) saveGame(game)
+    const persist = game.runtime.paused && !!game.world.space.hydrology
+    if (!command('clock', persist) && persist) saveGame(game)
     updateHUD()
   })
 
@@ -104,6 +105,7 @@ export function bindInputControls() {
     ensureAudio()
     if (ui.boxSelection) return showToast('请先确认或取消拆除')
     game.runtime.speedMult = game.runtime.speedMult === 1 ? 2 : 1
+    command('clock')
     if (workshop.held) workshop.held.speed = game.runtime.speedMult
     updateHUD()
     updateInspectorStatusOnly()

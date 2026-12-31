@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import { initializeWatershed } from '@/world/watershed'
 import { sandbox } from '../../scripts/empty-site'
 import { serializeGame } from '@/persistence/json/serialize'
-import { menuAction, openEmptyFactory } from './game'
+import { committed, menuAction, openEmptyFactory } from './game'
 
 export async function savedSpace(page: Page) {
-  return page.evaluate(() => {
+  return committed(page).evaluate(() => {
     const raw = JSON.parse(localStorage.getItem('pocket_factory_v1')!)
     return {
       coins: raw.coins,

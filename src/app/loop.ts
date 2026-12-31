@@ -3,7 +3,7 @@ import { updateSelection } from '@/ui/selection'
 import { refreshWorkshop } from '@/ui/space/panel'
 import { refreshAirPanel } from '@/ui/air'
 import { frameStarter, frameStructures } from '@/ui/guidance'
-import { createFrameClock, FIXED_SIM_DT } from '@/app/clock'
+import { createFrameClock } from '@/app/clock'
 import { game } from '@/app/session'
 import { randomSeedString } from '@/core/random'
 import { loadGame, saveGame } from '@/persistence/local'
@@ -14,7 +14,7 @@ import { ui } from '@/ui/state'
 import { stepParticles } from '@/rendering/particles'
 import { render } from '@/rendering/renderer'
 import { stageWrap } from '@/rendering/surface'
-import { stepSimulation } from '@/simulation/step'
+import { connectSimulation } from './engine/start'
 import { updateHUD } from '@/ui/hud'
 import { renderBuildingStatsChart } from '@/ui/inspector/chart'
 import { renderObservation } from '@/ui/inspector/observation'
@@ -44,6 +44,7 @@ export function startGame() {
   const quality = new FrameDensity()
   let density = window.devicePixelRatio
 
+  const engine = connectSimulation()
   const advance = createFrameClock()
   function frame(timestamp: number) {
     try {
@@ -57,7 +58,7 @@ export function startGame() {
       const target = quality.sample(timestamp, full, game.runtime.paused || document.hidden)
       if (target !== ui.dpr) refreshCanvasDensity(target)
       const { steps, visualDt } = advance(timestamp, game.runtime)
-      for (let i = 0; i < steps; i++) stepSimulation(game, FIXED_SIM_DT)
+      engine.frame(steps)
       // Let placement and refund effects finish even while the factory is paused.
       stepParticles(visualDt)
       render(visualDt)
@@ -74,6 +75,7 @@ export function startGame() {
   }
   let frameId = requestAnimationFrame(frame)
   return () => {
+    engine.stop()
     cancelAnimationFrame(frameId)
     observer?.disconnect()
     window.removeEventListener('resize', resize)

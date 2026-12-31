@@ -50,12 +50,19 @@ export async function openEmptyFactory(page: Page, offline = false, coins = 250)
   return errors
 }
 
+// A committed save follows its asynchronous simulation receipt. Do not
+// read an earlier transaction from storage while a draft is pending.
+export function committed(page: Page) {
+  return page.locator('#stageWrap:not([aria-busy="true"])')
+}
 export function readFactory(page: Page) {
-  return page.evaluate((): { coins: number; buildings: { x: number; y: number; t: string; d: number }[] } => {
-    const raw = localStorage.getItem('pocket_factory_v1')
-    if (!raw) throw new Error('缺少已写入的本地存档')
-    return JSON.parse(raw)
-  })
+  return committed(page).evaluate(
+    (): { coins: number; buildings: { x: number; y: number; t: string; d: number }[] } => {
+      const raw = localStorage.getItem('pocket_factory_v1')
+      if (!raw) throw new Error('缺少已写入的本地存档')
+      return JSON.parse(raw)
+    },
+  )
 }
 
 // 视图以 4×4 枢纽的中心为原点，右边第一列的中心在 +2.5 格处。

@@ -41,6 +41,11 @@ export function identical(a: unknown, b: unknown, step: number, phase: string) {
     if (Array.isArray(a) && Array.isArray(b)) {
       if (a.length !== b.length) fail(a.length, b.length)
       for (let i = 0; i < a.length; i++) {
+        // Large planar grids are dense arrays of numbers or empty cells.
+        // Keep the full comparison (including the presence bit) for holes,
+        // non-finite values and any actual difference.
+        const x = a[i]
+        if ((x === null || (typeof x === 'number' && Number.isFinite(x))) && Object.is(x, b[i])) continue
         path.push(i)
         if (i in a !== i in b) fail('hole', 'element')
         visit(a[i], b[i])

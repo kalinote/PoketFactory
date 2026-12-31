@@ -9,13 +9,26 @@ export function hashSeed(str: string) {
   return h >>> 0
 }
 
-export function mulberry32(a: number) {
-  return function () {
+// The cursor contains the state immediately before the next draw. Both
+// sides of a version boundary use the original Mulberry32 sequence.
+export function randomStream(a: number) {
+  function draw() {
     let t = (a += 0x6d2b79f5)
     t = Math.imul(t ^ (t >>> 15), t | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+  return {
+    draw,
+    cursor: () => a,
+    restore: (value: number) => {
+      a = value
+    },
+  }
+}
+
+export function mulberry32(seed: number) {
+  return randomStream(seed).draw
 }
 
 export function randomSeedString(game: GameState) {

@@ -78,7 +78,7 @@ export async function decodeAndApplySaveString(game: GameState, rawInput: string
     throw Error('本地空间不足或原档受保护，已保留当前工厂')
   applyCandidate(game, candidate)
   if (playable) notifyChemistry(game)
-  const saved = spatial || saveGame(game)
+  const saved = spatial || saveGame(game, false, true)
   game.emit({ type: 'hud' })
   game.emit({ type: 'restored' })
   return { version: SAVE_VERSION, seed: candidate.world.mapSeed, count, saved }

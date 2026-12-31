@@ -1,3 +1,4 @@
+import { command } from '@/app/session'
 interface SliderOptions {
   label: string
   title?: string
@@ -70,6 +71,7 @@ export function createSliderInputControl(opts: SliderOptions) {
     const v = clampVal(range.value)
     num.value = String(v)
     opts.onChange(v, false)
+    command()
   })
   range.addEventListener('change', () => {
     const v = clampVal(range.value)

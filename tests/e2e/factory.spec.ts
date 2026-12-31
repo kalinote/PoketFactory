@@ -1,4 +1,4 @@
-import { menuAction } from './game'
+import { committed, menuAction } from './game'
 import { test, expect } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
@@ -24,7 +24,8 @@ for (const offline of [false, true]) {
       await page.goto(offline ? pathToFileURL(resolve('release', filename)).href : '/')
       await expect(page).toHaveTitle('口袋自动化工厂')
       const click = (id: string) => page.locator('#' + id).click()
-      const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))
+      const saved = () =>
+        committed(page).evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))
       await expect
         .poll(() =>
           page.locator('canvas#gameCanvas').evaluate((c: HTMLCanvasElement) => {

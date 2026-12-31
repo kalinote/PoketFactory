@@ -136,6 +136,15 @@ const last = new WeakMap<GameState['world']['space'], Map<number, ReactionReadin
 export function recent(g: GameState, id: number) {
   return last.get(g.world.space)?.get(id)
 }
+// Inspection is derived data. Publish the last completed chemistry batch
+// with its matching world version, never as a simulation input.
+export function reactionReadings(g: GameState) {
+  return last.get(g.world.space)
+}
+export function displayReadings(g: GameState, readings: Map<number, ReactionReading[]> | undefined) {
+  if (readings) last.set(g.world.space, readings)
+  else last.delete(g.world.space)
+}
 export function clearReadings(g: GameState) {
   last.get(g.world.space)?.clear()
 }

@@ -1,5 +1,5 @@
 import { atmospherePreset } from '@/data/atmosphere'
-import { game } from '@/app/session'
+import { game, command } from '@/app/session'
 import { ensureAudio, sfxOrder, sfxRotate } from '@/audio/effects'
 import { randomSeedString } from '@/core/random'
 import { saveGame } from '@/persistence/local'
@@ -57,6 +57,7 @@ export function bindUiDialogsSeed() {
   element('btnRollSeed', 'button').addEventListener('click', () => {
     ensureAudio()
     seedInput.value = randomSeedString(game)
+    command()
     sfxRotate()
   })
 

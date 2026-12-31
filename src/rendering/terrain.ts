@@ -20,6 +20,7 @@ interface Feature {
   ore: boolean
 }
 const features = new Array<Feature | undefined>(COLS * ROWS)
+const indexed = new Uint8Array(COLS * ROWS)
 let seed = 0
 
 // Index only the decorations. A terrain edit replaces its entry, and both
@@ -38,11 +39,11 @@ function refreshCell(position: number) {
   const kind = rock ? 'rock' : earth ? 'earth' : ore || (canGrow && rng() < 1 / 9 ? 'grass' : null)
   features[position] = kind ? { pos: position, x, y, kind, variant, ore: !!ore } : undefined
 }
-function ensureFeatures() {
+function invalidateFeatures() {
   if (ui.terrainCacheDirty) {
     seed = hashSeed(game.world.mapSeed)
-    for (let i = 0; i < COLS * ROWS; i++) refreshCell(i)
-  } else for (const pos of ui.terrainCells) refreshCell(pos)
+    indexed.fill(0)
+  } else for (const pos of ui.terrainCells) indexed[pos] = 0
 }
 function drawFeatures(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
   const t = ui.tileSize
@@ -51,6 +52,17 @@ function drawFeatures(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1:
   x1 = Math.min(COLS - 1, x1)
   y0 = Math.max(0, y0)
   y1 = Math.min(ROWS - 1, y1)
+  // A slice change only invalidates the decoration index. Populate
+  // the visible blocks on demand, including the neighbours sampled by
+  // the east/south seams and the four-tile junction at the far corner.
+  const right = Math.min(COLS - 1, x1 + 1)
+  const bottom = Math.min(ROWS - 1, y1 + 1)
+  for (let y = y0; y <= bottom; y++)
+    for (let i = y * COLS + x0; i <= y * COLS + right; i++) {
+      if (indexed[i]) continue
+      refreshCell(i)
+      indexed[i] = 1
+    }
   drawGround(ctx, seed, biome, game.world.level < 0, t, x0, y0, x1, y1)
   // Walk a block in stable row order, including one extra north/west
   // neighbour whose seam could reach over the block boundary.
@@ -95,7 +107,7 @@ export function drawTerrain(
   visY1: number,
 ) {
   // Water and cut faces are dynamic and rendered separately.
-  ensureFeatures()
+  invalidateFeatures()
   backdrop(drawFeatures)
   ui.terrainCacheDirty = false
   ui.terrainCells.clear()

@@ -19,6 +19,7 @@ if (!['profile', 'compare', 'measure'].includes(mode ?? '')) throw Error('use co
 const options = process.env
 const out = resolve(options.PERF_OUT ?? mkdtempSync(join(tmpdir(), 'pf-run-')))
 const count = Number(options.STEPS ?? (mode === 'compare' ? 1800 : 600))
+const reportEvery = Number(options.REPORT_EVERY ?? 0)
 const every = Number(options.INTERVAL ?? (count <= 1800 ? 1 : 30))
 const warm = Number(options.WARM_STEPS ?? 120)
 const seconds = Number(options.WALL_SECONDS ?? 0)
@@ -243,6 +244,9 @@ function compare(name: string) {
         end = step
         pair(scene(ref!, name), scene(run, name), 1, Math.max(1, step - interval))
         throw error
+      }
+      if (reportEvery && step % reportEvery === 0) {
+        console.log('#', new Date().toISOString(), name, step, checks, left.g.world.space.active)
       }
       afterEvent = changed
       eventCount += left.events.length
