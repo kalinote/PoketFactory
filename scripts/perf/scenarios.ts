@@ -16,7 +16,10 @@ import { addLiquid } from '@/simulation/space/matter'
 import { setAirStock } from '@/simulation/environment/air'
 import { measureReactions } from '@/simulation/space/reactionMeter'
 import { stepLiquids } from '@/simulation/space/liquid'
-import { spatialBalance } from '@/simulation/fluid/balance'
+import type { Amounts } from '@/core/types/material'
+import { plateCapacity } from '@/data/structure'
+import { addMoles, fluidEnthalpy, spatialBalance } from '@/simulation/fluid/balance'
+import { accounts, residual } from './accounts'
 import { buildingAt, panelAt, siteOf } from '@/world/space/geometry'
 import { bindProbe } from '@/simulation/fluid/probes'
 import { serializeGame } from '@/persistence/json/serialize'
@@ -38,6 +41,11 @@ export interface Command {
   step: number
   order: number
   action: Action
+}
+// The injected sample belongs to this test program. Neither the solver nor
+// the accounting code has to infer the dose from the observed inventory.
+function dose(action: Extract<Action, { op: 'add' }>) {
+  return { stock: { water: action.volume }, temperature: 25 }
 }
 export function apply(g: GameState, action: Action) {
   const s = g.world.space
@@ -76,10 +84,45 @@ export function apply(g: GameState, action: Action) {
     case 'heat':
       s.liquids.get(action.cell)!.layers[0]!.temp = action.temp
       break
-    case 'add':
-      addLiquid(s, action.cell, { water: action.volume }, 25)
+    case 'add': {
+      const sample = dose(action)
+      addLiquid(s, action.cell, sample.stock, sample.temperature)
       break
+    }
   }
+}
+
+// Diagnostic replay only. Derive imposed inputs independently of the
+// residual, in particular when heating and breaching a sealed chamber.
+export function auditCommand(g: GameState, action: Action) {
+  const moles: Amounts = {}
+  let heat = 0
+  const s = g.world.space
+  if (action.op === 'add') {
+    const { stock, temperature } = dose(action)
+    addMoles(moles, stock)
+    heat = fluidEnthalpy(stock, temperature)
+  } else if (action.op === 'heat') {
+    const l = s.liquids.get(action.cell)!.layers[0]!
+    heat = fluidEnthalpy(l.fluids, action.temp) - fluidEnthalpy(l.fluids, l.temp)
+  } else if (action.op === 'breach') {
+    const removed = new Set(action.faces.map(([cell, dir]) => panelAt(s, cell, dir)))
+    // retirePlate already books C * (panel temperature - 25) into
+    // heatIn/heatOut. The raw stock above this boundary uses C * T.
+    // Only the 25 °C reference enthalpy leaves with the hardware here.
+    for (const p of removed) if (p) heat -= plateCapacity(s.scale, p) * 25
+  }
+  if (action.op !== 'reload') {
+    apply(g, action)
+    return { moles, heat }
+  }
+  // Format losses are not prescribed energy or matter. Keep them visible
+  // both in the residual and in this before/after record.
+  const before = accounts(g)
+  apply(g, action)
+  const after = accounts(g)
+  const reload = { spatial: residual(before, after), before: before.devices, after: after.devices }
+  return { moles, heat, reload }
 }
 
 export function fixture(name: string) {
@@ -248,4 +291,4 @@ export function balance(g: GameState) {
 
 export { churn } from './lifecycle'
 
-export { accounts, residual } from './accounts'
+export { accounts, residual }

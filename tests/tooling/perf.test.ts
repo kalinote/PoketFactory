@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { identical, state } from '../../scripts/perf/compare'
 import { decode, encode } from '../../scripts/perf/portable'
-import { accounts, residual, fixture } from '../../scripts/perf/scenarios'
+import { accounts, residual, fixture, auditCommand, step as simulate } from '../../scripts/perf/scenarios'
 import { at } from '../../scripts/z-labs'
 import { setAirStock } from '@/simulation/environment/air'
 import type { GameState } from '@/core/types/game'
@@ -97,4 +97,38 @@ test('可携带的输入副本保留同一张地图的别名、显式空值和�
   const current = accounts(g)
   expect(residual(initial, current).heat).toBe(0)
   expect(Object.values(residual(initial, current).moles).every((v) => v === 0)).toBe(true)
+})
+
+test('脚本指定的入料、升温和拆板与空间库存分别记账，遗漏投料仍能检出', () => {
+  const { g, commands } = fixture('wake')
+  let completed = 0
+  for (const { action, step } of commands) {
+    // Run the real lead-in so the sealed chamber has explicit gas
+    // inventory by the time the test adds its first charge.
+    while (completed < step - 1) {
+      simulate(g, 1 / 30)
+      completed++
+    }
+    const before = accounts(g)
+    const dose = auditCommand(g, action)
+    const delta = residual(before, accounts(g))
+    expect(Math.abs(delta.heat - dose.heat), action.op).toBeLessThan(1e-6)
+    for (const k of new Set([...Object.keys(delta.moles), ...Object.keys(dose.moles)])) {
+      expect(Math.abs((delta.moles[k] ?? 0) - (dose.moles[k] ?? 0))).toBeLessThan(1e-9)
+    }
+    if (action.op === 'add') {
+      expect(Object.values(dose.moles).some((v) => v > 0)).toBe(true)
+      expect(delta.heat).toBeGreaterThan(0)
+    }
+    if (action.op === 'heat') expect(dose.heat).toBeGreaterThan(0)
+    if (action.op === 'breach') expect(dose.heat).toBeLessThan(0)
+  }
+})
+test('存读量化单列，不能作为玩家输入从物料和热量残差扣去', () => {
+  const { g } = fixture('reload')
+  const record = auditCommand(g, { op: 'reload' })
+  expect(record.heat).toBe(0)
+  expect(record.moles).toEqual({})
+  expect(record.reload?.spatial).toBeDefined()
+  expect(record.reload?.before.pieces).toBeDefined()
 })
