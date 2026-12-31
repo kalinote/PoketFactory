@@ -1,3 +1,4 @@
+import { ProductionPace } from '../clock'
 import { bindSimulation, game, stream } from '../session'
 import { onSaveRequest, saveGame } from '@/persistence/local'
 import { SimulationBridge } from './bridge'
@@ -11,8 +12,28 @@ export function connectSimulation() {
   notice.className = 'engine-waiting'
   notice.setAttribute('role', 'status')
   notice.hidden = true
+  notice.textContent = '等待工厂确认操作…'
   document.body.appendChild(notice)
   const stage = document.getElementById('stageWrap')!
+  const speed = document.getElementById('btnSpeed')!
+  const pace = new ProductionPace()
+  let space = game.world.space
+  const reset = () => pace.reset()
+  document.addEventListener('visibilitychange', reset)
+  let actual = ''
+  function showRate(value: string) {
+    if (value === actual) return
+    actual = value
+    if (value) {
+      speed.dataset.pace = value
+      speed.title = '切换速度 · 实际 ' + value
+      speed.setAttribute('aria-label', '切换速度，设定 ' + game.runtime.speedMult + '×，实际 ' + value)
+    } else {
+      delete speed.dataset.pace
+      speed.title = '切换速度'
+      speed.removeAttribute('aria-label')
+    }
+  }
   const engine = new SimulationBridge({
     game,
     stream,
@@ -46,15 +67,19 @@ export function connectSimulation() {
   return {
     frame(steps: number) {
       engine.frame(steps, document.hidden)
-      const waiting = engine.waiting
+      const waiting = engine.pending > 0 && engine.waiting
       if (notice.hidden === waiting) notice.hidden = !waiting
-      if (waiting) {
-        const label = engine.pending ? '等待工厂确认操作…' : '工厂运算中…'
-        if (notice.textContent !== label) notice.textContent = label
+      if (space !== game.world.space) {
+        space = game.world.space
+        pace.reset()
       }
+      const { paused, speedMult } = game.runtime
+      showRate(pace.sample(performance.now(), engine.step, document.hidden || paused ? 0 : speedMult))
     },
     stop() {
       window.removeEventListener('pagehide', hide)
+      document.removeEventListener('visibilitychange', reset)
+      showRate('')
       engine.checkpointNow()
       engine.stop()
       game.emit = emit

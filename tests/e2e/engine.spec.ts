@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { committed, locateTiles, menuAction, openEmptyFactory, readFactory } from './game'
 import { loadCode, savedSpace } from './site'
 
-type Mode = 'worker' | 'blocked' | 'crash' | 'delay'
+type Mode = 'worker' | 'blocked' | 'crash' | 'delay' | 'slow'
 type Trace = {
   starts: number
   ack: number
@@ -33,6 +33,20 @@ async function intercept(page: Page, mode: Mode) {
           (event) => {
             const msg = event.data
             if (msg.kind !== 'accepted') return
+            if (
+              mode === 'slow' &&
+              trace.armed &&
+              event.isTrusted &&
+              msg.step > msg.target &&
+              !msg.receipts.length
+            ) {
+              // Delay only advances, preserving their order. Synthetic re-delivery
+              // is untrusted and reaches the game's real message handler.
+              event.stopImmediatePropagation()
+              trace.fired = true
+              setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: msg })), 1350)
+              return
+            }
             if (
               (mode === 'delay' || mode === 'crash') &&
               trace.armed &&
@@ -186,5 +200,44 @@ test('网页与断网单文件连续互导十轮，暂停时资金、设备和�
     expect([...errors, ...issues]).toEqual([])
   } finally {
     await other.close()
+  }
+})
+
+test('持续运算落后只标注实际倍速，触控横竖屏不挤动操作区', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  })
+  try {
+    await intercept(page, 'slow')
+    const errors = await openEmptyFactory(page)
+    const speed = page.locator('#btnSpeed')
+    const pause = page.locator('#btnPause')
+    const waiting = page.locator('.engine-waiting')
+    await expect(committed(page)).toBeVisible()
+    const rects = () =>
+      page
+        .locator('#btnSpeed,#btnPause,#menuToggle')
+        .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
+    const before = await rects()
+    await page.evaluate(() => {
+      window.__trace.armed = true
+    })
+    await pause.tap()
+    await expect(speed).toHaveAttribute('data-pace', /×$/, { timeout: 10000 })
+    await expect(speed).toHaveAccessibleName(/实际/)
+    expect(await page.evaluate(() => window.__trace.fired)).toBe(true)
+    await expect(waiting).toBeHidden()
+    expect(await rects()).toEqual(before)
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(speed).toBeInViewport()
+    const wide = await rects()
+    await pause.tap()
+    await expect(speed).not.toHaveAttribute('data-pace', /.*/)
+    expect(await rects()).toEqual(wide)
+    expect(errors).toEqual([])
+  } finally {
+    await page.close()
   }
 })

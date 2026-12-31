@@ -168,3 +168,22 @@ canvas#gameCanvas {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Keep the original touch target and requested speed. The secondary
+   figure is the measured rate and never moves the neighbouring controls. */
+.hud-top #btnSpeed[data-pace] {
+  position: relative;
+  padding-bottom: 15px;
+}
+#btnSpeed[data-pace]::after {
+  content: attr(data-pace);
+  position: absolute;
+  inset: auto 0 3px;
+  font:
+    700 11px/12px system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: #ffda8b;
+  pointer-events: none;
+}
