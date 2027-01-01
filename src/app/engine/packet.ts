@@ -23,13 +23,27 @@ function compactFace(row: LiquidCurrent) {
   return count
 }
 
-// A quiescent air reading still has seven signed quantities, even
-// without a dominant direction. Keep the wire order exact.
+// Air readings start with the same seven signed quantities. Their
+// directional pairs are appended in encounter order. Encode both
+// orders as distinct layouts, falling back for extra or missing keys.
 const gasKeys = ['incoming', 'outgoing', 'outsideIn', 'outsideOut', 'rise', 'dx', 'dy']
+const inwardFirst = [...gasKeys, 'from', 'strongestIn', 'toward', 'strongestOut']
+const outwardFirst = [...gasKeys, 'toward', 'strongestOut', 'from', 'strongestIn']
 function compactAir(row: AirFlow) {
   let i = 0
-  for (const key in row) if (key !== gasKeys[i++]) return false
-  return i === gasKeys.length
+  let keys = outwardFirst
+  for (const key in row) {
+    if (i === 7 && key === 'from') keys = inwardFirst
+    if (key !== keys[i++]) return 0
+  }
+  if (i === 7) return 7
+  if (i !== 9 && i !== 11) return 0
+  const firstIn = keys === inwardFirst
+  if ((firstIn || i === 11) && (typeof row.from !== 'number' || typeof row.strongestIn !== 'number')) return 0
+  if ((!firstIn || i === 11) && (typeof row.toward !== 'number' || typeof row.strongestOut !== 'number'))
+    return 0
+  // 8 = out, 9 = in, 10 = out then in, 11 = in then out.
+  return firstIn ? i : i - 1
 }
 
 export class Writer {
@@ -90,16 +104,44 @@ export class Writer {
       this.amounts(l.fluids)
     }
   }
+  // Fractions often have exactly the same component order in adjacent
+  // parcels. A negative count reuses that prefix of the last transmitted
+  // key list *in this packet*. Always send the original double values.
+  private gasKeys: string[] = []
+  private gasAmounts(amounts: Amounts) {
+    const keys = this.gasKeys
+    const first = this.mark()
+    let i = 0
+    for (const k in amounts) {
+      if (k !== keys[i]) {
+        // The order changed. Rewind just this row and send all key IDs.
+        this.position = first
+        keys.length = 0
+        const pos = this.mark()
+        for (const key in amounts) {
+          keys.push(key)
+          this.word(this.key(key))
+          this.word(amounts[key]!)
+        }
+        this.set(pos, keys.length)
+        return
+      }
+      this.word(amounts[k]!)
+      i++
+    }
+    if (keys.length !== i) keys.length = i
+    this.set(first, -i)
+  }
   gas(p: Parcel) {
     if (p.amountSL === undefined) {
       this.word(-1)
       this.word(p.excess ?? 0)
-      this.amounts(p.fractions)
+      this.gasAmounts(p.fractions)
       return
     }
     this.word(p.amountSL)
     this.word(p.tempC!)
-    this.amounts(p.fractions)
+    this.gasAmounts(p.fractions)
   }
   // Current/air-flow readings have optional fields. Do not turn the lack
   // of a wet face into a reported speed of zero.
@@ -120,16 +162,31 @@ export class Writer {
         if (fields === 6) this.vector(row.lips!)
         return
       }
-    } else if (compactAir(row)) {
-      this.word(-7)
-      this.word(row.incoming)
-      this.word(row.outgoing)
-      this.word(row.outsideIn)
-      this.word(row.outsideOut)
-      this.word(row.rise)
-      this.word(row.dx)
-      this.word(row.dy)
-      return
+    } else {
+      const fields = compactAir(row)
+      if (fields) {
+        this.word(-fields)
+        this.word(row.incoming)
+        this.word(row.outgoing)
+        this.word(row.outsideIn)
+        this.word(row.outsideOut)
+        this.word(row.rise)
+        this.word(row.dx)
+        this.word(row.dy)
+        if (fields === 8 || fields === 10) {
+          this.word(row.toward!)
+          this.word(row.strongestOut!)
+        }
+        if (fields >= 9) {
+          this.word(row.from!)
+          this.word(row.strongestIn!)
+        }
+        if (fields === 11) {
+          this.word(row.toward!)
+          this.word(row.strongestOut!)
+        }
+        return
+      }
     }
     const pos = this.mark()
     let count = 0
@@ -204,12 +261,31 @@ export class Reader {
     }
     return { liters, layers }
   }
+  private gasKeys: string[] = []
+  private gasAmounts() {
+    const keys = this.gasKeys
+    const count = this.word()
+    const values: Amounts = {}
+    if (count < 0) {
+      if (-count > keys.length) throw Error('unknown gas keys')
+      if (keys.length !== -count) keys.length = -count
+      for (let i = 0; i < -count; i++) values[keys[i]!] = this.word()
+    } else {
+      keys.length = count
+      for (let i = 0; i < count; i++) {
+        const key = this.names[this.word()]!
+        keys[i] = key
+        values[key] = this.word()
+      }
+    }
+    return values
+  }
   gas(): Parcel {
     const amountSL = this.word(),
       tempC = this.word()
     return amountSL < 0
-      ? { fractions: this.amounts(), excess: tempC }
-      : { amountSL, fractions: this.amounts(), tempC }
+      ? { fractions: this.gasAmounts(), excess: tempC }
+      : { amountSL, fractions: this.gasAmounts(), tempC }
   }
   private vector(length = this.word()) {
     const array = new Array<number>(length)
@@ -221,7 +297,7 @@ export class Reader {
   }
   reading<T extends LiquidCurrent | AirFlow>(): T {
     const fields = this.word()
-    if (fields === -7) {
+    if (fields <= -7 && fields >= -11) {
       const gas: AirFlow = {
         incoming: this.word(),
         outgoing: this.word(),
@@ -230,6 +306,18 @@ export class Reader {
         rise: this.word(),
         dx: this.word(),
         dy: this.word(),
+      }
+      if (fields === -8 || fields === -10) {
+        gas.toward = this.word()
+        gas.strongestOut = this.word()
+      }
+      if (fields <= -9) {
+        gas.from = this.word()
+        gas.strongestIn = this.word()
+      }
+      if (fields === -11) {
+        gas.toward = this.word()
+        gas.strongestOut = this.word()
       }
       return gas as T
     }
