@@ -115,7 +115,7 @@ async function run(ms: number, speed: 1 | 2, frozen: boolean) {
   const engine = host.__controller
   const step = engine?.step ?? 0
   const zero = clock()
-  const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory
+  const browser = performance as Performance & { memory?: { usedJSHeapSize: number } }
   raw = fresh()
   const started = await frame()
   let previous = started,
@@ -145,8 +145,11 @@ async function run(ms: number, speed: 1 | 2, frozen: boolean) {
     if (engine && !frozen) raw.packetEnds.push(raw.packets.length)
     raw.steps.push(steps - prevSteps)
     raw.ratio.push(ui.dpr)
-    if (memory && now >= heapAt) {
-      raw.heap.push({ ms: now - started, bytes: memory.usedJSHeapSize })
+    if (now >= heapAt) {
+      // Chromium returns a snapshot from the memory getter. Holding it
+      // across frames would repeat the initial reading throughout a soak.
+      const memory = browser.memory
+      if (memory) raw.heap.push({ ms: now - started, bytes: memory.usedJSHeapSize })
       heapAt = now + 1000
     }
     previous = now
