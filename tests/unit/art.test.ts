@@ -18,6 +18,7 @@ import * as grid from '@/world/grid'
 import { drawGround } from '@/rendering/ground'
 import { drawTerrain } from '@/rendering/terrain'
 import { backdrop } from '@/rendering/backdrop'
+import { SliceViews } from '@/rendering/slice-views'
 import { cam } from '@/rendering/camera'
 import { BASE_TILE, ui } from '@/ui/state'
 import { COLS } from '@/data/balance'
@@ -193,6 +194,71 @@ describe('ART 画面精度与预算', () => {
       expect(obstacle.mock.calls.length).toBeGreaterThan(1)
     } finally {
       obstacle.mockRestore()
+      ui.terrainCacheDirty = true
+    }
+  })
+
+  it('常用相邻高度和同层地貌分别缓存，任何局部编辑立即使旧图失效', () => {
+    const paint = vi.fn()
+    Object.assign(ui, { dpr: 2, tileSize: 38, viewW: 375, viewH: 667, terrainCacheDirty: true })
+    Object.assign(cam, { zoom: 1, x: -140, y: -180 })
+    selectDetail(1, 2)
+    const show = (id: number) => backdrop(paint, true, id)
+    try {
+      show(-2)
+      ui.terrainCacheDirty = false
+      show(0)
+      expect(paint).toHaveBeenCalledTimes(2)
+      cam.x += 4
+      show(-2)
+      show(0)
+      expect(paint).toHaveBeenCalledTimes(2)
+      show(1)
+      expect(paint).toHaveBeenCalledTimes(3)
+      // The previous Z0 floor is still present. The third floor displaced Z-1.
+      show(0)
+      show(-2)
+      expect(paint).toHaveBeenCalledTimes(4)
+      ui.terrainCells.add(2 * COLS + 2)
+      show(-2)
+      ui.terrainCells.clear()
+      show(0)
+      expect(paint).toHaveBeenCalledTimes(6)
+      ui.terrainCacheDirty = true
+      show(0)
+      expect(paint).toHaveBeenCalledTimes(7)
+    } finally {
+      ui.terrainCells.clear()
+      ui.terrainCacheDirty = true
+    }
+  })
+  it('轻微缩放只在切层过渡时复用，稳定后、大幅移动或横竖屏切换回到原生尺寸', () => {
+    const paint = vi.fn()
+    const time = vi.spyOn(performance, 'now').mockReturnValue(100)
+    const layers = new SliceViews()
+    Object.assign(ui, { dpr: 2, tileSize: 38, viewW: 375, viewH: 667 })
+    selectDetail(1, 2)
+    try {
+      expect(layers.draw(0, false, 2, 0, 0, paint)).toBe(false)
+      expect(layers.draw(0, true, 2, 0, 0, paint)).toBe(true)
+      expect(layers.draw(0, true, 1.99, 0, 0, paint)).toBe(true)
+      expect(paint).toHaveBeenCalledTimes(1)
+      time.mockReturnValue(301)
+      expect(layers.draw(0, false, 1.99, 0, 0, paint)).toBe(false)
+      expect(layers.draw(0, true, 2, 0, 0, paint)).toBe(true)
+      expect(layers.draw(0, false, 2, -320, 0, paint)).toBe(false)
+      expect(layers.draw(0, true, 2, 0, 0, paint)).toBe(true)
+      Object.assign(ui, { viewW: 667, viewH: 375 })
+      expect(layers.draw(0, false, 2, 0, 0, paint)).toBe(false)
+      expect(layers.draw(0, true, 2, 0, 0, paint)).toBe(true)
+      selectDetail(1.01, 2)
+      expect(layers.draw(0, false, 2.02, 0, 0, paint)).toBe(false)
+      Object.assign(ui, { viewW: 1440, viewH: 900 })
+      expect(layers.draw(0, true, 2, 0, 0, paint)).toBe(false)
+      expect(paint).toHaveBeenCalledTimes(4)
+    } finally {
+      time.mockRestore()
+      layers.clear()
       ui.terrainCacheDirty = true
     }
   })

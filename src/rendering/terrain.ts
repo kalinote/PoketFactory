@@ -22,6 +22,8 @@ interface Feature {
 const features = new Array<Feature | undefined>(COLS * ROWS)
 const indexed = new Uint8Array(COLS * ROWS)
 let seed = 0
+let lastSlice: number | undefined
+let terrain: typeof game.world.space | undefined
 
 // Index only the decorations. A terrain edit replaces its entry, and both
 // adjoining seams see the change without rebaking any neighbouring images.
@@ -39,8 +41,8 @@ function refreshCell(position: number) {
   const kind = rock ? 'rock' : earth ? 'earth' : ore || (canGrow && rng() < 1 / 9 ? 'grass' : null)
   features[position] = kind ? { pos: position, x, y, kind, variant, ore: !!ore } : undefined
 }
-function invalidateFeatures() {
-  if (ui.terrainCacheDirty) {
+function invalidateFeatures(switched: boolean) {
+  if (switched || ui.terrainCacheDirty) {
     seed = hashSeed(game.world.mapSeed)
     indexed.fill(0)
   } else for (const pos of ui.terrainCells) indexed[pos] = 0
@@ -107,8 +109,16 @@ export function drawTerrain(
   visY1: number,
 ) {
   // Water and cut faces are dynamic and rendered separately.
-  invalidateFeatures()
-  backdrop(drawFeatures)
+  // A level change only changes the view. Actual terrain edits invalidate
+  // both views, including when they occurred on the floor we just left.
+  const slice = 2 * game.world.level + Number(workshop.follow)
+  const switched = lastSlice !== undefined && lastSlice !== slice
+  lastSlice = slice
+  const space = game.world.space
+  if (terrain !== space) ui.terrainCacheDirty = true
+  terrain = space
+  invalidateFeatures(switched)
+  backdrop(drawFeatures, switched, slice)
   ui.terrainCacheDirty = false
   ui.terrainCells.clear()
 

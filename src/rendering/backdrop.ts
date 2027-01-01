@@ -4,6 +4,7 @@ import { ui } from '@/ui/state'
 import { detail } from './detail'
 import { cam } from './camera'
 import { ctx } from './surface'
+import { SliceViews } from './slice-views'
 
 // Blocks are addressed in world pixels at the current display scale. A
 // stationary view costs only native-size blits. Panning recycles the blocks
@@ -17,6 +18,7 @@ interface Block {
 }
 const visible = new Map<number, Block>()
 const spare: CanvasRenderingContext2D[] = []
+const slices = new SliceViews()
 let previous = 0
 let quality = detail
 function takeBlock() {
@@ -30,9 +32,10 @@ function retire(id: number, block: Block) {
   visible.delete(id)
   spare.push(block.c)
 }
-function invalidate(scale: number) {
+function invalidate(scale: number, switched: boolean) {
   const pitch = scale * ui.tileSize
   if (
+    switched ||
     ui.terrainCacheDirty ||
     previous !== scale ||
     quality.level !== detail.level ||
@@ -56,7 +59,7 @@ function invalidate(scale: number) {
     }
 }
 
-export function backdrop(paint: Paint) {
+export function backdrop(paint: Paint, switched = false, slice?: number) {
   const { dpr, viewW, viewH, tileSize } = ui
   const scale = dpr * cam.zoom
   const pitch = scale * tileSize
@@ -69,10 +72,11 @@ export function backdrop(paint: Paint) {
   const x1 = Math.min(width, Math.round(viewW * dpr) - left),
     y1 = Math.min(height, Math.round(viewH * dpr) - top)
   const stride = Math.ceil(width / span)
-  invalidate(scale)
+  invalidate(scale, switched)
   const zooming = previous !== 0 && previous !== scale
   previous = scale
   quality = detail
+  if (slice === undefined || ui.terrainCacheDirty || ui.terrainCells.size) slices.clear()
   const region = (c: CanvasRenderingContext2D, x: number, y: number, r: number, b: number) => {
     paint(
       c,
@@ -84,10 +88,16 @@ export function backdrop(paint: Paint) {
   }
   // While pinching, draw the visible sprites directly. Avoid resampling the
   // prior frame or constructing an entire new cache per pointer event.
-  if (zooming) {
+  if (zooming && !switched) {
     // The transient frame has no block boundaries. Cull up to the
     // viewport itself, keeping region()'s north/west seam margin.
     region(ctx, Math.max(0, -left), Math.max(0, -top), x1, y1)
+    return
+  }
+  if (slice !== undefined && slices.draw(slice, switched, scale, left, top, region)) {
+    // The two bounded sheets replace the ordinary viewport blocks.
+    for (const c of spare) c.canvas.width = 0
+    spare.length = 0
     return
   }
   for (const [id, block] of visible)

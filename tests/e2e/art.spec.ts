@@ -258,3 +258,33 @@ test('同一管道透过不同液体呈现不同颜色，墙影随相邻地面�
     .toBeLessThan(3)
   expect(errors).toEqual([])
 })
+
+for (const [width, height, dpr] of [
+  [1280, 800, 1],
+  [375, 667, 2],
+] as const) {
+  const touch = dpr > 1
+  test.describe('层间底图 ' + width, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: dpr })
+    test('往返同一坐标，地下没有地表矿石残影，返回后矿石纹理一致', async ({ page }) => {
+      const errors = await openEmptyFactory(page)
+      const { pan, pos, level } = site(page, touch)
+      await pan(17, 18)
+      const p = pos()
+      await level(-1)
+      const bed = await sample(page, p)
+      await level(0)
+      const surface = await sample(page, p)
+      expect(surface.copper).toBeGreaterThan(0.12)
+      expect(surface.hash).not.toBe(bed.hash)
+      for (let i = 0; i < 2; i++) {
+        await level(-1)
+        expect(await sample(page, p)).toEqual(bed)
+        await level(0)
+        expect(await sample(page, p)).toEqual(surface)
+      }
+      expect((await readFactory(page)).buildings).toEqual([])
+      expect(errors).toEqual([])
+    })
+  })
+}

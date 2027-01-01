@@ -201,7 +201,6 @@ export function switchLevel(z: number, follow = false) {
     ui.airView = { ...ui.airView }
     element('airHeight').hidden = z !== 0 || game.world.atmosphere.map.layers === 1
   }
-  ui.terrainCacheDirty = true
   syncRail()
   game.emit({ type: 'hud' })
   return true
