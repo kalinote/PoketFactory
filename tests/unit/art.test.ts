@@ -232,6 +232,31 @@ describe('ART 画面精度与预算', () => {
       ui.terrainCacheDirty = true
     }
   })
+  it('加载地表时保留返回视图，横竖屏在预算内沿短边多留出一个手势', () => {
+    const paint = vi.fn()
+    Object.assign(ui, { dpr: 2, tileSize: 38, viewW: 375, viewH: 667, terrainCacheDirty: true })
+    Object.assign(cam, { zoom: 1, x: -200, y: -200 })
+    selectDetail(1, 2)
+    try {
+      backdrop(paint, false, 0)
+      ui.terrainCacheDirty = false
+      backdrop(paint, true, -2)
+      cam.x += 60
+      backdrop(paint, true, 0)
+      expect(paint).toHaveBeenCalledTimes(2)
+      Object.assign(ui, { viewW: 667, viewH: 375 })
+      backdrop(paint, true, -2)
+      cam.y += 60
+      backdrop(paint, false, -2)
+      expect(paint).toHaveBeenCalledTimes(3)
+      cam.x -= 60
+      backdrop(paint, false, -2)
+      expect(paint.mock.calls.length).toBeGreaterThan(3)
+    } finally {
+      ui.terrainCacheDirty = true
+    }
+  })
+
   it('轻微缩放只在切层过渡时复用，稳定后、大幅移动或横竖屏切换回到原生尺寸', () => {
     const paint = vi.fn()
     const time = vi.spyOn(performance, 'now').mockReturnValue(100)

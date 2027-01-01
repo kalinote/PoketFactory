@@ -94,7 +94,9 @@ export function backdrop(paint: Paint, switched = false, slice?: number) {
     region(ctx, Math.max(0, -left), Math.max(0, -top), x1, y1)
     return
   }
-  if (slice !== undefined && slices.draw(slice, switched, scale, left, top, region)) {
+  // Seed a return view when first displaying a map, before leaving it.
+  const prepare = switched || ui.terrainCacheDirty
+  if (slice !== undefined && slices.draw(slice, prepare, scale, left, top, region)) {
     // The two bounded sheets replace the ordinary viewport blocks.
     for (const c of spare) c.canvas.width = 0
     spare.length = 0

@@ -28,13 +28,19 @@ export class SliceViews {
     this.until = 0
   }
 
-  draw(id: number, switched: boolean, scale: number, left: number, top: number, paint: Paint) {
+  draw(id: number, prepare: boolean, scale: number, left: number, top: number, paint: Paint) {
     const layers = this.recent
-    if (!switched && !layers.length) return false
+    if (!prepare && !layers.length) return false
     const w = Math.round(ui.viewW * ui.dpr)
     const h = Math.round(ui.viewH * ui.dpr)
-    const width = w + 2 * pad
-    const height = h + 2 * pad
+    // Give the short axis room for a pan plus a pinch on a retina screen.
+    // Keep the same total memory cap even on a rotated phone.
+    const wider = w < h && ui.dpr > 1 && (w + 4 * pad) * (h + 2 * pad) <= maxPixels
+    const taller = h < w && ui.dpr > 1 && (h + 4 * pad) * (w + 2 * pad) <= maxPixels
+    const padX = wider ? 2 * pad : pad
+    const padY = taller ? 2 * pad : pad
+    const width = w + 2 * padX
+    const height = h + 2 * padY
     if (layers.length && (layers[0]!.canvas.width !== width || layers[0]!.canvas.height !== height))
       this.clear()
     if (width * height > maxPixels || width > 4096 || height > 4096) return false
@@ -47,7 +53,7 @@ export class SliceViews {
       // A return from a pinch may straddle two very close zoom factors.
       // Reproject at the exact camera position only during the transition.
       // Once steady, the normal blocks always paint at native scale.
-      if (switched) this.until = performance.now() + 200
+      if (prepare) this.until = performance.now() + 200
       if (
         layer.quality.level === detail.level &&
         layer.quality.pixels === detail.pixels &&
@@ -67,7 +73,7 @@ export class SliceViews {
     }
     // On long pans resume incremental blocks, never rebuild a whole sheet
     // for each strip exposed by a drag.
-    if (!switched) {
+    if (!prepare) {
       this.clear()
       return false
     }
@@ -82,14 +88,14 @@ export class SliceViews {
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.clearRect(0, 0, width, height)
     }
-    const x = -left - pad,
-      y = -top - pad
+    const x = -left - padX,
+      y = -top - padY
     c.setTransform(scale, 0, 0, scale, -x, -y)
     paint(c, x, y, x + width, y + height)
     layers.push({ id, scale, x, y, quality: detail, canvas })
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.drawImage(canvas, -pad, -pad)
+    ctx.drawImage(canvas, -padX, -padY)
     ctx.restore()
     return true
   }

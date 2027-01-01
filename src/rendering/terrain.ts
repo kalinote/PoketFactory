@@ -3,7 +3,7 @@ import { outcrop, oreSeam, junction } from './deposits'
 import { backdrop } from './backdrop'
 import { cutEarth, drawGround, grass } from './ground'
 import { detail, OVERVIEW } from './detail'
-import { skyLevel } from '@/world/space/surface'
+import { skyLevel, terracesOf } from '@/world/space/surface'
 import { workshop } from '@/ui/space/state'
 import { game } from '@/app/session'
 import { COLS, HUB_SIZE, ROWS } from '@/data/balance'
@@ -111,7 +111,11 @@ export function drawTerrain(
   // Water and cut faces are dynamic and rendered separately.
   // A level change only changes the view. Actual terrain edits invalidate
   // both views, including when they occurred on the floor we just left.
-  const slice = 2 * game.world.level + Number(workshop.follow)
+  // At Z0, following the surface changes the static artwork only where
+  // terrain has been raised. Liquid, recesses and cover are drawn below.
+  const { level } = game.world
+  const raised = workshop.follow && (level !== 0 || terracesOf(game.world).tops.size > 0)
+  const slice = 2 * level + Number(raised)
   const switched = lastSlice !== undefined && lastSlice !== slice
   lastSlice = slice
   const space = game.world.space
