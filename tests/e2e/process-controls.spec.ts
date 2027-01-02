@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { menuAction, openEmptyFactory } from './game'
+import { committed, menuAction, openEmptyFactory } from './game'
 import { site } from './site'
 import { metricSite } from '../../scripts/metric-sites'
 import { build, at } from '../../scripts/z-labs'
@@ -64,7 +64,9 @@ for (const [width, height] of [
       expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       await btn('应用控制')
       await expect(dock).toBeHidden()
-      const data = await page.evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))
+      const data = await committed(page).evaluate(() =>
+        JSON.parse(localStorage.getItem('pocket_factory_v1')!),
+      )
       expect(data.nodes).toHaveLength(2)
       expect(data.space.panels.find((p: { fitting: string }) => p.fitting === 'heat').control).toMatchObject({
         logic: 2,

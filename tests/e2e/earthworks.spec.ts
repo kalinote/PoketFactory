@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { site } from './site'
-import { menuAction, openEmptyFactory, readFactory } from './game'
+import { committed, menuAction, openEmptyFactory, readFactory } from './game'
 
 type Point = { x: number; y: number }
 async function drag(page: Page, a: Point, b: Point, touch: boolean) {
@@ -51,7 +51,7 @@ async function plotBounds(page: Page) {
   })
 }
 const saved = (page: Page) =>
-  page.evaluate(() => {
+  committed(page).evaluate(() => {
     const d = JSON.parse(localStorage.getItem('pocket_factory_v1')!)
     return { coins: d.coins, changed: d.space?.changed ?? [], panels: d.space?.panels ?? [] }
   })

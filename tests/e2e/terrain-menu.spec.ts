@@ -3,7 +3,7 @@ import { metricSite } from '../../scripts/metric-sites'
 import { serializeGame } from '@/persistence/json/serialize'
 import { SAVE_KEY } from '@/persistence/version'
 import { cellId } from '@/world/space/geometry'
-import { openEmptyFactory } from './game'
+import { committed, openEmptyFactory } from './game'
 import { emptySite, site, savedSpace } from './site'
 
 async function checkFit(page: Page, selector: string) {
@@ -153,7 +153,7 @@ test('T11 所有建筑工具各连建两笔，Q 复制材质与朝向，E/R 旋�
   await mark(1, 0)
   await expect(page.locator('#zLocation')).toHaveText('支架')
   expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!).space.posts),
+    await committed(page).evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!).space.posts),
   ).toHaveLength(2)
   for (const [tool, count] of [
     ['floor', 2],

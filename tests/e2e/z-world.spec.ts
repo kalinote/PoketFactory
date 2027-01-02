@@ -6,7 +6,7 @@ import { atLevel } from '@/world/space/levels'
 import { buildingAt, cellId, heightOf } from '@/world/space/geometry'
 import { test, expect } from '@playwright/test'
 import { emptySite, site, loadCode, loadArchive, exportCode, savedSpace as readSpace } from './site'
-import { openEmptyFactory, menuAction, offlineURL } from './game'
+import { committed, openEmptyFactory, menuAction, offlineURL } from './game'
 
 type Liquids = [number, [Record<string, number>, number][]][]
 const total = (cells: Liquids) =>
@@ -477,7 +477,7 @@ for (const [width, height] of [
       await edge(0, 0, 1)
       await probe()
       if (process.env.ZUX_RECORD) await page.screenshot({ path: info.outputPath('cold.png') })
-      const cold = await page.evaluate(() => localStorage.getItem('pocket_factory_v1')!)
+      const cold = await committed(page).evaluate(() => localStorage.getItem('pocket_factory_v1')!)
       await hit('#btnPause')
       await expect(page.locator('#zReading')).toContainText(/蒸汽 [1-9][0-9,.]+ SL\/s/, { timeout: 55000 })
       await hit('#btnPause')

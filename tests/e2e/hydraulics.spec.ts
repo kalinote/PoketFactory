@@ -8,7 +8,7 @@ import { panelAt, siteOf } from '@/world/space/geometry'
 import { charge, pipeAt, siphon } from '../integration/hyd-helpers'
 import { at, build, place } from '../../scripts/z-labs'
 import { metricSite } from '../../scripts/metric-sites'
-import { openEmptyFactory, menuAction } from './game'
+import { committed, openEmptyFactory, menuAction } from './game'
 import { exportCode, loadCode, savedSpace, site } from './site'
 
 test.use({ actionTimeout: 11000, trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } })
@@ -230,7 +230,7 @@ test('H9 半开闸、跨层测点、虹吸和积气在网页与断网单文件�
   const errors = await openEmptyFactory(page)
   const offline = await browser.newPage()
   const state = (p: Page) =>
-    p.evaluate(() => {
+    committed(p).evaluate(() => {
       const { coins, buildings, space, studies } = JSON.parse(localStorage.getItem('pocket_factory_v1')!)
       return { coins, buildings, space, studies }
     })

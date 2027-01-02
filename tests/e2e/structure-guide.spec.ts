@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { serializeGame } from '@/persistence/json/serialize'
 import { original } from '../../scripts/watershed-sites'
 import { exportCode, loadCode } from './site'
-import { menuAction, openEmptyFactory, readFactory } from './game'
+import { committed, menuAction, openEmptyFactory, readFactory } from './game'
 
 test('ZUX-1 · 正式入口没有世界样例，网页与离线包均不分发演示数据', () => {
   const web = readdirSync('dist/assets')
@@ -33,7 +33,7 @@ for (const offline of [false, true]) {
         await page.context().setOffline(true)
       }
       const errors = await openEmptyFactory(page, offline)
-      const state = () => page.evaluate(() => JSON.stringify(localStorage))
+      const state = () => committed(page).evaluate(() => JSON.stringify(localStorage))
       for (const creative of [false, true]) {
         if (creative) await menuAction(page, 'btnCreative')
         const before = await state()
@@ -95,6 +95,36 @@ for (const offline of [false, true]) {
 test('运行中读指南与相同步数的对照厂产量、时间和边界账一致', async ({ page }) => {
   test.setTimeout(80000)
   const t = new Date('2026-01-01T01:00:00Z')
+  // Playwright advances the page clock but the real worker runs on wall time.
+  // Let each group of frames settle before granting the next 160 ms. An
+  // intermediate edit receipt does not complete a combined simulation packet.
+  await page.addInitScript(() => {
+    const Native = window.Worker
+    window.Worker = class extends Native {
+      constructor(url: URL | string, options?: WorkerOptions) {
+        super(url, options)
+        const pending = new Set<string>()
+        const key = (m: { world: number; seq: number }) => m.world + '/' + m.seq
+        const update = () => {
+          document.documentElement.dataset.simPending = String(pending.size)
+        }
+        const send = this.postMessage.bind(this)
+        this.postMessage = (request, transfer: Transferable[] | StructuredSerializeOptions = []) => {
+          pending.add(key(request))
+          update()
+          if (Array.isArray(transfer)) send(request, transfer)
+          else send(request, transfer)
+        }
+        this.addEventListener('message', ({ data }) => {
+          if (data.kind === 'accepted') {
+            pending.delete(key(data))
+            update()
+          }
+        })
+      }
+    }
+  })
+  const settled = () => expect(page.locator('html')).toHaveAttribute('data-sim-pending', '0')
   await page.clock.install({ time: t })
   await page.clock.pauseAt(new Date(t.getTime() + 1000))
   await page.addInitScript(
@@ -106,19 +136,21 @@ test('运行中读指南与相同步数的对照厂产量、时间和边界账�
   async function run(read: boolean) {
     await loadCode(page, initial)
     await page.clock.runFor(32)
+    await settled()
     await page.locator('#btnPause').click()
-    const before = await page.evaluate(() => JSON.stringify(localStorage))
+    const before = await committed(page).evaluate(() => JSON.stringify(localStorage))
     if (read) await page.locator('#structureHelp').click()
     for (let i = 0; i < 17; i++) {
       if (read) await page.locator('#panelStructures [data-article]').nth(i).click()
       await page.clock.runFor(160)
+      await settled()
       if (read && (await page.locator('#structureDetail .book-back').isVisible()))
         await page.locator('#structureDetail .book-back').click()
     }
     if (read) await page.locator('#closeRecipes').click()
-    expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before)
+    expect(await committed(page).evaluate(() => JSON.stringify(localStorage))).toBe(before)
     await page.locator('#btnPause').click()
-    return page.evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))
+    return committed(page).evaluate(() => JSON.parse(localStorage.getItem('pocket_factory_v1')!))
   }
   const control = await run(false)
   expect(control.space.elapsed).toBeGreaterThan(1)

@@ -3,11 +3,11 @@ import { serializeGame } from '@/persistence/json/serialize'
 import { addLiquid } from '@/simulation/space/matter'
 import { injectLiquid } from '@/simulation/space/liquid'
 import { at, build, lab, place } from '../../scripts/z-labs'
-import { openEmptyFactory } from './game'
+import { committed, openEmptyFactory } from './game'
 import { site } from './site'
 
 async function snapshot(page: Page) {
-  return page.evaluate(() => {
+  return committed(page).evaluate(() => {
     const raw = JSON.parse(localStorage.getItem('pocket_factory_v1')!)
     const s = raw.space
     return {
