@@ -16,7 +16,7 @@ import type { GameState } from '@/core/types/game'
 import type { Item } from '@/core/types/material'
 import { AMBIENT_TEMP, COLS, DIR_ARROWS, DX, DY, PIPE_CAP_L, ROWS } from '@/data/balance'
 import type { BuildingId } from '@/data/buildings'
-import { COSTS, TERMINAL_SUPPLY_RADIUS, isBuildable } from '@/data/buildings'
+import { refundFor, COSTS, TERMINAL_SUPPLY_RADIUS, isBuildable } from '@/data/buildings'
 import { FLUIDS } from '@/data/fluids'
 import { ITEMS } from '@/data/items'
 import type { Tool } from '@/data/tools'
@@ -223,13 +223,8 @@ export function evaluatePlacement(
   if (!isBeltType(type) && !isDragPipeTool(type) && type !== 'bridge' && ore) {
     return { ok: false, reason: '矿脉仅限采矿机', toast: '矿脉上只能放置采矿机、传送带、管道或运输桥' }
   }
-  const replacedCost = canReplaceBelt
-    ? COSTS[existing.type] || COSTS.belt
-    : canReplacePipe
-      ? COSTS.pipe
-      : canReplaceForBridge
-        ? COSTS[existing.type] || 0
-        : 0
+  const replacedCost =
+    existing && (canReplaceBelt || canReplacePipe || canReplaceForBridge) ? refundFor(existing) : 0
   const netCost = game.runtime.creativeMode ? 0 : Math.max(0, (COSTS[type] || 0) - replacedCost)
   if (!game.runtime.creativeMode && game.economy.coins < netCost) {
     return { ok: false, reason: `金币不足 $${netCost}`, toast: `金币不足，需要 $${netCost}` }
@@ -487,7 +482,8 @@ export function applyPlacement(
       game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
   } else if (canReplacePipe) {
     game.runtime.placeDir = dst.dir
-    game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${COSTS.pipe} 回收`, color: '#34d399' })
+    if (replacedCost > 0)
+      game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
   } else if (canReplaceForBridge) {
     if (replacedCost > 0)
       game.emit({ type: 'float', x: x + 0.5, y: y + 0.4, text: `+$${replacedCost} 回收`, color: '#34d399' })
@@ -540,7 +536,7 @@ export function demolishAt(game: GameState, x: number, y: number) {
     game.emit({ type: 'toast', message: '邻段会失去支撑，请先补架或一并拆除' })
     return false
   }
-  const refund = game.runtime.creativeMode ? 0 : COSTS[b.type] || 0
+  const refund = game.runtime.creativeMode ? 0 : refundFor(b)
   game.economy.coins += refund
   setBuildingAt(game, x, y, null)
   game.emit({ type: 'removed', x, y })
@@ -549,7 +545,7 @@ export function demolishAt(game: GameState, x: number, y: number) {
     type: 'float',
     x: x + 0.5,
     y: y + 0.5,
-    text: game.runtime.creativeMode ? '已拆除' : `+$${refund}`,
+    text: !refund ? '已拆除' : `+$${refund}`,
     color: '#34d399',
   })
   game.emit({ type: 'demolish' })

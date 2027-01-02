@@ -25,7 +25,7 @@ export function restoreJson(raw: string) {
   const seed = data.mapSeed?.trim() || 'F-2026'
   const candidate = createGame({ random: mulberry32(hashSeed(seed)) })
   const { world, progress, economy } = candidate
-  generateMapFromSeed(candidate, seed, originalAtmosphere())
+  generateMapFromSeed(candidate, seed, originalAtmosphere(), false, data.mapVersion ?? 1)
   world.mixingTime = data.mixingTime ?? 0
   if (data.envTemp)
     world.envTempGrid = data.envTemp.map((row) => row.map((t) => Math.max(-40, Math.min(1200, t))))

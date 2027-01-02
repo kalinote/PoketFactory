@@ -41,6 +41,10 @@ export const COSTS = {
 }
 
 export type BuildingId = keyof typeof COSTS
+// Only a player-funded machine carries a refundable purchase price.
+export function refundFor(b: { type: BuildingId; relic?: string }) {
+  return b.relic ? 0 : COSTS[b.type]
+}
 export function isBuildingId(type: string): type is BuildingId {
   return Object.hasOwn(COSTS, type)
 }

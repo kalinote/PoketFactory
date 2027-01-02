@@ -47,6 +47,7 @@ export interface WorldState {
   envWindBoost: number[][]
   envWindDir: number[][]
   mapSeed: string
+  mapVersion?: 2
   currentBiome: (typeof BIOMES)[number]
   hubOrigin: Position
   hubTiles: Set<string>

@@ -55,6 +55,7 @@ function reactor(b: Chamber | Tank) {
 function serializeBuilding(b: Building, x: number, y: number, spatial = false): SavedBuilding {
   const record: SavedBuilding = { x, y, t: b.type, d: b.dir }
   if (b.missing?.length) record.missing = b.missing
+  if (b.relic) record.relic = b.relic
   if (b.sensorTag) record.sensorTag = b.sensorTag
   if (isActuator(b) && b.manualStop && !b.control) record.manualStop = true
   if (hasIntake(b) && ((b.inFluids && getFluidTotal(b.inFluids)) || (hasRotor(b) && b.smoothKW)))
@@ -267,6 +268,7 @@ export function serializeGame(game: GameState): SaveData {
   return {
     schemaVersion: SAVE_VERSION,
     mapSeed: world.mapSeed,
+    mapVersion: world.mapVersion,
     coins: economy.coins,
     orderIndex: progress.orderIndex,
     orderProgress: progress.orderProgress,

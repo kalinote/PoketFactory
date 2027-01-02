@@ -81,7 +81,10 @@ export function applyChannel(w: WorldState, channel: Set<number>) {
 
 // A separate seed stream preserves the historic biome, hub and shoreline.
 // Limit bends to one cell per row so opposite banks never meet diagonally.
-function generateChannel(w: WorldState, h: Watershed, levels: Map<number, number>) {
+// Layout 2 can reserve the river footprint before growing veins, including
+// during restoration when all liquid inventories come from the save.
+export function generateChannel(w: WorldState, target?: { h: Watershed; levels: Map<number, number> }) {
+  const channel = target?.h.channel ?? new Set<number>()
   const rng = mulberry32(hashSeed(w.mapSeed + '|river:1'))
   const vertical = rng() < 0.5,
     flip = rng() < 0.5,
@@ -103,7 +106,9 @@ function generateChannel(w: WorldState, h: Watershed, levels: Map<number, number
       const xy = vertical ? a * COLS + b : b * COLS + a
       const deep = Math.max(0, 3 - Math.abs(t - pool))
       const depth = Math.abs(k) === width ? 1 : k === 0 ? 3 + deep : 2 + Math.min(deep, 2)
-      h.channel.add(xy)
+      channel.add(xy)
+      if (!target) continue
+      const { h, levels } = target
       h.beds.set(xy, depth)
       const p = t / (length - 1)
       levels.set(xy, watershedProfile.head * (1 - p) + watershedProfile.tail * p)
@@ -118,7 +123,7 @@ function generateChannel(w: WorldState, h: Watershed, levels: Map<number, number
       }
     }
   }
-  applyChannel(w, h.channel)
+  applyChannel(w, channel)
 }
 
 function shoreDepth(w: WorldState, xy: number) {
@@ -178,7 +183,7 @@ export function initializeWatershed(
     initialHeat: 0,
   }
   const levels = new Map<number, number>()
-  if (origin === 'new') generateChannel(w, h, levels)
+  if (origin === 'new') generateChannel(w, { h, levels })
   for (const source of h.boundaries) source.fractions = { ...fractions }
   for (let xy = 0; xy < AREA; xy++) {
     if (h.channel.has(xy) || terrain(w, xy) !== 'water') continue

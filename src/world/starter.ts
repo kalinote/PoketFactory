@@ -18,6 +18,7 @@ import {
   parseKey,
   setBuildingAt,
 } from '@/world/grid'
+import { placeRuins } from './ruins'
 import { generateMapFromSeed } from '@/world/map'
 
 export function setupStarterFactory(
@@ -25,8 +26,15 @@ export function setupStarterFactory(
   seedOverride: string | null = null,
   atmosphere?: AirMap,
   rivers = false,
+  version: 1 | 2 = rivers ? 2 : 1,
 ) {
-  generateMapFromSeed(game, seedOverride !== null ? seedOverride : game.world.mapSeed, atmosphere, rivers)
+  generateMapFromSeed(
+    game,
+    seedOverride !== null ? seedOverride : game.world.mapSeed,
+    atmosphere,
+    rivers,
+    version,
+  )
   game.world.grid = makeEmptyGrid()
   game.economy.coins = 120
   game.progress.orderIndex = 0
@@ -121,5 +129,6 @@ export function setupStarterFactory(
       setBuildingAt(game, second.x, second.y, createBuilding('solar', 0))
     }
   }
+  if (version === 2) placeRuins(game)
   recomputePowerGrid(game)
 }

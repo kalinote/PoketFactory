@@ -86,6 +86,7 @@ function needsExactPhases(...maps: (Amounts | undefined)[]) {
 export async function encodeSaveString(game: GameState) {
   game = atLevel(game, 0)
   const exact =
+    game.world.mapVersion === 2 ||
     !!game.progress.studies?.length ||
     game.world.space.enabled ||
     game.world.grid.some((row) =>
@@ -93,6 +94,7 @@ export async function encodeSaveString(game: GameState) {
         (b) =>
           b &&
           (b.type === 'placeholder' ||
+            b.relic ||
             b.missing?.length ||
             b.sensorTag ||
             (isActuator(b) && (b.manualStop || b.control?.probe || b.control?.manual || b.control?.delay)) ||

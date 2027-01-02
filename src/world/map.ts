@@ -1,5 +1,5 @@
 import { METRIC } from '@/data/scale'
-import { initializeWatershed } from './watershed'
+import { generateChannel, initializeWatershed } from './watershed'
 import { createSpace, ground } from './space/geometry'
 import { atmospherePreset, createAtmosphere } from '@/data/atmosphere'
 import type { ItemId } from '@/data/items'
@@ -20,11 +20,13 @@ export function generateMapFromSeed(
   seedStr: string,
   atmosphere = atmospherePreset(),
   rivers = false,
+  version: 1 | 2 = rivers ? 2 : 1,
 ) {
   game.world = ground(game.world)
   // Fresh playable worlds have hydrology. Planar seeds are also used to
   // rebuild the underlying terrain *before* decoding historical saves.
   game.world.space = createSpace(rivers ? METRIC : 'legacy')
+  game.world.mapVersion = version === 2 ? 2 : undefined
   game.world.mapSeed = validateSeed((seedStr || '').trim() || randomSeedString(game))
   game.emit({ type: 'terrain' })
   const rng = mulberry32(hashSeed(game.world.mapSeed))
@@ -197,6 +199,10 @@ export function generateMapFromSeed(
     }
   }
 
+  // Keep historic seeds byte-for-byte on their original RNG path. New
+  // deposits grow around the actual banks, never as scattered relocations.
+  if (version === 2) generateChannel(game.world)
+
   // 4. Compute reachable open tiles from Hub via BFS + distance to nearest water tile
   const reachable = new Set<string>()
   const queue: Position[] = []
@@ -251,9 +257,12 @@ export function generateMapFromSeed(
 
   // 5. Tiered & Spaced Ore Vein Generation (Starter Ring + Mid Industrial Ring + Outer Rich Mega-Veins)
   const veinCenters: (Position & { type: string })[] = []
+  const previous = new Set<string>()
   const hasForeignOreNeighbor = (x: number, y: number, oreType: ItemId) => {
     for (const d of DIRECTIONS) {
-      const ot = game.world.ores[keyOf(x + DX[d], y + DY[d])]
+      const key = keyOf(x + DX[d], y + DY[d])
+      if (previous.has(key)) return true
+      const ot = game.world.ores[key]
       if (ot && ot !== oreType) return true
     }
     return false
@@ -314,6 +323,13 @@ export function generateMapFromSeed(
           game.world.ores[keyOf(x, y)] = oreType
         },
       )
+      if (version === 2) {
+        if (cells.length < minSize) {
+          for (const c of cells) delete game.world.ores[keyOf(c.x, c.y)]
+          continue
+        }
+        for (const c of cells) previous.add(keyOf(c.x, c.y))
+      }
       if (cells.length >= 2) {
         veinCenters.push({ x: ox, y: oy, type: oreType })
         return true
@@ -322,36 +338,61 @@ export function generateMapFromSeed(
     return false
   }
 
-  // 5a. Starter Ring (dist 6.0..12.0): 1 Iron, 1 Copper, 1 Coal cleanly separated in 3 sectors (120° apart)
-  const baseAng = rng() * Math.PI * 2
-  const starterTypes = ['iron_ore', 'copper_ore', 'coal'] as const
-  for (let i = 0; i < 3; i++) {
-    placeSingleVein(requiredAt(starterTypes, i), 4, 6, {
-      minDist: 6.0,
-      maxDist: 12.0,
-      minSpacing: 5,
-      targetAngle: baseAng + i * ((Math.PI * 2) / 3),
-      angleSpread: 0.9,
-    })
+  if (version === 2) {
+    const angle = rng() * Math.PI * 2
+    const starter = ['iron_ore', 'copper_ore', 'coal'] as const
+    for (const [i, type] of starter.entries()) {
+      const ring = { minDist: 6, maxDist: 11, minSpacing: 6 }
+      if (
+        !placeSingleVein(type, 6, 7, {
+          ...ring,
+          targetAngle: angle + (i * 2 * Math.PI) / 3,
+          angleSpread: 1.25,
+        })
+      )
+        placeSingleVein(type, 6, 7, { ...ring, minSpacing: 4 })
+    }
+    placeSingleVein('coal', 7, 10, { minDist: 10, maxDist: 20, minSpacing: 8, maxWaterDist: 5 })
+    for (const type of [...starter, 'galena_ore'] as const) {
+      placeSingleVein(type, 7, 10, { minDist: 12, maxDist: 19, minSpacing: 8 })
+    }
+    for (const type of [...starter, 'galena_ore', 'galena_ore'] as const) {
+      placeSingleVein(type, 10, 14, { minDist: 18, minSpacing: 9 })
+    }
+  } else {
+    // 5a. Starter Ring (dist 6.0..12.0): 1 Iron, 1 Copper, 1 Coal cleanly separated in 3 sectors (120° apart)
+    const baseAng = rng() * Math.PI * 2
+    const starterTypes = ['iron_ore', 'copper_ore', 'coal'] as const
+    for (let i = 0; i < 3; i++) {
+      placeSingleVein(requiredAt(starterTypes, i), 4, 6, {
+        minDist: 6.0,
+        maxDist: 12.0,
+        minSpacing: 5,
+        targetAngle: baseAng + i * ((Math.PI * 2) / 3),
+        angleSpread: 0.9,
+      })
+    }
+
+    // 5b. Guaranteed Lakeside Coal Vein (for convenient steam power plant siting)
+    placeSingleVein('coal', 6, 9, { minDist: 7, maxDist: 20, minSpacing: 5, maxWaterDist: 5 })
+
+    // 5c. Mid Industrial Ring (dist 10..19)
+    for (let i = 0; i < 4; i++) placeSingleVein('iron_ore', 6, 9, { minDist: 10, maxDist: 19, minSpacing: 6 })
+    for (let i = 0; i < 4; i++)
+      placeSingleVein('copper_ore', 6, 9, { minDist: 10, maxDist: 19, minSpacing: 6 })
+    for (let i = 0; i < 3; i++) placeSingleVein('coal', 5, 8, { minDist: 10, maxDist: 19, minSpacing: 6 })
+    for (let i = 0; i < 3; i++)
+      placeSingleVein('galena_ore', 5, 8, { minDist: 10, maxDist: 20, minSpacing: 6 })
+
+    // 5d. Outer Rich Mega-Deposits (dist 17+, larger 8..14 tile veins rewarding rail/long-belt expansion)
+    for (let i = 0; i < 5; i++)
+      placeSingleVein('iron_ore', 9, 14, { minDist: 17, maxDist: 34, minSpacing: 7 })
+    for (let i = 0; i < 4; i++)
+      placeSingleVein('copper_ore', 9, 14, { minDist: 17, maxDist: 34, minSpacing: 7 })
+    for (let i = 0; i < 4; i++) placeSingleVein('coal', 8, 13, { minDist: 17, maxDist: 34, minSpacing: 7 })
+    for (let i = 0; i < 3; i++)
+      placeSingleVein('galena_ore', 8, 12, { minDist: 18, maxDist: 34, minSpacing: 7 })
   }
-
-  // 5b. Guaranteed Lakeside Coal Vein (for convenient steam power plant siting)
-  placeSingleVein('coal', 6, 9, { minDist: 7, maxDist: 20, minSpacing: 5, maxWaterDist: 5 })
-
-  // 5c. Mid Industrial Ring (dist 10..19)
-  for (let i = 0; i < 4; i++) placeSingleVein('iron_ore', 6, 9, { minDist: 10, maxDist: 19, minSpacing: 6 })
-  for (let i = 0; i < 4; i++) placeSingleVein('copper_ore', 6, 9, { minDist: 10, maxDist: 19, minSpacing: 6 })
-  for (let i = 0; i < 3; i++) placeSingleVein('coal', 5, 8, { minDist: 10, maxDist: 19, minSpacing: 6 })
-  for (let i = 0; i < 3; i++) placeSingleVein('galena_ore', 5, 8, { minDist: 10, maxDist: 20, minSpacing: 6 })
-
-  // 5d. Outer Rich Mega-Deposits (dist 17+, larger 8..14 tile veins rewarding rail/long-belt expansion)
-  for (let i = 0; i < 5; i++) placeSingleVein('iron_ore', 9, 14, { minDist: 17, maxDist: 34, minSpacing: 7 })
-  for (let i = 0; i < 4; i++)
-    placeSingleVein('copper_ore', 9, 14, { minDist: 17, maxDist: 34, minSpacing: 7 })
-  for (let i = 0; i < 4; i++) placeSingleVein('coal', 8, 13, { minDist: 17, maxDist: 34, minSpacing: 7 })
-  for (let i = 0; i < 3; i++)
-    placeSingleVein('galena_ore', 8, 12, { minDist: 18, maxDist: 34, minSpacing: 7 })
-
   game.world.media.clear()
   game.world.atmosphere = createAtmosphere(atmosphere)
   game.world.mixingTime = 0

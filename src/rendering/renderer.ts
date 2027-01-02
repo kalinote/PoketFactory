@@ -1,3 +1,4 @@
+import { drawOldFootings, drawPatina } from './ruins'
 import type { Located } from '@/core/types/building'
 import { detail, OVERVIEW, selectDetail } from './detail'
 import { game } from '@/app/session'
@@ -44,11 +45,13 @@ export function render(visualDt = 0) {
   drawTerrain(w, h, visX0, visY0, visX1, visY1)
   const structure = drawGroundFeatures(visX0, visY0, visX1, visY1, game.runtime.paused ? 0 : visualDt)
   const machines: Located[] = []
+  const relics: Located[] = []
   const t = ui.tileSize
   ctx.beginPath()
   for (let y = visY0; y <= visY1; y++) {
     for (let x = visX0; x <= visX1; x++) {
       const b = getBuildingAt(game, x, y)
+      if (b?.relic) relics.push({ x, y, b })
       if (!b || isBelt(b) || isDragPipeTool(b.type)) continue
       machines.push({ x, y, b })
       if (detail.level !== OVERVIEW && b.type !== 'valve') {
@@ -59,6 +62,7 @@ export function render(visualDt = 0) {
       }
     }
   }
+  drawOldFootings(relics)
   if (machines.length && detail.level !== OVERVIEW) {
     ctx.fillStyle = '#10161955'
     ctx.fill()
@@ -66,6 +70,7 @@ export function render(visualDt = 0) {
   const beltCells = drawBelts(visX0, visY0, visX1, visY1)
   drawPipes(visX0, visY0, visX1, visY1)
   for (const { x, y, b } of machines) drawMachineTile(x, y, b)
+  drawPatina(relics)
   for (const { x, y, b } of beltCells) if (b.item) drawCargo(x, y, b)
   for (const { x, y, b } of machines) if (b.type === 'splitter' && b.item) drawCargo(x, y, b)
 

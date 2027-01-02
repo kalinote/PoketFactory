@@ -184,6 +184,7 @@ export const signalControl = v.optional(
   }),
 )
 export const building = v.object({
+  relic: v.optional(v.picklist(['depot', 'waterworks', 'foundry'])),
   missing: v.optional(v.array(identifier)),
   isolated: flag,
   stage: v.optional(
@@ -353,6 +354,7 @@ const save = v.object({
   studies: v.optional(v.pipe(v.array(study), v.minLength(1), v.maxLength(PROJECTS.length))),
   schemaVersion: v.optional(v.literal(SAVE_VERSION)),
   mapSeed: v.optional(v.string()),
+  mapVersion: v.optional(v.literal(2)),
   coins: v.optional(amount),
   orderIndex: v.optional(count),
   orderProgress: v.optional(count),

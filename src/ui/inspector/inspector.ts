@@ -4,7 +4,7 @@ import { sfxRotate } from '@/audio/effects'
 import { isChamber, isContainer, isTankBuilding } from '@/buildings/guards'
 import { turnBuilding } from '@/world/space/reconfigure'
 import { canRotate } from '@/buildings/rotation'
-import { BUILDING_NAMES, COSTS } from '@/data/buildings'
+import { BUILDING_NAMES, refundFor } from '@/data/buildings'
 import { saveGame } from '@/persistence/local'
 import { clampCamera, releaseInspectorOffset, ensureSelectedVisibleAboveInspector } from '@/rendering/camera'
 import { element } from '@/ui/dom'
@@ -152,7 +152,7 @@ function updateInspectorImpl() {
     updateInspector()
   }
   const remove = element('removeDevice', 'button')
-  const refund = game.runtime.creativeMode ? '' : `+$${COSTS[b.type]}`
+  const refund = game.runtime.creativeMode ? '' : b.relic ? '无返款' : `+$${refundFor(b)}`
   element('deviceRefund').textContent = refund
   remove.title = refund ? '拆除 ' + refund : '拆除'
   remove.setAttribute('aria-label', remove.title)

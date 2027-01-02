@@ -240,6 +240,7 @@ export function restoreBuilding(record: ParsedBuilding): Building {
       }
     }
   }
+  if (r.relic) b.relic = r.relic
   if (r.sensorTag) b.sensorTag = r.sensorTag
   if (r.manualStop) {
     if (!isActuator(b) || b.type === 'valve' || r.ctrl) throw Error('手动停机状态无效')

@@ -17,7 +17,8 @@ import { stepSimulation } from '@/simulation/step'
 // production goals against real finite intakes on a fresh map.
 function campaign(rivers: boolean) {
   const g = createGame()
-  setupStarterFactory(g, 'F-2026', undefined, rivers)
+  // This recorded factory uses absolute positions on the original ore layout.
+  setupStarterFactory(g, 'F-2026', undefined, rivers, 1)
   expect(!!g.world.space.hydrology).toBe(rivers)
   expect(g.economy.coins).toBe(120)
 

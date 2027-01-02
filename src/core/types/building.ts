@@ -114,6 +114,7 @@ export interface EnergyReading {
   requestKW?: number
 }
 interface BuildingBase {
+  relic?: 'depot' | 'waterworks' | 'foundry'
   sensorTag?: number
   missing?: string[]
   legacy?: boolean

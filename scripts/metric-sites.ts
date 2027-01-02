@@ -4,11 +4,12 @@ import { setupStarterFactory } from '@/world/starter'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import type { AirMap } from '@/core/types/air'
 
-// Same creation path, seed, scale and watershed as a new playable factory.
+// Recorded test rigs use fixed coordinates on layout 1 (including the
+// solar array at 33,10). Keep the playable metric scale and watershed.
 // Remove the starter machines for measurements, never override capacity.
 export function metricSite(map?: AirMap, seed = 'F-2026') {
   const g = createGame({ random: () => 0.5 })
-  setupStarterFactory(g, seed, map, true)
+  setupStarterFactory(g, seed, map, true, 1)
   g.world.grid = makeEmptyGrid()
   g.runtime.creativeMode = true
   recomputePowerGrid(g)

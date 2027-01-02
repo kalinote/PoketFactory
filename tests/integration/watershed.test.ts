@@ -38,7 +38,7 @@ function balance(g: GameState) {
 test('种子重建河槽、深潭、浅滩和原矿脉，初始水量独立，存档复原后不重复灌水', () => {
   for (const seed of ['F-2026', 'LAGOON', 'MOUNTAIN', 'FLOW-99']) {
     const g = createGame({ random: () => 0.5 })
-    setupStarterFactory(g, seed, undefined, true)
+    setupStarterFactory(g, seed, undefined, true, 1)
     const w = g.world,
       s = w.space,
       h = s.hydrology!

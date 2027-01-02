@@ -60,7 +60,7 @@ export function frameStarter() {
   const points = hubBounds()
   game.world.grid.forEach((row, y) =>
     row.forEach((b, x) => {
-      if (b) points.push({ x, y })
+      if (b && !b.relic) points.push({ x, y })
     }),
   )
   const ore = nextTask()?.at

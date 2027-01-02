@@ -133,7 +133,7 @@ export function fixture(name: string) {
   let g: GameState
   if (name === 'starter' || name === 'starter3' || name === 'starter17') {
     g = createGame({ random: () => 0.5 })
-    setupStarterFactory(g, 'F-2026', undefined, true)
+    setupStarterFactory(g, 'F-2026', undefined, true, 1)
     if (name !== 'starter') sparseControl(g, name === 'starter3' ? 3 : 17)
   } else if (name === 'empty') g = drySite()
   else if (name === 'river' || name === 'dam' || name === 'surge') {

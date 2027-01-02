@@ -6,7 +6,7 @@ import type { Box } from '@/core/types/building'
 import type { GameState } from '@/core/types/game'
 import type { Panel } from '@/core/types/space'
 import { needsDrain } from './placement'
-import { COSTS } from '@/data/buildings'
+import { refundFor } from '@/data/buildings'
 import { recomputePowerGrid } from '@/simulation/electricity/power'
 import { isHub, setBuildingAt } from './grid'
 import { atLevel } from './space/levels'
@@ -103,7 +103,7 @@ export function previewDemolition(game: GameState, targets: DemolitionTargets) {
     ...panels.map(({ cell, dir }) => ({ action: 'remove' as const, cell, dir })),
   ]
   const warning = exposure(game, edits)
-  const machineRefund = game.runtime.creativeMode ? 0 : buildings.reduce((n, { b }) => n + COSTS[b.type], 0)
+  const machineRefund = game.runtime.creativeMode ? 0 : buildings.reduce((n, { b }) => n + refundFor(b), 0)
   const fail = (error: string) => ({
     count,
     error,
